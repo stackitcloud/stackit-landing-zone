@@ -30,6 +30,24 @@ test("production project binding is available to every deployment phase",()=>{
  const jobEnvironment=deployment.split("\n    env:\n")[1]?.split("\n    steps:\n")[0];
  assert.match(jobEnvironment??"",/^      LZC_PROJECT_ID: \$\{\{ vars\.LZC_PROJECT_ID \}\}$/m,"The project ID must reach backend AND application preparation");
 });
+test("redeployment follows the selected release's warm capacity rather than forcing the newest capacity",()=>{
+ const workflow=readFileSync(new URL("../../../.github/workflows/configurator-production.yml",import.meta.url),"utf8");
+ const prepare=workflow.split("      - name: Prepare authenticated production runtime\n")[1]?.split("      - name:")[0];
+ assert.ok(prepare);assert.doesNotMatch(prepare,/LZC_RUNNER_POOL_SIZE:/,"Let preparation use the checked-out release's reviewed stage");
+ const script=workflow.match(/pool_size="\$\(node --input-type=module -e '([^']+)'\)"/)?.[1];
+ assert.ok(script,"Runtime smoke must use the same selected release capacity");
+ assert.match(workflow,/runner-evidence\.mjs "\$GITHUB_RUN_ID" "\$pool_size"/);
+ const directory=mkdtempSync(join(tmpdir(),"lzc-source-capacity-"));
+ try{
+  mkdirSync(join(directory,"infra/ci"),{recursive:true});
+  for(const size of [2,4,0,5,"4",null]){
+   writeFileSync(join(directory,"infra/ci/stages.mjs"),`export function deploymentStage(name){if(name!=="lzc-prod")throw Error("Wrong stage");return {runnerPoolSize:${JSON.stringify(size)}};}`);
+   const result=spawnSync(process.execPath,["--input-type=module","-e",script],{cwd:directory,encoding:"utf8"});
+   if(size===2||size===4){assert.equal(result.status,0,result.stderr);assert.equal(result.stdout.trim(),String(size));}
+   else assert.notEqual(result.status,0);
+  }
+ }finally{rmSync(directory,{recursive:true,force:true});}
+});
 test("release publication excludes infrastructure identities and binds both spaces to the production project",()=>{
  const [platform,runtime]=outputs(),binding=productionBindings(platform,runtime,id);
  assert.equal(validateProductionBindings(binding,id),binding);
@@ -97,7 +115,7 @@ test("production preparation uses scoped bindings, exact PKCE origin and three r
  try{
   const artifact=join(directory,".local/release/apps/api");mkdirSync(artifact,{recursive:true});symlinkSync(apiDist,join(artifact,"dist"),"dir");
   const [platform,runtime]=outputs();
-  const env={...process.env,GITHUB_REPOSITORY:"stackitcloud/stackit-landing-zone",GITHUB_REF:"refs/heads/main",LZC_ENVIRONMENT:"lzc-prod",LZC_PUBLISHED_RELEASE:"true",LZC_RELEASE_MODE:"accepted-assistant-limitations",LZC_RELEASE_REVISION:"a".repeat(40),RUNNER_TEMP:directory,GITHUB_ENV:join(directory,"environment"),LZC_RELEASE_BINDINGS:JSON.stringify(productionBindings(platform,runtime,id)),LZC_PROJECT_ID:id,LZC_AUTH_ENABLED:"true",LZC_ASSISTANT_ENABLED:"true",LZC_STACKIT_DEVICE_ENABLED:"true",LZC_STACKIT_CLI_CLIENT_APPROVED:"false",LZC_STACKIT_AUTH_FLOW:"authorization-code",LZC_STACKIT_CLIENT_ID:"production-public-client",LZC_STACKIT_REDIRECT_URI:"https://app.landing-zone.runs.onstackit.cloud/auth/stackit/callback",LZC_EXECUTION_ENABLED:"true",LZC_APPLICATION_EXECUTION_ENABLED:"true",LZC_RUNNER_POOL_SIZE:"4",LZC_DEPLOYMENT_ARTIFACT_KEY:Buffer.alloc(32,5).toString("base64"),LZC_GITHUB_CLIENT_ID:"",LZC_GITHUB_CLIENT_SECRET:""};
+  const env={...process.env,GITHUB_REPOSITORY:"stackitcloud/stackit-landing-zone",GITHUB_REF:"refs/heads/main",LZC_ENVIRONMENT:"lzc-prod",LZC_PUBLISHED_RELEASE:"true",LZC_RELEASE_MODE:"accepted-assistant-limitations",LZC_RELEASE_REVISION:"a".repeat(40),RUNNER_TEMP:directory,GITHUB_ENV:join(directory,"environment"),LZC_RELEASE_BINDINGS:JSON.stringify(productionBindings(platform,runtime,id)),LZC_PROJECT_ID:id,LZC_AUTH_ENABLED:"true",LZC_ASSISTANT_ENABLED:"true",LZC_STACKIT_DEVICE_ENABLED:"true",LZC_STACKIT_CLI_CLIENT_APPROVED:"false",LZC_STACKIT_AUTH_FLOW:"authorization-code",LZC_STACKIT_CLIENT_ID:"production-public-client",LZC_STACKIT_REDIRECT_URI:"https://app.landing-zone.runs.onstackit.cloud/auth/stackit/callback",LZC_EXECUTION_ENABLED:"true",LZC_APPLICATION_EXECUTION_ENABLED:"true",LZC_DEPLOYMENT_ARTIFACT_KEY:Buffer.alloc(32,5).toString("base64"),LZC_GITHUB_CLIENT_ID:"",LZC_GITHUB_CLIENT_SECRET:""};
   const run=mode=>spawnSync(process.execPath,[new URL("./prepare-release.mjs",import.meta.url).pathname,mode],{env,cwd:directory,encoding:"utf8"});
   assert.equal(run("backend").status,0);
   const result=run("application");assert.equal(result.status,0,result.stderr);

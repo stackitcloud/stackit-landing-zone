@@ -6,6 +6,7 @@ const notes={
   changes:[
    "Use prepared one-shot Runners for retirement Plans and Applies while retaining the separate Retirement worker, approvals and State checks; retire consumed reserves only after confirmed completion.",
    "Increase production warm capacity from two to four shared reserves and keep cold startup as the fallback when reserves are busy.",
+   "Keep redeployment compatible with the reviewed Runner capacity of each selected release.",
   ],
  },
  "v2.3.8": {
