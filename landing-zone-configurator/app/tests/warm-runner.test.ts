@@ -40,6 +40,10 @@ const server = createServer(async (request, response) => {
 let controller: AbortController;
 const execute =
   vi.fn<typeof import("../apps/worker/src/runner.js").runWorker>();
+const executeRetirement =
+  vi.fn<
+    typeof import("../apps/worker/src/retirement.js").runRetirementWorker
+  >();
 const run = (
   env: NodeJS.ProcessEnv = {},
   dependencies: Parameters<typeof runWarmRunner>[1] = {},
@@ -55,13 +59,14 @@ const run = (
         ...env,
       },
     },
-    { execute, ...dependencies },
+    { execute, executeRetirement, ...dependencies },
   );
 
 beforeEach(async () => {
   controller = new AbortController();
   requests = [];
   execute.mockReset().mockResolvedValue("succeeded");
+  executeRetirement.mockReset().mockResolvedValue("succeeded");
   respond = (response) => response.end(JSON.stringify(claimed));
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -130,6 +135,34 @@ it("takes the platform profile only from the assignment and retains the package 
     broker: "platform",
     brokerOrigin: trusted.origin,
   });
+});
+
+it.each(["succeeded", "failed"] as const)(
+  "runs an assigned retirement once through its separate worker (%s)",
+  async (outcome) => {
+    executeRetirement.mockResolvedValue(outcome);
+    respond = (response) =>
+      response.end(JSON.stringify({ ...claimed, broker: "retirement" }));
+    expect(await run({ LZC_RUNNER_BROKER: "platform" })).toBe(outcome);
+    expect(execute).not.toHaveBeenCalled();
+    expect(executeRetirement).toHaveBeenCalledExactlyOnceWith({
+      root: "/immutable/runner-package",
+      id: jobId,
+      ticket: jobTicket,
+      brokerOrigin: trusted.origin,
+    });
+    expect(requests).toHaveLength(1);
+  },
+);
+
+it("does not reclaim or run a platform worker after a retirement callback failure", async () => {
+  respond = (response) =>
+    response.end(JSON.stringify({ ...claimed, broker: "retirement" }));
+  executeRetirement.mockRejectedValue(Error("retirement callback lost"));
+  await expect(run()).rejects.toThrow("retirement callback lost");
+  expect(requests).toHaveLength(1);
+  expect(executeRetirement).toHaveBeenCalledOnce();
+  expect(execute).not.toHaveBeenCalled();
 });
 
 it.each([

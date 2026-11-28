@@ -46,7 +46,7 @@ OpenTofu-Schritte stehen in `run-plan.sh`. Ablauf und Freigabegrenzen: [Plan-Aus
 
 ## Optionaler einmaliger Warm-Pool
 
-Der Warm-Pool ist standardmäßig deaktiviert (`LZC_RUNNER_POOL_SIZE=0`; die geplante
+Der Warm-Pool ist standardmäßig deaktiviert (`LZC_RUNNER_POOL_SIZE=0`; die
 Betreibereinstellung akzeptiert 0..4). Ein warmer Runner hält einen wartenden
 Node-Prozess im selben CF-Container bereit, mit ausschließlich unveränderlichen
 Paketdateien. Vor der Zuweisung entstehen weder Auftragszugangsdaten noch
@@ -60,7 +60,7 @@ bestehenden vertrauenswürdigen `LZC_BROKER_ORIGIN`. Der Pool-Modus lehnt
 authentifiziert ausschließlich `POST /api/internal/runner-pool/{id}/claim`;
 es ist kein Auftragsticket. Nur ein unzugewiesener Status `204` wird ungefähr
 sekündlich wiederholt. Eine strikt validierte `200`-Zuweisung liefert genau eine
-Auftrags-ID, ein Auftragsticket und das Broker-Profil platform/application,
+Auftrags-ID, ein Auftragsticket und das Broker-Profil platform/application/retirement,
 niemals einen neuen Origin, Quellcode oder Paketpfad. Anfragen einschließlich
 Antwortinhalt laufen nach höchstens 10 Sekunden ab. Weiterleitungen, ungültige
 Zuweisungen, Autorisierungs-/Konfliktfehler und Netzwerkfehler beenden den Prozess
@@ -68,7 +68,7 @@ ohne Wiederholung, weil eine verlorene Antwort die Zuweisung bereits verbraucht
 haben könnte.
 
 Wartende Runner laufen nach 15 Minuten ab; SIGTERM oder SIGINT brechen wartende
-Anfragen und Pausen ab. Nach einer Zuweisung ruft der Prozess den bestehenden
+Anfragen und Pausen ab. Nach einer Zuweisung ruft der Prozess den zum Broker gehörenden bestehenden
 Worker genau einmal auf und endet, auch bei Auftrags- oder Ergebnis-Callback-Fehlern.
 Er akzeptiert niemals einen zweiten Auftrag. Ohne Pool-Bootstrap-Variablen bleibt
 das Verhalten des kalten und lokalen `main.js`-Einstiegspunkts unverändert. Diese

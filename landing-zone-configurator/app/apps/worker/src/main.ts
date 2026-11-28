@@ -14,8 +14,6 @@ if (
 const pool =
   process.env.LZC_POOL_RUNNER_ID !== undefined ||
   process.env.LZC_POOL_TICKET !== undefined;
-if (pool && broker === "retirement")
-  throw new Error("Retirement requires a dedicated cold runner");
 const shutdown = new AbortController();
 const stop = () => shutdown.abort();
 const removeShutdownListeners = () => {
@@ -33,6 +31,10 @@ const outcome = pool
         execute: (options) => {
           removeShutdownListeners();
           return runWorker(options);
+        },
+        executeRetirement: (options) => {
+          removeShutdownListeners();
+          return runRetirementWorker(options);
         },
       },
     ).finally(removeShutdownListeners)

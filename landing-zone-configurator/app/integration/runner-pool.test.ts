@@ -99,46 +99,87 @@ afterAll(async () => {
   await admin.end();
 });
 
-it("encrypts an assignment, records identity before handoff, consumes once and replenishes a fresh slot", async () => {
-  const pool = create();
-  const slot = await ready(pool);
-  const assignment = job();
-  const record = vi.fn(async (appId: string, source: string) => {
-    expect(appId).toBe(slot.appId);
-    expect(source).toBe(config.dropletId);
-    expect(await pool.claim(slot.id, slot.ticket)).toBeNull();
-  });
-  expect(
-    await pool.start(
-      assignment.id,
-      assignment.ticket,
-      config.origin,
-      assignment.broker,
-      record,
-    ),
-  ).toBe(true);
-  const stored = await database.query(
-    "SELECT token_hash,assignment FROM lzc.runner_pool_slots WHERE id=$1",
-    [slot.id],
-  );
-  expect(JSON.stringify(stored.rows)).not.toContain(assignment.ticket);
-  expect(JSON.stringify(stored.rows)).not.toContain(slot.ticket);
-  expect(stored.rows[0].assignment).toBeInstanceOf(Buffer);
-  expect(await pool.claim(slot.id, slot.ticket)).toEqual(assignment);
-  await expect(pool.claim(slot.id, slot.ticket)).rejects.toThrow();
-  const consumed = await database.query(
-    "SELECT token_hash,assignment,status FROM lzc.runner_pool_slots WHERE id=$1",
-    [slot.id],
-  );
-  expect(consumed.rows[0]).toEqual({
-    token_hash: null,
-    assignment: null,
-    status: "consumed",
-  });
+it.each(["platform", "application", "retirement"] as const)(
+  "encrypts a %s assignment, records identity before handoff, consumes once and replenishes a fresh slot",
+  async (broker) => {
+    const pool = create();
+    const slot = await ready(pool);
+    const assignment = { ...job(), broker };
+    const record = vi.fn(async (appId: string, source: string) => {
+      expect(appId).toBe(slot.appId);
+      expect(source).toBe(config.dropletId);
+      expect(await pool.claim(slot.id, slot.ticket)).toBeNull();
+    });
+    expect(
+      await pool.start(
+        assignment.id,
+        assignment.ticket,
+        config.origin,
+        assignment.broker,
+        record,
+      ),
+    ).toBe(true);
+    const stored = await database.query(
+      "SELECT token_hash,assignment FROM lzc.runner_pool_slots WHERE id=$1",
+      [slot.id],
+    );
+    expect(JSON.stringify(stored.rows)).not.toContain(assignment.ticket);
+    expect(JSON.stringify(stored.rows)).not.toContain(slot.ticket);
+    expect(stored.rows[0].assignment).toBeInstanceOf(Buffer);
+    expect(await pool.claim(slot.id, slot.ticket)).toEqual(assignment);
+    await expect(pool.claim(slot.id, slot.ticket)).rejects.toThrow();
+    const consumed = await database.query(
+      "SELECT token_hash,assignment,status FROM lzc.runner_pool_slots WHERE id=$1",
+      [slot.id],
+    );
+    expect(consumed.rows[0]).toEqual({
+      token_hash: null,
+      assignment: null,
+      status: "consumed",
+    });
+    await pool.maintain();
+    expect(driver.prepareWarm).toHaveBeenCalledTimes(2);
+    await pool.remove(assignment.id, slot.appId);
+    expect(driver.removeWarm).toHaveBeenCalledWith(slot.id, slot.appId);
+  },
+);
+
+it("shares four reserves across retirement, platform and application jobs and replenishes without reusing consumed slots", async () => {
+  const pool = create({ size: 4 });
   await pool.maintain();
-  expect(driver.prepareWarm).toHaveBeenCalledTimes(2);
-  await pool.remove(assignment.id, slot.appId);
-  expect(driver.removeWarm).toHaveBeenCalledWith(slot.id, slot.appId);
+  expect(slots.size).toBe(4);
+  const initial = [...slots.entries()];
+  for (const [id, slot] of initial)
+    expect(await pool.claim(id, slot.ticket)).toBeNull();
+  const assignments = (
+    ["retirement", "platform", "application", "retirement"] as const
+  ).map((broker) => ({ ...job(), broker }));
+  const record = vi.fn(async () => {});
+  expect(
+    await Promise.all(
+      assignments.map((assignment) =>
+        pool.start(
+          assignment.id,
+          assignment.ticket,
+          config.origin,
+          assignment.broker,
+          record,
+        ),
+      ),
+    ),
+  ).toEqual([true, true, true, true]);
+  const handedOff = await Promise.all(
+    initial.map(([id, slot]) => pool.claim(id, slot.ticket)),
+  );
+  expect(handedOff).toEqual(expect.arrayContaining(assignments));
+  for (const [id, slot] of initial)
+    await expect(pool.claim(id, slot.ticket)).rejects.toThrow();
+  await pool.maintain();
+  expect(driver.prepareWarm).toHaveBeenCalledTimes(8);
+  for (const assignment of assignments) await pool.remove(assignment.id, null);
+  expect(
+    (await database.query("SELECT status FROM lzc.runner_pool_slots")).rows,
+  ).toEqual(Array.from({ length: 4 }, () => ({ status: "warming" })));
 });
 
 it("leases a standby to at most one concurrent job", async () => {

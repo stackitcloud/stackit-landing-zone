@@ -72,7 +72,7 @@ das Abschalten während des Stagings.
 
 ## Bereitstellung und Verfügbarkeit
 
-Die geprüfte Stage `lzc-prod` definiert drei Web/API-Instanzen, zwei gemeinsam
+Die geprüfte Stage `lzc-prod` definiert drei Web/API-Instanzen, vier gemeinsam
 verwaltete warme Einmal-Runner und PostgreSQL 17 mit dem Replica-Set-Tarif
 `2.4-replica`. Die Datenbank erhält 20 GB Speicher, tägliche Backups um 02:00 UTC
 und 32 Tage Aufbewahrung. Anwendungs- und Runner-Organisation verwenden jeweils

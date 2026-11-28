@@ -1,6 +1,13 @@
 const tag=process.env.LZC_RELEASE_TAG;
 if(!/^v(?:[2-9]|[1-9][0-9]+)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(tag??""))throw new Error("Expected a stable product release tag");
 const notes={
+ "v2.3.9": {
+  introduction:"Faster retirement startup with shared warm Runner capacity.",
+  changes:[
+   "Use prepared one-shot Runners for retirement Plans and Applies while retaining the separate Retirement worker, approvals and State checks.",
+   "Increase production warm capacity from two to four shared reserves and keep cold startup as the fallback when reserves are busy.",
+  ],
+ },
  "v2.3.8": {
   introduction:"Complete retirement of non-empty buckets, including existing partial retirements.",
   changes:[

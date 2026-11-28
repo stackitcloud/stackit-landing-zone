@@ -226,6 +226,7 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
       broker: "retirement",
       dropletId,
       inspection: platformInspection,
+      ...(runnerPool ? { warm: runnerPool } : {}),
     });
     const cloud = new StackitRetirementCloud();
     retirementPreparation = new RetirementPreparation(

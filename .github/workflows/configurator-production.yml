@@ -204,7 +204,7 @@ jobs:
           LZC_EXECUTION_ENABLED: 'true'
           LZC_APPLICATION_EXECUTION_ENABLED: 'true'
           LZC_RETIREMENTS_ENABLED: ${{ vars.LZC_RETIREMENTS_ENABLED }}
-          LZC_RUNNER_POOL_SIZE: '2'
+          LZC_RUNNER_POOL_SIZE: '4'
           LZC_DEPLOYMENT_ARTIFACT_KEY: ${{ secrets.LZC_DEPLOYMENT_ARTIFACT_KEY }}
       - name: Login with application-space deployer
         env:
@@ -306,7 +306,7 @@ jobs:
           cf run-task landing-zone-configurator --command './runtime/bin/node apps/api/dist/check-connections.js' --name "connections-$GITHUB_RUN_ID" -m 128M -k 4096M --wait
           cf run-task landing-zone-configurator --command "./runtime/bin/node apps/api/dist/check-plan-runner.js $GITHUB_RUN_ID" --name "runner-$GITHUB_RUN_ID" -m 128M -k 4096M --wait
           for attempt in 1 2 3; do
-            if cf logs landing-zone-configurator --recent | node infra/ci/runner-evidence.mjs "$GITHUB_RUN_ID" 2; then break; fi
+            if cf logs landing-zone-configurator --recent | node infra/ci/runner-evidence.mjs "$GITHUB_RUN_ID" 4; then break; fi
             test "$attempt" -lt 3 || exit 1
             sleep 5
           done

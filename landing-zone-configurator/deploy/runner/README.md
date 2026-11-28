@@ -44,7 +44,7 @@ OpenTofu steps are in `run-plan.sh`. Process and approval boundaries: [Plan exec
 
 ## Optional one-shot warm pool
 
-The warm pool is default-off (`LZC_RUNNER_POOL_SIZE=0`; the planned operator
+The warm pool is default-off (`LZC_RUNNER_POOL_SIZE=0`; the operator
 setting accepts 0..4). A warm Runner keeps an idle Node process in the same CF
 container, with only immutable packaged assets available. It creates no job
 credentials, configuration or workspace before assignment. There is no shared
@@ -56,14 +56,14 @@ Pool bootstrap requires both `LZC_POOL_RUNNER_ID` (UUID) and `LZC_POOL_TICKET`
 Runner mode. The bootstrap ticket authenticates only
 `POST /api/internal/runner-pool/{id}/claim`; it is not a job ticket.
 Only an unassigned `204` repeats, approximately once per second. A strict `200`
-assignment supplies one job ID, job ticket and platform/application broker
+assignment supplies one job ID, job ticket and platform/application/retirement broker
 profile, never a new origin, source or package root. Requests (including body
 reads) time out after at most 10 seconds; redirects, malformed assignments,
 authorization/conflict errors and network failures terminate without retrying,
 because a lost response might already have consumed the assignment.
 
 Idle Runners expire after 15 minutes and cancel idle polling/sleep on SIGTERM or
-SIGINT. After one assignment the process invokes the existing worker once and
+SIGINT. After one assignment the process invokes the existing worker for the assigned broker once and
 exits, including job or result-callback failure; it never accepts a second job.
 Cold and local `main.js` entry behavior remains unchanged when pool bootstrap
 variables are absent. These bootstrap semantics do not deploy infrastructure:

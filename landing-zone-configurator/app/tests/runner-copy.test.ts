@@ -46,6 +46,7 @@ function fixture(readyAfter: number, state = "STAGED") {
       return new Response(JSON.stringify(body));
     }),
   );
+  const warmStart = vi.fn(async () => false);
   const runner = new CloudFoundryPlanRunner({
     spaceId: space,
     templateId: template,
@@ -53,6 +54,7 @@ function fixture(readyAfter: number, state = "STAGED") {
     username: "test",
     password: "private",
     broker: "retirement",
+    warm: { start: warmStart, remove: vi.fn(async () => false) },
     inspection: {
       packageId: "test-package",
       retirementEnabled: true,
@@ -71,7 +73,7 @@ function fixture(readyAfter: number, state = "STAGED") {
       "https://configurator.example",
       record,
     );
-  return { start, calls, record, app, source };
+  return { start, calls, record, app, source, warmStart };
 }
 it("waits beyond the former 30s poll and 120s request deadlines before dispatching exactly once", async () => {
   const f = fixture(150_000);
@@ -80,6 +82,13 @@ it("waits beyond the former 30s poll and 120s request deadlines before dispatchi
   expect(f.calls.some((c) => c.path.endsWith("/tasks"))).toBe(false);
   await vi.advanceTimersByTimeAsync(1000);
   await running;
+  expect(f.warmStart).toHaveBeenCalledExactlyOnceWith(
+    expect.any(String),
+    expect.any(String),
+    "https://configurator.example",
+    "retirement",
+    f.record,
+  );
   expect(f.record).toHaveBeenCalledExactlyOnceWith(f.app, f.source);
   expect(
     f.calls.filter(

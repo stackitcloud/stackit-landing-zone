@@ -165,7 +165,7 @@ export class RunnerPool implements WarmRunnerDispatch {
     id: string,
     ticket: string,
     origin: string,
-    broker: "platform" | "application",
+    broker: "platform" | "application" | "retirement",
     record: (appId: string, sourceDropletId: string) => Promise<void>,
     probe = false,
   ): Promise<boolean> {

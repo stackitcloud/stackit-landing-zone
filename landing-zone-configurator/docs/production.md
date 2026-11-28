@@ -66,7 +66,7 @@ copies, bootstrap, disabled values, secret isolation and staging suspension.
 
 ## Deployment and availability
 
-The reviewed `lzc-prod` stage defines three web/API instances, two shared warm
+The reviewed `lzc-prod` stage defines three web/API instances, four shared warm
 one-shot Runner reserves and PostgreSQL 17 on the `2.4-replica` replica-set flavor.
 The database has 20 GB storage, a nightly 02:00 UTC backup schedule and 32-day
 retention. CF application and Runner organizations each use the public EU01
