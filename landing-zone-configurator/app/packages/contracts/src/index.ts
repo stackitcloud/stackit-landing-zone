@@ -36,7 +36,7 @@ export type FirewallAdministration = z.infer<
 export const runnerPoolAssignmentSchema = z.strictObject({
   id: z.uuid(),
   ticket: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
-  broker: z.enum(["platform", "application"]),
+  broker: z.enum(["platform", "application", "retirement"]),
 });
 export type RunnerPoolAssignment = z.infer<typeof runnerPoolAssignmentSchema>;
 

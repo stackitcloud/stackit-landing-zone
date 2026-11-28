@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { CloudFoundryPlanRunner } from "../apps/api/src/plans/cloud-foundry.js";
 
 afterEach(() => vi.unstubAllGlobals());
-function fixture() {
+function fixture(broker: "application" | "retirement" = "application") {
   const id = randomUUID(),
     app = randomUUID(),
     space = randomUUID(),
@@ -56,21 +56,42 @@ function fixture() {
     password: "private-test-password",
     spaceId: space,
     templateId: template,
-    broker: "application",
+    broker,
+    ...(broker === "retirement"
+      ? {
+          dropletId: source,
+          inspection: {
+            packageId: "fixture",
+            acceleratorCommit: "fixture",
+            retirementEnabled: true,
+            start: async () => {},
+            remove: async () => {},
+            preview: async () => ({}),
+            output: async () => ({
+              text: "",
+              truncated: false,
+              kind: "live" as const,
+            }),
+          },
+        }
+      : {}),
   });
   const run = () => runner.isStopped(id, app, source);
   return { id, app, space, template, source, cloned, data, calls, run, runner };
 }
-it("verifies a stopped warm copy by immutable source checksum and exact owning apps", async () => {
-  const f = fixture();
-  await expect(f.run()).resolves.toBe(true);
-  expect(f.cloned).not.toBe(f.source);
-  expect(
-    f.calls
-      .filter((c) => c.url.includes("/v3/"))
-      .every((c) => c.method === "GET"),
-  ).toBe(true);
-});
+it.each(["application", "retirement"] as const)(
+  "verifies a stopped %s warm copy by immutable source checksum and exact owning apps",
+  async (broker) => {
+    const f = fixture(broker);
+    await expect(f.run()).resolves.toBe(true);
+    expect(f.cloned).not.toBe(f.source);
+    expect(
+      f.calls
+        .filter((c) => c.url.includes("/v3/"))
+        .every((c) => c.method === "GET"),
+    ).toBe(true);
+  },
+);
 it("verifies a completed one-shot task on the exact job app", async () => {
   const f = fixture();
   (f.data[`apps/${f.app}`] as { name: string }).name = `lzc-plan-${f.id}`;

@@ -101,57 +101,106 @@ it("prepares a fixed-source route-free single-instance process without any job c
   expect(calls.at(-1)?.url).toContain(`/apps/${appId}/actions/start`);
 });
 
-it("dispatches a ready warm runner without CF authentication, copying or task creation", async () => {
-  const fetch = vi.fn();
-  vi.stubGlobal("fetch", fetch);
-  const start = vi.fn(async () => true);
-  const runner = new CloudFoundryPlanRunner({
-    spaceId: randomUUID(),
-    templateId: randomUUID(),
-    username: "operator",
-    password: "private",
-    warm: { start, remove: vi.fn(async () => true) },
-  });
-  const id = randomUUID();
-  const record = vi.fn();
-  await runner.start(id, "job-ticket", "https://configurator.example", record);
-  expect(start).toHaveBeenCalledExactlyOnceWith(
-    id,
-    "job-ticket",
-    "https://configurator.example",
-    "platform",
-    record,
-  );
-  expect(fetch).not.toHaveBeenCalled();
-  await runner.remove(id, randomUUID());
-  expect(fetch).not.toHaveBeenCalled();
-});
-
-it("does not silently fall back after a warm reservation or recording failure", async () => {
-  const fetch = vi.fn();
-  vi.stubGlobal("fetch", fetch);
-  const runner = new CloudFoundryPlanRunner({
-    spaceId: randomUUID(),
-    templateId: randomUUID(),
-    username: "operator",
-    password: "private",
-    warm: {
-      start: vi.fn(async () => {
-        throw new Error("record_failed");
-      }),
-      remove: vi.fn(async () => false),
-    },
-  });
-  await expect(
-    runner.start(
-      randomUUID(),
-      "ticket",
+it.each(["platform", "application", "retirement"] as const)(
+  "dispatches a ready %s warm runner without CF authentication, copying or task creation",
+  async (broker) => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const start = vi.fn(async () => true);
+    const runner = new CloudFoundryPlanRunner({
+      spaceId: randomUUID(),
+      templateId: randomUUID(),
+      username: "operator",
+      password: "private",
+      broker,
+      ...(broker === "retirement"
+        ? {
+            dropletId: randomUUID(),
+            inspection: {
+              retirementEnabled: true,
+              packageId: "fixture",
+              acceleratorCommit: "fixture",
+              preview: async () => ({}),
+              output: async () => ({
+                text: "",
+                truncated: false,
+                kind: "live" as const,
+              }),
+              start: async () => {},
+              remove: async () => {},
+            },
+          }
+        : {}),
+      warm: { start, remove: vi.fn(async () => true) },
+    });
+    const id = randomUUID();
+    const record = vi.fn();
+    await runner.start(
+      id,
+      "job-ticket",
       "https://configurator.example",
-      vi.fn(),
-    ),
-  ).rejects.toThrow("record_failed");
-  expect(fetch).not.toHaveBeenCalled();
-});
+      record,
+    );
+    expect(start).toHaveBeenCalledExactlyOnceWith(
+      id,
+      "job-ticket",
+      "https://configurator.example",
+      broker,
+      record,
+    );
+    expect(fetch).not.toHaveBeenCalled();
+    await runner.remove(id, randomUUID());
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["platform", "application", "retirement"] as const)(
+  "does not silently fall back after a %s warm reservation or recording failure",
+  async (broker) => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const runner = new CloudFoundryPlanRunner({
+      spaceId: randomUUID(),
+      templateId: randomUUID(),
+      username: "operator",
+      password: "private",
+      broker,
+      ...(broker === "retirement"
+        ? {
+            dropletId: randomUUID(),
+            inspection: {
+              retirementEnabled: true,
+              packageId: "fixture",
+              acceleratorCommit: "fixture",
+              preview: async () => ({}),
+              output: async () => ({
+                text: "",
+                truncated: false,
+                kind: "live" as const,
+              }),
+              start: async () => {},
+              remove: async () => {},
+            },
+          }
+        : {}),
+      warm: {
+        start: vi.fn(async () => {
+          throw new Error("record_failed");
+        }),
+        remove: vi.fn(async () => false),
+      },
+    });
+    await expect(
+      runner.start(
+        randomUUID(),
+        "ticket",
+        "https://configurator.example",
+        vi.fn(),
+      ),
+    ).rejects.toThrow("record_failed");
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
 
 it("exposes only bearer-authenticated no-store assignment claims", async () => {
   const ticket = randomBytes(32).toString("base64url");

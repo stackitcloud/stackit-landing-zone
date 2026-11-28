@@ -65,7 +65,7 @@ export interface WarmRunnerDispatch {
     id: string,
     ticket: string,
     origin: string,
-    broker: "platform" | "application",
+    broker: "platform" | "application" | "retirement",
     record: (appId: string, sourceDropletId: string) => Promise<void>,
   ): Promise<boolean>;
   remove(id: string, appId: string | null): Promise<boolean>;
@@ -215,14 +215,13 @@ export class CloudFoundryPlanRunner implements PlanRunner {
   ) {
     guid(id);
     if (
-      this.config.broker !== "retirement" &&
-      (await this.config.warm?.start(
+      await this.config.warm?.start(
         id,
         ticket,
         origin,
         this.config.broker ?? "platform",
         record,
-      ))
+      )
     )
       return;
     const { call, appId } = await this.prepare(

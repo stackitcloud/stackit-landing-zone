@@ -165,7 +165,7 @@ export class RunnerPool implements WarmRunnerDispatch {
     id: string,
     ticket: string,
     origin: string,
-    broker: "platform" | "application",
+    broker: "platform" | "application" | "retirement",
     record: (appId: string, sourceDropletId: string) => Promise<void>,
     probe = false,
   ): Promise<boolean> {
@@ -254,6 +254,10 @@ export class RunnerPool implements WarmRunnerDispatch {
     try {
       await this.database.query(
         "SELECT lzc_auth.retire_completed_application_runners($1,$2)",
+        [this.config.spaceId, this.config.origin],
+      );
+      await this.database.query(
+        "SELECT lzc_auth.retire_completed_retirement_runners($1,$2)",
         [this.config.spaceId, this.config.origin],
       );
       await this.database.query(

@@ -80,6 +80,16 @@ dieser Nachweise startet keinen weiteren Plan/Apply und ändert keine Cloud-Ress
 8. Nachweise und Abschlussmeldungen bleiben außerhalb der gelöschten Landing Zone
    verfügbar. Gelöschte Ressourcen werden nicht automatisch wiederhergestellt.
 
+In der aktuellen Oberfläche startet der Owner den abschließenden Folder-Plan und
+das Apply noch selbst. Vor dem Abschluss das STACKIT-Aufbewahrungsfenster abwarten:
+Projekte können nach der Löschung noch bis zu sieben Tage unsichtbar bestehen
+([Upstream-Issue](https://github.com/stackitcloud/terraform-provider-stackit/issues/1075)).
+Wiederholte Pläne beschleunigen oder beweisen diese endgültige Löschung nicht. Meldet
+das native Folder-Apply den bekannten Konflikt mit verbleibenden Projekten, dessen
+State-/Stopp-Prüfung abschließen und vor einem neuen Plan warten. Terminierte
+Erinnerungen und eine automatische Aufforderung zum Abschluss sind noch nicht
+implementiert; ein unbeaufsichtigtes abschließendes Apply findet nicht statt.
+
 ## State, Zugangsdaten und unterbrochene Ausführungen
 
 Migrationen 103–106 speichern Absicht, genaue State-/Folder-/Revisionsbindung,
@@ -89,9 +99,15 @@ diese Tabellen nicht direkt verändern. Eine kurze Transaktionssperre ordnet neu
 Zugriffe und die späte Freigabe von Zugangsdaten; sie besteht nicht während einer
 mehrtägigen Wartezeit.
 
-Die Ausführung verwendet einen eigenen kalten Cloud-Foundry-Job-Broker. Die bisherige
+Die Ausführung behält ihren eigenen Cloud-Foundry-Job-Broker und Retirement-Worker.
+Sie nutzt dieselben vorbereiteten Einmal-Runner wie Plattform- und Application-
+Aufträge; nur ohne freie Reserve wird ein kalter Runner gestartet. Die verschlüsselte
+Zuweisung wählt den Worker, erhält das unveränderliche Paket samt Quellpfad
+und wird genau einmal verbraucht. Die bisherige
 Bestellerbindung der Application-Ausführung wird weder erweitert noch ausgeliehen.
-Jede Zugangsdatenfreigabe prüft den real freigebenden Owner und seine Sitzung,
+Migration 112 gibt verbrauchte Reserven erst nach genauer App-/Quellzuordnung,
+bestätigtem Prozessstopp und dauerhaftem Abschlussabgleich zur Bereinigung frei.
+Ungeklärte State-Recovery bleibt geschützt. Jede Zugangsdatenfreigabe prüft den real freigebenden Owner und seine Sitzung,
 Profil-/Schlüsselversion, Organisationszugriff, Generation sowie Quelle/Paket erneut.
 Native State-Zugriffe verwenden ein anwendungskontrolliertes HTTP-Backend mit
 Datenbanksperre pro Job. Plan-Jobs können keinen State schreiben. Ein nachgewiesen

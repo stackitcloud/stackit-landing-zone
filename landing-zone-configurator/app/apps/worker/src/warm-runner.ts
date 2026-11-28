@@ -3,6 +3,7 @@ import {
   type RunnerPoolAssignment,
   runnerPoolAssignmentSchema,
 } from "@lzc/contracts";
+import { runRetirementWorker } from "./retirement.js";
 import { hostedBrokerOrigin, runWorker } from "./runner.js";
 
 const idleLifetimeMilliseconds = 15 * 60 * 1000;
@@ -16,6 +17,7 @@ interface WarmRunnerOptions {
 
 interface WarmRunnerDependencies {
   execute?: typeof runWorker;
+  executeRetirement?: typeof runRetirementWorker;
   now?: () => number;
   wait?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
 }
@@ -104,14 +106,20 @@ export async function runWarmRunner(
       throw new Error("Warm runner claim failed");
     }
     checkIdle();
-    if (claimed)
-      return (dependencies.execute ?? runWorker)({
+    if (claimed) {
+      const input = {
         root: options.root,
         id: claimed.id,
         ticket: claimed.ticket,
-        broker: claimed.broker,
         brokerOrigin,
+      };
+      if (claimed.broker === "retirement")
+        return (dependencies.executeRetirement ?? runRetirementWorker)(input);
+      return (dependencies.execute ?? runWorker)({
+        ...input,
+        broker: claimed.broker,
       });
+    }
     try {
       await wait(Math.min(1000, deadline - now()), options.signal);
     } catch {

@@ -69,6 +69,15 @@ not run another Plan/Apply or change cloud resources.
 8. Completion records and requester notices persist outside the destroyed landing
    zone. There is no automatic rollback or re-creation of deleted resources.
 
+The current interface still requires the final Folder Plan and Apply to be started
+by the owner. Allow STACKIT's project-retention window before trying finalization;
+projects can remain hidden for up to seven days after deletion
+([upstream issue](https://github.com/stackitcloud/terraform-provider-stackit/issues/1075)).
+Repeated Plans do not accelerate that purge or prove that it has happened. If the
+native folder Apply reports the known child-project conflict, complete its State/
+stop inspection and wait before creating the next Plan. Scheduled reminders and an
+automatic readiness prompt are not implemented; there is no unattended final Apply.
+
 ## State, credentials and interrupted execution
 
 Migrations 103–106 retain intent, exact State/folder/revision scopes, affected
@@ -77,8 +86,13 @@ HTTP-State custody and separate retirement jobs. Runtime has no direct mutation
 grant on this ledger. A short transaction advisory fence orders admissions and
 late credential release; it is never held throughout the multi-day purge wait.
 
-Actual execution uses a dedicated cold Cloud Foundry job broker. It does not widen
-or borrow the old requester-bound Application execution capability. Every credential
+Actual execution retains its dedicated Cloud Foundry job broker and Retirement
+worker. It shares prepared one-shot Runner capacity with Platform and Application
+jobs, falling back to a cold Runner only when no reserve is available. The encrypted
+assignment selects the worker, keeps the immutable package/root and is consumed
+exactly once. It does not widen or borrow requester-bound Application capability. Migration 112 retires consumed reserves only after exact app/source matching, a
+confirmed process stop and durable reconciliation; unresolved State recovery remains
+protected. Every credential
 release rechecks the real approving owner/session, profile/key version, organization
 access, current generation and source/package identity. Native State reads/writes use
 an application-controlled, per-job HTTP backend and database lock. Plan jobs cannot

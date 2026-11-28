@@ -18,7 +18,7 @@ const stages = {
     route: "app.landing-zone.runs.onstackit.cloud",
     mutationGroup: "configurator-lzc-prod-mutation",
     appInstances: 3,
-    runnerPoolSize: 2,
+    runnerPoolSize: 4,
     zone: "landing-zone.runs.onstackit.cloud",
   },
 };
