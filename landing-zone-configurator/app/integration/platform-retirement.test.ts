@@ -1498,6 +1498,92 @@ it("transfers only a captured same-State scope to independent encrypted custody 
       },
     })),
   });
+  const warmCleanup = async (jobId: string) => {
+    const slotId = randomUUID(),
+      spaceId = randomUUID(),
+      origin = "https://configurator.example";
+    const binding = (
+      await admin.query(
+        "SELECT runner_app_id,runner_package_id FROM lzc.retirement_jobs WHERE id=$1",
+        [jobId],
+      )
+    ).rows[0];
+    await admin.query(
+      "INSERT INTO lzc.runner_pool_slots(id,pool_key,origin,space_id,source_droplet_id,app_id,status,job_id,expires_at) VALUES($1,'retirement-fixture',$2,$3,$4,$5,'consumed',$6,now()+interval '1 hour')",
+      [
+        slotId,
+        origin,
+        spaceId,
+        binding.runner_package_id,
+        binding.runner_app_id,
+        jobId,
+      ],
+    );
+    const retire = async (space = spaceId, address = origin) =>
+      Number(
+        (
+          await runtime.query(
+            "SELECT lzc_auth.retire_completed_retirement_runners($1,$2) AS count",
+            [space, address],
+          )
+        ).rows[0].count,
+      );
+    const protectedRun = async () => expect(await retire()).toBe(0);
+    await protectedRun();
+    return {
+      protectedRun,
+      completed: async () => {
+        expect(await retire(randomUUID())).toBe(0);
+        expect(await retire(spaceId, "https://other.example")).toBe(0);
+        await admin.query(
+          "UPDATE lzc.runner_pool_slots SET source_droplet_id=$2 WHERE id=$1",
+          [slotId, randomUUID()],
+        );
+        await protectedRun();
+        await admin.query(
+          "UPDATE lzc.runner_pool_slots SET source_droplet_id=$2 WHERE id=$1",
+          [slotId, binding.runner_package_id],
+        );
+        await admin.query(
+          "UPDATE lzc.runner_pool_slots SET app_id=$2 WHERE id=$1",
+          [slotId, randomUUID()],
+        );
+        await protectedRun();
+        await admin.query(
+          "UPDATE lzc.runner_pool_slots SET app_id=$2 WHERE id=$1",
+          [slotId, binding.runner_app_id],
+        );
+        const previousResult = (
+          await admin.query(
+            "SELECT result FROM lzc.retirement_jobs WHERE id=$1",
+            [jobId],
+          )
+        ).rows[0].result;
+        await admin.query(
+          "UPDATE lzc.retirement_jobs SET result=jsonb_set(coalesce(result,'{}'),'{recoveryRequired}','true') WHERE id=$1",
+          [jobId],
+        );
+        await protectedRun();
+        await admin.query(
+          "UPDATE lzc.retirement_jobs SET result=$2 WHERE id=$1",
+          [jobId, previousResult],
+        );
+        expect(await retire()).toBe(1);
+        expect(
+          (
+            await admin.query(
+              "SELECT status FROM lzc.runner_pool_slots WHERE id=$1",
+              [slotId],
+            )
+          ).rows[0].status,
+        ).toBe("retiring");
+        expect(await retire()).toBe(0);
+        await admin.query("DELETE FROM lzc.runner_pool_slots WHERE id=$1", [
+          slotId,
+        ]);
+      },
+    };
+  };
   const createPlan = async () => {
     const job = await execution.plan(owner, entry.id, {
         generation: entry.generation,
@@ -1505,6 +1591,7 @@ it("transfers only a captured same-State scope to independent encrypted custody 
       }),
       ticket = await waitTicket(job.id),
       input = await execution.input(ticket);
+    const cleanup = await warmCleanup(job.id);
     expect(input.key).toEqual(key);
     const nativeOutput = {
       text: "$ tofu init\nInitializing the backend...\n",
@@ -1561,7 +1648,9 @@ it("transfers only a captured same-State scope to independent encrypted custody 
         (j) => j.id === job.id,
       )?.canApply,
     ).toBe(false);
+    await cleanup.protectedRun();
     await execution.inspect(owner, entry.id, job.id, entry.generation);
+    await cleanup.completed();
     expect(
       (await execution.review(owner, entry.id)).jobs.find(
         (j) => j.id === job.id,
@@ -1582,6 +1671,7 @@ it("transfers only a captured same-State scope to independent encrypted custody 
       }),
       ticket = await waitTicket(job.id),
       input = await execution.input(ticket);
+    const cleanup = await warmCleanup(job.id);
     expect(input.plan?.sha256).toBe(artifactHash);
     await execution.stage(ticket, "validating");
     await execution.stage(ticket, "applying");
@@ -1644,7 +1734,15 @@ it("transfers only a captured same-State scope to independent encrypted custody 
         )
       ).rows[0].result,
     ).toBe("protected");
-    return execution.inspect(owner, entry.id, job.id, entry.generation);
+    await cleanup.protectedRun();
+    const inspected = await execution.inspect(
+      owner,
+      entry.id,
+      job.id,
+      entry.generation,
+    );
+    await cleanup.completed();
+    return inspected;
   };
   const applicationRetirementPlan = await createPlan();
   const applicationRemoved = await runApply(applicationRetirementPlan.id, true);

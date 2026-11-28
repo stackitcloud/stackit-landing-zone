@@ -90,7 +90,9 @@ Actual execution retains its dedicated Cloud Foundry job broker and Retirement
 worker. It shares prepared one-shot Runner capacity with Platform and Application
 jobs, falling back to a cold Runner only when no reserve is available. The encrypted
 assignment selects the worker, keeps the immutable package/root and is consumed
-exactly once. It does not widen or borrow requester-bound Application capability. Every credential
+exactly once. It does not widen or borrow requester-bound Application capability. Migration 112 retires consumed reserves only after exact app/source matching, a
+confirmed process stop and durable reconciliation; unresolved State recovery remains
+protected. Every credential
 release rechecks the real approving owner/session, profile/key version, organization
 access, current generation and source/package identity. Native State reads/writes use
 an application-controlled, per-job HTTP backend and database lock. Plan jobs cannot

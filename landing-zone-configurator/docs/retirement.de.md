@@ -105,7 +105,9 @@ Aufträge; nur ohne freie Reserve wird ein kalter Runner gestartet. Die verschl�
 Zuweisung wählt den Worker, erhält das unveränderliche Paket samt Quellpfad
 und wird genau einmal verbraucht. Die bisherige
 Bestellerbindung der Application-Ausführung wird weder erweitert noch ausgeliehen.
-Jede Zugangsdatenfreigabe prüft den real freigebenden Owner und seine Sitzung,
+Migration 112 gibt verbrauchte Reserven erst nach genauer App-/Quellzuordnung,
+bestätigtem Prozessstopp und dauerhaftem Abschlussabgleich zur Bereinigung frei.
+Ungeklärte State-Recovery bleibt geschützt. Jede Zugangsdatenfreigabe prüft den real freigebenden Owner und seine Sitzung,
 Profil-/Schlüsselversion, Organisationszugriff, Generation sowie Quelle/Paket erneut.
 Native State-Zugriffe verwenden ein anwendungskontrolliertes HTTP-Backend mit
 Datenbanksperre pro Job. Plan-Jobs können keinen State schreiben. Ein nachgewiesen
