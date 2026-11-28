@@ -75,6 +75,10 @@ three-instance cap. Allow capacity for staging, migration, checks and the extra
 web process during rolling deployment. Warm reserves are shared through PostgreSQL
 locks, not multiplied by the web replica count. Infrastructure jobs and release
 activation share `configurator-lzc-prod-mutation` as their single writer.
+Redeploying an older published release uses that release's reviewed warm capacity
+(current release: four; earlier releases: two). Runtime preparation and its smoke
+check read the same source-bound stage, so the newest workflow does not impose a
+new capacity on old assets.
 
 Pending STACKIT login and organization-proof flows use the same PostgreSQL
 service as sessions, encrypted with the durable application artifact key. Their

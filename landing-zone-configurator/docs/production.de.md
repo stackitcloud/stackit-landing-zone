@@ -83,6 +83,10 @@ Deployment berücksichtigen. PostgreSQL-Sperren begrenzen die warmen Reserven
 gemeinsam; jede API-Replik erzeugt keinen eigenen zusätzlichen Pool.
 Infrastrukturjobs und Release-Aktivierung verwenden
 `configurator-lzc-prod-mutation` als gemeinsamen einzelnen Schreiber.
+Das erneute Deployment eines älteren veröffentlichten Releases verwendet dessen
+geprüfte warme Kapazität (aktuelles Release: vier; frühere Releases: zwei). Runtime-
+Vorbereitung und Smoke-Test lesen dieselbe quellgebundene Stage. Der neueste
+Workflow erzwingt somit keine neue Kapazität für ältere Assets.
 
 Laufende STACKIT-Anmeldungen und Organisationsnachweise verwenden denselben
 PostgreSQL-Dienst wie Sitzungen und werden mit dem dauerhaften
