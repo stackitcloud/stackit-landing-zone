@@ -2617,7 +2617,7 @@ button.template-node:hover {
 .retirement-execution code {
   overflow-wrap: anywhere;
 }
-.retirement-execution input:not([type="checkbox"]) {
+.retirement-execution input:not([type="checkbox"]):not([type="radio"]) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -2720,4 +2720,20 @@ button.template-node:hover {
 .retirement-scope > ol li[data-completed] {
   background: var(--nds-mode-color-background-neutral-surface-sunken-rest);
   color: var(--nds-mode-color-foreground-neutral-selected);
+}
+
+.retirement-automation fieldset {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  border: 1px solid var(--border);
+  padding: 1rem;
+}
+.retirement-automation label:has(input[type="radio"]) {
+  display: flex;
+  align-items: flex-start;
+}
+.retirement-automation input[type="radio"] {
+  flex: 0 0 auto;
+  margin-top: 0.25rem;
 }

@@ -69,18 +69,44 @@ not run another Plan/Apply or change cloud resources.
 8. Completion records and requester notices persist outside the destroyed landing
    zone. There is no automatic rollback or re-creation of deleted resources.
 
-The current interface still requires the final Folder Plan and Apply to be started
-by the owner. Allow STACKIT's project-retention window before trying finalization;
-projects can remain hidden for up to seven days after deletion
-([upstream issue](https://github.com/stackitcloud/terraform-provider-stackit/issues/1075)).
-Repeated Plans do not accelerate that purge or prove that it has happened. If the
-native folder Apply reports the known child-project conflict, complete its State/
-stop inspection and wait before creating the next Plan. Scheduled reminders and an
-automatic readiness prompt are not implemented; there is no unattended final Apply.
+## Optional automatic execution
+
+After the preparation window and verified State handover, choose either **Manual**
+(the default) or **Automatic**. Existing retirements remain manual. The overall
+automatic approval lists all remaining resources, including dependent Applications,
+and explicitly confirms destruction, data-retention/export review and permanent
+bucket-content/version deletion. It is bound to the retirement generation,
+organization, cleanup profile/key version, exact resource identities, State lineage
+and native source/provider/input hashes. It expires after 30 days.
+
+The app then processes dependent Applications, private-provider cleanup, project
+removal and final folders in order. Every phase receives a fresh native Plan and
+only its verified saved artifact is applied. The current phase, next check, native
+output and history remain visible. No further browser session is needed. Delegation
+does not extend a login session: each credential release and Apply rechecks current
+workspace membership, the credential binding and independent cloud access.
+
+The first automatic folder attempt is scheduled seven days after the successful
+project-removal execution, including when automation is enabled on an existing
+partial retirement. STACKIT projects can remain hidden for up to seven days after
+deletion ([upstream issue](https://github.com/stackitcloud/terraform-provider-stackit/issues/1075)).
+Elapsed time or an empty list is not proof of purge; only successful native folder
+deletion completes retirement. A known child-project HTTP 409 is reconciled as a
+failed native attempt, then retried with a new Plan once daily, with at most eight
+folder Applies under one approval. Other failures stop automation and notify the
+approver. Interrupted or uncertain State always requires human recovery review.
+
+**Stop automation and continue manually** revokes further automatic execution.
+Already-started deletions may still complete and persist their State; completed
+deletions cannot be undone. Manual continuation requires a new Plan and approval.
+Pausing/cancelling retirement, changing its generation, losing membership, rotating
+credentials or changing the approved scope invalidates automatic execution. The
+success/failure notice uses the existing inbox and personal `retirement` email
+preference. Automatic execution never bypasses object retention or legal holds.
 
 ## State, credentials and interrupted execution
 
-Migrations 103–106 retain intent, exact State/folder/revision scopes, affected
+Migrations 103–106 and 113 retain intent, exact State/folder/revision scopes, affected
 requesters, generations, append-only events, encrypted snapshots, control grants,
 HTTP-State custody and separate retirement jobs. Runtime has no direct mutation
 grant on this ledger. A short transaction advisory fence orders admissions and
@@ -93,7 +119,7 @@ assignment selects the worker, keeps the immutable package/root and is consumed
 exactly once. It does not widen or borrow requester-bound Application capability. Migration 112 retires consumed reserves only after exact app/source matching, a
 confirmed process stop and durable reconciliation; unresolved State recovery remains
 protected. Every credential
-release rechecks the real approving owner/session, profile/key version, organization
+release rechecks the real approving owner/session (or the explicit automatic delegation), profile/key version, organization
 access, current generation and source/package identity. Native State reads/writes use
 an application-controlled, per-job HTTP backend and database lock. Plan jobs cannot
 write State. A stopped-runner receipt can release only that job's own HTTP lease.
@@ -224,6 +250,8 @@ execution controls require the platform role and fresh verified organization acc
 | `POST /api/retirement-runner/output` | Publish bounded progress under the one-job runner capability |
 | `POST /api/v1/retirements/:id/credential-project` | Resolve and verify the selected profile's account project; no State handover or execution |
 | `POST /api/v1/retirements/:id/prepare` | Verify independent control and explicitly hand over State |
+| `GET` / `POST /api/v1/retirements/:id/automation` | Review remaining scope / give explicit overall approval after handover |
+| `POST /api/v1/retirements/:id/automation/revoke` | Stop further automatic execution; preserve completed deletions and evidence |
 | `POST /api/v1/retirements/:id/plans` | Source-bound native Plan for an eligible scope |
 | `GET .../:id/jobs/:jobId/preview` | Exact resource deletion list |
 | `POST .../:id/jobs/:jobId/apply` | Explicit saved-artifact approval |

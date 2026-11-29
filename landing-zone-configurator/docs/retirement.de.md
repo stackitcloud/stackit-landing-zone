@@ -80,19 +80,47 @@ dieser Nachweise startet keinen weiteren Plan/Apply und ändert keine Cloud-Ress
 8. Nachweise und Abschlussmeldungen bleiben außerhalb der gelöschten Landing Zone
    verfügbar. Gelöschte Ressourcen werden nicht automatisch wiederhergestellt.
 
-In der aktuellen Oberfläche startet der Owner den abschließenden Folder-Plan und
-das Apply noch selbst. Vor dem Abschluss das STACKIT-Aufbewahrungsfenster abwarten:
-Projekte können nach der Löschung noch bis zu sieben Tage unsichtbar bestehen
-([Upstream-Issue](https://github.com/stackitcloud/terraform-provider-stackit/issues/1075)).
-Wiederholte Pläne beschleunigen oder beweisen diese endgültige Löschung nicht. Meldet
-das native Folder-Apply den bekannten Konflikt mit verbleibenden Projekten, dessen
-State-/Stopp-Prüfung abschließen und vor einem neuen Plan warten. Terminierte
-Erinnerungen und eine automatische Aufforderung zum Abschluss sind noch nicht
-implementiert; ein unbeaufsichtigtes abschließendes Apply findet nicht statt.
+## Optionale automatische Ausführung
+
+Nach dem Vorbereitungsfenster und der geprüften State-Übernahme stehen **Manuell**
+(Standard) und **Automatisch** zur Wahl. Bestehende Rückbauten bleiben manuell. Die
+Gesamtfreigabe zeigt alle verbleibenden Ressourcen einschließlich abhängiger
+Applications und bestätigt ausdrücklich Löschung, Datenexport/Aufbewahrungsprüfung
+sowie dauerhafte Löschung der Bucket-Inhalte und Versionen. Sie ist an Generation,
+Organisation, Bereinigungsprofil samt Schlüsselversion, genaue Ressourcenidentitäten,
+State-Lineage und native Quell-/Provider-/Eingabeprüfsummen gebunden und gilt 30 Tage.
+
+Die App durchläuft abhängige Applications, Bereinigung privater Provider,
+Projektlöschung und abschließende Folder der Reihe nach. Jede Phase erhält einen
+frischen nativen Plan; nur dessen geprüftes gespeichertes Artefakt wird ausgeführt.
+Aktuelle Phase, nächste Prüfung, native Ausgabe und Historie bleiben sichtbar.
+Eine weitere Browsersitzung ist nicht nötig. Die Delegation verlängert keine
+Anmeldesitzung: Jede Zugangsdatenfreigabe und jedes Apply prüfen aktuelle
+Arbeitsbereichsberechtigung, Profilbindung und unabhängigen Cloud-Zugang erneut.
+
+Der erste automatische Folder-Versuch erfolgt sieben Tage nach der erfolgreichen
+Projektlöschung, auch bei Aktivierung für einen bestehenden teilweise ausgeführten
+Rückbau. STACKIT-Projekte können nach der Löschung noch bis zu sieben Tage unsichtbar
+bestehen ([Upstream-Issue](https://github.com/stackitcloud/terraform-provider-stackit/issues/1075)).
+Zeitablauf und leere Listen beweisen keinen Purge; erst die erfolgreiche native
+Folder-Löschung beendet den Rückbau. Ein bekannter HTTP-409-Konflikt mit verbleibenden
+Projekten wird als fehlgeschlagener nativer Versuch abgeglichen und danach einmal
+täglich mit neuem Plan wiederholt, höchstens acht Folder-Applies je Freigabe.
+Andere Fehler stoppen die Automatik und benachrichtigen den Freigebenden.
+Unterbrochener oder ungeklärter State benötigt immer eine menschliche Recovery-Prüfung.
+
+**Automatik beenden und manuell fortsetzen** widerruft weitere automatische
+Ausführungen. Bereits gestartete Löschungen können noch enden und ihren State
+speichern; abgeschlossene Löschungen sind nicht rückgängig zu machen. Manuelles
+Fortsetzen benötigt einen neuen Plan mit Freigabe. Pause/Abbruch, Generationswechsel,
+Berechtigungsverlust, Schlüsselrotation oder Änderungen am freigegebenen Umfang
+machen die Automatik ungültig. Erfolg und Fehler werden über die vorhandene Inbox
+und die persönliche E-Mail-Einstellung zum Thema `retirement` gemeldet.
+Aufbewahrungsfristen und Legal Holds werden nicht umgangen.
 
 ## State, Zugangsdaten und unterbrochene Ausführungen
 
-Migrationen 103–106 speichern Absicht, genaue State-/Folder-/Revisionsbindung,
+Migrationen 103–106 und 113 speichern Absicht, genaue State-/Folder-/Revisionsbindung,
 Besteller, Generationen, unveränderliche Ereignisse, verschlüsselte Snapshots,
 Kontrollfreigaben, HTTP-State-Verwahrung und eigene Rückbaujobs. Die Runtime darf
 diese Tabellen nicht direkt verändern. Eine kurze Transaktionssperre ordnet neue
@@ -107,7 +135,7 @@ und wird genau einmal verbraucht. Die bisherige
 Bestellerbindung der Application-Ausführung wird weder erweitert noch ausgeliehen.
 Migration 112 gibt verbrauchte Reserven erst nach genauer App-/Quellzuordnung,
 bestätigtem Prozessstopp und dauerhaftem Abschlussabgleich zur Bereinigung frei.
-Ungeklärte State-Recovery bleibt geschützt. Jede Zugangsdatenfreigabe prüft den real freigebenden Owner und seine Sitzung,
+Ungeklärte State-Recovery bleibt geschützt. Jede Zugangsdatenfreigabe prüft den real freigebenden Owner und seine Sitzung (oder die ausdrückliche automatische Delegation),
 Profil-/Schlüsselversion, Organisationszugriff, Generation sowie Quelle/Paket erneut.
 Native State-Zugriffe verwenden ein anwendungskontrolliertes HTTP-Backend mit
 Datenbanksperre pro Job. Plan-Jobs können keinen State schreiben. Ein nachgewiesen
@@ -253,6 +281,8 @@ Ausführung benötigt Plattformrolle und aktuellen Organisationsnachweis.
 | `POST /api/retirement-runner/output` | Begrenzten Fortschritt mit dem Runner-Zugang genau dieses Auftrags melden |
 | `POST /api/v1/retirements/:id/credential-project` | Projekt des Accounts im gewählten Profil ermitteln und prüfen; keine State-Übernahme oder Ausführung |
 | `POST /api/v1/retirements/:id/prepare` | Unabhängigen Zugang prüfen und State ausdrücklich übernehmen |
+| `GET` / `POST /api/v1/retirements/:id/automation` | Restumfang prüfen / ausdrückliche Gesamtfreigabe nach State-Übernahme erteilen |
+| `POST /api/v1/retirements/:id/automation/revoke` | Weitere automatische Ausführungen stoppen; Löschungen und Nachweise erhalten |
 | `POST /api/v1/retirements/:id/plans` | Nativer Plan mit gebundener Quelle für einen freigegebenen Scope |
 | `GET .../:id/jobs/:jobId/preview` | Genaue Ressourcenliste zur Löschung |
 | `POST .../:id/jobs/:jobId/apply` | Explizite Freigabe des gespeicherten Artefakts |

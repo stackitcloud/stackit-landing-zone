@@ -341,6 +341,27 @@ changed ownership, expired intent, unexpected effects or State/source change out
 the approved policy requires review. Never reuse the initial saved plan several days
 later merely because the retirement intent still exists.
 
+### Optional overall approval after verified preparation
+
+Keep manual per-phase Plan/Apply approval as the default. After the requester
+preparation window, independent credential verification and explicit State handover,
+the Platform Owner can instead approve **all remaining phases** once. This includes
+dependent Applications and bucket contents, then platform services/projects and final
+folders. It does not authorize an early deletion during the preparation window.
+
+The delegation binds remaining resource identities, State lineage, generation,
+organization, credential version and source/provider/input hashes, with a 30-day
+expiry. Each phase still needs a fresh native Plan and exact saved-artifact Apply.
+Workspace-role or credential changes, extra resources, pause/cancellation or an
+uncertain State stop execution; no login session is fabricated or extended.
+The first folder attempt follows seven days after successful project removal.
+Only a reconciled native child-project conflict permits daily fresh-Plan retries,
+up to eight folder attempts. Completion or required intervention is notified through
+the existing inbox and personal retirement-email preferences. Revocation stops further
+automatic execution without undoing deletions already started or completed.
+The [implementation guide](../landing-zone-configurator/docs/retirement.md) describes
+this opt-in path alongside manual execution; existing retirements remain manual.
+
 `COMPLETE` means all selected resources are removed or explicitly retained with a
 recorded surviving owner; no captured cleanup obligations remain unknown. Display
 workload teardown, project purge, folder cleanup and retained resources separately.

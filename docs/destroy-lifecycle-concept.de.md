@@ -385,6 +385,29 @@ Zuständigkeit, abgelaufener Auftrag, unerwartete Effekte oder nicht abgedeckte 
 Quellenänderungen verlangen erneute Prüfung. Der ursprüngliche gespeicherte Plan
 wird nicht Tage später wiederverwendet, nur weil der Rückbauauftrag noch besteht.
 
+### Optionale Gesamtfreigabe nach geprüfter Vorbereitung
+
+Die manuelle Plan/Apply-Freigabe je Phase bleibt Standard. Nach Vorbereitungsfenster,
+Prüfung des unabhängigen Zugangs und ausdrücklicher State-Übernahme kann der
+Platform Owner stattdessen **alle verbleibenden Phasen** einmalig freigeben:
+abhängige Applications einschließlich Bucket-Inhalten, danach Plattformdienste und
+Projekte sowie die abschließenden Folder. Eine vorzeitige Löschung während des
+Vorbereitungsfensters wird damit nicht genehmigt.
+
+Die Delegation bindet verbleibende Ressourcenidentitäten, State-Lineage, Generation,
+Organisation, Zugangsversion und Quell-/Provider-/Eingabeprüfsummen und gilt 30 Tage.
+Jede Phase benötigt weiterhin einen frischen nativen Plan und das Apply genau dieses
+Artefakts. Rollen- oder Zugangsänderungen, zusätzliche Ressourcen, Pause/Abbruch und
+ungeklärter State stoppen die Ausführung; keine Anmeldesitzung wird erfunden oder
+verlängert. Der erste Folder-Versuch folgt sieben Tage nach erfolgreicher
+Projektlöschung. Nur ein abgeglichener nativer Kindprojekt-Konflikt erlaubt tägliche
+Wiederholungen mit frischem Plan, höchstens acht Folder-Versuche. Abschluss oder
+Prüfbedarf werden über Inbox und persönliche Rückbau-E-Mail-Einstellung gemeldet.
+Widerruf stoppt weitere automatische Ausführungen, ohne bereits gestartete oder
+abgeschlossene Löschungen rückgängig zu machen. Die [Umsetzungsanleitung](../landing-zone-configurator/docs/retirement.de.md)
+beschreibt diesen optionalen Weg neben dem manuellen Ablauf; bestehende Rückbauten
+bleiben manuell.
+
 `COMPLETE` bedeutet: alle ausgewählten Ressourcen entfernt oder ausdrücklich mit
 verbliebenem Verantwortlichen aufbewahrt; keine erfasste Bereinigungspflicht ist
 noch ungeklärt. Workload-Abbau, Projekt-Purge, Ordnerbereinigung und Aufbewahrung

@@ -32,6 +32,7 @@ export const notificationKinds = [
   "retirement-announced",
   "retirement-cancelled",
   "retirement-completed",
+  "retirement-automation-failed",
 ] as const;
 export type NotificationKind = (typeof notificationKinds)[number];
 export const notificationSchema = z.strictObject({
@@ -71,6 +72,12 @@ const copy: Record<
     "Die angekündigte Stilllegung wurde abgebrochen. Prüfe den aktuellen Plattformstatus in der Anwendung.",
     "Retirement cancelled",
     "The announced retirement has been cancelled. Review the current platform status in the app.",
+  ],
+  "retirement-automation-failed": [
+    "Automatischer Rückbau angehalten",
+    "Der Rückbau benötigt deine Prüfung. Öffne den Rückbau in der Anwendung und prüfe die aktuelle Phase und OpenTofu-Ausgabe. Bereits ausgeführte Löschungen bleiben bestehen.",
+    "Automatic retirement stopped",
+    "Retirement needs your review. Open retirement in the app and review the current phase and OpenTofu output. Completed deletions remain in effect.",
   ],
   "retirement-completed": [
     "Rückbau abgeschlossen",

@@ -10,6 +10,7 @@ import { z } from "zod";
 import { t } from "../i18n";
 import { readPlanOutput } from "../plan-output";
 import type { Session } from "./Account";
+import { RetirementAutomationPanel } from "./RetirementAutomation";
 
 const previewSchema = z.object({
   id: z.uuid(),
@@ -116,6 +117,7 @@ export function RetirementExecutionPanel({
   readOnly?: boolean;
   paused?: boolean;
 }) {
+  const [automated, setAutomated] = useState(false);
   const [review, setReview] = useState<RetirementExecutionReview | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -436,6 +438,7 @@ export function RetirementExecutionPanel({
         const completed = status.jobs.find(
           (job) =>
             !paused &&
+            !automated &&
             job.operatorId === session.user.id &&
             job.generation === retirement.generation &&
             job.canInspect &&
@@ -551,6 +554,7 @@ export function RetirementExecutionPanel({
     session.user.id,
     readOnly,
     paused,
+    automated,
   ]);
   async function action(
     path: string,
@@ -707,6 +711,7 @@ export function RetirementExecutionPanel({
       )}
       {!historical &&
         !paused &&
+        !automated &&
         job.operation === "plan" &&
         job.generation === retirement.generation &&
         job.artifactSha256 &&
@@ -1099,6 +1104,15 @@ export function RetirementExecutionPanel({
   return (
     <div className="retirement-execution">
       {error && <p role="alert">{t(error)}</p>}
+      {!readOnly && review?.prepared && (
+        <RetirementAutomationPanel
+          key={identity}
+          retirement={retirement}
+          api={api}
+          onActive={setAutomated}
+          paused={paused}
+        />
+      )}
       {!review && !error && <p>{t("Rückbaustand wird geladen …")}</p>}
       {!readOnly && Date.parse(retirement.notBefore) > Date.now() && (
         <p>
@@ -1207,7 +1221,7 @@ export function RetirementExecutionPanel({
                     )}
                   </p>
                 )}
-              {scope.canPlan && !paused && (
+              {scope.canPlan && !paused && !automated && (
                 <div className="retirement-next-action">
                   <h5>{t("Nächster Schritt")}</h5>
                   <p>

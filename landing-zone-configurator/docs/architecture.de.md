@@ -118,6 +118,14 @@ gelöschte Versionsnummer erneut verwenden.
 
 <a id="technical-detail-reference"></a>
 
+Der Rückbau unterstützt manuelle Freigaben je Phase oder eine ausdrückliche
+Gesamtfreigabe **nach geprüfter Vorbereitung**. Die automatische Ausführung nutzt
+eine eigene dauerhafte, an Ressourcen und Quellen gebundene Delegation; sie erzeugt
+oder verlängert keine Benutzersitzung. Datenbank-Leases koordinieren Replikas.
+Jede Phase durchläuft weiterhin den vorhandenen nativen Plan/Apply-Broker samt
+State-Nachweisen. Projekt-Purge, Widerruf und Fehlermeldungen beschreibt die
+[Rückbauanleitung](retirement.de.md).
+
 ## Technische Detailreferenz
 
 Fuer die vollstaendigen Beziehungen, die separate CF Control Plane,

@@ -39,6 +39,7 @@ import { LocalPlanRunner } from "./plans/local.js";
 import { RunnerCleanup } from "./plans/runner-cleanup.js";
 import { RunnerPool, runnerPoolSize } from "./plans/runner-pool.js";
 import { Plans } from "./plans/service.js";
+import { RetirementAutomation } from "./retirements/automation.js";
 import { RetirementExecution } from "./retirements/execution.js";
 import { RetirementPreparation } from "./retirements/preparation.js";
 import { Retirements } from "./retirements/service.js";
@@ -51,6 +52,7 @@ if (process.env.LZC_DEVELOPMENT_AUTH === "true")
   throw new Error(
     "Development login is only available in the separate Ubuntu workstation starter",
   );
+let retirementAutomation: RetirementAutomation | undefined;
 let retirementExecution: RetirementExecution | undefined;
 let retirementPreparation: RetirementPreparation | undefined;
 let plans: Plans | undefined;
@@ -250,6 +252,7 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
       retirementRunner,
       origin,
     );
+    retirementAutomation = new RetirementAutomation(pool, retirementExecution);
   }
   await pool.query("SELECT id FROM lzc.credential_profiles LIMIT 0");
   await pool.query("SELECT id FROM lzc.configurations LIMIT 0");
@@ -357,6 +360,7 @@ const app = buildApp({
           new RetirementStartSource(pool, artifactCrypto, backends),
         ),
         ...(retirementExecution ? { retirementExecution } : {}),
+        ...(retirementAutomation ? { retirementAutomation } : {}),
         ...(retirementPreparation ? { retirementPreparation } : {}),
       }
     : {}),
@@ -432,6 +436,24 @@ const app = buildApp({
   ...(stackit ? { stackit } : {}),
   ...(credentials ? { credentials } : {}),
 });
+let automationMaintenance: Promise<void> | undefined;
+const automationTimer = retirementAutomation
+  ? setInterval(() => {
+      if (automationMaintenance) return;
+      automationMaintenance = retirementAutomation!
+        .tick()
+        .catch(() => {
+          app.log.warn(
+            { event: "retirement_automation_failed" },
+            "Retirement automation requires review",
+          );
+        })
+        .finally(() => {
+          automationMaintenance = undefined;
+        });
+    }, 15000)
+  : undefined;
+automationTimer?.unref();
 let notificationMaintenance: Promise<unknown> | undefined;
 const maintainNotifications = () => {
   if (notificationMaintenance || !pool) return;
@@ -517,6 +539,8 @@ const cleanupTimer = runnerCleanup
   : undefined;
 cleanupTimer?.unref();
 app.addHook("onClose", async () => {
+  clearInterval(automationTimer);
+  await automationMaintenance;
   clearInterval(notificationTimer);
   await notificationMaintenance;
   mailTransport?.close();

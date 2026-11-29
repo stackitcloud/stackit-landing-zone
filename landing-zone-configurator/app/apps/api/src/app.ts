@@ -49,6 +49,7 @@ import { type PlanRoutesServices, registerPlans } from "./plans/routes.js";
 import type { RunnerPool } from "./plans/runner-pool.js";
 import { registerRunnerPool } from "./plans/runner-pool-routes.js";
 
+import type { RetirementAutomation } from "./retirements/automation.js";
 import type { RetirementPreparation } from "./retirements/preparation.js";
 import {
   type RetirementExecutionRoutes,
@@ -61,6 +62,10 @@ export function buildApp(
   options: {
     webRoot?: string;
     retirementExecution?: RetirementExecutionRoutes;
+    retirementAutomation?: Pick<
+      RetirementAutomation,
+      "review" | "approve" | "revoke"
+    >;
     retirementPreparation?: Pick<
       RetirementPreparation,
       "prepare" | "homeProject"
@@ -149,6 +154,7 @@ export function buildApp(
       options.retirements,
       options.retirementExecution,
       options.retirementPreparation,
+      options.retirementAutomation,
     );
   if (options.retirementExecution)
     registerRetirementRunner(app, options.retirementExecution);

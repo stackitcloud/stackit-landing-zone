@@ -1,6 +1,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
+  type RetirementAutomationSnapshot,
   retirementApplyRequestSchema,
+  retirementAutomationSnapshotSchema,
   retirementExecutionReviewSchema,
   retirementOutputSchema,
   retirementPlanFailureCodeSchema,
@@ -31,7 +33,7 @@ import {
 import type { CredentialSecrets } from "../credentials/secrets.js";
 import type { PlanRunner } from "../plans/cloud-foundry.js";
 import { type ArtifactCrypto, canonicalBase64 } from "../plans/crypto.js";
-import { withTenant } from "../storage/database.js";
+import { type RetirementActor, withRetirementActor } from "./authority.js";
 import { retirementSourceInputs } from "./source-inputs.js";
 
 const fail = (code: string, status = 409) => new CredentialError(status, code);
@@ -96,6 +98,7 @@ const jobSchema = z.object({
   generation: z.coerce.number().int().positive(),
   operator_id: z.uuid(),
   issuer_session_id: z.uuid(),
+  automation_id: z.uuid().nullable().optional(),
   operation: z.enum(["plan", "apply"]),
   phase: z.enum([
     "private_workloads",
@@ -162,7 +165,8 @@ export class RetirementExecution {
     private readonly profiles: Pick<
       PostgresCredentialProfiles,
       "verifyForPreparation"
-    >,
+    > &
+      Partial<Pick<PostgresCredentialProfiles, "verifyDelegated">>,
     private readonly secrets: CredentialSecrets,
     private readonly cloud: Pick<
       StackitRetirementCloud,
@@ -246,12 +250,12 @@ export class RetirementExecution {
     );
   }
   private async context(
-    session: Session,
+    session: RetirementActor,
     id: string,
     generation: number,
     scope: string,
   ) {
-    return withTenant(this.pool, session, async (c) =>
+    return withRetirementActor(this.pool, session, async (c) =>
       contextSchema.parse(
         (
           await c.query(
@@ -263,18 +267,28 @@ export class RetirementExecution {
     );
   }
   private async credential(
-    session: Session,
+    session: RetirementActor,
     context: z.infer<typeof contextSchema>,
   ) {
     const grant = context.grant;
-    const check = await this.profiles.verifyForPreparation(
-      session,
-      grant.credential_profile_id,
-      context.organizationId,
-    );
     const secret = await this.secrets.get(session, grant.credential_profile_id);
+    const check =
+      "approvalId" in session
+        ? {
+            check: await this.profiles.verifyDelegated?.(
+              secret.key,
+              context.organizationId,
+            ),
+            version: secret.version,
+            keyId: secret.key.credentials.kid,
+          }
+        : await this.profiles.verifyForPreparation(
+            session,
+            grant.credential_profile_id,
+            context.organizationId,
+          );
     if (
-      check.check.status !== "passed" ||
+      check.check?.status !== "passed" ||
       check.check.organizationId !== context.organizationId ||
       check.version !== grant.credential_version ||
       check.keyId !== grant.credential_key_id ||
@@ -342,8 +356,115 @@ export class RetirementExecution {
       );
     return secret;
   }
-  async review(session: Session, id: string) {
-    return withTenant(this.pool, session, async (c) =>
+  async automationSnapshot(session: RetirementActor, id: string) {
+    const review = await this.review(session, id);
+    if (!review.prepared || review.scopes.every((s) => s.stage === "complete"))
+      throw fail("retirement_automation_not_ready");
+    const scopes = [];
+    let controlGrantId = "",
+      organizationId = "";
+    for (const scope of review.scopes.filter((s) => s.stage !== "complete")) {
+      const context = await this.context(
+        session,
+        id,
+        review.generation,
+        scope.id,
+      );
+      if (!("approvalId" in session)) await this.credential(session, context);
+      const { before, source } = this.opened(session, context);
+      controlGrantId = context.grant.id;
+      organizationId = context.organizationId;
+      const phases = scope.instanceId
+        ? ["remove_application" as const]
+        : (
+            [
+              "private_workloads",
+              "remove_projects",
+              "finalize_folders",
+            ] as const
+          ).slice(
+            [
+              "private_workloads",
+              "remove_projects",
+              "finalize_folders",
+            ].indexOf(scope.stage),
+          );
+      scopes.push({
+        id: scope.id,
+        name: scope.name,
+        instanceId: scope.instanceId,
+        stateVersion: scope.stateVersion,
+        stateSha256: context.scope.current_state_sha256,
+        lineage: before.lineage,
+        resources: before.resources,
+        phases: phases.map((phase) => {
+          const inputs = retirementSourceInputs(
+            source,
+            Boolean(scope.instanceId),
+            phase,
+          );
+          if (!this.runner.supportsRetirement?.(inputs.revision, phase))
+            throw fail("retirement_source_unavailable");
+          return {
+            phase,
+            sourceRevision: inputs.revision,
+            providerLockSha256: inputs.lock,
+            variablesSha256: retirementStateSha256(inputs.variables),
+          };
+        }),
+      });
+    }
+    return retirementAutomationSnapshotSchema.parse({
+      retirementId: id,
+      generation: review.generation,
+      organizationId,
+      controlGrantId,
+      scopes,
+    });
+  }
+  async assertAutomationScope(
+    session: RetirementActor,
+    snapshot: RetirementAutomationSnapshot,
+    scopeId: string,
+  ) {
+    const context = await this.context(
+      session,
+      snapshot.retirementId,
+      snapshot.generation,
+      scopeId,
+    );
+    const current = this.opened(session, context);
+    const approved = snapshot.scopes.find((s) => s.id === scopeId);
+    const phase = approved?.phases.find((p) => p.phase === context.scope.stage);
+    const inputs =
+      context.scope.stage === "complete"
+        ? null
+        : retirementSourceInputs(
+            current.source,
+            Boolean(context.scope.instance_id),
+            context.scope.stage,
+          );
+    if (
+      !approved ||
+      !phase ||
+      !inputs ||
+      context.grant.id !== snapshot.controlGrantId ||
+      context.organizationId !== snapshot.organizationId ||
+      current.before.lineage !== approved.lineage ||
+      inputs.revision !== phase.sourceRevision ||
+      inputs.lock !== phase.providerLockSha256 ||
+      retirementStateSha256(inputs.variables) !== phase.variablesSha256 ||
+      current.before.resources.some(
+        (resource) =>
+          !approved.resources.some(
+            (r) => retirementStateSha256(r) === retirementStateSha256(resource),
+          ),
+      )
+    )
+      throw fail("retirement_automation_scope_changed");
+  }
+  async review(session: RetirementActor, id: string) {
+    return withRetirementActor(this.pool, session, async (c) =>
       retirementExecutionReviewSchema.parse(
         (
           await c.query(
@@ -354,8 +475,8 @@ export class RetirementExecution {
       ),
     );
   }
-  private async job(session: Session, id: string, jobId: string) {
-    return withTenant(this.pool, session, async (c) =>
+  private async job(session: RetirementActor, id: string, jobId: string) {
+    return withRetirementActor(this.pool, session, async (c) =>
       jobSchema.parse(
         (
           await c.query(
@@ -366,14 +487,19 @@ export class RetirementExecution {
       ),
     );
   }
-  async plan(session: Session, id: string, raw: unknown) {
+  async plan(session: RetirementActor, id: string, raw: unknown) {
     const request = retirementPlanRequestSchema.parse(raw);
     return this.start(
       session,
       await this.context(session, id, request.generation, request.scopeId),
     );
   }
-  async apply(session: Session, id: string, jobId: string, raw: unknown) {
+  async apply(
+    session: RetirementActor,
+    id: string,
+    jobId: string,
+    raw: unknown,
+  ) {
     const request = retirementApplyRequestSchema.parse(raw),
       saved = await this.job(session, id, jobId);
     if (
@@ -407,7 +533,7 @@ export class RetirementExecution {
     );
   }
   private async start(
-    session: Session,
+    session: RetirementActor,
     context: z.infer<typeof contextSchema>,
     saved?: z.infer<typeof jobSchema>,
   ) {
@@ -453,6 +579,7 @@ export class RetirementExecution {
       operation: undefined,
       grantId: context.grant.id,
       stateVersion: scope.state_version,
+      ...("approvalId" in session ? { automationId: session.approvalId } : {}),
     });
     const cipher = this.crypto.encrypt(
       Buffer.from(JSON.stringify(input)),
@@ -460,7 +587,7 @@ export class RetirementExecution {
       context.retirementId,
       `retirement-job:${id}:input`,
     );
-    await withTenant(this.pool, session, (c) =>
+    await withRetirementActor(this.pool, session, (c) =>
       c.query(
         "SELECT lzc_auth.retirement_start_job($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)",
         [
@@ -484,17 +611,20 @@ export class RetirementExecution {
     );
     void this.runner
       .start(id, ticket, this.origin, async (app, pack) => {
-        await withTenant(this.pool, session, (c) =>
-          c.query("SELECT lzc_auth.retirement_record_dispatch($1,$2,$3,$4)", [
-            session.id,
-            id,
-            app,
-            pack,
-          ]),
+        await withRetirementActor(
+          this.pool,
+          { ...session, runnerTicket: tokenHash(ticket) },
+          (c) =>
+            c.query("SELECT lzc_auth.retirement_record_dispatch($1,$2,$3,$4)", [
+              session.id,
+              id,
+              app,
+              pack,
+            ]),
         );
       })
       .catch(async () => {
-        await withTenant(this.pool, session, (c) =>
+        await withRetirementActor(this.pool, session, (c) =>
           c.query("SELECT lzc_auth.retirement_dispatch_failed($1)", [id]),
         );
       })
@@ -514,12 +644,13 @@ export class RetirementExecution {
     const identity = {
       tenantId: z.uuid().parse(row.tenant_id),
       userId: z.uuid().parse(row.operator_id),
+      runnerTicket: tokenHash(ticket),
     };
     return { identity, id: z.uuid().parse(row.id) };
   }
   private async resolve(ticket: string, recovery = false) {
     const { identity, id } = await this.ticketIdentity(ticket, recovery);
-    const context = await withTenant(this.pool, identity, async (c) =>
+    const context = await withRetirementActor(this.pool, identity, async (c) =>
       runnerContextSchema.parse(
         (
           await c.query(
@@ -534,18 +665,24 @@ export class RetirementExecution {
   async input(ticket: string) {
     const { identity, context } = await this.resolve(ticket),
       { job } = context;
-    await withTenant(this.pool, identity, (c) =>
+    await withRetirementActor(this.pool, identity, (c) =>
       c.query("SELECT lzc_auth.retirement_claim_input($1)", [job.id]),
     );
     // Capability resolves the real approving operator and stored issuer session; it creates no user session or organization proof.
-    const session: Session = {
-      ...identity,
-      id: job.issuer_session_id,
-      githubId: "",
-      login: "",
-      csrfToken: "",
-      expiresAt: job.expires_at,
-    };
+    const session: RetirementActor = job.automation_id
+      ? {
+          ...identity,
+          id: job.automation_id,
+          approvalId: job.automation_id,
+        }
+      : {
+          ...identity,
+          id: job.issuer_session_id,
+          githubId: "",
+          login: "",
+          csrfToken: "",
+          expiresAt: job.expires_at,
+        };
     const secret = await this.credential(session, {
       retirementId: job.retirement_id,
       generation: job.generation,
@@ -585,7 +722,7 @@ export class RetirementExecution {
         sha256: saved.artifact_sha256,
       };
     }
-    return withTenant(this.pool, identity, async (c) => {
+    return withRetirementActor(this.pool, identity, async (c) => {
       await c.query("SELECT lzc_auth.retirement_assert_release($1)", [job.id]);
       return retirementWorkerInputSchema.parse({
         ...input,
@@ -603,7 +740,7 @@ export class RetirementExecution {
   }
   async stage(ticket: string, stage: string) {
     const { identity, context } = await this.resolve(ticket);
-    await withTenant(this.pool, identity, (c) =>
+    await withRetirementActor(this.pool, identity, (c) =>
       c.query("SELECT lzc_auth.retirement_stage($1,$2)", [
         context.job.id,
         z
@@ -615,7 +752,7 @@ export class RetirementExecution {
   async output(ticket: string, raw: unknown) {
     const { identity, id } = await this.ticketIdentity(ticket);
     const output = retirementOutputSchema.parse(raw);
-    await withTenant(this.pool, identity, (c) =>
+    await withRetirementActor(this.pool, identity, (c) =>
       c.query("SELECT lzc_auth.retirement_store_output($1,$2,$3)", [
         id,
         output.text,
@@ -624,7 +761,7 @@ export class RetirementExecution {
     );
   }
   private async readJobOutput(session: Session, id: string, jobId: string) {
-    const output = await withTenant(
+    const output = await withRetirementActor(
       this.pool,
       session,
       async (c) =>
@@ -700,7 +837,7 @@ export class RetirementExecution {
         retirementStateSha256(request.projection)
     )
       throw fail("retirement_artifact_changed");
-    await withTenant(this.pool, identity, (c) =>
+    await withRetirementActor(this.pool, identity, (c) =>
       c.query("SELECT lzc_auth.retirement_save_artifact($1,$2,$3,$4,$5)", [
         job.id,
         this.crypto.encrypt(
@@ -763,7 +900,7 @@ export class RetirementExecution {
         `retirement-state:${job.scope_id}`,
       );
     }
-    const state = await withTenant(
+    const state = await withRetirementActor(
       this.pool,
       identity,
       async (c) =>
@@ -837,7 +974,7 @@ export class RetirementExecution {
         throw fail("retirement_apply_receipt_incomplete");
     } else if (job.operation === "apply" && request.status === "succeeded")
       throw fail("retirement_apply_receipt_incomplete");
-    await withTenant(this.pool, identity, (c) =>
+    await withRetirementActor(this.pool, identity, (c) =>
       c.query("SELECT lzc_auth.retirement_store_result($1,$2,$3)", [
         job.id,
         request.status,
@@ -886,7 +1023,7 @@ export class RetirementExecution {
         throw fail("retirement_state_changed");
       return { accepted: true };
     }
-    await withTenant(this.pool, identity, (c) =>
+    await withRetirementActor(this.pool, identity, (c) =>
       c.query("SELECT lzc_auth.retirement_store_recovery($1,$2)", [
         job.id,
         this.crypto.encrypt(
@@ -954,7 +1091,7 @@ export class RetirementExecution {
       `retirement-job:${job.id}:recovery`,
     );
     if (sha(data) !== input.sha256) throw fail("retirement_state_changed");
-    const context = await withTenant(this.pool, session, async (c) =>
+    const context = await withRetirementActor(this.pool, session, async (c) =>
       runnerContextSchema.parse(
         (
           await c.query(
@@ -997,7 +1134,7 @@ export class RetirementExecution {
       retirementStateSha256(state) !== retirementStateSha256(current)
     )
       throw fail("retirement_state_changed");
-    await withTenant(this.pool, session, (c) =>
+    await withRetirementActor(this.pool, session, (c) =>
       c.query(
         "SELECT lzc_auth.retirement_adopt_recovery($1,$2,$3,$4,$5,$6,$7)",
         [
@@ -1018,7 +1155,7 @@ export class RetirementExecution {
     );
     return this.review(session, id);
   }
-  async preview(session: Session, id: string, jobId: string) {
+  async preview(session: RetirementActor, id: string, jobId: string) {
     const job = await this.job(session, id, jobId);
     if (!job.projection) throw fail("retirement_plan_unavailable");
     const input = this.template(session, job);
@@ -1035,7 +1172,7 @@ export class RetirementExecution {
     };
   }
   async inspect(
-    session: Session,
+    session: RetirementActor,
     id: string,
     jobId: string,
     generation: number,
@@ -1043,6 +1180,8 @@ export class RetirementExecution {
     const review = await this.review(session, id);
     if (review.generation !== generation) throw fail("retirement_changed");
     const job = await this.job(session, id, jobId);
+    if (job.stopped_at && ["succeeded", "failed"].includes(job.status))
+      return review;
     if (!job.runner_app_id || !job.runner_package_id)
       throw fail("retirement_runner_not_stopped");
     const result = job.result === null ? null : resultSchema.parse(job.result);
@@ -1066,7 +1205,7 @@ export class RetirementExecution {
       );
     }
     if (!stopped) throw fail("retirement_runner_not_stopped");
-    await withTenant(this.pool, session, (c) =>
+    await withRetirementActor(this.pool, session, (c) =>
       c.query("SELECT lzc_auth.retirement_confirm_stopped($1,$2,$3,$4)", [
         session.id,
         job.id,
@@ -1075,7 +1214,7 @@ export class RetirementExecution {
       ]),
     );
     if (!job.native_status) {
-      await withTenant(this.pool, session, (c) =>
+      await withRetirementActor(this.pool, session, (c) =>
         c.query("SELECT lzc_auth.retirement_close_inert_job($1,$2)", [
           session.id,
           job.id,
@@ -1090,7 +1229,7 @@ export class RetirementExecution {
     if (job.operation === "apply") {
       if (!result.stateSha256) throw fail("retirement_reconciliation_required");
       // Re-read authoritative State after the actual process has stopped, not only its callback.
-      const context = await withTenant(this.pool, session, async (c) =>
+      const context = await withRetirementActor(this.pool, session, async (c) =>
         runnerContextSchema.parse(
           (
             await c.query(
@@ -1159,7 +1298,7 @@ export class RetirementExecution {
           job.phase === "finalize_folders" &&
           result.errorCode === "retirement_folder_purge_pending";
     }
-    await withTenant(this.pool, session, (c) =>
+    await withRetirementActor(this.pool, session, (c) =>
       c.query("SELECT lzc_auth.retirement_close_job($1,$2,$3,$4)", [
         session.id,
         job.id,

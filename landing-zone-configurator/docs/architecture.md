@@ -109,6 +109,13 @@ including tombstoned orders. Only unused retired versions can leave the archive.
 Publication documents, version numbers, deletion receipts, orders and State bindings
 remain immutable; a new publication cannot reuse a deleted version number.
 
+Retirement supports manual per-phase approval or an explicit overall approval
+**after verified preparation**. Automatic execution uses a separate durable,
+resource/source-bound delegation, never a fabricated or extended user session.
+Database leases coordinate replicas; every phase still runs through the existing
+native Plan/Apply broker and State receipts. Project purge waits, revocation and
+failure notices are described in the [retirement guide](retirement.md).
+
 <a id="technische-detailreferenz"></a>
 ## Technical detail reference
 
