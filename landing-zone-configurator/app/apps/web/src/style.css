@@ -2734,6 +2734,10 @@ button.template-node:hover {
   align-items: flex-start;
 }
 .retirement-automation input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
   flex: 0 0 auto;
   margin-top: 0.25rem;
 }

@@ -1870,6 +1870,15 @@ test("offers manual retirement by default and requires explicit overall approval
     }),
   ).toBeChecked();
   expect(approvals).toBe(0);
+  const choiceBounds = await panel.getByRole("radio").first().boundingBox();
+  expect(choiceBounds?.width).toBeLessThan(30);
+  expect(
+    await panel
+      .getByRole("radio")
+      .first()
+      .locator("..")
+      .evaluate((node) => node.getBoundingClientRect().height),
+  ).toBeLessThan(120);
   await panel
     .getByRole("radio", {
       name: "Automatically – approve all remaining phases once",
