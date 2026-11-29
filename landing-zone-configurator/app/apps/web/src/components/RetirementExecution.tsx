@@ -702,7 +702,7 @@ export function RetirementExecutionPanel({
           )}
         </p>
       )}
-      {job.errorCode === "retirement_folder_purge_pending" && (
+      {job.errorCode === "retirement_folder_purge_pending" && !automated && (
         <p>
           {t(
             "STACKIT hat die Folder-Löschung noch nicht zugelassen. Die fehlgeschlagene Ausführung bleibt dokumentiert. Prüfe den Status später und erstelle einen neuen Folder-Plan.",
