@@ -1717,3 +1717,202 @@ test("requires explicit bucket-content approval in the existing retirement Apply
       confirmBucketContentsDeletion: true,
     });
 });
+
+test("offers manual retirement by default and requires explicit overall approval before automation", async ({
+  page,
+}, info) => {
+  await page.clock.install();
+  await mockEmptyApplicationLists(page);
+  await page.route("**/auth/status", (route) =>
+    route.fulfill({
+      json: { stackit: true, github: false, primary: "stackit" },
+    }),
+  );
+  await page.route("**/api/v1/session", (route) =>
+    route.fulfill({
+      json: {
+        user: { id: user, login: "owner@example.test" },
+        tenant: {
+          id: tenant,
+          name: "Company",
+          kind: "organisation",
+          roles: ["platform-engineer"],
+          manageMembers: true,
+        },
+        csrfToken: "retirement-csrf",
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+        stackitVerified: true,
+      },
+    }),
+  );
+  const scopeId = "66666666-6666-4666-8666-666666666666",
+    org = "44444444-4444-4444-8444-444444444444",
+    hash = "a".repeat(64);
+  const retirement = {
+    id,
+    name: "Company platform",
+    stateKey,
+    organizationId: org,
+    createdBy: user,
+    reason: "Pilot completed",
+    notBefore: new Date(Date.now() - 60000).toISOString(),
+    createdAt: new Date().toISOString(),
+    phase: "PREPARED",
+    generation: 1,
+    applications: [],
+    blockers: [],
+  };
+  let approval: Record<string, unknown> | null = null;
+  let approvals = 0;
+  let reviewedHash = hash;
+  await page.route("**/api/v1/retirements**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/automation/revoke")) {
+      approval = { ...approval, status: "revoked" };
+    } else if (
+      path.endsWith("/automation") &&
+      route.request().method() === "POST"
+    ) {
+      const body = route.request().postDataJSON();
+      expect(body).toMatchObject({
+        snapshotSha256: reviewedHash,
+        confirmAutomaticRetirement: true,
+        confirmDestroyResources: true,
+        confirmDataRetentionReviewed: true,
+        confirmBucketContentsDeletion: true,
+      });
+      expect(route.request().headers()["x-lzc-csrf"]).toBe("retirement-csrf");
+      approvals++;
+      approval = {
+        id: "99999999-9999-4999-8999-999999999999",
+        status: "waiting",
+        approvedAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(),
+        nextAttemptAt: new Date(Date.now() + 7 * 86400000).toISOString(),
+        purgeAttempts: 0,
+        errorCode: null,
+        currentJobId: null,
+      };
+    }
+    if (path.includes("/automation"))
+      return route.fulfill({
+        json: {
+          approval,
+          snapshot:
+            approval?.status === "waiting"
+              ? null
+              : {
+                  retirementId: id,
+                  generation: 1,
+                  organizationId: org,
+                  controlGrantId: "88888888-8888-4888-8888-888888888888",
+                  scopes: [
+                    {
+                      id: scopeId,
+                      name: "Company platform",
+                      instanceId: null,
+                      stateVersion: "1",
+                      stateSha256: hash,
+                      lineage: id,
+                      resources: [
+                        {
+                          address:
+                            'module.governance.stackit_resourcemanager_folder.this["platform"]',
+                          type: "stackit_resourcemanager_folder",
+                          provider:
+                            'provider["registry.opentofu.org/stackitcloud/stackit"]',
+                          id: org,
+                          selectors: {},
+                        },
+                      ],
+                      phases: [
+                        {
+                          phase: "finalize_folders",
+                          sourceRevision: "a".repeat(40),
+                          providerLockSha256: hash,
+                          variablesSha256: hash,
+                        },
+                      ],
+                    },
+                  ],
+                },
+          snapshotSha256: approval?.status === "waiting" ? null : reviewedHash,
+        },
+      });
+    if (path.endsWith("/execution"))
+      return route.fulfill({
+        json: {
+          retirementId: id,
+          generation: 1,
+          hasHandoff: true,
+          prepared: true,
+          canPrepare: false,
+          scopes: [
+            {
+              id: scopeId,
+              name: "Company platform",
+              instanceId: null,
+              stage: "finalize_folders",
+              stateVersion: "1",
+              canPlan: true,
+            },
+          ],
+          jobs: [],
+        },
+      });
+    return route.fulfill({
+      json: path.endsWith("/candidates") ? [] : [retirement],
+    });
+  });
+  await page.goto("/deployments/retire");
+  const panel = page.getByRole("region", { name: "Retirement method" });
+  await expect(
+    panel.getByRole("radio", {
+      name: "Manually – review and approve each phase",
+    }),
+  ).toBeChecked();
+  expect(approvals).toBe(0);
+  const choiceBounds = await panel.getByRole("radio").first().boundingBox();
+  expect(choiceBounds?.width).toBeLessThan(30);
+  expect(
+    await panel
+      .getByRole("radio")
+      .first()
+      .locator("..")
+      .evaluate((node) => node.getBoundingClientRect().height),
+  ).toBeLessThan(120);
+  await panel
+    .getByRole("radio", {
+      name: "Automatically – approve all remaining phases once",
+    })
+    .check();
+  const start = panel.getByRole("button", {
+    name: "Start automatic retirement of all remaining resources",
+  });
+  await expect(start).toBeDisabled();
+  for (const checkbox of await panel.getByRole("checkbox").all())
+    await checkbox.check();
+  reviewedHash = "b".repeat(64);
+  await page.clock.fastForward(16000);
+  await expect(start).toBeDisabled();
+  for (const checkbox of await panel.getByRole("checkbox").all())
+    await checkbox.check();
+  await page.screenshot({
+    path: info.outputPath("retirement-automatic-approval.png"),
+    fullPage: true,
+  });
+  await start.click();
+  await expect(
+    panel.getByText("Waiting for permanent project deletion", { exact: true }),
+  ).toBeVisible();
+  expect(approvals).toBe(1);
+  await expect(
+    page.getByRole("button", { name: "Create retirement plan", exact: true }),
+  ).toHaveCount(0);
+  await panel
+    .getByRole("button", { name: "Stop automation and continue manually" })
+    .click();
+  await expect(
+    panel.getByText("Automation stopped – continue manually", { exact: true }),
+  ).toBeVisible();
+});

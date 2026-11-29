@@ -1,4 +1,45 @@
 export const englishMessages: Record<string, string> = {
+  Rückbauverfahren: "Retirement method",
+  "Automatischer Rückbau läuft": "Automatic retirement in progress",
+  "Rückbauplan wird erstellt": "Preparing retirement plan",
+  "Rückbau wird ausgeführt": "Executing retirement",
+  "Warten auf endgültige Projektlöschung":
+    "Waiting for permanent project deletion",
+  "Automatischer Rückbau abgeschlossen": "Automatic retirement completed",
+  "Automatischer Rückbau benötigt deine Prüfung":
+    "Automatic retirement needs your review",
+  "Automatik beendet – manuell fortsetzen":
+    "Automation stopped – continue manually",
+  "Die Automatik konnte nicht geladen oder geändert werden. Aktualisiere den Status und prüfe die Freigabe erneut.":
+    "Automation could not be loaded or changed. Refresh the status and review the approval again.",
+  "Nächste Prüfung": "Next check",
+  "Die App erstellt vor jeder Löschphase einen neuen Plan. Ordner werden erst nach der technischen Wartezeit erneut geprüft. Bei ungeklärten Fehlern hält die Automatik an und benachrichtigt dich.":
+    "The app creates a fresh plan before each deletion phase. Folders are checked after the technical waiting period. Automation stops and notifies you if an error needs review.",
+  "Automatik beenden und manuell fortsetzen":
+    "Stop automation and continue manually",
+  "Bereits gestartete Löschungen können noch abgeschlossen werden. Ausgeführte Löschungen werden nicht rückgängig gemacht.":
+    "Deletions already started may still complete. Completed deletions are not undone.",
+  "Prüfe die aktuelle Phase und OpenTofu-Ausgabe. Ein ungeklärter State benötigt eine manuelle Wiederherstellungsprüfung.":
+    "Review the current phase and OpenTofu output. An unresolved state requires a manual recovery review.",
+  "Wie möchtest du den Rückbau fortsetzen?":
+    "How would you like to continue retirement?",
+  "Manuell – jede Phase einzeln prüfen und freigeben":
+    "Manually – review and approve each phase",
+  "Automatisch – alle verbleibenden Phasen einmalig freigeben":
+    "Automatically – approve all remaining phases once",
+  "Die Gesamtfreigabe umfasst nur den jetzt geprüften Bestand einschließlich abhängiger Application Landing Zones. Bei Änderungen am Umfang, Zugang oder an der Quellversion hält die App an. Die Freigabe gilt 30 Tage und kann widerrufen werden.":
+    "Overall approval covers only the inventory reviewed now, including dependent Application Landing Zones. The app stops if the scope, credentials or source version changes. Approval lasts 30 days and can be revoked.",
+  "verbleibende Ressourcen": "remaining resources",
+  "Genehmigten Löschumfang anzeigen": "Show approved deletion scope",
+  "Ich genehmige den automatischen Rückbau aller aufgeführten Ressourcen und Projekte einschließlich der abschließenden Ordnerlöschung.":
+    "I approve automatic retirement of all listed resources and projects, including final folder deletion.",
+  "Erforderliche Daten wurden gesichert und Aufbewahrungsanforderungen geprüft.":
+    "Required data has been backed up and retention requirements reviewed.",
+  "Ich genehmige die dauerhafte Löschung sämtlicher Inhalte und Versionen der aufgeführten Buckets. Geschützte Inhalte werden nicht entsperrt.":
+    "I approve permanent deletion of all contents and versions in the listed buckets. Protected contents will not be unlocked.",
+  "Gesamten Rückbau automatisch starten":
+    "Start automatic retirement of all remaining resources",
+
   "Ein früherer Lauf ist noch ungeklärt. Prüfe seinen Abschluss, um den Rückbau fortzusetzen.":
     "A previous run is unresolved. Check its completion to continue retirement.",
   "Schritt abgeschlossen": "Completed",

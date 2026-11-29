@@ -10,6 +10,7 @@ import {
 import type { Session } from "../auth/store.js";
 import { CredentialError } from "../credentials/profiles.js";
 import { sendPlanOutput } from "../plans/output-stream.js";
+import type { RetirementAutomation } from "./automation.js";
 import type { RetirementExecution } from "./execution.js";
 import type { RetirementPreparation } from "./preparation.js";
 import type { Retirements } from "./service.js";
@@ -39,6 +40,7 @@ export function registerRetirements(
   retirements: Pick<Retirements, "list" | "start" | "change" | "candidates">,
   execution?: RetirementExecutionRoutes,
   preparation?: Pick<RetirementPreparation, "prepare" | "homeProject">,
+  automation?: Pick<RetirementAutomation, "review" | "approve" | "revoke">,
 ) {
   const sessions = new WeakMap<FastifyRequest, Session>();
   const outputStreams = new Map<string, number>();
@@ -88,6 +90,27 @@ export function registerRetirements(
         z
           .object({ id: z.uuid(), jobId: z.uuid().optional() })
           .parse(request.params);
+      if (automation) {
+        routes.get("/api/v1/retirements/:id/automation", (request) =>
+          automation.review(sessions.get(request)!, params(request).id),
+        );
+        routes.post(
+          "/api/v1/retirements/:id/automation",
+          { bodyLimit: 4096 },
+          (request) =>
+            automation.approve(
+              sessions.get(request)!,
+              params(request).id,
+              request.body,
+            ),
+        );
+        routes.post(
+          "/api/v1/retirements/:id/automation/revoke",
+          { bodyLimit: 4096 },
+          (request) =>
+            automation.revoke(sessions.get(request)!, params(request).id),
+        );
+      }
       routes.get("/api/v1/retirements/:id/execution", async (request) =>
         execution.review(sessions.get(request)!, params(request).id),
       );

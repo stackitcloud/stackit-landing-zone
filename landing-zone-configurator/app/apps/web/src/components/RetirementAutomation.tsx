@@ -1,0 +1,258 @@
+import {
+  type Retirement,
+  retirementAutomationReviewSchema,
+} from "@lzc/contracts";
+import { useEffect, useState } from "react";
+import type { z } from "zod";
+import { t } from "../i18n";
+
+type Review = z.infer<typeof retirementAutomationReviewSchema>;
+const labels: Record<string, string> = {
+  scheduled: "Automatischer Rückbau läuft",
+  planning: "Rückbauplan wird erstellt",
+  applying: "Rückbau wird ausgeführt",
+  waiting: "Warten auf endgültige Projektlöschung",
+  completed: "Automatischer Rückbau abgeschlossen",
+  failed: "Automatischer Rückbau benötigt deine Prüfung",
+  revoked: "Automatik beendet – manuell fortsetzen",
+};
+export function RetirementAutomationPanel({
+  retirement,
+  api,
+  onActive,
+  paused,
+}: {
+  retirement: Retirement;
+  api: (path: string, body?: unknown, signal?: AbortSignal) => Promise<unknown>;
+  onActive: (active: boolean) => void;
+  paused: boolean;
+}) {
+  const [review, setReview] = useState<Review | null>(null);
+  const [selected, setSelected] = useState(false);
+  const [confirm, setConfirm] = useState([false, false, false]);
+  const [confirmedSnapshot, setConfirmedSnapshot] = useState<string | null>(
+    null,
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const base = `/api/v1/retirements/${retirement.id}/automation`;
+  const confirmCurrent = confirmedSnapshot === review?.snapshotSha256;
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = async () => {
+      try {
+        const value = retirementAutomationReviewSchema.parse(
+          await api(base, undefined, controller.signal),
+        );
+        if (controller.signal.aborted) return;
+        setReview(value);
+        onActive(
+          Boolean(
+            value.approval &&
+              ["scheduled", "planning", "applying", "waiting"].includes(
+                value.approval.status,
+              ),
+          ),
+        );
+        setError(false);
+      } catch {
+        if (!controller.signal.aborted) setError(true);
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(refresh, 15000);
+      }
+    };
+    void refresh();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      onActive(false);
+    };
+  }, [api, base, onActive]);
+  async function action(revoke: boolean) {
+    if (!review) return;
+    setBusy(true);
+    setError(false);
+    try {
+      const value = retirementAutomationReviewSchema.parse(
+        await api(
+          revoke ? `${base}/revoke` : base,
+          revoke
+            ? {}
+            : {
+                generation: retirement.generation,
+                snapshotSha256: review.snapshotSha256,
+                confirmAutomaticRetirement: true,
+                confirmDestroyResources: true,
+                confirmDataRetentionReviewed: true,
+                confirmBucketContentsDeletion: true,
+              },
+        ),
+      );
+      setReview(value);
+      onActive(
+        Boolean(
+          value.approval &&
+            ["scheduled", "planning", "applying", "waiting"].includes(
+              value.approval.status,
+            ),
+        ),
+      );
+      setConfirm([false, false, false]);
+      setSelected(false);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const approval = review?.approval;
+  const active =
+    approval &&
+    ["scheduled", "planning", "applying", "waiting"].includes(approval.status);
+  return (
+    <section
+      className="retirement-automation"
+      aria-label={t("Rückbauverfahren")}
+    >
+      <h3>{t("Rückbauverfahren")}</h3>
+      {error && (
+        <p role="alert">
+          {t(
+            "Die Automatik konnte nicht geladen oder geändert werden. Aktualisiere den Status und prüfe die Freigabe erneut.",
+          )}
+        </p>
+      )}
+      {approval && (
+        <div role="status">
+          <strong>{t(labels[approval.status])}</strong>
+          {active && (
+            <>
+              <p>
+                {t("Nächste Prüfung")}:{" "}
+                {new Date(approval.nextAttemptAt).toLocaleString()}
+              </p>
+              <p>
+                {t("Freigabe gültig bis")}:{" "}
+                {new Date(approval.expiresAt).toLocaleString()}
+              </p>
+              <p>
+                {t(
+                  "Die App erstellt vor jeder Löschphase einen neuen Plan. Ordner werden erst nach der technischen Wartezeit erneut geprüft. Bei ungeklärten Fehlern hält die Automatik an und benachrichtigt dich.",
+                )}
+              </p>
+              <button
+                type="button"
+                className="button secondary"
+                disabled={busy}
+                onClick={() => void action(true)}
+              >
+                {t("Automatik beenden und manuell fortsetzen")}
+              </button>
+              <p>
+                {t(
+                  "Bereits gestartete Löschungen können noch abgeschlossen werden. Ausgeführte Löschungen werden nicht rückgängig gemacht.",
+                )}
+              </p>
+            </>
+          )}
+          {approval.status === "failed" && (
+            <p>
+              {t(
+                "Prüfe die aktuelle Phase und OpenTofu-Ausgabe. Ein ungeklärter State benötigt eine manuelle Wiederherstellungsprüfung.",
+              )}
+            </p>
+          )}
+        </div>
+      )}
+      {!active && review?.snapshot && !paused && (
+        <>
+          <fieldset disabled={busy}>
+            <legend>{t("Wie möchtest du den Rückbau fortsetzen?")}</legend>
+            <label>
+              <input
+                type="radio"
+                name={`mode-${retirement.id}`}
+                checked={!selected}
+                onChange={() => setSelected(false)}
+              />
+              {t("Manuell – jede Phase einzeln prüfen und freigeben")}
+            </label>
+            <label>
+              <input
+                type="radio"
+                name={`mode-${retirement.id}`}
+                checked={selected}
+                onChange={() => setSelected(true)}
+              />
+              {t("Automatisch – alle verbleibenden Phasen einmalig freigeben")}
+            </label>
+          </fieldset>
+          {selected && (
+            <>
+              <p>
+                {t(
+                  "Die Gesamtfreigabe umfasst nur den jetzt geprüften Bestand einschließlich abhängiger Application Landing Zones. Bei Änderungen am Umfang, Zugang oder an der Quellversion hält die App an. Die Freigabe gilt 30 Tage und kann widerrufen werden.",
+                )}
+              </p>
+              <ul>
+                {review.snapshot.scopes.map((scope) => (
+                  <li key={scope.id}>
+                    {scope.name}: {scope.resources.length}{" "}
+                    {t("verbleibende Ressourcen")}
+                  </li>
+                ))}
+              </ul>
+              <details>
+                <summary>{t("Genehmigten Löschumfang anzeigen")}</summary>
+                {review.snapshot.scopes.map((scope) => (
+                  <div key={scope.id}>
+                    <h4>{scope.name}</h4>
+                    <ul>
+                      {scope.resources.map((resource) => (
+                        <li key={resource.address}>
+                          <code>{resource.address}</code>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </details>
+              {[
+                "Ich genehmige den automatischen Rückbau aller aufgeführten Ressourcen und Projekte einschließlich der abschließenden Ordnerlöschung.",
+                "Erforderliche Daten wurden gesichert und Aufbewahrungsanforderungen geprüft.",
+                "Ich genehmige die dauerhafte Löschung sämtlicher Inhalte und Versionen der aufgeführten Buckets. Geschützte Inhalte werden nicht entsperrt.",
+              ].map((label, index) => (
+                <label key={label}>
+                  <input
+                    type="checkbox"
+                    checked={confirmCurrent && confirm[index]}
+                    disabled={busy}
+                    onChange={(event) => {
+                      setConfirmedSnapshot(review.snapshotSha256);
+                      setConfirm((values) =>
+                        (confirmCurrent ? values : [false, false, false]).map(
+                          (value, i) =>
+                            i === index ? event.target.checked : value,
+                        ),
+                      );
+                    }}
+                  />
+                  {t(label)}
+                </label>
+              ))}
+              <button
+                type="button"
+                className="button danger"
+                disabled={busy || !confirmCurrent || !confirm.every(Boolean)}
+                onClick={() => void action(false)}
+              >
+                {t("Gesamten Rückbau automatisch starten")}
+              </button>
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

@@ -19,6 +19,7 @@ import { PostgresAuthStore, type Session } from "../apps/api/src/auth/store.js";
 import { Configurations } from "../apps/api/src/configurations/service.js";
 import { Backends } from "../apps/api/src/deployments/backends.js";
 import { ArtifactCrypto } from "../apps/api/src/plans/crypto.js";
+import { RetirementAutomation } from "../apps/api/src/retirements/automation.js";
 import { RetirementCapture } from "../apps/api/src/retirements/capture.js";
 import { RetirementExecution } from "../apps/api/src/retirements/execution.js";
 import { RetirementPreparation } from "../apps/api/src/retirements/preparation.js";
@@ -1399,6 +1400,13 @@ it("transfers only a captured same-State scope to independent encrypted custody 
     pack = randomUUID();
   let nativePlan: unknown;
   const profiles = {
+    verifyDelegated: async () => ({
+      status: "passed" as const,
+      organizationId: org,
+      organizationName: "Fixture",
+      checkedAt: new Date().toISOString(),
+      code: "organization_readable" as const,
+    }),
     verifyForPreparation: async () => ({
       check: {
         status: "passed" as const,
@@ -1498,6 +1506,133 @@ it("transfers only a captured same-State scope to independent encrypted custody 
       },
     })),
   });
+  const automation = new RetirementAutomation(runtime, execution);
+  const automaticReview = await automation.review(owner, entry.id);
+  expect(automaticReview.approval).toBeNull();
+  expect(automaticReview.snapshot?.scopes).toHaveLength(2);
+  await expect(
+    automation.approve(owner, entry.id, {
+      generation: entry.generation,
+      snapshotSha256: "f".repeat(64),
+      confirmAutomaticRetirement: true,
+      confirmDestroyResources: true,
+      confirmDataRetentionReviewed: true,
+      confirmBucketContentsDeletion: true,
+    }),
+  ).rejects.toMatchObject({ code: "retirement_automation_scope_changed" });
+  const overall = await automation.approve(owner, entry.id, {
+    generation: entry.generation,
+    snapshotSha256: automaticReview.snapshotSha256,
+    confirmAutomaticRetirement: true,
+    confirmDestroyResources: true,
+    confirmDataRetentionReviewed: true,
+    confirmBucketContentsDeletion: true,
+  });
+  expect(overall.approval?.status).toBe("scheduled");
+  await expect(
+    admin.query(
+      "UPDATE lzc.retirement_automations SET snapshot_sha256=$2 WHERE id=$1",
+      [overall.approval!.id, "b".repeat(64)],
+    ),
+  ).rejects.toMatchObject({
+    message: "retirement_automation_evidence_immutable",
+  });
+  await expect(automation.review(outsider, entry.id)).rejects.toMatchObject({
+    code: "42501",
+  });
+  await expect(
+    execution.plan(owner, entry.id, {
+      generation: entry.generation,
+      scopeId: applicationScopeId,
+    }),
+  ).rejects.toMatchObject({ message: "retirement_automation_active" });
+  // The durable grant does not create or extend a browser session.
+  expect(
+    (
+      await admin.query(
+        "SELECT count(*)::int AS count FROM lzc_auth.sessions WHERE id=$1",
+        [overall.approval!.id],
+      )
+    ).rows[0].count,
+  ).toBe(0);
+  await expect(
+    withTenant(runtime, owner, (c) =>
+      c.query("SELECT lzc_auth.retirement_scope_context($1,$2,$3,$4)", [
+        overall.approval!.id,
+        entry.id,
+        entry.generation,
+        applicationScopeId,
+      ]),
+    ),
+  ).rejects.toMatchObject({
+    message: "retirement_automation_authority_changed",
+  });
+  // Only the explicit durable approval survives session expiry; never prolong the session.
+  const originalExpiry = (
+    await admin.query("SELECT expires_at FROM lzc_auth.sessions WHERE id=$1", [
+      owner.id,
+    ])
+  ).rows[0].expires_at;
+  await admin.query(
+    "UPDATE lzc_auth.sessions SET expires_at=now()-interval '1 hour' WHERE id=$1",
+    [owner.id],
+  );
+  await Promise.all([automation.tick(), automation.tick()]);
+  await admin.query("UPDATE lzc_auth.sessions SET expires_at=$2 WHERE id=$1", [
+    owner.id,
+    originalExpiry,
+  ]);
+  let automatedJob = (
+    await admin.query(
+      "SELECT * FROM lzc.retirement_jobs WHERE automation_id=$1 ORDER BY created_at DESC LIMIT 1",
+      [overall.approval!.id],
+    )
+  ).rows[0];
+  expect(automatedJob.scope_id).toBe(applicationScopeId);
+  expect(automatedJob.operation).toBe("plan");
+  const autoTicket = await waitTicket(automatedJob.id);
+  const autoInput = await execution.input(autoTicket);
+  nativePlan = planFor(
+    await execution.state(autoTicket, "read"),
+    autoInput.phase,
+  );
+  await execution.stage(autoTicket, "validating");
+  await execution.stage(autoTicket, "planning");
+  await execution.artifact(autoTicket, {
+    data: artifact.toString("base64"),
+    sha256: artifactHash,
+    projection: retirementPlanProjection(nativePlan),
+    planSha256: verifyRetirementPlan(
+      nativePlan,
+      autoInput.before,
+      autoInput.baseline,
+      autoInput.phase,
+    ).planSha256,
+  });
+  await execution.result(autoTicket, { status: "succeeded" });
+  await admin.query(
+    "UPDATE lzc.retirement_automations SET next_attempt_at=now()-interval '1 second' WHERE id=$1",
+    [overall.approval!.id],
+  );
+  await automation.tick();
+  automatedJob = (
+    await admin.query(
+      "SELECT * FROM lzc.retirement_jobs WHERE automation_id=$1 ORDER BY created_at DESC LIMIT 1",
+      [overall.approval!.id],
+    )
+  ).rows[0];
+  expect(automatedJob.operation).toBe("apply");
+  const revokedTicket = await waitTicket(automatedJob.id);
+  await automation.revoke(owner, entry.id);
+  await expect(execution.input(revokedTicket)).rejects.toMatchObject({
+    message: "retirement_automation_authority_changed",
+  });
+  await execution.inspect(owner, entry.id, automatedJob.id, entry.generation);
+  expect(
+    (await execution.review(owner, entry.id)).scopes.find(
+      (s) => s.id === applicationScopeId,
+    )?.canPlan,
+  ).toBe(true);
   const warmCleanup = async (jobId: string) => {
     const slotId = randomUUID(),
       spaceId = randomUUID(),
@@ -1969,8 +2104,137 @@ it("transfers only a captured same-State scope to independent encrypted custody 
   expect(
     (await service.list(owner)).find((r) => r.id === entry.id)?.phase,
   ).toBe("WAITING_FOR_PURGE");
-  const finalPlan = await createPlan(),
-    finished = await runApply(finalPlan.id, true);
+  const folderReview = await automation.review(owner, entry.id);
+  const automaticFolders = await automation.approve(owner, entry.id, {
+    generation: entry.generation,
+    snapshotSha256: folderReview.snapshotSha256,
+    confirmAutomaticRetirement: true,
+    confirmDestroyResources: true,
+    confirmDataRetentionReviewed: true,
+    confirmBucketContentsDeletion: true,
+  });
+  await automation.tick();
+  let automaticRecord = (
+    await admin.query("SELECT * FROM lzc.retirement_automations WHERE id=$1", [
+      automaticFolders.approval!.id,
+    ])
+  ).rows[0];
+  expect(automaticRecord.status).toBe("waiting");
+  expect(automaticRecord.current_job_id).toBeNull();
+  expect(automaticRecord.next_attempt_at.getTime()).toBeGreaterThan(
+    Date.now() + 6.9 * 86400000,
+  );
+  // Only fixture time advances: no real cloud deletion or shortened production wait.
+  await admin.query(
+    "UPDATE lzc.retirement_jobs SET finished_at=now()-interval '8 days' WHERE retirement_id=$1 AND phase='remove_projects' AND operation='apply' AND status='succeeded'",
+    [entry.id],
+  );
+  let previousFolderPlan = "";
+  for (const succeeded of [false, true]) {
+    await admin.query(
+      "UPDATE lzc.retirement_automations SET next_attempt_at=now()-interval '1 second' WHERE id=$1",
+      [automaticFolders.approval!.id],
+    );
+    await automation.tick();
+    automaticRecord = (
+      await admin.query(
+        "SELECT * FROM lzc.retirement_automations WHERE id=$1",
+        [automaticFolders.approval!.id],
+      )
+    ).rows[0];
+    const planId = automaticRecord.current_job_id;
+    expect(planId).not.toBe(previousFolderPlan);
+    previousFolderPlan = planId;
+    const planTicket = await waitTicket(planId),
+      planInput = await execution.input(planTicket);
+    nativePlan = planFor(
+      await execution.state(planTicket, "read"),
+      planInput.phase,
+    );
+    await execution.stage(planTicket, "validating");
+    await execution.stage(planTicket, "planning");
+    await execution.artifact(planTicket, {
+      data: artifact.toString("base64"),
+      sha256: artifactHash,
+      projection: retirementPlanProjection(nativePlan),
+      planSha256: verifyRetirementPlan(
+        nativePlan,
+        planInput.before,
+        planInput.baseline,
+        planInput.phase,
+      ).planSha256,
+    });
+    await execution.result(planTicket, { status: "succeeded" });
+    await admin.query(
+      "UPDATE lzc.retirement_automations SET next_attempt_at=now()-interval '1 second' WHERE id=$1",
+      [automaticFolders.approval!.id],
+    );
+    await automation.tick();
+    const applyId = (
+      await admin.query(
+        "SELECT current_job_id FROM lzc.retirement_automations WHERE id=$1",
+        [automaticFolders.approval!.id],
+      )
+    ).rows[0].current_job_id;
+    const applyTicket = await waitTicket(applyId),
+      applyInput = await execution.input(applyTicket);
+    expect(applyInput.phase).toBe("finalize_folders");
+    await execution.stage(applyTicket, "validating");
+    await execution.stage(applyTicket, "applying");
+    const currentState = (await execution.state(applyTicket, "read")) as {
+      serial: number;
+      resources: unknown[];
+    };
+    const nextState = succeeded
+      ? { ...currentState, serial: currentState.serial + 1, resources: [] }
+      : currentState;
+    await execution.state(applyTicket, "lock", undefined, "auto-fixture");
+    await execution.state(applyTicket, "write", nextState, "auto-fixture");
+    await execution.state(applyTicket, "unlock", undefined, "auto-fixture");
+    const receipt = verifyRetirementApply(
+      applyInput.before,
+      retirementInventory(nextState, { includePrivate: true }),
+      verifyRetirementPlan(
+        nativePlan,
+        applyInput.before,
+        applyInput.baseline,
+        applyInput.phase,
+      ).deletes,
+      succeeded,
+    );
+    await execution.result(applyTicket, {
+      status: succeeded ? "succeeded" : "failed",
+      stateSha256: retirementStateSha256(nextState),
+      removed: receipt.removed,
+      completedDeletes: receipt.removed.map((r) => r.address),
+      errorCode: succeeded ? null : "retirement_folder_purge_pending",
+    });
+    await admin.query(
+      "UPDATE lzc.retirement_automations SET next_attempt_at=now()-interval '1 second' WHERE id=$1",
+      [automaticFolders.approval!.id],
+    );
+    await automation.tick();
+    automaticRecord = (
+      await admin.query(
+        "SELECT * FROM lzc.retirement_automations WHERE id=$1",
+        [automaticFolders.approval!.id],
+      )
+    ).rows[0];
+    expect(automaticRecord.status).toBe(succeeded ? "completed" : "waiting");
+    if (!succeeded) {
+      expect(automaticRecord.current_job_id).toBeNull();
+      expect(automaticRecord.purge_attempts).toBe(1);
+    }
+  }
+  expect(
+    (
+      await admin.query(
+        "SELECT count(*)::int AS count FROM lzc_auth.notifications WHERE user_id=$1 AND event_key=$2",
+        [owner.userId, entry.id + ":retirement-completed"],
+      )
+    ).rows[0].count,
+  ).toBe(1);
+  const finished = await execution.review(owner, entry.id);
   expect(finished.scopes.find((s) => s.id === rootScopeId)?.stage).toBe(
     "complete",
   );

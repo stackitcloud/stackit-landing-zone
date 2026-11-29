@@ -1,6 +1,14 @@
 const tag=process.env.LZC_RELEASE_TAG;
 if(!/^v(?:[2-9]|[1-9][0-9]+)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(tag??""))throw new Error("Expected a stable product release tag");
 const notes={
+ "v2.4.0": {
+  introduction:"Optional automatic retirement after a reviewed overall approval.",
+  changes:[
+   "Choose manual phase approvals or automatic execution of all remaining Application and platform retirement phases after verified preparation.",
+   "Create fresh source-bound Plans for each phase, wait for project purge before final folders, and notify the approver on completion or required review.",
+   "Revoke automatic execution at any time; preserve existing manual retirements, State recovery and retention protections.",
+  ],
+ },
  "v2.3.9": {
   introduction:"Faster retirement startup with shared warm Runner capacity.",
   changes:[
