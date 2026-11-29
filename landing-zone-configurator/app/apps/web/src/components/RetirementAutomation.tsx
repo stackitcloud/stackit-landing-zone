@@ -30,9 +30,13 @@ export function RetirementAutomationPanel({
   const [review, setReview] = useState<Review | null>(null);
   const [selected, setSelected] = useState(false);
   const [confirm, setConfirm] = useState([false, false, false]);
+  const [confirmedSnapshot, setConfirmedSnapshot] = useState<string | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const base = `/api/v1/retirements/${retirement.id}/automation`;
+  const confirmCurrent = confirmedSnapshot === review?.snapshotSha256;
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
@@ -222,15 +226,17 @@ export function RetirementAutomationPanel({
                 <label key={label}>
                   <input
                     type="checkbox"
-                    checked={confirm[index]}
+                    checked={confirmCurrent && confirm[index]}
                     disabled={busy}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      setConfirmedSnapshot(review.snapshotSha256);
                       setConfirm((values) =>
-                        values.map((value, i) =>
-                          i === index ? event.target.checked : value,
+                        (confirmCurrent ? values : [false, false, false]).map(
+                          (value, i) =>
+                            i === index ? event.target.checked : value,
                         ),
-                      )
-                    }
+                      );
+                    }}
                   />
                   {t(label)}
                 </label>
@@ -238,7 +244,7 @@ export function RetirementAutomationPanel({
               <button
                 type="button"
                 className="button danger"
-                disabled={busy || !confirm.every(Boolean)}
+                disabled={busy || !confirmCurrent || !confirm.every(Boolean)}
                 onClick={() => void action(false)}
               >
                 {t("Gesamten Rückbau automatisch starten")}

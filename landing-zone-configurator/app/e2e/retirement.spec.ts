@@ -1721,6 +1721,7 @@ test("requires explicit bucket-content approval in the existing retirement Apply
 test("offers manual retirement by default and requires explicit overall approval before automation", async ({
   page,
 }, info) => {
+  await page.clock.install();
   await mockEmptyApplicationLists(page);
   await page.route("**/auth/status", (route) =>
     route.fulfill({
@@ -1763,6 +1764,7 @@ test("offers manual retirement by default and requires explicit overall approval
   };
   let approval: Record<string, unknown> | null = null;
   let approvals = 0;
+  let reviewedHash = hash;
   await page.route("**/api/v1/retirements**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/automation/revoke")) {
@@ -1773,7 +1775,7 @@ test("offers manual retirement by default and requires explicit overall approval
     ) {
       const body = route.request().postDataJSON();
       expect(body).toMatchObject({
-        snapshotSha256: hash,
+        snapshotSha256: reviewedHash,
         confirmAutomaticRetirement: true,
         confirmDestroyResources: true,
         confirmDataRetentionReviewed: true,
@@ -1834,7 +1836,7 @@ test("offers manual retirement by default and requires explicit overall approval
                     },
                   ],
                 },
-          snapshotSha256: approval?.status === "waiting" ? null : hash,
+          snapshotSha256: approval?.status === "waiting" ? null : reviewedHash,
         },
       });
     if (path.endsWith("/execution"))
@@ -1887,6 +1889,11 @@ test("offers manual retirement by default and requires explicit overall approval
   const start = panel.getByRole("button", {
     name: "Start automatic retirement of all remaining resources",
   });
+  await expect(start).toBeDisabled();
+  for (const checkbox of await panel.getByRole("checkbox").all())
+    await checkbox.check();
+  reviewedHash = "b".repeat(64);
+  await page.clock.fastForward(16000);
   await expect(start).toBeDisabled();
   for (const checkbox of await panel.getByRole("checkbox").all())
     await checkbox.check();
