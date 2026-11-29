@@ -120,7 +120,7 @@ Aufbewahrungsfristen und Legal Holds werden nicht umgangen.
 
 ## State, Zugangsdaten und unterbrochene Ausführungen
 
-Migrationen 103–106 und 113 speichern Absicht, genaue State-/Folder-/Revisionsbindung,
+Migrationen 103–106 und 113–114 speichern Absicht, genaue State-/Folder-/Revisionsbindung,
 Besteller, Generationen, unveränderliche Ereignisse, verschlüsselte Snapshots,
 Kontrollfreigaben, HTTP-State-Verwahrung und eigene Rückbaujobs. Die Runtime darf
 diese Tabellen nicht direkt verändern. Eine kurze Transaktionssperre ordnet neue

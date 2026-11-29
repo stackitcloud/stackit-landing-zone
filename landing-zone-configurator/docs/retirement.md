@@ -106,7 +106,7 @@ preference. Automatic execution never bypasses object retention or legal holds.
 
 ## State, credentials and interrupted execution
 
-Migrations 103–106 and 113 retain intent, exact State/folder/revision scopes, affected
+Migrations 103–106 and 113–114 retain intent, exact State/folder/revision scopes, affected
 requesters, generations, append-only events, encrypted snapshots, control grants,
 HTTP-State custody and separate retirement jobs. Runtime has no direct mutation
 grant on this ledger. A short transaction advisory fence orders admissions and

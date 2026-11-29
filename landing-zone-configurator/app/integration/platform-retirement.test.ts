@@ -19,6 +19,7 @@ import { PostgresAuthStore, type Session } from "../apps/api/src/auth/store.js";
 import { Configurations } from "../apps/api/src/configurations/service.js";
 import { Backends } from "../apps/api/src/deployments/backends.js";
 import { ArtifactCrypto } from "../apps/api/src/plans/crypto.js";
+import { withRetirementActor } from "../apps/api/src/retirements/authority.js";
 import { RetirementAutomation } from "../apps/api/src/retirements/automation.js";
 import { RetirementCapture } from "../apps/api/src/retirements/capture.js";
 import { RetirementExecution } from "../apps/api/src/retirements/execution.js";
@@ -1563,6 +1564,32 @@ it("transfers only a captured same-State scope to independent encrypted custody 
         entry.generation,
         applicationScopeId,
       ]),
+    ),
+  ).rejects.toMatchObject({
+    message: "retirement_automation_authority_changed",
+  });
+  // A forged marker cannot turn NULL (unclaimed or released) lease fields into authority.
+  await expect(
+    withRetirementActor(
+      runtime,
+      { ...owner, automationLease: "a".repeat(43) },
+      (c) =>
+        c.query("SELECT lzc_auth.retirement_scope_context($1,$2,$3,$4)", [
+          overall.approval!.id,
+          entry.id,
+          entry.generation,
+          applicationScopeId,
+        ]),
+    ),
+  ).rejects.toMatchObject({
+    message: "retirement_automation_authority_changed",
+  });
+  await expect(
+    withTenant(runtime, owner, (c) =>
+      c.query(
+        "SELECT lzc_auth.retirement_automation_progress($1,'failed',now(),NULL)",
+        [overall.approval!.id],
+      ),
     ),
   ).rejects.toMatchObject({
     message: "retirement_automation_authority_changed",
