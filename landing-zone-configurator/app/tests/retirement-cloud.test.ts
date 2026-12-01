@@ -86,6 +86,140 @@ function fixture(
   return { cloud: new StackitRetirementCloud(request), calls };
 }
 describe("retirement read-only STACKIT observations", () => {
+  it("requires fresh owner authority and exact project evidence after the native provider finished", async () => {
+    const permissions = [
+      "resource-manager.project.list",
+      "resource-manager.project.delete",
+    ];
+    for (const mode of [
+      "marker",
+      "pending",
+      "absent",
+      "denied",
+      "revoked",
+    ] as const) {
+      const { cloud } = fixture((url) => {
+        if (url.hostname === "authorization.api.stackit.cloud") {
+          if (url.pathname.endsWith("/permissions"))
+            return json({
+              items: [
+                {
+                  resourceId: org,
+                  resourceType: "organization",
+                  permissions: (mode === "revoked" ? [] : permissions).map(
+                    (name) => ({ name }),
+                  ),
+                },
+              ],
+            });
+          return json({
+            resourceId: org,
+            resourceType: "organization",
+            roles: [
+              {
+                name: "owner",
+                permissions: permissions.map((name) => ({ name })),
+              },
+            ],
+          });
+        }
+        if (url.pathname === `/v2/folders/folder-fixture`)
+          return json({
+            folderId: folder,
+            containerId: "folder-fixture",
+            parent: orgParent,
+          });
+        if (url.pathname === `/v2/projects/${target}`) {
+          if (mode === "absent") return json({}, 404);
+          if (mode === "denied") return json({}, 403);
+          return json(
+            project(
+              target,
+              folderParent,
+              mode === "pending" ? "DELETING" : "DELETED",
+            ),
+          );
+        }
+        return undefined;
+      });
+      const run = cloud.projectDeletion(
+        {
+          organizationId: org,
+          projectId: target,
+          retainedParent: "folder-fixture",
+        },
+        key,
+      );
+      if (mode === "denied" || mode === "revoked")
+        await expect(run).rejects.toMatchObject({
+          code: "retirement_cloud_access_unverified",
+        });
+      else
+        expect(await run).toMatchObject({
+          lifecycleState: mode === "pending" ? "DELETING" : "DELETED",
+          proofKind:
+            mode === "absent" ? "owner-parent-absence" : "project-marker",
+        });
+    }
+  });
+  it("verifies a single application project while retaining its parent and siblings", async () => {
+    const { cloud, calls } = fixture((url) =>
+      url.pathname === `/v2/projects/${target}`
+        ? json(project(target, folderParent))
+        : undefined,
+    );
+    const proof = await cloud.targets(
+      {
+        organizationId: org,
+        projectIds: [target],
+        folderIds: [],
+        retainedParents: { [target]: "folder-fixture" },
+      },
+      key,
+    );
+    expect(proof.folderIds).toEqual([]);
+    expect(proof.projectIds).toEqual([target]);
+    expect(
+      calls.every(
+        (call) =>
+          call.method === "GET" ||
+          new URL(call.url).hostname === "accounts.stackit.cloud",
+      ),
+    ).toBe(true);
+    expect(
+      calls.some(
+        (call) => new URL(call.url).pathname === `/v2/folders/${folder}`,
+      ),
+    ).toBe(true);
+  });
+  it("refuses moved projects and retained parents belonging to another organization", async () => {
+    for (const foreign of [false, true]) {
+      const { cloud } = fixture((url) =>
+        url.pathname === `/v2/projects/${target}`
+          ? json(project(target, folderParent))
+          : url.pathname === `/v2/folders/${folder}` && foreign
+            ? json({
+                folderId: folder,
+                containerId: "folder-fixture",
+                parent: { ...orgParent, id: control },
+              })
+            : undefined,
+      );
+      await expect(
+        cloud.targets(
+          {
+            organizationId: org,
+            projectIds: [target],
+            folderIds: [],
+            retainedParents: {
+              [target]: foreign ? "folder-fixture" : "another-folder",
+            },
+          },
+          key,
+        ),
+      ).rejects.toMatchObject({ code: "retirement_cloud_access_unverified" });
+    }
+  });
   it("resolves existing profiles from a token project hint only after independent API verification", async () => {
     const token = `e30.${Buffer.from(JSON.stringify({ "stackit/project/project.id": control })).toString("base64url")}.signature`;
     const { cloud, calls } = fixture(() => undefined, token);

@@ -8,6 +8,7 @@ import { featureVariables, preserveRuntimeFeatures, featureKeys } from "./runtim
 const project = "11111111-1111-4111-8111-111111111111", space = "22222222-2222-4222-8222-222222222222", app = "33333333-3333-4333-8333-333333333333";
 const requested = {
   LZC_RETIREMENTS_ENABLED: "false", LZC_ASSISTANT_ENABLED: "true", LZC_MAILOUT_ENABLED: "true",
+  LZC_APPLICATION_GOVERNANCE_ENABLED: "false", LZC_APPLICATION_LIFETIME_RETIREMENT_ENABLED: "false",
   LZC_AUTH_ENABLED: "true", LZC_EXECUTION_ENABLED: "true", LZC_APPLICATION_EXECUTION_ENABLED: "true",
   LZC_MODEL_SERVING_TOKEN: "new-model-secret", LZC_DEPLOYMENT_ARTIFACT_KEY: "new-artifact-secret",
   LZC_DATABASE_PASSWORD: "new-database-secret", LZC_PUBLIC_ORIGIN: "https://new.example.test",
@@ -39,6 +40,13 @@ test("rejects invalid operator values or missing feature prerequisites before mo
   assert.throws(() => featureVariables({ ...requested, LZC_AUTH_ENABLED: "false" }, {}, project));
   assert.throws(() => featureVariables({ ...requested, LZC_MAILOUT_PASSWORD: "" }, {}, project));
   assert.throws(() => featureVariables(requested, { LZC_RETIREMENT_CONTROL_PROJECT_IDS: '["not-a-project"]' }, project));
+});
+test("lifetime retirement requires both monitoring and the qualified retirement engine", () => {
+  assert.throws(() => featureVariables(requested, { LZC_APPLICATION_LIFETIME_RETIREMENT_ENABLED: "true" }, project));
+  assert.throws(() => featureVariables({ ...requested, LZC_EXECUTION_ENABLED: "false" }, { LZC_APPLICATION_GOVERNANCE_ENABLED: "true" }, project));
+  const active = featureVariables(requested, { LZC_APPLICATION_GOVERNANCE_ENABLED: "true", LZC_APPLICATION_LIFETIME_RETIREMENT_ENABLED: "true", LZC_RETIREMENTS_ENABLED: "true" }, project);
+  assert.equal(active.LZC_APPLICATION_GOVERNANCE_ENABLED, "true");
+  assert.equal(active.LZC_APPLICATION_LIFETIME_RETIREMENT_ENABLED, "true");
 });
 function fixture(work) {
   const directory = mkdtempSync(join(tmpdir(), "lzc-features-"));

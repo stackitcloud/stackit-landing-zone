@@ -2,12 +2,11 @@ import { createHash } from "node:crypto";
 import { retirementInventory } from "@lzc/contracts/recovery";
 import type pg from "pg";
 import { z } from "zod";
-import type { Session } from "../auth/store.js";
 import { CredentialError } from "../credentials/profiles.js";
 import { type Backends, contentHash } from "../deployments/backends.js";
 import type { ArtifactCrypto } from "../plans/crypto.js";
 import { canonicalJson, stateLimit } from "../plans/execution.js";
-import { withTenant } from "../storage/database.js";
+import { type RetirementActor, withRetirementActor } from "./authority.js";
 
 const scopeSchema = z.object({
   scopeKey: z.string().min(1).max(1024),
@@ -15,18 +14,22 @@ const scopeSchema = z.object({
   instanceId: z.uuid().optional(),
   requestedBy: z.uuid().optional(),
   descriptor: z.unknown().optional(),
+  projectId: z.uuid().optional(),
 });
 const contextSchema = z.object({
   retirementId: z.uuid(),
   generation: z.number().int().positive(),
   organizationId: z.uuid(),
-  root: scopeSchema.extend({
-    stateVersion: z.number().int().nonnegative(),
-    stateCiphertext: z.string().nullable(),
-    stateIdentity: z.string().nullable(),
-    manifest: z.record(z.string(), z.unknown()),
-    appliedRunId: z.uuid(),
-  }),
+  root: scopeSchema
+    .extend({
+      stateVersion: z.number().int().nonnegative(),
+      stateCiphertext: z.string().nullable(),
+      stateIdentity: z.string().nullable(),
+      manifest: z.record(z.string(), z.unknown()),
+      appliedRunId: z.uuid(),
+      retiredApplicationProjectIds: z.array(z.uuid()).optional(),
+    })
+    .nullable(),
   applications: z
     .array(
       scopeSchema.extend({
@@ -47,27 +50,34 @@ export class RetirementCapture {
     private readonly crypto: ArtifactCrypto,
     private readonly backends: Backends,
   ) {}
-  async capture(session: Session, id: string, generation: number) {
-    const snapshot = await withTenant(this.pool, session, async (client) => {
-      const row = (
-        await client.query(
-          "SELECT lzc_auth.retirement_capture_context($1,$2,$3) AS context,lzc_auth.retirement_capture_digest($1,$2,$3) AS digest",
-          [
-            session.id,
-            z.uuid().parse(id),
-            z.number().int().positive().parse(generation),
-          ],
-        )
-      ).rows[0];
-      return {
-        context: contextSchema.parse(row.context),
-        digest: z
-          .string()
-          .regex(/^[a-f0-9]{64}$/)
-          .parse(row.digest),
-      };
-    });
-    const scopes = [snapshot.context.root, ...snapshot.context.applications];
+  async capture(session: RetirementActor, id: string, generation: number) {
+    const snapshot = await withRetirementActor(
+      this.pool,
+      session,
+      async (client) => {
+        const row = (
+          await client.query(
+            "SELECT lzc_auth.retirement_capture_context($1,$2,$3) AS context,lzc_auth.retirement_capture_digest($1,$2,$3) AS digest",
+            [
+              session.id,
+              z.uuid().parse(id),
+              z.number().int().positive().parse(generation),
+            ],
+          )
+        ).rows[0];
+        return {
+          context: contextSchema.parse(row.context),
+          digest: z
+            .string()
+            .regex(/^[a-f0-9]{64}$/)
+            .parse(row.digest),
+        };
+      },
+    );
+    const scopes = [
+      ...(snapshot.context.root ? [snapshot.context.root] : []),
+      ...snapshot.context.applications,
+    ];
     const captured: {
       scope: z.infer<typeof scopeSchema>;
       identity: string;
@@ -80,7 +90,7 @@ export class RetirementCapture {
     for (const scope of scopes) {
       const backendId = scope.backendId;
       const backend = backendId
-        ? await withTenant(this.pool, session, (client) =>
+        ? await withRetirementActor(this.pool, session, (client) =>
             this.backends.runner(client, session, backendId),
           )
         : undefined;
@@ -96,7 +106,7 @@ export class RetirementCapture {
           return { bytes: remote.bytes, identity: remote.identity };
         }
         const root = snapshot.context.root;
-        if (scope.scopeKey !== root.scopeKey || !root.stateCiphertext)
+        if (!root || scope.scopeKey !== root.scopeKey || !root.stateCiphertext)
           throw new CredentialError(409, "retirement_state_unavailable");
         const bytes = this.crypto.decrypt(
           Buffer.from(root.stateCiphertext, "base64"),
@@ -116,6 +126,28 @@ export class RetirementCapture {
         JSON.parse(first.bytes.toString("utf8")),
         { includePrivate: true },
       );
+      if (scope.projectId) {
+        const projects = inventory.resources.filter(
+          (resource) => resource.type === "stackit_resourcemanager_project",
+        );
+        if (
+          projects.length !== 1 ||
+          projects[0]?.id !== scope.projectId ||
+          inventory.resources.some(
+            (resource) =>
+              resource.type === "stackit_resourcemanager_folder" ||
+              (resource.selectors.project_id &&
+                resource.selectors.project_id !== scope.projectId) ||
+              (resource.type ===
+                "stackit_authorization_project_role_assignment" &&
+                resource.selectors.resource_id !== scope.projectId),
+          )
+        )
+          throw new CredentialError(
+            409,
+            "retirement_shared_scope_requires_review",
+          );
+      }
       const repeated = await read();
       if (
         first.identity !== repeated.identity ||
@@ -158,7 +190,7 @@ export class RetirementCapture {
     }
     // Every scope commits together under the same generation/context comparison.
     // Slow S3 reads never hold the admission lock or a database transaction open.
-    await withTenant(this.pool, session, async (client) => {
+    await withRetirementActor(this.pool, session, async (client) => {
       for (const item of captured)
         await client.query(
           "SELECT lzc_auth.retirement_save_inventory($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",

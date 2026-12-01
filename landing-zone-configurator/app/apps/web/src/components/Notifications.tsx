@@ -28,6 +28,8 @@ const labels: Record<(typeof notificationTopics)[number], string> = {
   access: "Mitgliedschaften und Zugriffe",
   reminders: "Erinnerungen an offene Aufgaben",
   retirement: "Angekündigter Rückbau",
+  budget: "Budgetgrenzen und Erhöhungsanträge",
+  lifetime: "Projektlaufzeit und Verlängerungen",
 };
 async function call(
   session: Session,

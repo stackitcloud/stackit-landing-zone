@@ -12,6 +12,8 @@ Die vorgeschlagene [Kundeninstallation als Software](customer-installation-conce
 
 Der vorgeschlagene [private Ausführungsweg über STACKIT Git und VM-Runner](../../docs/private-runner-concept.de.md) ist separat dokumentiert. Der Configurator würde als optionaler Auftraggeber dieselben Kundenpipelines nutzen; dies ersetzt die hier beschriebene CF-Ausführung noch nicht.
 
+Die [Budget- und Laufzeitregeln für Application Landing Zones](application-governance.de.md) ergänzen optionale Vorlagengrenzen, Anträge und den auf ein Projekt begrenzten Ablauf. Betreiberschalter steuern die Aktivierung.
+
 Diese Referenz beschreibt die implementierten Komponenten und ihre
 Vertrauensgrenzen. Beide gehosteten Umgebungen verwenden STACKIT OIDC; eine eigene
 Passwortverwaltung ist nicht vorgesehen. Produktion hat getrennte Infrastruktur,

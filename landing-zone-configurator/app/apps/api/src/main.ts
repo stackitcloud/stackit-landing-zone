@@ -3,6 +3,8 @@ import { StackitRetirementCloud } from "@lzc/contracts/recovery";
 import pg from "pg";
 import { z } from "zod";
 import { buildApp } from "./app.js";
+import { ApplicationGovernanceMonitor } from "./applications/governance-monitor.js";
+import { ApplicationLifetimeRetirement } from "./applications/lifetime-retirement.js";
 import { Applications } from "./applications/service.js";
 import {
   AssistantModelServing,
@@ -62,6 +64,8 @@ let pool: pg.Pool | undefined;
 let auth: AuthServices | undefined;
 let credentials: PostgresCredentialProfiles | undefined;
 let applications: Applications | undefined;
+let applicationGovernanceMonitor: ApplicationGovernanceMonitor | undefined;
+let applicationLifetimeRetirement: ApplicationLifetimeRetirement | undefined;
 let stackit: StackitServices | undefined;
 let applicationRunner: CloudFoundryPlanRunner | undefined;
 let applicationRunnerPackageId: string | undefined;
@@ -71,6 +75,15 @@ const warmRunnerCount = runnerPoolSize(process.env.LZC_RUNNER_POOL_SIZE);
 const executionEnabled = process.env.LZC_EXECUTION_ENABLED === "true";
 const applicationExecutionEnabled =
   process.env.LZC_APPLICATION_EXECUTION_ENABLED === "true";
+if (
+  process.env.LZC_APPLICATION_LIFETIME_RETIREMENT_ENABLED === "true" &&
+  (process.env.LZC_APPLICATION_GOVERNANCE_ENABLED !== "true" ||
+    process.env.LZC_RETIREMENTS_ENABLED !== "true" ||
+    !applicationExecutionEnabled)
+)
+  throw new Error(
+    "Application lifetime retirement requires governance and the qualified retirement engine",
+  );
 if (
   applicationExecutionEnabled &&
   (!executionEnabled || process.env.LZC_APPLICATIONS_ENABLED !== "true")
@@ -129,6 +142,21 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
   credentials = new PostgresCredentialProfiles(pool, credentialSecrets);
   catalogues = new PostgresCloudCatalogues(pool, credentialSecrets);
   backends = artifactCrypto ? new Backends(pool, artifactCrypto) : undefined;
+  if (process.env.LZC_APPLICATION_GOVERNANCE_ENABLED === "true") {
+    if (
+      !artifactCrypto ||
+      !backends ||
+      process.env.LZC_APPLICATIONS_ENABLED !== "true"
+    )
+      throw new Error(
+        "Application governance requires execution and applications configuration",
+      );
+    applicationGovernanceMonitor = new ApplicationGovernanceMonitor(pool, {
+      secrets: credentialSecrets,
+      crypto: artifactCrypto,
+      backends,
+    });
+  }
   const runnerConfiguration = () => ({
     username: required("LZC_RUNNER_CF_USERNAME"),
     password: required("LZC_RUNNER_CF_PASSWORD"),
@@ -251,8 +279,20 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
       controlProjectIds,
       retirementRunner,
       origin,
+      process.env.LZC_APPLICATION_LIFETIME_RETIREMENT_ENABLED === "true",
     );
     retirementAutomation = new RetirementAutomation(pool, retirementExecution);
+    if (process.env.LZC_APPLICATION_LIFETIME_RETIREMENT_ENABLED === "true") {
+      if (!applicationGovernanceMonitor)
+        throw new Error(
+          "Application lifetime retirement requires application governance",
+        );
+      applicationLifetimeRetirement = new ApplicationLifetimeRetirement(
+        pool,
+        retirementPreparation,
+        retirementExecution,
+      );
+    }
   }
   await pool.query("SELECT id FROM lzc.credential_profiles LIMIT 0");
   await pool.query("SELECT id FROM lzc.configurations LIMIT 0");
@@ -275,6 +315,9 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
       {
         recoveryReviewsEnabled:
           process.env.LZC_APPLICATION_RECOVERY_REVIEWS_ENABLED === "true",
+        governanceEnabled:
+          process.env.LZC_APPLICATION_GOVERNANCE_ENABLED === "true",
+        lifetimeRetirementEnabled: Boolean(applicationLifetimeRetirement),
         projectPermissions: async (session, region) => {
           const snapshot = await catalogues?.automatic(session, region);
           return snapshot?.projectPermissions?.status === "available"
@@ -454,6 +497,42 @@ const automationTimer = retirementAutomation
     }, 15000)
   : undefined;
 automationTimer?.unref();
+let governanceMaintenance: Promise<unknown> | undefined;
+const governanceTimer = applicationGovernanceMonitor
+  ? setInterval(() => {
+      if (governanceMaintenance) return;
+      governanceMaintenance = applicationGovernanceMonitor!
+        .tick()
+        .catch(() => {
+          app.log.warn(
+            { event: "application_governance_observation_failed" },
+            "Application budget observation requires review",
+          );
+        })
+        .finally(() => {
+          governanceMaintenance = undefined;
+        });
+    }, 15000)
+  : undefined;
+governanceTimer?.unref();
+let lifetimeMaintenance: Promise<unknown> | undefined;
+const lifetimeTimer = applicationLifetimeRetirement
+  ? setInterval(() => {
+      if (lifetimeMaintenance) return;
+      lifetimeMaintenance = applicationLifetimeRetirement!
+        .tick()
+        .catch(() => {
+          app.log.warn(
+            { event: "application_lifetime_retirement_failed" },
+            "Application lifetime retirement requires review",
+          );
+        })
+        .finally(() => {
+          lifetimeMaintenance = undefined;
+        });
+    }, 15000)
+  : undefined;
+lifetimeTimer?.unref();
 let notificationMaintenance: Promise<unknown> | undefined;
 const maintainNotifications = () => {
   if (notificationMaintenance || !pool) return;
@@ -539,6 +618,10 @@ const cleanupTimer = runnerCleanup
   : undefined;
 cleanupTimer?.unref();
 app.addHook("onClose", async () => {
+  clearInterval(lifetimeTimer);
+  await lifetimeMaintenance;
+  clearInterval(governanceTimer);
+  await governanceMaintenance;
   clearInterval(automationTimer);
   await automationMaintenance;
   clearInterval(notificationTimer);

@@ -18,6 +18,7 @@ import type { Session } from "./Account";
 import { InitialProjectOwnerOptions } from "./InitialProjectOwner";
 import { projectTemplateSummary } from "./project-template-summary";
 import { StructuredField } from "./StructuredField";
+import { TemplateGovernance } from "./TemplateGovernance";
 import {
   TemplateParameters,
   templateObservabilityConfigurable,
@@ -160,6 +161,17 @@ export function ProjectTemplates({
                 {t("· Zielordner:")} {summary.folder}
               </p>
               <p className="field-hint">{summary.network}</p>
+              <TemplateGovernance
+                key={template.id}
+                policy={template.governancePolicy}
+                onChange={(governancePolicy) => {
+                  perform(() =>
+                    updateProjectTemplate(draft, template.id, {
+                      governancePolicy,
+                    }),
+                  );
+                }}
+              />
               <p className="field-hint">
                 {t("Template-Kennung:")} {template.key}
                 {t(

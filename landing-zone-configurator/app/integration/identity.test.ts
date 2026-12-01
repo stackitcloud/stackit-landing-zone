@@ -3680,6 +3680,159 @@ describe("real PostgreSQL session and tenant boundaries", () => {
     }
   });
 
+  it("isolates application budget requests and serializes owner approvals", async () => {
+    const organisations = new PostgresOrganisations(pool);
+    const tenantId = await organisations.create(
+      alice,
+      "Budget workspace",
+      randomUUID(),
+    );
+    const engineer = { ...alice, tenantId };
+    const owner = { ...bob, tenantId };
+    const applications = new Applications(
+      pool,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { recoveryReviewsEnabled: false, governanceEnabled: true },
+    );
+    try {
+      await organisations.switch(alice, tenantId);
+      await inviteMember(engineer, bob, ["application-owner"], false);
+      await organisations.switch(bob, tenantId);
+      const published = await applications.publish(engineer, {
+        template: {
+          id: randomUUID(),
+          key: "budget-public",
+          name: "Budget public",
+          kind: "public",
+          region: "eu01",
+          settings: { env: "dev" },
+          governancePolicy: {
+            schemaVersion: 1,
+            currency: "EUR",
+            budgets: {
+              monthly: { limitCents: 5000, action: "restrict-growth" },
+              total: { limitCents: 10000, action: "notify" },
+            },
+            lifetime: { durationHours: 24, action: "notify" },
+          },
+        },
+      });
+      const ordered = await applications.order(owner, {
+        versionId: published.id,
+        idempotencyKey: randomUUID(),
+        name: "Training",
+        parameters: {},
+      });
+      const initial = await applications.governance(owner, ordered.id);
+      expect(initial).toMatchObject({
+        revision: 0,
+        canManage: false,
+        canRequest: true,
+        startedAt: null,
+        deadline: null,
+        requests: [],
+      });
+      expect(initial.policy?.budgets.monthly?.limitCents).toBe(5000);
+      expect(
+        (await applications.governance(engineer, ordered.id)).canManage,
+      ).toBe(true);
+      const increase = {
+        expectedRevision: 0,
+        budgetLimits: { monthly: 8000 },
+        reason: "Additional exercises",
+      };
+      await expect(
+        applications.requestGovernanceIncrease(
+          owner,
+          ordered.id,
+          increase,
+          true,
+        ),
+      ).rejects.toMatchObject({ code: "42501" });
+      const pending = await applications.requestGovernanceIncrease(
+        owner,
+        ordered.id,
+        increase,
+      );
+      expect(pending.policy?.budgets.monthly?.limitCents).toBe(5000);
+      const requestId = pending.requests[0]!.id;
+      await expect(
+        applications.decideGovernanceIncrease(owner, ordered.id, requestId, {
+          expectedRevision: 0,
+          decision: "approved",
+          reason: "Self approval",
+          confirm: true,
+        }),
+      ).rejects.toMatchObject({ code: "42501" });
+      const approved = await applications.decideGovernanceIncrease(
+        engineer,
+        ordered.id,
+        requestId,
+        {
+          expectedRevision: 0,
+          decision: "approved",
+          reason: "Training approved",
+          confirm: true,
+        },
+      );
+      expect(approved).toMatchObject({
+        revision: 1,
+        policy: {
+          budgets: {
+            monthly: { limitCents: 8000 },
+            total: { limitCents: 10000 },
+          },
+        },
+        requests: [{ status: "approved", decidedBy: engineer.userId }],
+      });
+      expect(
+        published.template.governancePolicy?.budgets.monthly?.limitCents,
+      ).toBe(5000);
+      await expect(
+        applications.requestGovernanceIncrease(owner, ordered.id, increase),
+      ).rejects.toMatchObject({ message: "application_governance_changed" });
+      await expect(
+        applications.requestGovernanceIncrease(
+          engineer,
+          ordered.id,
+          {
+            ...increase,
+            expectedRevision: 1,
+            budgetLimits: { monthly: 7000 },
+          },
+          true,
+        ),
+      ).rejects.toMatchObject({
+        message: "application_governance_increase_required",
+      });
+      await expect(
+        withTenant(pool, owner, (client) =>
+          client.query("SELECT * FROM lzc.application_governance"),
+        ),
+      ).rejects.toMatchObject({ code: "42501" });
+      await expect(
+        withTenant(pool, owner, (client) =>
+          client.query("UPDATE lzc.application_governance SET revision=999"),
+        ),
+      ).rejects.toMatchObject({ code: "42501" });
+      await organisations.switch(bob, bob.tenantId);
+      await expect(
+        applications.governance(bob, ordered.id),
+      ).rejects.toMatchObject({ code: "42501" });
+      await expect(
+        applications.requestGovernanceIncrease(bob, ordered.id, increase),
+      ).rejects.toMatchObject({ code: "42501" });
+    } finally {
+      await organisations.switch(alice, alice.tenantId);
+      await organisations.switch(bob, bob.tenantId);
+    }
+  });
+
   it("admits tenant-wide order quotas transactionally without restricting retries or other workspaces", async () => {
     const organisations = new PostgresOrganisations(pool);
     const tenantId = await organisations.create(

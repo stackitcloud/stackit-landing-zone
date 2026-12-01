@@ -118,6 +118,17 @@ export function RetirementPanel({
         if (abort.signal.aborted || current.current !== requestedIdentity)
           return;
         setRows(result);
+        const linkedId = /^#retirement-([a-f0-9-]{36})$/.exec(
+          window.location.hash,
+        )?.[1];
+        if (linkedId && result.some((row) => row.id === linkedId)) {
+          setHistoryOpen((previous) => ({ ...previous, [linkedId]: true }));
+          requestAnimationFrame(() =>
+            document
+              .getElementById(`retirement-${linkedId}`)
+              ?.scrollIntoView({ block: "start" }),
+          );
+        }
         setNewRetirementOpen(result.length === 0);
         setAvailable(true);
         if (manage) {
@@ -175,6 +186,7 @@ export function RetirementPanel({
     <article
       className={archived ? "retirement-archived" : "retirement-current"}
       key={row.id}
+      id={`retirement-${row.id}`}
     >
       <h3>{row.name}</h3>
       <p role="status">{t(phases[row.phase])}</p>

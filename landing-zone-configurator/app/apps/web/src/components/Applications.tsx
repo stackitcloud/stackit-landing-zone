@@ -53,6 +53,7 @@ import {
 import { readPlanOutput } from "../plan-output";
 import type { Session } from "./Account";
 import { ApplicationExecutionLifecycle } from "./ApplicationExecutionLifecycle";
+import { ApplicationGovernance } from "./ApplicationGovernance";
 import { applicationGroupsSchema } from "./ApplicationGroups";
 import { ApplicationOrderQuota } from "./ApplicationOrderQuota";
 import { ApplicationOrderUpdates } from "./ApplicationOrderUpdates";
@@ -75,6 +76,17 @@ import {
 import { templateObservabilityConfigurable } from "./TemplateParameters";
 
 const errors: Record<string, string> = {
+  application_governance_unavailable:
+    "Budget- und Laufzeitregeln sind auf dieser Instanz noch nicht verfügbar. Kontaktiere den Betreiber.",
+  application_lifetime_automation_not_configured:
+    "Automatische Projektlöschung ist auf dieser Instanz noch nicht verfügbar. Wähle eine Benachrichtigung oder kontaktiere den Betreiber.",
+  application_budget_growth_restricted:
+    "Die Budget- oder Laufzeitgrenze erlaubt derzeit keine Erweiterung. Prüfe Budget und Laufzeit oder beantrage eine Erhöhung. Löschungen bleiben möglich.",
+  application_lifetime_retirement_started:
+    "Der Projektrückbau wurde bereits vorbereitet. Weitere Änderungen sind gesperrt.",
+  application_governance_changed:
+    "Budget oder Laufzeit wurden inzwischen geändert. Lade den aktuellen Stand erneut.",
+
   application_apply_retry_unavailable:
     "Dieser Apply kann noch nicht erneut versucht werden. Prüfe den Ausführungsstatus und den State-Abgleich.",
   application_apply_retry_checkpoint_required:
@@ -2575,6 +2587,7 @@ export function Applications({
     typeof planInputSchema
   > | null>(null);
   const [name, setName] = useState("");
+  const [acceptLifetimeDeletion, setAcceptLifetimeDeletion] = useState(false);
   const [parameters, setParameters] = useState<Record<string, JsonValue>>({});
   const [idempotencyKey, setIdempotencyKey] = useState(() =>
     crypto.randomUUID(),
@@ -2585,7 +2598,11 @@ export function Applications({
   const [notice, setNotice] = useState<string | FormattedMessage>("");
   const [selectedInstance, setSelectedInstance] =
     useState<ApplicationInstance | null>(null);
-  const [orderView, setOrderView] = useState<OrderView>("plan");
+  const [orderView, setOrderView] = useState<OrderView>(() =>
+    new URLSearchParams(window.location.search).get("section") === "overview"
+      ? "overview"
+      : "plan",
+  );
   const [upgradeWizardOrder, setUpgradeWizardOrder] = useState("");
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -2904,6 +2921,7 @@ export function Applications({
         defaults[path] = false;
     setParameters(defaults);
     setName("");
+    setAcceptLifetimeDeletion(false);
     setIdempotencyKey(crypto.randomUUID());
     setNotice("");
   }
@@ -3266,7 +3284,15 @@ export function Applications({
       return;
     setError("");
     setNotice("");
-    const input = { versionId: selected.id, idempotencyKey, name, parameters };
+    const input = {
+      versionId: selected.id,
+      idempotencyKey,
+      name,
+      parameters,
+      ...(acceptLifetimeDeletion
+        ? { acceptLifetimeDeletion: true as const }
+        : {}),
+    };
     try {
       resolveApplicationOrder(selected, input);
       setBusy(true);
@@ -4711,10 +4737,34 @@ export function Applications({
                 );
               })}
             </div>
+            {selected.template.governancePolicy?.lifetime?.action ===
+              "retire-project" && (
+              <label className="toggle-label">
+                <input
+                  type="checkbox"
+                  required
+                  checked={acceptLifetimeDeletion}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setAcceptLifetimeDeletion(event.target.checked);
+                    setIdempotencyKey(crypto.randomUUID());
+                  }}
+                />
+                {t(
+                  "Ich bestätige die vollständige Löschung dieses Projekts nach Ablauf der Laufzeit, einschließlich aller später hinzugefügten Ressourcen und Daten.",
+                )}
+              </label>
+            )}
             <button
               className="button primary"
               type="submit"
-              disabled={busy || !name.trim()}
+              disabled={
+                busy ||
+                !name.trim() ||
+                (selected.template.governancePolicy?.lifetime?.action ===
+                  "retire-project" &&
+                  !acceptLifetimeDeletion)
+              }
             >
               {busy ? t("Wird gespeichert") : t("Bestellen")}
             </button>
@@ -5007,6 +5057,13 @@ export function Applications({
             aria-labelledby="application-order-tab-overview"
             hidden={orderView !== "overview"}
           >
+            {selectedInstance.governanceConfigured && (
+              <ApplicationGovernance
+                key={`${session.tenant?.id}:${selectedInstance.id}`}
+                session={session}
+                instanceId={selectedInstance.id}
+              />
+            )}
             {selectedInstance.approval && (
               <p>
                 {t(

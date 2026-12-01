@@ -22,6 +22,7 @@ const approvalSchema = z.object({
   generation: z.coerce.number().int().positive(),
   snapshot: retirementAutomationSnapshotSchema,
   purge_attempts: z.number().int().nonnegative(),
+  application_deletion_checks: z.number().int().nonnegative().optional(),
   expires_at: z.coerce.date(),
 });
 const jobSchema = z.object({
@@ -194,6 +195,19 @@ export class RetirementAutomation {
             context.approval.generation,
           );
         } catch (error) {
+          if (
+            error instanceof CredentialError &&
+            error.code === "application_lifetime_deletion_pending" &&
+            (context.approval.application_deletion_checks ?? 0) < 16
+          ) {
+            await this.progress(
+              actor,
+              "scheduled",
+              new Date(Date.now() + 15 * 60_000),
+              error.code,
+            );
+            return;
+          }
           if (
             error instanceof CredentialError &&
             error.code === "retirement_runner_not_stopped" &&

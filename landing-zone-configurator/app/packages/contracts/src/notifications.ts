@@ -8,6 +8,8 @@ export const notificationTopics = [
   "access",
   "reminders",
   "retirement",
+  "budget",
+  "lifetime",
 ] as const;
 export const notificationPreferencesSchema = z.strictObject({
   locale: z.enum(["de", "en"]),
@@ -33,6 +35,14 @@ export const notificationKinds = [
   "retirement-cancelled",
   "retirement-completed",
   "retirement-automation-failed",
+  "budget-warning",
+  "budget-reached",
+  "lifetime-reminder",
+  "lifetime-expired",
+  "lifetime-retired",
+  "limit-increase-requested",
+  "limit-increase-approved",
+  "limit-increase-rejected",
 ] as const;
 export type NotificationKind = (typeof notificationKinds)[number];
 export const notificationSchema = z.strictObject({
@@ -67,6 +77,54 @@ const copy: Record<
   NotificationKind,
   readonly [string, string, string, string]
 > = {
+  "budget-warning": [
+    "Budget bald erreicht",
+    "Prüfe die aktuellen Projektkosten und die Budgetgrenze. Bei Bedarf kannst du eine Erhöhung beantragen.",
+    "Budget approaching its limit",
+    "Review current project costs and the budget limit. You can request an increase if needed.",
+  ],
+  "budget-reached": [
+    "Budgetgrenze erreicht",
+    "Das Projekt hat eine Budgetgrenze erreicht. Prüfe die eingestellte Aktion und die aktuellen Kosten in der Anwendung.",
+    "Budget limit reached",
+    "The project has reached a budget limit. Review the configured action and current costs in the app.",
+  ],
+  "lifetime-reminder": [
+    "Projektlaufzeit endet bald",
+    "Prüfe das Ablaufdatum deines Projekts. Sichere benötigte Daten oder beantrage rechtzeitig eine Verlängerung.",
+    "Project lifetime ending soon",
+    "Review your project's expiry date. Export needed data or request an extension in time.",
+  ],
+  "lifetime-expired": [
+    "Projektlaufzeit abgelaufen",
+    "Die festgelegte Laufzeit ist abgelaufen. Prüfe die eingestellte Aktion und den aktuellen Projektstatus.",
+    "Project lifetime expired",
+    "The configured lifetime has expired. Review the selected action and current project status.",
+  ],
+  "lifetime-retired": [
+    "Projekt nach Ablauf gelöscht",
+    "Der freigegebene Projektrückbau wurde abgeschlossen. Der Nachweis bleibt in der Anwendung verfügbar.",
+    "Project retired after expiry",
+    "The approved project retirement has completed. Evidence remains available in the app.",
+  ],
+  "limit-increase-requested": [
+    "Erhöhung oder Verlängerung beantragt",
+    "Ein Application Owner hat eine höhere Budgetgrenze oder eine längere Laufzeit beantragt. Prüfe den Antrag in der Anwendung.",
+    "Increase or extension requested",
+    "An Application Owner requested a higher budget limit or a longer lifetime. Review the request in the app.",
+  ],
+  "limit-increase-approved": [
+    "Erhöhung oder Verlängerung genehmigt",
+    "Die neuen Grenzen gelten für dieses Projekt. Prüfe die aktuellen Budgets und das Ablaufdatum in der Anwendung.",
+    "Increase or extension approved",
+    "The new limits apply to this project. Review current budgets and the expiry date in the app.",
+  ],
+  "limit-increase-rejected": [
+    "Erhöhung oder Verlängerung abgelehnt",
+    "Die bisherigen Grenzen gelten weiterhin. Die Begründung findest du beim Antrag in der Anwendung.",
+    "Increase or extension declined",
+    "The existing limits remain in effect. The decision reason is available with the request in the app.",
+  ],
   "retirement-cancelled": [
     "Rückbau abgebrochen",
     "Die angekündigte Stilllegung wurde abgebrochen. Prüfe den aktuellen Plattformstatus in der Anwendung.",
@@ -172,7 +230,8 @@ export function notificationCopy(kind: NotificationKind, locale: "de" | "en") {
   };
 }
 export function notificationPath(
-  item: Pick<Notification, "id" | "resourceType" | "resourceId">,
+  item: Pick<Notification, "id" | "resourceType" | "resourceId"> &
+    Partial<Pick<Notification, "topic" | "kind">>,
   tenantId?: string,
 ) {
   const base =
@@ -181,5 +240,12 @@ export function notificationPath(
       : item.resourceType === "platform"
         ? "/deployments/history"
         : "/organisation";
-  return `${base}?notification=${item.id}&resource=${item.resourceId}${tenantId ? `&tenant=${tenantId}` : ""}`;
+  const section =
+    item.resourceType === "application" &&
+    (item.topic === "budget" ||
+      item.topic === "lifetime" ||
+      /^(budget-|lifetime-|limit-increase-)/.test(item.kind ?? ""))
+      ? "&section=overview"
+      : "";
+  return `${base}?notification=${item.id}&resource=${item.resourceId}${tenantId ? `&tenant=${tenantId}` : ""}${section}`;
 }

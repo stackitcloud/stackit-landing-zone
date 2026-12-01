@@ -1,3 +1,7 @@
+import {
+  type ApplicationGovernancePolicy,
+  applicationGovernancePolicySchema,
+} from "@lzc/contracts";
 import { z } from "zod";
 import {
   type ApplicationAccessProfile,
@@ -34,6 +38,7 @@ export const projectTemplateDraftSchema = z
     namespaceServices: z.record(z.string(), z.json()).optional(),
     parameterPolicy: templateParameterPolicySchema.optional(),
     accessProfile: applicationAccessProfileSchema.optional(),
+    governancePolicy: applicationGovernancePolicySchema.optional(),
   })
   .strict();
 export type ProjectTemplateDraft = z.infer<typeof projectTemplateDraftSchema>;
@@ -238,11 +243,17 @@ export function updateProjectTemplate(
     namespaceServices?: Values | null;
     parameterPolicy?: TemplateParameterPolicy | null;
     accessProfile?: ApplicationAccessProfile;
+    governancePolicy?: ApplicationGovernancePolicy | null;
   },
 ): CommonConfiguration {
   const next = readCommonConfiguration(document);
   const template = next.projectTemplates?.find((entry) => entry.id === id);
   if (!template) throw new Error("Unbekannte Projektvorlage.");
+  if (patch.governancePolicy === null) delete template.governancePolicy;
+  else if (patch.governancePolicy !== undefined)
+    template.governancePolicy = applicationGovernancePolicySchema.parse(
+      patch.governancePolicy,
+    );
   if (patch.accessProfile !== undefined)
     template.accessProfile = structuredClone(patch.accessProfile);
   if (patch.name !== undefined) template.name = patch.name;
