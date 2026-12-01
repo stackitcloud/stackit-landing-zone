@@ -148,14 +148,14 @@ test("platform editor defines project templates without concrete application pro
   await expect(overview.getByRole("button")).toHaveCount(before + 1);
   await expect(
     overview.getByRole("button", {
-      name: "Template auswählen: Neue Sandbox-Vorlage (experiment)",
+      name: "Template auswählen: experiment (experiment)",
       exact: true,
     }),
   ).toHaveAttribute("aria-pressed", "true");
   const details = page.locator("#project-template-details");
   await expect(details).toHaveCount(1);
   await expect(
-    details.getByRole("heading", { name: "Neue Sandbox-Vorlage", exact: true }),
+    details.getByRole("heading", { name: "experiment", exact: true }),
   ).toBeVisible();
   await openConfigurationStep(page, "Netzwerk");
   await expect(
@@ -163,7 +163,7 @@ test("platform editor defines project templates without concrete application pro
       name: "Application Landing Zone Template-Entwürfe",
       exact: true,
     }),
-  ).toContainText("Neue Sandbox-Vorlage");
+  ).toContainText("experiment");
   await expect(
     page.locator(".topology").first().locator(".tree-children").first(),
   ).not.toContainText("External API Gateway");
