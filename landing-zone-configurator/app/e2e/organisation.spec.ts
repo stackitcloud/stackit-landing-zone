@@ -2837,6 +2837,16 @@ for (const { publishing, applied, renewProof, executing } of [
         ? template
         : {
             ...template,
+            governancePolicy: {
+              schemaVersion: 1,
+              currency: "EUR",
+              budgets: {
+                monthly: { limitCents: 2575, action: "restrict-growth" },
+                yearly: { limitCents: 12000, action: "notify" },
+                total: { limitCents: 20000, action: "notify" },
+              },
+              lifetime: { durationHours: 48, action: "notify" },
+            },
             parameterPolicy: {
               ...template.parameterPolicy,
               fields: {
@@ -3111,6 +3121,12 @@ for (const { publishing, applied, renewProof, executing } of [
         expect(executing).toBe(true);
         expect(body).toEqual({ idempotencyKey: orderKeys.at(-1) });
         planKeys.push(body.idempotencyKey);
+        if (planKeys.length === 1)
+          return route.fulfill({
+            status: 503,
+            json: { error: "application_request_failed" },
+          });
+
         return route.fulfill({
           status: 202,
           json: {
@@ -3970,6 +3986,24 @@ for (const { publishing, applied, renewProof, executing } of [
     await expect(
       page.getByText("Lokal, ohne SNA", { exact: true }),
     ).toBeVisible();
+    const limits = page.getByRole("region", { name: "Budget und Laufzeit" });
+    if (publishing) {
+      await expect(limits).toHaveCount(0);
+    } else {
+      await expect(limits).toContainText("Monatsbudget");
+      await expect(limits).toContainText(
+        "25,75 € · Bei Erreichen: keine Erweiterungen",
+      );
+      await expect(limits).toContainText("Jahresbudget");
+      await expect(limits).toContainText(
+        "120,00 € · Bei Erreichen: Benachrichtigung",
+      );
+      await expect(limits).toContainText("Gesamtbudget");
+      await expect(limits).toContainText("200,00 €");
+      await expect(limits).toContainText(
+        "2 Tage · Nach Ablauf: Benachrichtigung",
+      );
+    }
     await page
       .getByLabel("Projektname", { exact: true })
       .fill("Network application");
@@ -3984,11 +4018,8 @@ for (const { publishing, applied, renewProof, executing } of [
     );
     if (executing) {
       await expect(page.getByRole("status")).toContainText(
-        "Cloud-Plan gestartet",
+        "Der Planstart wurde nicht bestätigt",
       );
-      await expect(
-        page.getByRole("heading", { name: "Cloud-Plan läuft", exact: true }),
-      ).toBeVisible();
       expect(planKeys).toEqual([orderKeys[0]]);
     }
     await expect(
@@ -3999,7 +4030,12 @@ for (const { publishing, applied, renewProof, executing } of [
     await expect.poll(() => orderKeys.length).toBe(2);
     expect(orderKeys[0]).toBe(orderKeys[1]);
     expect(instances).toHaveLength(1);
-    if (executing) expect(new Set(planKeys).size).toBe(1);
+    if (executing) {
+      expect(new Set(planKeys).size).toBe(1);
+      await expect(page.getByRole("status")).toContainText(
+        "Cloud-Plan gestartet",
+      );
+    }
     await page.reload();
     await page.getByRole("tab", { name: "Bestellungen", exact: true }).click();
     await page

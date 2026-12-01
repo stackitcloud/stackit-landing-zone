@@ -1,5 +1,5 @@
 import {
-  addProjectTemplate,
+  addNamedProjectTemplate,
   type CommonConfiguration,
   commonNetworkAreas,
   compileCommonConfiguration,
@@ -42,7 +42,7 @@ export function ProjectTemplates({
   const [kind, setKind] = useState<"public" | "corporate" | "sandbox">(
     "public",
   );
-  const [key, setKey] = useState("");
+  const [name, setName] = useState("");
   const [error, setError] = useState("");
   const areas = commonNetworkAreas(draft);
   const values = compileCommonConfiguration(draft);
@@ -446,15 +446,18 @@ export function ProjectTemplates({
             </select>
           </div>
           <div className="field">
-            <label htmlFor="new-template-key">{t("Template-Kennung")}</label>
+            <label htmlFor="new-template-name">
+              {t("Name der neuen Vorlage")}
+            </label>
             <input
-              id="new-template-key"
-              value={key}
-              onChange={(event) => setKey(event.target.value)}
+              id="new-template-name"
+              value={name}
+              maxLength={256}
+              onChange={(event) => setName(event.target.value)}
             />
             <p className="field-hint">
               {t(
-                "Kleinbuchstaben, Ziffern und Bindestriche; innerhalb dieser Konfiguration eindeutig.",
+                "Die technische Kennung wird automatisch aus dem Namen erstellt.",
               )}
             </p>
           </div>
@@ -463,7 +466,9 @@ export function ProjectTemplates({
           type="button"
           className="button secondary"
           onClick={() => {
-            const next = perform(() => addProjectTemplate(draft, kind, key));
+            const next = perform(() =>
+              addNamedProjectTemplate(draft, kind, name),
+            );
             if (next) {
               const created = projectTemplates(next).find(
                 (template) =>
@@ -476,7 +481,7 @@ export function ProjectTemplates({
                 return;
               }
               onSelectTemplate(created.id);
-              setKey("");
+              setName("");
             }
           }}
         >

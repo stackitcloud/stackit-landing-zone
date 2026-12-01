@@ -135,6 +135,11 @@ export function ApplicationAccessProfile({
         )}
       </div>
     );
+  const includesKeyManagement =
+    profile.mode === "granular" &&
+    applicationServiceAccountKeyPermissions.every((permission) =>
+      profile.permissions.includes(permission),
+    );
   return (
     <fieldset className="application-access-profile">
       <legend>{t("Application-Rechteprofil")}</legend>
@@ -229,9 +234,7 @@ export function ApplicationAccessProfile({
           <button
             type="button"
             className="button secondary"
-            disabled={applicationServiceAccountKeyPermissions.every((p) =>
-              profile.permissions.includes(p),
-            )}
+            disabled={includesKeyManagement}
             onClick={() =>
               onChange({
                 accessProfile: {
@@ -246,7 +249,9 @@ export function ApplicationAccessProfile({
               })
             }
           >
-            {t("Schlüsselverwaltung für Besteller ergänzen")}
+            {includesKeyManagement
+              ? t("Schlüsselverwaltung bereits enthalten")
+              : t("Schlüsselverwaltung für Besteller ergänzen")}
           </button>
           <p className="field-hint">
             {live

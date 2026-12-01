@@ -4,6 +4,8 @@
 
 Application-Landing-Zone-Vorlagen können optionale Monats-, Jahres- und Gesamtbudgets in Euro sowie eine maximale Laufzeit festlegen. Jede Bestellung erhält einen eigenen unveränderlichen Regelstand. Vorlagenänderungen gelten für neue Bestellungen; Erhöhungen für bestehende Projekte werden separat genehmigt. Die Funktionen gehören zum Configurator und ändern weder Eingaben noch Unabhängigkeit des nativen Accelerators.
 
+Wähle unter **Application Landing Zones → Katalog** eine veröffentlichte Version aus. Vor der Bestellung siehst du die festgelegten Budgetgrenzen, die maximale Laufzeit und die jeweilige Aktion.
+
 ## Vorlage einstellen
 
 Im Vorlageneditor **Budget und Laufzeit** öffnen. Ein leeres Budget deaktiviert die jeweilige Grenze. Eurobeträge mit höchstens zwei Nachkommastellen eintragen und für jeden Zeitraum **Benachrichtigen** oder **Erweiterungen sperren** auswählen. Laufzeiten werden in ganzen Stunden oder Tagen angegeben; die Mindestlaufzeit beträgt eine Stunde. Nach Ablauf kann eine Benachrichtigung oder der automatische Projektrückbau erfolgen.

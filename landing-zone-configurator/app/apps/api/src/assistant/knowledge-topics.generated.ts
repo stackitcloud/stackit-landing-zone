@@ -3003,7 +3003,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/project-templates.ts",
           sha256:
-            "7e35d09c49de9a5754310061ab085d7b2306feb4bf11ceb1f2688ebece250eba",
+            "445c31cbc02a1d60fcb161c408e0e24919b40b9cf1878c3dd65ce55b7101d5ee",
         },
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-validation.ts",

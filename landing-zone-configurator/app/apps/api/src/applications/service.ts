@@ -179,6 +179,7 @@ function contract(row: ContractRow) {
 }
 
 type InstanceRow = {
+  lifetime_deletion_accepted: boolean;
   id: string;
   tenant_id: string;
   version_id: string;
@@ -3575,6 +3576,9 @@ export class Applications {
         versionId: published.id,
         idempotencyKey: row.idempotency_key,
         name: row.name,
+        ...(row.lifetime_deletion_accepted
+          ? { acceptLifetimeDeletion: true }
+          : {}),
         parameters: row.parameters,
       },
       { verifiedStackitEmail: identity.email },
