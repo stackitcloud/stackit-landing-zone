@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "field-inventory-and-smoke-corpus-not-ai-qualification",
   "engineRevision": "a256f6896d11134fdc351786f1be5eba4e56b2e2",
-  "knowledgeSha256": "c56c4538a2f43c3db4e0b5fe8d8b981d04c9fe6dd3d7eea81f66ac7b35a64231",
+  "knowledgeSha256": "9c878005db3adbc9d8f0292eb81959093127d741f881a9196f1ae948a6ef4333",
   "sourceDigests": {
     "scripts/assistant-scenarios.ts": "fa4e8c2936d7df60bd6fd61cd8cc7ae9bf8133d0fb700c1cf5bf7f5f43c5aa39",
     "scripts/assistant-tests.ts": "a715eb7a9e0ff21c1338c390dbaa6db283d9130dc5f9a155e7e6409b7207b7b8",
