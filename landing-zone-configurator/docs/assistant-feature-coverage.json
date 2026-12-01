@@ -6,7 +6,7 @@
     "packages/domain/src/features.ts": "14892476a20d32f3f6c873648ce98d54c3b73fb6ea50beaa10d2b08bdd3d3e7d",
     "packages/domain/src/accelerator-inputs.json": "1ddd9ed15d0c02c7ba53e1aad4200faa4c78321cdeee861412e3b66d757a0c49",
     "packages/domain/src/catalogue.json": "0c9fc73cbfff4eb0ea2e9956165646e409fbff107cbf9ca1eb3b78a25dca2059",
-    "packages/domain/src/project-templates.ts": "7e35d09c49de9a5754310061ab085d7b2306feb4bf11ceb1f2688ebece250eba",
+    "packages/domain/src/project-templates.ts": "445c31cbc02a1d60fcb161c408e0e24919b40b9cf1878c3dd65ce55b7101d5ee",
     "packages/domain/src/template-parameters.ts": "7fcf163c6fbb766a0d40cdc7fa0a6832071b094365fca5eed586368b17dddfcb",
     "packages/domain/src/common-validation.ts": "fa801f254244eaf9124d7d406aeac95321f55b8d3c1750e9738a37f2d2d8291c",
     "packages/domain/src/observability-plans.ts": "04b12f2744c453ff44f7b386ba6d6b7052b53f66fc483d46e9d5af0f5f75bbe5",
