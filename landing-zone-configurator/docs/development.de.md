@@ -17,6 +17,7 @@ Referenzen; das [Benutzerhandbuch](user-guide.de.md) beschreibt die Produktnutzu
 | --- | --- |
 | Benachrichtigungen und E-Mail | [Benachrichtigungen](notifications.de.md), [MailOut-Betrieb](../infra/mailout/README.de.md) |
 | Gestufter Rückbau und Anlagesperre | [Rückbau-Integration](retirement.de.md), [nativer OpenTofu-Ablauf](../../src/retirement/README.de.md) |
+| Application-Budgets und Lebensdauer (Konzept) | [Template-Regeln, Kostenüberwachung und Ablauf](../../docs/application-budget-lifetime-concept.de.md) |
 | Komponenten, Vertrauensgrenzen und Diagramme | [Architektur](architecture.de.md) |
 | Native Schemas und Compiler | [Gemeinsames Funktionsmodell](common-feature-model.de.md), [gemeinsamer Editor](common-editor.de.md) |
 | Vorlagenentwürfe und Parameter | [Projektvorlagenentwürfe](project-template-drafts.de.md), [Parameter und Bindungen](template-parameters-and-bindings.de.md) |
