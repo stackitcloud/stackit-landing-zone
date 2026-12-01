@@ -134,7 +134,9 @@ test("platform editor defines project templates without concrete application pro
   await page
     .getByLabel("Art des Application Landing Zone Templates")
     .selectOption("sandbox");
-  await page.getByLabel("Template-Kennung", { exact: true }).fill("experiment");
+  await page
+    .getByLabel("Name der neuen Vorlage", { exact: true })
+    .fill("experiment");
   const overview = page.getByRole("region", {
     name: "Template-Übersicht",
     exact: true,

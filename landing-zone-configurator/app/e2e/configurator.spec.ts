@@ -1446,20 +1446,20 @@ test("template overview and structure share selection, edits and network referen
   await details.getByLabel("Region", { exact: true }).selectOption("eu01");
   await expect(network.getByRole("button")).toHaveCount(1);
   await page
-    .getByLabel("Template-Kennung", { exact: true })
-    .fill("extra-public");
+    .getByLabel("Name der neuen Vorlage", { exact: true })
+    .fill("Training Lukas GmbH");
   await page
     .getByRole("button", { name: "Template hinzufügen", exact: true })
     .click();
   await expect(overview.getByRole("button")).toHaveCount(4);
   await expect(
     overview.getByRole("button", {
-      name: "Template auswählen: Neue Projektvorlage (extra-public)",
+      name: "Template auswählen: Training Lukas GmbH (training-lukas-gmbh)",
       exact: true,
     }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(
-    page.getByLabel("Template-Kennung", { exact: true }),
+    page.getByLabel("Name der neuen Vorlage", { exact: true }),
   ).toHaveValue("");
   page.once("dialog", (dialog) => dialog.dismiss());
   await details
@@ -1526,7 +1526,7 @@ test("template overview and structure share selection, edits and network referen
     "Noch keine Application Landing Zone Templates definiert.",
   );
   await page
-    .getByLabel("Template-Kennung", { exact: true })
+    .getByLabel("Name der neuen Vorlage", { exact: true })
     .fill("restored-public");
   await page
     .getByRole("button", { name: "Template hinzufügen", exact: true })
@@ -1534,13 +1534,13 @@ test("template overview and structure share selection, edits and network referen
   await expect(overview.getByRole("button")).toHaveCount(1);
   await expect(
     overview.getByRole("button", {
-      name: "Template auswählen: Neue Projektvorlage (restored-public)",
+      name: "Template auswählen: restored-public (restored-public)",
       exact: true,
     }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(
     details.getByLabel("Name des Templates", { exact: true }),
-  ).toHaveValue("Neue Projektvorlage");
+  ).toHaveValue("restored-public");
   expect(saved).toBe(1);
 });
 

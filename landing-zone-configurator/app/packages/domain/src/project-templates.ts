@@ -190,10 +190,42 @@ export function projectTemplateIssues(
   }
   return issues;
 }
+export function addNamedProjectTemplate(
+  document: CommonConfiguration,
+  kind: ProjectTemplateDraft["kind"],
+  input: string,
+): CommonConfiguration {
+  const name = input.trim();
+  if (!name || name.length > 256)
+    throw new Error("Gib einen Vorlagennamen mit maximal 256 Zeichen ein.");
+  const slug = name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .replace(/ß/g, "ss")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const base = /^[a-z]/.test(slug)
+    ? slug
+    : slug
+      ? `template-${slug}`
+      : "template";
+  const used = new Set(
+    document.projectTemplates?.map((template) => template.key),
+  );
+  let key = base.slice(0, 64);
+  for (let sequence = 2; used.has(key); sequence++) {
+    const suffix = `-${sequence}`;
+    key = base.slice(0, 64 - suffix.length) + suffix;
+  }
+  return addProjectTemplate(document, kind, key, name);
+}
+
 export function addProjectTemplate(
   document: CommonConfiguration,
   kind: ProjectTemplateDraft["kind"],
   key: string,
+  name = kind === "sandbox" ? "Neue Sandbox-Vorlage" : "Neue Projektvorlage",
 ): CommonConfiguration {
   const next = readCommonConfiguration(document);
   if (next.projectTemplates === undefined)
@@ -205,7 +237,7 @@ export function addProjectTemplate(
   next.projectTemplates.push({
     id: crypto.randomUUID(),
     key,
-    name: kind === "sandbox" ? "Neue Sandbox-Vorlage" : "Neue Projektvorlage",
+    name,
     kind,
     region: (textValue(next.features.identity.region) || "eu01") as
       | "eu01"

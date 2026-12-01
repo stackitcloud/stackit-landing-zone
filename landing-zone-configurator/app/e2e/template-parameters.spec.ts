@@ -23,7 +23,7 @@ for (const language of ["de", "en"] as const)
       .click();
     await openTemplateDrafts(page);
     await page
-      .getByLabel("Template-Kennung", { exact: true })
+      .getByLabel("Name der neuen Vorlage", { exact: true })
       .fill("training-policy");
     await page
       .getByRole("button", { name: "Template hinzufügen", exact: true })
@@ -83,7 +83,7 @@ test("new templates separate cloud project access from requester identity and re
     .click();
   await openTemplateDrafts(page);
   await page
-    .getByLabel("Template-Kennung", { exact: true })
+    .getByLabel("Name der neuen Vorlage", { exact: true })
     .fill("access-test");
   await page
     .getByRole("button", { name: "Template hinzufügen", exact: true })

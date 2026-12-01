@@ -7669,7 +7669,11 @@ describe("real PostgreSQL session and tenant boundaries", () => {
         { runner: delegatedRunner, origin: "http://127.0.0.1:3000" },
         applicationCrypto,
         undefined,
-        { recoveryReviewsEnabled: true },
+        {
+          recoveryReviewsEnabled: true,
+          governanceEnabled: true,
+          lifetimeRetirementEnabled: true,
+        },
       );
       const executionRequest = {
         enabled: true,
@@ -7712,8 +7716,25 @@ describe("real PostgreSQL session and tenant boundaries", () => {
           )
         ).rowCount,
       ).toBe(0);
+      const trainingVersion = await delegatedApplications.publish(engineer, {
+        template: {
+          ...template,
+          id: randomUUID(),
+          key: "training",
+          governancePolicy: {
+            schemaVersion: 1,
+            currency: "EUR",
+            budgets: { monthly: { limitCents: 5000, action: "notify" } },
+            lifetime: { durationHours: 48, action: "retire-project" },
+          },
+        },
+        ...binding,
+        acceleratorRevision: cliRevision,
+        deploymentPolicy: "direct",
+      });
       const delegatedOrderRequest = {
-        versionId: cliVersion.id,
+        acceptLifetimeDeletion: true,
+        versionId: trainingVersion.id,
         idempotencyKey: randomUUID(),
         name: "Delegated direct order",
         parameters: {},

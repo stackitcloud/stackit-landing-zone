@@ -4,6 +4,8 @@
 
 Application Landing Zone templates can set optional monthly, yearly and total EUR budgets and a maximum lifetime. Each order receives its own immutable policy snapshot. Template changes apply to future orders; increases for an existing project are approved separately. These controls belong to the Configurator and introduce no dependency or new input in the native Accelerator.
 
+Select a published version in **Application Landing Zones → Catalogue** to see its budget limits, maximum lifetime and the action for each limit before ordering.
+
 ## Configure a template
 
 In the template editor, open **Budget and lifetime**. Leave a budget empty to disable it. Enter euros with at most two decimal places and choose **Notify** or **Restrict growth** separately for each period. Set a lifetime in whole hours or days and choose a reminder or automatic project retirement. The shortest lifetime is one hour.

@@ -642,7 +642,12 @@ test("explicitly appends requester key management to a saved profile without wid
     }),
   ).toBeVisible();
   await add.click();
-  await expect(add).toBeDisabled();
+  await expect(
+    page.getByRole("button", {
+      name: "Schlüsselverwaltung bereits enthalten",
+      exact: true,
+    }),
+  ).toBeDisabled();
   expect(state.mutations).toEqual([]);
   await page
     .locator("#configuration-save")

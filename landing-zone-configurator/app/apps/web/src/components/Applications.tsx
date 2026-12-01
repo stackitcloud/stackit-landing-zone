@@ -1,4 +1,5 @@
 import {
+  type ApplicationGovernancePolicy,
   type ApplicationInstance,
   type ApplicationRecoveryDiagnosis,
   applicationInstanceSchema,
@@ -404,6 +405,72 @@ type OrderView =
   | "history"
   | "destroy"
   | "drift";
+
+function OrderGovernanceSummary({
+  policy,
+}: {
+  policy: ApplicationGovernancePolicy;
+}) {
+  const language = currentLanguage();
+  const currency = new Intl.NumberFormat(language, {
+    style: "currency",
+    currency: policy.currency,
+  });
+  const lifetime = policy.lifetime;
+  return (
+    <section aria-label={t("Budget und Laufzeit")}>
+      <h4>{t("Budget und Laufzeit")}</h4>
+      <dl className="application-properties">
+        {(["monthly", "yearly", "total"] as const).map((period) => {
+          const budget = policy.budgets[period];
+          if (!budget) return null;
+          return (
+            <Fragment key={period}>
+              <dt>
+                {t(
+                  {
+                    monthly: "Monatsbudget",
+                    yearly: "Jahresbudget",
+                    total: "Gesamtbudget",
+                  }[period],
+                )}
+              </dt>
+              <dd>
+                {currency.format(budget.limitCents / 100)} ·{" "}
+                {budget.action === "notify"
+                  ? t("Bei Erreichen: Benachrichtigung")
+                  : t("Bei Erreichen: keine Erweiterungen")}
+              </dd>
+            </Fragment>
+          );
+        })}
+        {lifetime && (
+          <>
+            <dt>{t("Maximale Laufzeit")}</dt>
+            <dd>
+              {new Intl.NumberFormat(language, {
+                style: "unit",
+                unit: lifetime.durationHours % 24 === 0 ? "day" : "hour",
+                unitDisplay: "long",
+              }).format(
+                lifetime.durationHours % 24 === 0
+                  ? lifetime.durationHours / 24
+                  : lifetime.durationHours,
+              )}
+              {" · "}
+              {lifetime.action === "notify"
+                ? t("Nach Ablauf: Benachrichtigung")
+                : t("Nach Ablauf: Projekt vollständig löschen")}
+              <p className="field-hint">
+                {t("Die Laufzeit beginnt mit der ersten Projektanlage.")}
+              </p>
+            </dd>
+          </>
+        )}
+      </dl>
+    </section>
+  );
+}
 
 function ApplicationOrderExecutionStatus({
   instance,
@@ -3316,10 +3383,19 @@ export function Applications({
           selected.acceleratorRevision,
         ).length === 0
       ) {
-        await request(`instances/${instance.id}/plan`, session, {
-          idempotencyKey,
-        });
-        setPlanRefresh((previous) => previous + 1);
+        try {
+          await request(`instances/${instance.id}/plan`, session, {
+            idempotencyKey,
+          });
+        } catch (cause) {
+          setNotice(
+            "Bestellung gespeichert. Der Planstart wurde nicht bestätigt. Prüfe den Planstatus in dieser Bestellung.",
+          );
+          if (cause instanceof Error) setError(cause.message);
+          return;
+        } finally {
+          setPlanRefresh((previous) => previous + 1);
+        }
         setNotice("Bestellung gespeichert. Cloud-Plan gestartet.");
       } else {
         setNotice(
@@ -4595,6 +4671,11 @@ export function Applications({
             <h3>
               {selected.template.name} {t("· Version")} {selected.version}
             </h3>
+            {selected.template.governancePolicy && (
+              <OrderGovernanceSummary
+                policy={selected.template.governancePolicy}
+              />
+            )}
             <dl className="application-properties">
               <dt>{t("Bereitstellungsrichtlinie")}</dt>
               <dd>

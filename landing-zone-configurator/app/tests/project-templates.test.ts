@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   addProjectTemplate,
+  addNamedProjectTemplate,
   applicationServiceAccountKeyPermissions,
   catalogue,
   commonNetworkAreas,
@@ -21,6 +22,18 @@ import {
   updateProjectTemplate,
 } from "@lzc/domain";
 import { expect, it } from "vitest";
+
+it("keeps the entered template name and generates unique stable keys", () => {
+  let draft = createEditorConfiguration("standalone", randomUUID());
+  for (const [name, key] of [
+    ["Training Lukas GmbH", "training-lukas-gmbh"],
+    ["Training", "training"],
+    ["Träining", "training-2"],
+  ] as const) {
+    draft = addNamedProjectTemplate(draft, "public", name);
+    expect(projectTemplates(draft).at(-1)).toMatchObject({ name, key });
+  }
+});
 
 it("keeps governance as Configurator metadata without adding native inputs or changing identities", () => {
   const draft = addProjectTemplate(

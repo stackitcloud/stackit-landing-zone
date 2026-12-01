@@ -703,6 +703,7 @@ export const englishMessages: Record<string, string> = {
   "Ergänzt Audit-Links für Plattformprojekte, Ordner und neue Application-Bestellungen in derselben Region. Ein Organisations-Link allein erfasst deren Ereignisse nicht. Bestehende Bestellungen benötigen einen freigegebenen Plattform-Upgrade-Pfad. Nicht mit manuellen Link-Zielen kombinieren.":
     "Adds audit links for platform projects, folders and new Application orders in the same region. An organization link alone does not capture their events. Existing orders need an approved platform upgrade path. Do not combine with manual link targets.",
 
+  "Schlüsselverwaltung bereits enthalten": "Key management already included",
   "Schlüsselverwaltung für Besteller ergänzen":
     "Add key management for the requester",
   "Schlüsselverwaltung gilt für alle Service Accounts dieses Projekts. Wer einen Schlüssel erzeugen darf, kann die gesamten Rechte dieses Service Accounts nutzen. Privilegierte Plattform-Service-Accounts deshalb zentral außerhalb dieses Projekts führen.":
@@ -1490,6 +1491,8 @@ export const englishMessages: Record<string, string> = {
     "Archive failed order? Cloud resources, state and execution history are retained. The order disappears from the active list.",
   "Es können bereits Cloud-Ressourcen angelegt worden sein. State und Ressourcen müssen vor einem weiteren Apply geklärt werden. Archivieren löscht keine Cloud-Ressourcen.":
     "Cloud resources may already have been created. State and resources must be reconciled before another apply. Archiving does not delete cloud resources.",
+  "Bestellung gespeichert. Der Planstart wurde nicht bestätigt. Prüfe den Planstatus in dieser Bestellung.":
+    "Order saved. The plan start could not be confirmed. Check the plan status in this order.",
   "Bestellung gespeichert. Cloud-Plan gestartet.":
     "Order saved. Cloud plan started.",
   "Application Landing Zone wird erstellt": "Creating Application Landing Zone",
@@ -3362,6 +3365,11 @@ export const englishMessages: Record<string, string> = {
   "Template entfernen": "Remove template",
   "Template hinzufügen": "Add template",
   "Template wählen": "Select template",
+  "Name der neuen Vorlage": "New template name",
+  "Die technische Kennung wird automatisch aus dem Namen erstellt.":
+    "The identifier is generated from the name.",
+  "Gib einen Vorlagennamen mit maximal 256 Zeichen ein.":
+    "Enter a template name of up to 256 characters.",
   "Template-Kennung": "Template identifier",
   "Template-Kennung:": "Template identifier:",
   Templates: "Templates",
