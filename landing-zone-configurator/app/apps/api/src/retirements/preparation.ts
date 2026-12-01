@@ -13,7 +13,6 @@ import {
 } from "@lzc/contracts/recovery";
 import type pg from "pg";
 import { z } from "zod";
-import type { Session } from "../auth/store.js";
 import {
   CredentialError,
   type PostgresCredentialProfiles,
@@ -22,7 +21,7 @@ import type { CredentialSecrets } from "../credentials/secrets.js";
 import type { Backends } from "../deployments/backends.js";
 import type { PlanRunner } from "../plans/cloud-foundry.js";
 import type { ArtifactCrypto } from "../plans/crypto.js";
-import { withTenant } from "../storage/database.js";
+import { type RetirementActor, withRetirementActor } from "./authority.js";
 import { RetirementCapture } from "./capture.js";
 import { retirementSourceInputs } from "./source-inputs.js";
 
@@ -92,25 +91,32 @@ export class RetirementPreparation {
     )
       throw Error("Retirement runner package required");
   }
-  private async stopped(session: Session, id: string, generation: number) {
-    const writers = await withTenant(this.pool, session, async (client) =>
-      z
-        .array(
-          z.object({
-            jobId: z.uuid(),
-            appId: z.uuid().nullable(),
-            packageId: z.uuid().nullable(),
-            status: z.string(),
-          }),
-        )
-        .parse(
-          (
-            await client.query(
-              "SELECT lzc_auth.retirement_writers($1,$2,$3) AS value",
-              [session.id, id, generation],
-            )
-          ).rows[0].value,
-        ),
+  private async stopped(
+    session: RetirementActor,
+    id: string,
+    generation: number,
+  ) {
+    const writers = await withRetirementActor(
+      this.pool,
+      session,
+      async (client) =>
+        z
+          .array(
+            z.object({
+              jobId: z.uuid(),
+              appId: z.uuid().nullable(),
+              packageId: z.uuid().nullable(),
+              status: z.string(),
+            }),
+          )
+          .parse(
+            (
+              await client.query(
+                "SELECT lzc_auth.retirement_writers($1,$2,$3) AS value",
+                [session.id, id, generation],
+              )
+            ).rows[0].value,
+          ),
     );
     for (const writer of writers) {
       if (
@@ -130,7 +136,7 @@ export class RetirementPreparation {
         ))
       )
         throw new CredentialError(409, "retirement_writers_unresolved");
-      await withTenant(this.pool, session, (client) =>
+      await withRetirementActor(this.pool, session, (client) =>
         client.query(
           "SELECT lzc_auth.retirement_record_writer_stop($1,$2,$3,$4,$5,$6)",
           [
@@ -145,19 +151,22 @@ export class RetirementPreparation {
       );
     }
   }
-  async prepare(session: Session, id: string, raw: unknown) {
+  async prepare(session: RetirementActor, id: string, raw: unknown) {
     const input = retirementPrepareSchema.parse(raw);
     z.uuid().parse(id);
     await this.stopped(session, id, input.generation);
-    const context = await withTenant(this.pool, session, async (client) =>
-      contextSchema.parse(
-        (
-          await client.query(
-            "SELECT lzc_auth.retirement_execution_context($1,$2,$3) AS value",
-            [session.id, id, input.generation],
-          )
-        ).rows[0].value,
-      ),
+    const context = await withRetirementActor(
+      this.pool,
+      session,
+      async (client) =>
+        contextSchema.parse(
+          (
+            await client.query(
+              "SELECT lzc_auth.retirement_execution_context($1,$2,$3) AS value",
+              [session.id, id, input.generation],
+            )
+          ).rows[0].value,
+        ),
     );
     if (Date.parse(context.notBefore) > Date.now())
       throw new CredentialError(409, "retirement_preparation_window");
@@ -170,7 +179,7 @@ export class RetirementPreparation {
     );
     if (!context.scopes.length)
       await capture.capture(session, id, input.generation);
-    const rows = await withTenant(this.pool, session, async (client) =>
+    const rows = await withRetirementActor(this.pool, session, async (client) =>
       z
         .array(snapshotSchema)
         .parse(
@@ -298,7 +307,49 @@ export class RetirementPreparation {
           .filter((resource) => resource.type === type)
           .map((resource) => z.uuid().parse(resource.id)),
       );
-    const projectIds = identities("stackit_resourcemanager_project"),
+    const retiredApplicationProjectIds = opened.flatMap((scope) =>
+      scope.row.instance_id
+        ? []
+        : z
+            .array(z.uuid())
+            .parse(scope.source.retiredApplicationProjectIds ?? []),
+    );
+    const retainedParents: Record<string, string> = {};
+    for (const scope of opened.filter(
+      (scope) =>
+        scope.row.instance_id &&
+        identities("stackit_resourcemanager_folder").length === 0,
+    )) {
+      const source = z
+        .object({
+          inputs: z.object({
+            variables: z.object({
+              application: z.object({ target_key: z.string() }),
+              platform_contract: z.object({
+                targets: z.record(
+                  z.string(),
+                  z.object({ folder_id: z.string().min(1).max(256) }),
+                ),
+              }),
+            }),
+          }),
+        })
+        .parse(scope.source);
+      const expectedParent =
+        source.inputs.variables.platform_contract.targets[
+          source.inputs.variables.application.target_key
+        ]?.folder_id;
+      if (!expectedParent)
+        throw new CredentialError(409, "retirement_inventory_incomplete");
+      for (const resource of scope.inventory.resources.filter(
+        (resource) => resource.type === "stackit_resourcemanager_project",
+      ))
+        retainedParents[z.uuid().parse(resource.id)] = expectedParent;
+    }
+    const projectIds = [
+        ...identities("stackit_resourcemanager_project"),
+        ...retiredApplicationProjectIds,
+      ],
       folderIds = identities("stackit_resourcemanager_folder");
     if (context.parentFolderIds.some((id) => !folderIds.includes(id)))
       throw new CredentialError(409, "retirement_shared_scope_requires_review");
@@ -343,7 +394,12 @@ export class RetirementPreparation {
     );
     const ownership = !context.scopes.length
       ? await this.cloud.targets(
-          { organizationId: context.organizationId, projectIds, folderIds },
+          {
+            organizationId: context.organizationId,
+            projectIds: identities("stackit_resourcemanager_project"),
+            folderIds,
+            ...(Object.keys(retainedParents).length ? { retainedParents } : {}),
+          },
           secret.key,
         )
       : null;
@@ -407,13 +463,20 @@ export class RetirementPreparation {
         });
     const witness = this.crypto.encrypt(
       Buffer.from(
-        JSON.stringify({ control, ownership, children, projectIds, folderIds }),
+        JSON.stringify({
+          control,
+          ownership,
+          children,
+          projectIds,
+          folderIds,
+          retainedParents,
+        }),
       ),
       session.tenantId,
       id,
       `retirement-control:${input.generation}`,
     );
-    const grant = await withTenant(
+    const grant = await withRetirementActor(
       this.pool,
       session,
       async (client) =>
@@ -441,17 +504,20 @@ export class RetirementPreparation {
       scopeCount: context.scopes.length || handoffs.length,
     };
   }
-  async homeProject(session: Session, id: string, raw: unknown) {
+  async homeProject(session: RetirementActor, id: string, raw: unknown) {
     const input = retirementCredentialProjectRequestSchema.parse(raw);
-    const context = await withTenant(this.pool, session, async (client) =>
-      contextSchema.parse(
-        (
-          await client.query(
-            "SELECT lzc_auth.retirement_execution_context($1,$2,$3) AS value",
-            [session.id, z.uuid().parse(id), input.generation],
-          )
-        ).rows[0].value,
-      ),
+    const context = await withRetirementActor(
+      this.pool,
+      session,
+      async (client) =>
+        contextSchema.parse(
+          (
+            await client.query(
+              "SELECT lzc_auth.retirement_execution_context($1,$2,$3) AS value",
+              [session.id, z.uuid().parse(id), input.generation],
+            )
+          ).rows[0].value,
+        ),
     );
     const checked = await this.profiles.verifyForPreparation(
       session,

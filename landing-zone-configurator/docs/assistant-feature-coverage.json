@@ -6,13 +6,13 @@
     "packages/domain/src/features.ts": "14892476a20d32f3f6c873648ce98d54c3b73fb6ea50beaa10d2b08bdd3d3e7d",
     "packages/domain/src/accelerator-inputs.json": "1ddd9ed15d0c02c7ba53e1aad4200faa4c78321cdeee861412e3b66d757a0c49",
     "packages/domain/src/catalogue.json": "0c9fc73cbfff4eb0ea2e9956165646e409fbff107cbf9ca1eb3b78a25dca2059",
-    "packages/domain/src/project-templates.ts": "dd7e1abfb945376e37f54e5126d110a28a2673fe9f4a5e6bb202dfd116560ff4",
+    "packages/domain/src/project-templates.ts": "7e35d09c49de9a5754310061ab085d7b2306feb4bf11ceb1f2688ebece250eba",
     "packages/domain/src/template-parameters.ts": "7fcf163c6fbb766a0d40cdc7fa0a6832071b094365fca5eed586368b17dddfcb",
     "packages/domain/src/common-validation.ts": "fa801f254244eaf9124d7d406aeac95321f55b8d3c1750e9738a37f2d2d8291c",
     "packages/domain/src/observability-plans.ts": "04b12f2744c453ff44f7b386ba6d6b7052b53f66fc483d46e9d5af0f5f75bbe5",
     "packages/domain/src/common-document.ts": "64e00aa276f0186b9d4fa70ae88ec13703766a317f1317cbfd6bab790673cb40",
     "packages/domain/src/editor-document.ts": "b807d40f04b7739cab026d43a412ed9252d22cb9bd1034fbad858825308c1345",
-    "packages/domain/src/application-catalogue.ts": "4665dbc2805d1f8bf43cacf8c1db8884c926c282c7aed532e3fcdbef7a166a98",
+    "packages/domain/src/application-catalogue.ts": "2617731fb9b89cd492997633115ebc0de51a6e2cc5307ee92a57893f3a10616d",
     "packages/domain/src/application-plan.ts": "08628eb4bf4bf7997628924cb0bf372c30ceacc9d8410d31d726e792969d8616"
   },
   "groups": [

@@ -22,6 +22,47 @@ import {
 } from "@lzc/domain";
 import { expect, it } from "vitest";
 
+it("keeps governance as Configurator metadata without adding native inputs or changing identities", () => {
+  const draft = addProjectTemplate(
+    createEditorConfiguration("standalone", randomUUID()),
+    "public",
+    "training",
+  );
+  const template = projectTemplates(draft).find(
+    (entry) => entry.key === "training",
+  );
+  if (!template) throw new Error("Missing test template");
+  const policy = {
+    schemaVersion: 1 as const,
+    currency: "EUR" as const,
+    budgets: { monthly: { limitCents: 5000, action: "notify" as const } },
+    lifetime: { durationHours: 24, action: "notify" as const },
+  };
+  const changed = updateProjectTemplate(draft, template.id, {
+    governancePolicy: policy,
+  });
+  const restored = readCommonConfiguration(JSON.parse(JSON.stringify(changed)));
+  expect(
+    projectTemplates(restored).find((entry) => entry.id === template.id)
+      ?.governancePolicy,
+  ).toEqual(policy);
+  expect(compileCommonConfiguration(restored)).toEqual(
+    compileCommonConfiguration(draft),
+  );
+  expect(exportCommonTfvars(restored)).not.toContain("governancePolicy");
+  expect(exportCommonTfvars(restored)).not.toContain("limitCents");
+  const cleared = updateProjectTemplate(restored, template.id, {
+    governancePolicy: null,
+  });
+  expect(
+    projectTemplates(cleared).find((entry) => entry.id === template.id)
+      ?.governancePolicy,
+  ).toBeUndefined();
+  expect(
+    projectTemplates(cleared).find((entry) => entry.id === template.id)?.key,
+  ).toBe(template.key);
+});
+
 it("projects template values by stable key without exposing IDs or changing the draft", () => {
   const draft = createEditorConfiguration("hub-and-spoke", randomUUID());
   const before = structuredClone(draft);

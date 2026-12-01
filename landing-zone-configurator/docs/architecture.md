@@ -11,7 +11,7 @@ The proposed [customer-installed software profile](customer-installation-concept
 
 The proposed [private execution path using STACKIT Git and VM runners](../../docs/private-runner-concept.md) is documented separately. The Configurator would optionally submit to the same customer pipelines; this does not yet replace the CF execution described here.
 
-The proposed [Application budget and lifetime policy](../../docs/application-budget-lifetime-concept.md) adds per-template cost limits, growth restrictions and optionally automatic project retirement. It is not implemented.
+The [Application budget and lifetime controls](application-governance.md) add optional per-template project budgets, approval requests and scoped project expiry. Operator switches control activation.
 
 This reference describes the implemented components and their
 trust boundaries. Both hosted environments use STACKIT OIDC; custom password management is not

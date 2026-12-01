@@ -104,7 +104,10 @@ export class StackitRetirementCloud {
       );
     const get = (
       path: string,
-      service: "resource-manager" | "service-account" = "resource-manager",
+      service:
+        | "resource-manager"
+        | "service-account"
+        | "authorization" = "resource-manager",
     ) =>
       this.json(
         `https://${service}.api.stackit.cloud${path}`,
@@ -360,6 +363,7 @@ export class StackitRetirementCloud {
       organizationId: string;
       projectIds: string[];
       folderIds: string[];
+      retainedParents?: Record<string, string>;
     },
     raw: ServiceAccountKey,
   ) {
@@ -368,6 +372,7 @@ export class StackitRetirementCloud {
         organizationId: uuid,
         projectIds: z.array(uuid).max(2000),
         folderIds: z.array(uuid).max(1000),
+        retainedParents: z.record(uuid, text).optional(),
       })
       .parse(input);
     const deadline = Date.now() + 60000,
@@ -385,6 +390,26 @@ export class StackitRetirementCloud {
     }
     for (const id of value.projectIds) {
       const item = project.parse(await get(`/v2/projects/${id}`));
+      const retainedParent = value.retainedParents?.[id];
+      if (retainedParent !== undefined) {
+        if (
+          item.projectId !== id ||
+          item.lifecycleState !== "ACTIVE" ||
+          item.parent.type !== "FOLDER" ||
+          (item.parent.id !== retainedParent &&
+            item.parent.containerId !== retainedParent)
+        )
+          throw new RetirementCloudError("retirement_cloud_access_unverified");
+        const owner = folder.parse(await get(`/v2/folders/${item.parent.id}`));
+        if (
+          owner.folderId !== item.parent.id ||
+          owner.containerId !== item.parent.containerId ||
+          owner.parent.type !== "ORGANIZATION" ||
+          owner.parent.id !== value.organizationId
+        )
+          throw new RetirementCloudError("retirement_cloud_access_unverified");
+        continue;
+      }
       if (
         item.projectId !== id ||
         item.lifecycleState !== "ACTIVE" ||
@@ -402,6 +427,170 @@ export class StackitRetirementCloud {
       checkedAt: new Date().toISOString(),
     };
   }
+  async projectDeletion(
+    input: {
+      organizationId: string;
+      projectId: string;
+      retainedParent: string;
+    },
+    raw: ServiceAccountKey,
+  ) {
+    const value = z
+      .strictObject({
+        organizationId: uuid,
+        projectId: uuid,
+        retainedParent: text,
+      })
+      .parse(input);
+    const get = await this.authenticated(raw, Date.now() + 60_000);
+    const organization = z
+      .object({
+        organizationId: uuid,
+        containerId: text.optional(),
+        lifecycleState: z.literal("ACTIVE"),
+      })
+      .parse(await get(`/v2/organizations/${value.organizationId}`));
+    if (organization.organizationId !== value.organizationId)
+      throw new RetirementCloudError("retirement_cloud_access_unverified");
+    const resource = organization.containerId ?? organization.organizationId;
+    const permissionQuery = new URLSearchParams({
+      resourceType: "organization",
+      resource,
+    });
+    const permissions = z
+      .object({
+        items: z
+          .array(
+            z.object({
+              resourceId: text,
+              resourceType: z.literal("organization"),
+              permissions: z.array(z.object({ name: text })).max(4096),
+            }),
+          )
+          .length(1),
+      })
+      .parse(
+        await get(
+          `/v2/users/${encodeURIComponent(raw.credentials.iss)}/permissions?${permissionQuery}`,
+          "authorization",
+        ),
+      );
+    const roles = z
+      .object({
+        resourceId: text,
+        resourceType: z.literal("organization"),
+        roles: z
+          .array(
+            z.object({
+              name: text,
+              permissions: z.array(z.object({ name: text })).max(4096),
+            }),
+          )
+          .max(128),
+      })
+      .parse(
+        await get(
+          `/v2/organization/${encodeURIComponent(resource)}/roles`,
+          "authorization",
+        ),
+      );
+    const owners = roles.roles.filter((role) => role.name === "owner");
+    const effective = permissions.items[0];
+    if (
+      roles.resourceId !== resource ||
+      effective?.resourceId !== resource ||
+      owners.length !== 1 ||
+      !owners[0]?.permissions.length ||
+      !owners[0].permissions.every((permission) =>
+        effective.permissions.some((item) => item.name === permission.name),
+      )
+    )
+      throw new RetirementCloudError("retirement_cloud_access_unverified");
+    const owner = folder.parse(
+      await get(`/v2/folders/${encodeURIComponent(value.retainedParent)}`),
+    );
+    if (
+      owner.folderId !== value.retainedParent &&
+      owner.containerId !== value.retainedParent
+    )
+      throw new RetirementCloudError("retirement_cloud_access_unverified");
+    let ancestor = owner.parent;
+    const visited = new Set([owner.folderId]);
+    for (let depth = 0; ancestor.type === "FOLDER" && depth < 64; depth++) {
+      if (visited.has(ancestor.id))
+        throw new RetirementCloudError("retirement_cloud_access_unverified");
+      visited.add(ancestor.id);
+      const current = folder.parse(await get(`/v2/folders/${ancestor.id}`));
+      if (
+        current.folderId !== ancestor.id ||
+        current.containerId !== ancestor.containerId
+      )
+        throw new RetirementCloudError("retirement_cloud_access_unverified");
+      ancestor = current.parent;
+    }
+    if (
+      ancestor.type !== "ORGANIZATION" ||
+      ancestor.id !== value.organizationId
+    )
+      throw new RetirementCloudError("retirement_cloud_access_unverified");
+    let item: z.infer<typeof project> | null = null;
+    let missing = false;
+    try {
+      item = project.parse(await get(`/v2/projects/${value.projectId}`));
+    } catch (error) {
+      if (
+        !(error instanceof RetirementCloudError) ||
+        ![403, 404].includes(error.status ?? 0)
+      )
+        throw error;
+      missing = error.status === 404;
+    }
+    let proofKind: "project-marker" | "owner-parent-absence" = "project-marker";
+    if (!item) {
+      const query = new URLSearchParams({
+        containerParentId: owner.folderId,
+        containerIds: value.projectId,
+        offset: "0",
+        limit: "100",
+      });
+      const listed = z
+        .object({
+          items: z.array(project).max(1),
+          offset: z.literal(0),
+          limit: z.number().int().min(1).max(100),
+        })
+        .parse(await get(`/v2/projects?${query}`));
+      item = listed.items[0] ?? null;
+      if (!item) {
+        // Composite proof: fresh full organization ownership, the exact retained
+        // parent, successful exact enumeration AND a specific 404. A 403 alone,
+        // a filtered list or the provider's successful waiter is not evidence.
+        if (!missing)
+          throw new RetirementCloudError("retirement_cloud_access_unverified");
+        proofKind = "owner-parent-absence";
+      }
+    }
+    if (
+      item &&
+      (item.projectId !== value.projectId ||
+        item.parent.type !== "FOLDER" ||
+        item.parent.id !== owner.folderId ||
+        item.parent.containerId !== owner.containerId ||
+        !["DELETING", "DELETED"].includes(item.lifecycleState))
+    )
+      throw new RetirementCloudError("retirement_cloud_access_unverified");
+    return {
+      organizationId: value.organizationId,
+      projectId: value.projectId,
+      proofKind,
+      lifecycleState: (item?.lifecycleState ?? "DELETED") as
+        | "DELETING"
+        | "DELETED",
+      parentFolderId: owner.folderId,
+      checkedAt: new Date().toISOString(),
+    };
+  }
+
   async folderChildren(
     input: { organizationId: string; folderId: string; projectIds: string[] },
     raw: ServiceAccountKey,

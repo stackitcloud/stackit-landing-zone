@@ -55,6 +55,7 @@ const scopeSchema = z.object({
   id: z.uuid(),
   retirement_id: z.uuid(),
   instance_id: z.uuid().nullable(),
+  application_expiry_authority_id: z.uuid().nullable().optional(),
   stage: z.enum([
     "private_workloads",
     "remove_application",
@@ -171,10 +172,12 @@ export class RetirementExecution {
     private readonly cloud: Pick<
       StackitRetirementCloud,
       "control" | "targets" | "folderChildren"
-    >,
+    > &
+      Partial<Pick<StackitRetirementCloud, "projectDeletion">>,
     private readonly controlProjectIds: readonly string[],
     private readonly runner: PlanRunner,
     private readonly origin: string,
+    private readonly applicationExpiryEnabled = false,
   ) {
     z.array(z.uuid()).min(1).max(32).parse(controlProjectIds);
     if (
@@ -270,6 +273,12 @@ export class RetirementExecution {
     session: RetirementActor,
     context: z.infer<typeof contextSchema>,
   ) {
+    if (
+      context.scope.application_expiry_authority_id &&
+      "approvalId" in session &&
+      !this.applicationExpiryEnabled
+    )
+      throw fail("application_lifetime_retirement_disabled");
     const grant = context.grant;
     const secret = await this.secrets.get(session, grant.credential_profile_id);
     const check =
@@ -298,7 +307,11 @@ export class RetirementExecution {
       throw fail("retirement_cleanup_identity_unverified");
     const { baseline, before } = this.opened(session, context);
     const witness = z
-      .object({ projectIds: z.array(z.uuid()), folderIds: z.array(z.uuid()) })
+      .object({
+        projectIds: z.array(z.uuid()),
+        folderIds: z.array(z.uuid()),
+        retainedParents: z.record(z.uuid(), z.string()).optional(),
+      })
       .parse(
         JSON.parse(
           this.decrypt(
@@ -342,6 +355,9 @@ export class RetirementExecution {
           .filter((r) => r.type === "stackit_resourcemanager_project")
           .map((r) => z.uuid().parse(r.id)),
         folderIds: currentFolders,
+        ...(witness.retainedParents
+          ? { retainedParents: witness.retainedParents }
+          : {}),
       },
       secret.key,
     );
@@ -1281,6 +1297,65 @@ export class RetirementExecution {
         } else if (job.phase === "remove_application") {
           if (after.resources.length)
             throw fail("retirement_reconciliation_required");
+          if (context.scope.application_expiry_authority_id) {
+            if (!this.cloud.projectDeletion)
+              throw fail("application_lifetime_deletion_unverified");
+            const projects = input.baseline.resources.filter(
+              (resource) => resource.type === "stackit_resourcemanager_project",
+            );
+            const projectId =
+              projects.length === 1 ? z.uuid().parse(projects[0]?.id) : null;
+            const witness = z
+              .object({ retainedParents: z.record(z.uuid(), z.string()) })
+              .parse(
+                JSON.parse(
+                  this.decrypt(
+                    session,
+                    id,
+                    context.grant.witness_ciphertext,
+                    `retirement-control:${job.generation}`,
+                  ).toString("utf8"),
+                ),
+              );
+            const retainedParent = projectId
+              ? witness.retainedParents[projectId]
+              : null;
+            if (!projectId || !retainedParent)
+              throw fail("application_lifetime_deletion_unverified");
+            const secret = await this.secrets.get(
+              session,
+              context.grant.credential_profile_id,
+            );
+            if (
+              secret.version !== context.grant.credential_version ||
+              secret.key.credentials.kid !== context.grant.credential_key_id
+            )
+              throw fail("retirement_cleanup_identity_unverified");
+            const receipt = await this.cloud.projectDeletion(
+              {
+                organizationId: context.organizationId,
+                projectId,
+                retainedParent,
+              },
+              secret.key,
+            );
+            if (receipt.lifecycleState === "DELETING")
+              throw fail("application_lifetime_deletion_pending");
+            await withRetirementActor(this.pool, session, (client) =>
+              client.query(
+                "SELECT lzc_auth.application_expiry_record_deletion($1,$2,$3,$4,$5,$6,$7)",
+                [
+                  session.id,
+                  job.id,
+                  receipt.projectId,
+                  receipt.organizationId,
+                  receipt.parentFolderId,
+                  receipt.checkedAt,
+                  receipt.proofKind,
+                ],
+              ),
+            );
+          }
           next = "complete";
         } else {
           if (

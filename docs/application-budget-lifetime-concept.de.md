@@ -4,9 +4,7 @@
 
 ## 1. Stand und Ziel
 
-**Feature-Konzept; noch nicht implementiert.** Die folgenden Schlüssel, Zustände
-und Schalter beschreiben einen vorgeschlagenen Vertrag, keine heute zulässigen
-OpenTofu-Eingaben.
+**Konzept und Abnahmekriterien.** Implementierung und Betreiberschalter stehen in der [Bedienungsanleitung](../landing-zone-configurator/docs/application-governance.de.md). Der gültige Metadatenvertrag verwendet `governancePolicy`, ganzzahlige `limitCents`, `durationHours` und `retire-project`; dies sind keine OpenTofu-Eingaben.
 
 Ein Application-Template kann finanzielle und zeitliche Grenzen für jede daraus
 erzeugte Application Landing Zone vorgeben. Neben Trainingsumgebungen sind

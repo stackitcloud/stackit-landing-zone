@@ -1,5 +1,21 @@
 @import "./nebula-tokens.css";
 
+.application-governance progress {
+  width: 100%;
+  height: 0.75rem;
+  accent-color: #007a9e;
+}
+.application-governance .project-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.retirement-current:target,
+.retirement-archived:target {
+  outline: 2px solid #007a9e;
+  outline-offset: 0.25rem;
+  scroll-margin-top: 1rem;
+}
+
 .assistant-chat {
   border-top: 1px solid #cbd5db;
   border-bottom: 1px solid #cbd5db;

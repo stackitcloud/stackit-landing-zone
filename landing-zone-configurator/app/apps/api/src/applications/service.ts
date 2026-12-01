@@ -7,6 +7,9 @@ import {
   applicationExecutionNativeOverrides,
   applicationExecutionProfiles,
   applicationExecutionRevisionSchema,
+  applicationGovernanceDecisionSchema,
+  applicationGovernanceIncreaseSchema,
+  applicationGovernanceStateSchema,
   applicationInstanceSchema,
   applicationOrderDecisionSchema,
   applicationOrderQuotaSchema,
@@ -62,6 +65,7 @@ import {
   readApplicationExecutionContext,
   supportsApplicationExecution,
 } from "./execution-lifecycle.js";
+import { applicationPlanOnlyReduces } from "./governance-plan.js";
 import { inspectInterruptedApply } from "./interrupted-apply.js";
 import { completeInterruptedPlan } from "./interrupted-plan.js";
 import {
@@ -194,6 +198,7 @@ type InstanceRow = {
   can_delete?: boolean;
   can_archive?: boolean;
   execution_configured?: boolean;
+  governance_configured?: boolean;
   deleted_at?: Date | null;
 };
 
@@ -225,6 +230,7 @@ function instance(row: InstanceRow): ApplicationInstance {
     versionId: row.version_id,
     deploymentPolicy: row.deployment_policy,
     requestedBy: row.requested_by,
+    ...(row.governance_configured ? { governanceConfigured: true } : {}),
     ...(row.can_delete !== undefined ? { canDelete: row.can_delete } : {}),
     ...(row.can_archive !== undefined ? { canArchive: row.can_archive } : {}),
     ...(row.execution_configured !== undefined
@@ -278,6 +284,8 @@ export class Applications {
     private readonly platforms?: Pick<Plans, "outputs">,
     private readonly options: {
       recoveryReviewsEnabled: boolean;
+      governanceEnabled?: boolean;
+      lifetimeRetirementEnabled?: boolean;
       projectPermissions?: (
         session: Session,
         region: "eu01" | "eu02",
@@ -1024,6 +1032,16 @@ export class Applications {
     } catch {
       throw new ApplicationError(400, "invalid_application_request");
     }
+    if (template.governancePolicy && !this.options.governanceEnabled)
+      throw new ApplicationError(503, "application_governance_unavailable");
+    if (
+      template.governancePolicy?.lifetime?.action === "retire-project" &&
+      !this.options.lifetimeRetirementEnabled
+    )
+      throw new ApplicationError(
+        503,
+        "application_lifetime_automation_not_configured",
+      );
     const verifyPermissions = async () => {
       if (
         template.accessProfile &&
@@ -1121,10 +1139,11 @@ export class Applications {
   private async instanceWithExecution(client: pg.PoolClient, row: InstanceRow) {
     const result = await client.query<{
       execution_configured: boolean;
+      governance_configured: boolean;
       can_delete: boolean;
       can_archive: boolean;
     }>(
-      "SELECT lzc.application_order_deletable($3) AS can_delete,lzc.application_order_archivable($3) AS can_archive,EXISTS(SELECT 1 FROM lzc.application_template_versions v JOIN lzc.application_execution_delegations binding ON binding.platform_revision=v.platform_revision AND binding.tenant_id=v.tenant_id AND binding.revoked_at IS NULL WHERE v.id=$1 AND v.tenant_id=$2) AS execution_configured",
+      "SELECT lzc.application_order_deletable($3) AS can_delete,lzc.application_order_archivable($3) AS can_archive,EXISTS(SELECT 1 FROM lzc.application_template_versions v WHERE v.id=$1 AND v.tenant_id=$2 AND v.document?'governancePolicy') AS governance_configured,EXISTS(SELECT 1 FROM lzc.application_template_versions v JOIN lzc.application_execution_delegations binding ON binding.platform_revision=v.platform_revision AND binding.tenant_id=v.tenant_id AND binding.revoked_at IS NULL WHERE v.id=$1 AND v.tenant_id=$2) AS execution_configured",
       [row.version_id, row.tenant_id, row.id],
     );
     return instance({
@@ -1132,6 +1151,7 @@ export class Applications {
       can_delete: result.rows[0]?.can_delete ?? false,
       can_archive: result.rows[0]?.can_archive ?? false,
       execution_configured: result.rows[0]?.execution_configured ?? false,
+      governance_configured: result.rows[0]?.governance_configured ?? false,
     });
   }
 
@@ -1554,7 +1574,7 @@ export class Applications {
   listInstances(session: Session) {
     return this.work(session, "read", async (client) => {
       const result = await client.query<InstanceRow>(
-        "SELECT i.*,d.decision,d.decided_by,d.decided_at,d.reason,lzc.application_order_deletable(i.id) AS can_delete,lzc.application_order_archivable(i.id) AS can_archive,EXISTS(SELECT 1 FROM lzc.application_template_versions v JOIN lzc.application_execution_delegations binding ON binding.platform_revision=v.platform_revision AND binding.tenant_id=v.tenant_id AND binding.revoked_at IS NULL WHERE v.id=i.version_id AND v.tenant_id=i.tenant_id) AS execution_configured FROM lzc.application_instances i LEFT JOIN lzc.application_order_decisions d ON d.instance_id=i.id AND d.tenant_id=i.tenant_id WHERE NOT EXISTS(SELECT 1 FROM lzc.application_order_deletions deleted WHERE deleted.instance_id=i.id AND deleted.tenant_id=i.tenant_id) ORDER BY i.created_at DESC,i.id DESC LIMIT 200",
+        "SELECT i.*,d.decision,d.decided_by,d.decided_at,d.reason,lzc.application_order_deletable(i.id) AS can_delete,lzc.application_order_archivable(i.id) AS can_archive,EXISTS(SELECT 1 FROM lzc.application_template_versions v WHERE v.id=i.version_id AND v.tenant_id=i.tenant_id AND v.document?'governancePolicy') AS governance_configured,EXISTS(SELECT 1 FROM lzc.application_template_versions v JOIN lzc.application_execution_delegations binding ON binding.platform_revision=v.platform_revision AND binding.tenant_id=v.tenant_id AND binding.revoked_at IS NULL WHERE v.id=i.version_id AND v.tenant_id=i.tenant_id) AS execution_configured FROM lzc.application_instances i LEFT JOIN lzc.application_order_decisions d ON d.instance_id=i.id AND d.tenant_id=i.tenant_id WHERE NOT EXISTS(SELECT 1 FROM lzc.application_order_deletions deleted WHERE deleted.instance_id=i.id AND deleted.tenant_id=i.tenant_id) ORDER BY i.created_at DESC,i.id DESC LIMIT 200",
       );
       return result.rows.map(instance);
     });
@@ -1631,6 +1651,76 @@ export class Applications {
     });
   }
 
+  governance(session: Session, instanceId: string) {
+    const id = z.uuid().parse(instanceId);
+    return this.work(session, "read", async (client) => {
+      const result = await client.query<{ state: unknown }>(
+        "SELECT lzc_auth.application_governance($1,$2) AS state",
+        [session.id, id],
+      );
+      return applicationGovernanceStateSchema.parse(result.rows[0]?.state);
+    });
+  }
+
+  requestGovernanceIncrease(
+    session: Session,
+    instanceId: string,
+    input: unknown,
+    direct = false,
+  ) {
+    const id = z.uuid().parse(instanceId);
+    const request = applicationGovernanceIncreaseSchema.parse(input);
+    return this.work(session, direct ? "publish" : "order", async (client) => {
+      const result = await client.query<{ state: unknown }>(
+        "SELECT lzc_auth.request_application_governance_increase($1,$2,$3::jsonb,$4) AS state",
+        [session.id, id, JSON.stringify(request), direct],
+      );
+      return applicationGovernanceStateSchema.parse(result.rows[0]?.state);
+    });
+  }
+
+  decideGovernanceIncrease(
+    session: Session,
+    instanceId: string,
+    requestId: string,
+    input: unknown,
+  ) {
+    const id = z.uuid().parse(instanceId);
+    const requested = z.uuid().parse(requestId);
+    const request = applicationGovernanceDecisionSchema.parse(input);
+    return this.work(session, "publish", async (client) => {
+      const result = await client.query<{ state: unknown }>(
+        "SELECT lzc_auth.decide_application_governance_increase($1,$2,$3,$4,$5,$6,$7) AS state",
+        [
+          session.id,
+          id,
+          requested,
+          request.expectedRevision,
+          request.decision,
+          request.reason,
+          request.confirm,
+        ],
+      );
+      return applicationGovernanceStateSchema.parse(result.rows[0]?.state);
+    });
+  }
+
+  withdrawGovernanceRequest(
+    session: Session,
+    instanceId: string,
+    requestId: string,
+  ) {
+    const id = z.uuid().parse(instanceId);
+    const requested = z.uuid().parse(requestId);
+    return this.work(session, "order", async (client) => {
+      const result = await client.query<{ state: unknown }>(
+        "SELECT lzc_auth.withdraw_application_governance_request($1,$2,$3) AS state",
+        [session.id, id, requested],
+      );
+      return applicationGovernanceStateSchema.parse(result.rows[0]?.state);
+    });
+  }
+
   updateOrderQuota(session: Session, input: unknown) {
     const request = applicationOrderQuotaUpdateSchema.parse(input);
     return this.work(session, "publish", async (client) => {
@@ -1658,13 +1748,14 @@ export class Applications {
         ],
       );
       const existing = await client.query<InstanceRow>(
-        "SELECT i.*,d.decision,d.decided_by,d.decided_at,d.reason,i.version_id=$3 AND i.name=$4 AND i.parameters=$5::jsonb AS matches FROM lzc.application_instances i LEFT JOIN lzc.application_order_decisions d ON d.instance_id=i.id AND d.tenant_id=i.tenant_id WHERE i.requested_by=$1 AND i.idempotency_key=$2",
+        "SELECT i.*,d.decision,d.decided_by,d.decided_at,d.reason,i.version_id=$3 AND i.name=$4 AND i.parameters=$5::jsonb AND i.lifetime_deletion_accepted=$6 AS matches FROM lzc.application_instances i LEFT JOIN lzc.application_order_decisions d ON d.instance_id=i.id AND d.tenant_id=i.tenant_id WHERE i.requested_by=$1 AND i.idempotency_key=$2",
         [
           session.userId,
           request.idempotencyKey,
           request.versionId,
           request.name,
           JSON.stringify(request.parameters),
+          request.acceptLifetimeDeletion === true,
         ],
       );
       if (existing.rows[0]) {
@@ -1731,7 +1822,7 @@ export class Applications {
         ...resolved.resolution.qualificationBlockers,
       ];
       const result = await client.query<InstanceRow>(
-        "INSERT INTO lzc.application_instances(id,tenant_id,version_id,requested_by,idempotency_key,name,parameters,resolved_settings,qualification_blockers,deployment_policy) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *",
+        "INSERT INTO lzc.application_instances(id,tenant_id,version_id,requested_by,idempotency_key,name,parameters,resolved_settings,qualification_blockers,deployment_policy,lifetime_deletion_accepted) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *",
         [
           randomUUID(),
           session.tenantId,
@@ -1746,6 +1837,7 @@ export class Applications {
           }),
           JSON.stringify(blockers),
           published.rows[0].deployment_policy,
+          request.acceptLifetimeDeletion === true,
         ],
       );
       const row = result.rows[0];
@@ -2220,6 +2312,13 @@ export class Applications {
     };
     if (canonicalJson(summary) !== canonicalJson(saved.summary))
       throw new ApplicationError(409, "application_plan_artifact_invalid");
+    if (this.options.governanceEnabled && applicationPlanOnlyReduces(raw))
+      await this.work(session, "read", (client) =>
+        client.query(
+          "SELECT lzc_auth.application_governance_record_reduction($1,$2,$3)",
+          [session.id, id, saved.sha256],
+        ),
+      );
     if (
       saved.purpose === "destroy" &&
       (summary.resources.create ||

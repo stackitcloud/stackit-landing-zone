@@ -317,7 +317,7 @@ export class Backends {
   }
   async runner(
     client: pg.PoolClient,
-    session: Session,
+    session: Pick<Session, "tenantId">,
     id: string,
   ): Promise<S3RunnerBackend> {
     const row = (

@@ -4,8 +4,7 @@
 
 ## 1. Status and purpose
 
-**Feature concept; not implemented.** The configuration keys, states and flags
-below describe a proposed contract, not currently accepted OpenTofu inputs.
+**Design and acceptance criteria.** Configurator implementation and operator switches are described in the [operating guide](../landing-zone-configurator/docs/application-governance.md). The examples below express the design; the accepted metadata contract uses `governancePolicy`, integer `limitCents`, `durationHours`, and `retire-project`. These are not OpenTofu inputs. Dev cloud qualification is recorded with the implementation review before activation.
 
 An Application template can define financial and lifetime limits for each
 Application Landing Zone created from it. Training environments are one use case;

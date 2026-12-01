@@ -83,6 +83,11 @@ if(mode==="backend" && stage.name==="lzc-prod") {
   const executionEnabled=process.env.LZC_EXECUTION_ENABLED==="true";
   const applicationExecutionEnabled=process.env.LZC_APPLICATION_EXECUTION_ENABLED==="true";
   const retirementsEnabled=process.env.LZC_RETIREMENTS_ENABLED==="true";
+  const governanceEnabled=process.env.LZC_APPLICATION_GOVERNANCE_ENABLED==="true";
+  const lifetimeEnabled=process.env.LZC_APPLICATION_LIFETIME_RETIREMENT_ENABLED==="true";
+  if(governanceEnabled && (!executionEnabled || !applicationExecutionEnabled))throw new Error("Application governance requires execution");
+  if(lifetimeEnabled && (!governanceEnabled || !retirementsEnabled))throw new Error("Automatic lifetime retirement requires governance and retirement");
+  Object.assign(vars,{LZC_APPLICATION_GOVERNANCE_ENABLED:String(governanceEnabled),LZC_APPLICATION_LIFETIME_RETIREMENT_ENABLED:String(lifetimeEnabled)});
   if(retirementsEnabled && (!executionEnabled || !applicationExecutionEnabled || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(process.env.LZC_PROJECT_ID??"")))throw new Error("Retirement requires execution and the external operator project ID");
   Object.assign(vars,{LZC_RETIREMENTS_ENABLED:String(retirementsEnabled),LZC_RETIREMENT_CONTROL_PROJECT_IDS:retirementsEnabled?JSON.stringify([process.env.LZC_PROJECT_ID]):"[]"});
   if((executionEnabled&&!enabled)||(applicationExecutionEnabled&&!executionEnabled))throw new Error("Execution requires authentication and platform execution");
@@ -114,7 +119,7 @@ if(mode==="backend" && stage.name==="lzc-prod") {
   vars.LZC_IMAGE_BUILDPACK=`https://github.com/stackitcloud/stackit-landing-zone.git#${buildpackTag(revision)}`;
   writeFileSync(resolve(dir,"runner-vars.json"),JSON.stringify({LZC_IMAGE_BUILDPACK:vars.LZC_IMAGE_BUILDPACK}),{mode:0o600});
   writeFileSync(resolve(dir,"app-vars.json"),JSON.stringify(vars),{mode:0o600});
-  writeFileSync(resolve(dir,"app-stage-vars.json"),JSON.stringify({...vars,LZC_EXECUTION_ENABLED:"false",LZC_APPLICATION_EXECUTION_ENABLED:"false",LZC_RUNNER_POOL_SIZE:"0",LZC_MAILOUT_ENABLED:"false",LZC_RETIREMENTS_ENABLED:"false"}),{mode:0o600});
+  writeFileSync(resolve(dir,"app-stage-vars.json"),JSON.stringify({...vars,LZC_EXECUTION_ENABLED:"false",LZC_APPLICATION_EXECUTION_ENABLED:"false",LZC_RUNNER_POOL_SIZE:"0",LZC_MAILOUT_ENABLED:"false",LZC_RETIREMENTS_ENABLED:"false",LZC_APPLICATION_GOVERNANCE_ENABLED:"false",LZC_APPLICATION_LIFETIME_RETIREMENT_ENABLED:"false"}),{mode:0o600});
   publish("LZC_CF_ORG_NAME",stage.prefix);publish("LZC_RUNNER_ORG_NAME",`${stage.prefix}-runners`);
   publish("CF_API_URL",cf.api_url);publish("CF_USERNAME",cf.username,true);publish("CF_PASSWORD",cf.password,true);publish("LZC_CF_SPACE_ID",space.id);
 }

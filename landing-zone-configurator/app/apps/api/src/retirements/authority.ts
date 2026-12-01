@@ -12,6 +12,7 @@ export type RetirementActor =
       approvalId: string;
       automationLease?: string;
       runnerTicket?: string;
+      applicationExpiryLease?: string;
     };
 export function withRetirementActor<T>(
   pool: pg.Pool,
@@ -20,13 +21,18 @@ export function withRetirementActor<T>(
     userId: string;
     automationLease?: string;
     runnerTicket?: string;
+    applicationExpiryLease?: string;
   },
   work: (client: pg.PoolClient) => Promise<T>,
 ) {
   return withTenant(pool, actor, async (client) => {
     await client.query(
-      "SELECT set_config('lzc.retirement_auto_lease',$1,true),set_config('lzc.retirement_runner_ticket',$2,true)",
-      [actor.automationLease ?? "", actor.runnerTicket ?? ""],
+      "SELECT set_config('lzc.retirement_auto_lease',$1,true),set_config('lzc.retirement_runner_ticket',$2,true),set_config('lzc.application_expiry_lease',$3,true)",
+      [
+        actor.automationLease ?? "",
+        actor.runnerTicket ?? "",
+        actor.applicationExpiryLease ?? "",
+      ],
     );
     return work(client);
   });

@@ -36,6 +36,7 @@ export * from "./accelerator-example.js";
 export * from "./application-access.js";
 export * from "./application-access-transition.js";
 export * from "./application-catalogue.js";
+export * from "./application-governance.js";
 export {
   compileApplicationPlan,
   platformContractSchema,

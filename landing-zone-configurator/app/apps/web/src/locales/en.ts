@@ -1,4 +1,87 @@
 export const englishMessages: Record<string, string> = {
+  "Antrag zurückziehen": "Withdraw request",
+  "Budgetgrenzen und Erhöhungsanträge": "Budget limits and increase requests",
+  "Projektlaufzeit und Verlängerungen": "Project lifetime and extensions",
+  "Laufzeitüberwachung aktiv": "Lifetime monitoring active",
+  "Rückbau wird vorbereitet": "Preparing retirement",
+  "Rückbau benötigt deine Prüfung": "Retirement needs your review",
+  "Projektrückbau abgeschlossen": "Project retirement completed",
+  "Rückbaudetails öffnen": "Open retirement details",
+  "über der Grenze": "over the limit",
+  "Zeitraum ab:": "Period starts:",
+  "Die Budget- oder Laufzeitgrenze erlaubt derzeit keine Erweiterung. Prüfe Budget und Laufzeit oder beantrage eine Erhöhung. Löschungen bleiben möglich.":
+    "The budget or lifetime limit currently prevents expansion. Review budget and lifetime or request an increase. Deletion remains available.",
+  "Der Projektrückbau wurde bereits vorbereitet. Weitere Änderungen sind gesperrt.":
+    "Project retirement has already been prepared. Further changes are blocked.",
+  "Budget oder Laufzeit wurden inzwischen geändert. Lade den aktuellen Stand erneut.":
+    "Budget or lifetime changed in the meantime. Refresh the current status.",
+  "Budget und Laufzeit": "Budget and lifetime",
+  Monatsbudget: "Monthly budget",
+  Jahresbudget: "Annual budget",
+  Gesamtbudget: "Total budget",
+  "Kostendaten noch nicht verfügbar": "Cost data is not available yet",
+  verbleibend: "remaining",
+  "Bei Erreichen: Benachrichtigung": "When reached: notification",
+  "Bei Erreichen: keine Erweiterungen": "When reached: no expansion",
+  "Budgetgrenze erreicht": "Budget limit reached",
+  "Kosten berücksichtigt bis:": "Costs covered through:",
+  Laufzeit: "Lifetime",
+  "Gültig bis:": "Valid until:",
+  "Verstrichene Laufzeit": "Elapsed lifetime",
+  "Laufzeit abgelaufen": "Lifetime expired",
+  "Verbleibende Stunden:": "Hours remaining:",
+  "Die Laufzeit beginnt mit der ersten Projektanlage.":
+    "The lifetime starts when the project is first created.",
+  "Nach Ablauf: Benachrichtigung": "After expiry: notification",
+  "Nach Ablauf: Projekt vollständig löschen":
+    "After expiry: delete the entire project",
+  "Kostendaten sind zeitverzögert. Die Budgetgrenze ist kein harter Kostenstopp; vorhandene Ressourcen können weitere Kosten verursachen.":
+    "Cost data is delayed. The budget limit is not a hard spending cap; existing resources can continue to incur costs.",
+  "Grenzen erhöhen": "Increase limits",
+  "Erhöhung oder Verlängerung beantragen": "Request an increase or extension",
+  "Ein offener Antrag verändert weder die Grenze noch das Ablaufdatum.":
+    "A pending request does not change the limit or expiry date.",
+  Anträge: "Requests",
+  Genehmigt: "Approved",
+  Abgelehnt: "Rejected",
+  "Durch neue Grenzen ersetzt": "Superseded by new limits",
+  "Neues Ablaufdatum:": "New expiry date:",
+  "Begründung der Entscheidung": "Decision reason",
+  Entscheidung: "Decision",
+  "Entscheidung bestätigen": "Confirm decision",
+  "Bitte eine höhere Grenze oder ein späteres Ablaufdatum eingeben.":
+    "Enter a higher limit or a later expiry date.",
+  "Bitte gültige Euro-Beträge mit höchstens zwei Nachkommastellen eingeben.":
+    "Enter valid euro amounts with up to two decimal places.",
+  "Neues Ablaufdatum": "New expiry date",
+  "Erhöhung bestätigen": "Confirm increase",
+  "Antrag senden": "Submit request",
+  "Budget und Laufzeit konnten nicht aktualisiert werden. Lade den aktuellen Stand und prüfe deine Berechtigung.":
+    "Budget and lifetime could not be updated. Refresh the current status and check your permissions.",
+  "Budgetdaten sind derzeit nicht verfügbar.":
+    "Budget data is currently unavailable.",
+  "Lege Grenzen für jedes neue Anwendungsprojekt fest. Leere Felder bedeuten keine Begrenzung. Bereits bestellte Projekte behalten ihre bisherigen Grenzen.":
+    "Set limits for each new application project. Leave a field empty for no limit. Existing orders retain their current limits.",
+  "Bitte gültige Budgets und eine Laufzeit in ganzen Stunden oder Tagen eingeben.":
+    "Enter valid budgets and a lifetime in whole hours or days.",
+  "Grenze in Euro": "Limit in euros",
+  "Aktion bei Erreichen": "Action when reached",
+  "Nur benachrichtigen": "Notify only",
+  "Erweiterungen sperren": "Block expansion",
+  "Maximale Laufzeit": "Maximum lifetime",
+  Dauer: "Duration",
+  Einheit: "Unit",
+  Stunden: "Hours",
+  Tage: "Days",
+  "Aktion nach Ablauf": "Action after expiry",
+  "Projekt vollständig löschen": "Delete the entire project",
+  "Die Laufzeit beginnt mit der ersten Projektanlage. Automatische Löschung umfasst auch nachträglich im Projekt angelegte Ressourcen und Daten.":
+    "The lifetime starts when the project is first created. Automatic deletion also includes resources and data added to the project later.",
+  "Grenzen im Entwurf übernehmen": "Apply limits to draft",
+  "Bitte die vollständige Projektlöschung nach Ablauf der Laufzeit bestätigen.":
+    "Confirm deletion of the entire project after the lifetime expires.",
+  "Ich bestätige die vollständige Löschung dieses Projekts nach Ablauf der Laufzeit, einschließlich aller später hinzugefügten Ressourcen und Daten.":
+    "I confirm deletion of this entire project after its lifetime expires, including all resources and data added later.",
   Rückbauverfahren: "Retirement method",
   "Automatischer Rückbau läuft": "Automatic retirement in progress",
   "Rückbauplan wird erstellt": "Preparing retirement plan",
@@ -4149,4 +4232,12 @@ export const englishMessages: Record<string, string> = {
     "The temporary cleanup access could not be safely created or removed. Check Object Storage credentials in the affected project.",
   "Der Bucket-Umfang stimmt nicht mit dem geprüften Rückbauplan überein. Erstelle einen neuen Plan.":
     "The bucket scope does not match the reviewed retirement plan. Create a new plan.",
+  "Stand:": "Updated:",
+  Genehmigen: "Approve",
+  Ablehnen: "Reject",
+  "(UTC)": "(UTC)",
+  "Budget- und Laufzeitregeln sind auf dieser Instanz noch nicht verfügbar. Kontaktiere den Betreiber.":
+    "Budget and lifetime policies are not available on this instance yet. Contact the operator.",
+  "Automatische Projektlöschung ist auf dieser Instanz noch nicht verfügbar. Wähle eine Benachrichtigung oder kontaktiere den Betreiber.":
+    "Automatic project deletion is not available on this instance yet. Select notification or contact the operator.",
 };

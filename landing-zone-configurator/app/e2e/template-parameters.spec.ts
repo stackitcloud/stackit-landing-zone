@@ -13,6 +13,67 @@ test.beforeEach(async ({ page }) => {
   await mockEmptyApplicationLists(page);
 });
 
+for (const language of ["de", "en"] as const)
+  test(`template budgets and lifetime ${language} retain independent actions and day conversion`, async ({
+    page,
+  }) => {
+    await page.goto("/templates/standalone");
+    await page
+      .getByRole("button", { name: "Konfiguration erstellen", exact: true })
+      .click();
+    await openTemplateDrafts(page);
+    await page
+      .getByLabel("Template-Kennung", { exact: true })
+      .fill("training-policy");
+    await page
+      .getByRole("button", { name: "Template hinzufügen", exact: true })
+      .click();
+    if (language === "en")
+      await page
+        .getByRole("combobox", { name: "Sprache", exact: true })
+        .selectOption("en");
+    const policy = page.getByRole("region", {
+      name: language === "de" ? "Budget und Laufzeit" : "Budget and lifetime",
+      exact: true,
+    });
+    await policy.locator('input[name="monthly"]').fill("50.25");
+    await policy
+      .locator('select[name="monthly-action"]')
+      .selectOption("restrict-growth");
+    await policy.locator('input[name="total"]').fill("100");
+    await policy.locator('input[name="duration"]').fill("2");
+    await policy.locator('select[name="unit"]').selectOption("days");
+    await policy
+      .locator('select[name="lifetime-action"]')
+      .selectOption("retire-project");
+    const save = policy.getByRole("button", {
+      name:
+        language === "de"
+          ? "Grenzen im Entwurf übernehmen"
+          : "Apply limits to draft",
+      exact: true,
+    });
+    await save.click();
+    await expect(policy.locator('input[name="duration"]')).toHaveValue("48");
+    await expect(policy.locator('select[name="unit"]')).toHaveValue("hours");
+    await expect(policy.locator('input[name="monthly"]')).toHaveValue("50.25");
+    await expect(policy.locator('input[name="yearly"]')).toHaveValue("");
+    await expect(policy.locator('select[name="monthly-action"]')).toHaveValue(
+      "restrict-growth",
+    );
+    await expect(policy.locator('select[name="total-action"]')).toHaveValue(
+      "notify",
+    );
+    await expect(policy.getByRole("alert")).toHaveCount(0);
+    await policy.locator('input[name="duration"]').clear();
+    await policy.locator('input[name="monthly"]').clear();
+    await policy.locator('input[name="total"]').clear();
+    await save.click();
+    await expect(policy.locator('select[name="lifetime-action"]')).toHaveValue(
+      "notify",
+    );
+  });
+
 test("new templates separate cloud project access from requester identity and retain the explicit owner option", async ({
   page,
 }) => {

@@ -208,3 +208,5 @@ Parameterrichtlinie.
 [Gemeinsame Assistant-Service-Beratung und Katalogauswahl](assistant-service-guidance.de.md).
 
 [Projekt-Git](application-git.de.md).
+
+Implementierung und Betriebsgrenzen für Budgets und Laufzeit: [Application Governance](application-governance.de.md).

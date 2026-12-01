@@ -199,6 +199,10 @@ export function registerApplications(
         Applications,
         | "orderQuota"
         | "updateOrderQuota"
+        | "governance"
+        | "requestGovernanceIncrease"
+        | "decideGovernanceIncrease"
+        | "withdrawGovernanceRequest"
         | "prepareJob"
         | "decideOrder"
         | "deleteOrder"
@@ -261,6 +265,31 @@ export function registerApplications(
   const outputStreams = new Map<string, number>();
   app.register(async (routes) => {
     routes.setErrorHandler((error, _request, reply) => {
+      if (
+        error instanceof Error &&
+        "code" in error &&
+        ["42501", "40001", "55000", "22023"].includes(String(error.code)) &&
+        [
+          "application_budget_growth_restricted",
+          "application_lifetime_retirement_started",
+          "application_governance_changed",
+          "application_governance_unavailable",
+          "application_governance_request_unavailable",
+          "application_governance_increase_required",
+          "application_lifetime_not_started",
+          "application_lifetime_deletion_consent_required",
+          "invalid_application_governance_change",
+          "invalid_application_governance_decision",
+        ].includes(error.message)
+      )
+        return reply
+          .code(
+            error.code === "22023" ||
+              error.message === "application_lifetime_deletion_consent_required"
+              ? 400
+              : 409,
+          )
+          .send({ error: error.message });
       if (
         error instanceof Error &&
         "code" in error &&
@@ -716,6 +745,69 @@ export function registerApplications(
         if (!session) return reply.code(401).send();
         return applications.orderQuota?.(session);
       });
+    if (applications.governance)
+      routes.get(
+        "/api/v1/applications/instances/:id/governance",
+        async (request, reply) => {
+          const session = sessions.get(request);
+          if (!session) return reply.code(401).send();
+          const { id } = z.object({ id: z.uuid() }).parse(request.params);
+          return applications.governance?.(session, id);
+        },
+      );
+    if (applications.requestGovernanceIncrease)
+      for (const action of ["request-increase", "increase"] as const)
+        routes.post(
+          `/api/v1/applications/instances/:id/governance/${action}`,
+          { bodyLimit: 8192 },
+          async (request, reply) => {
+            const session = sessions.get(request);
+            if (!session) return reply.code(401).send();
+            const { id } = z.object({ id: z.uuid() }).parse(request.params);
+            return applications.requestGovernanceIncrease?.(
+              session,
+              id,
+              request.body,
+              action === "increase",
+            );
+          },
+        );
+    if (applications.decideGovernanceIncrease)
+      routes.post(
+        "/api/v1/applications/instances/:id/governance/requests/:requestId/decision",
+        { bodyLimit: 8192 },
+        async (request, reply) => {
+          const session = sessions.get(request);
+          if (!session) return reply.code(401).send();
+          const { id, requestId } = z
+            .object({ id: z.uuid(), requestId: z.uuid() })
+            .parse(request.params);
+          return applications.decideGovernanceIncrease?.(
+            session,
+            id,
+            requestId,
+            request.body,
+          );
+        },
+      );
+    if (applications.withdrawGovernanceRequest)
+      routes.post(
+        "/api/v1/applications/instances/:id/governance/requests/:requestId/withdraw",
+        { bodyLimit: 1024 },
+        async (request, reply) => {
+          const session = sessions.get(request);
+          if (!session) return reply.code(401).send();
+          z.strictObject({ confirm: z.literal(true) }).parse(request.body);
+          const { id, requestId } = z
+            .object({ id: z.uuid(), requestId: z.uuid() })
+            .parse(request.params);
+          return applications.withdrawGovernanceRequest?.(
+            session,
+            id,
+            requestId,
+          );
+        },
+      );
     if (applications.updateOrderQuota)
       routes.post(
         "/api/v1/applications/order-quota",

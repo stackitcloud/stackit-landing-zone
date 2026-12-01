@@ -50,6 +50,7 @@ export const applicationOrderSchema = z.strictObject({
   idempotencyKey: z.uuid(),
   name: z.string().trim().min(1).max(40),
   parameters: z.record(z.string(), z.json()).default({}),
+  acceptLifetimeDeletion: z.literal(true).optional(),
 });
 
 export const publishedProjectTemplateSchema = z.strictObject({
@@ -135,6 +136,13 @@ export function resolveApplicationOrder(
   if (version.retiredAt)
     throw new Error("Diese Template-Version wurde stillgelegt.");
   const order = applicationOrderSchema.parse(input);
+  if (
+    version.template.governancePolicy?.lifetime?.action === "retire-project" &&
+    !order.acceptLifetimeDeletion
+  )
+    throw new Error(
+      "Bitte die vollständige Projektlöschung nach Ablauf der Laufzeit bestätigen.",
+    );
   if (order.versionId !== version.id)
     throw new Error("Die Bestellung gehört nicht zu dieser Template-Version.");
   const resolution = resolveTemplateParameters(

@@ -125,7 +125,7 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
     return (await this.verifyForPreparation(session, id, organizationId)).check;
   }
   async verifyForPreparation(
-    session: Session,
+    session: Pick<Session, "tenantId" | "userId">,
     id: string,
     organizationId: string,
   ): Promise<{
