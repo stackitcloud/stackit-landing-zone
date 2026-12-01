@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
-  addProjectTemplate,
   addNamedProjectTemplate,
+  addProjectTemplate,
   applicationServiceAccountKeyPermissions,
   catalogue,
   commonNetworkAreas,
