@@ -58,7 +58,9 @@ Löschung noch einen sofortigen Kostenstopp.
 
 Der Platform Owner legt die Regeln beim Veröffentlichen des Templates fest.
 Besteller sehen die wirksamen Grenzen vor der Bestellung. Sie können weder ein
-Maximum erhöhen noch die Lebensdauer verlängern oder eine Aktion abschwächen.
+Maximum direkt erhöhen noch die Lebensdauer direkt verlängern oder eine Aktion
+abschwächen. Im Configurator können sie eine Erhöhung oder Verlängerung zur
+Freigabe durch einen Platform Owner beantragen.
 Spätere Verlängerungen und Ausnahmen brauchen einen berechtigten Platform Owner,
 eine Begründung und eine nachvollziehbare Regelrevision. Später kann ein Template
 niedrigere, vom Besteller gewählte Grenzen innerhalb eines freigegebenen Rahmens
@@ -308,12 +310,80 @@ Aktion. Beispiele: **Budget erreicht — Löschen und Verkleinern möglich**,
 Bereinigungszugang abgelaufen**. Frühere Versuche gehören in die Historie statt
 in mehrere unzusammenhängende aktive Karten.
 
+### Budget- und Laufzeitbalken
+
+Die Instanzübersicht enthält eine Karte **Budget und Lebensdauer**, ebenfalls aus
+den Details der Application Landing Zone erreichbar. Für jedes aktive Monats-,
+Jahres- und Gesamtbudget einen beschrifteten Balken mit gemeldeten Ist-Kosten in
+EUR, genehmigter Grenze, Prozentwert und Restbetrag beziehungsweise Überschreitung
+zeigen. Beispiel: **40 € / 50 € · 80 % · 10 € verbleibend**. Abrechnungszeitraum,
+Kostenabdeckung und letzte Aktualisierung ergänzen. Unbekannte Daten ausdrücklich
+als unbekannt anzeigen, nicht als leeren Balken mit scheinbar null Verbrauch.
+Die Balkenfüllung bei 100 % begrenzen, eine Überschreitung wie 130 % aber weiterhin
+als Text zeigen. Beschriftung/Symbole zusätzlich zu Farbe, barrierefreie Wertangaben
+und mobile Darstellung vorsehen.
+
+Der Laufzeitbalken zeigt verstrichene gegenüber genehmigter Gesamtlaufzeit, den
+konkreten genehmigten Ablaufzeitpunkt und Restzeit beziehungsweise Überfälligkeit.
+Eine genehmigte Verlängerung verschiebt das Ende der Zeitleiste; sie setzt weder
+verstrichene Zeit noch ursprüngliche Projektanlage zurück. Deaktivierte Grenzen
+als **Keine Grenze eingestellt** von fehlenden Daten unterscheiden. Genehmigte
+instanzbezogene Erhöhungen gegenüber der ursprünglichen Template-Regel kennzeichnen.
+
+### Anträge und Entscheidung durch Platform Owner — nur im Configurator
+
+Application Owner wählen am betreffenden Budget **Budgeterhöhung beantragen** oder
+am Zeitbalken **Laufzeitverlängerung beantragen**. Der Dialog zeigt aktuelle
+Grenze/Frist, gewünschte neue Eurogrenze beziehungsweise zusätzliche Stunden/Tage
+oder den neuen Ablaufzeitpunkt und eine verpflichtende Begründung. Der Server
+ermittelt die betroffene Instanz und prüft aktuellen Zugriff. Ein Antrag kann
+mehrere Grenzen gemeinsam betreffen; das Absenden verändert noch keine Regel.
+Offene Anträge bleiben mit den beantragten Werten sichtbar.
+
+Platform Owner können **Grenze anpassen / Laufzeit verlängern** direkt ausführen
+oder einen Antrag in der Freigabeübersicht beziehungsweise Instanzkarte entscheiden.
+Alte, beantragte und genehmigte Werte sowie die Auswirkung zeigen, einschließlich
+anderer weiterhin sperrender Budgets. Möglich sind Freigabe, ausdrücklich mit
+Begründung angepasste Freigabe oder Ablehnung mit Begründung. Besteller können
+unentschiedene Anträge zurückziehen. Eine Entscheidung verändert nur diese Instanz,
+nicht das Template oder andere Teilnehmerinstanzen. Monats-/Jahreserhöhungen sind
+wiederkehrende Änderungen der Instanzregel; der Dialog muss das deutlich benennen.
+Eine zeitweilige Ausnahme nur für einen Zeitraum ist eine eigene, ausdrücklich
+begrenzte spätere Option.
+
+Offen/genehmigt/abgelehnt/zurückgezogen/überholt, Antragsteller/Entscheider,
+Begründung, zugrunde liegende Regelrevision und wirksame Entscheidung speichern.
+Berechtigung und Revision bei Entscheidung transaktional erneut prüfen. Veraltete
+oder doppelte Freigaben überschreiben keine neuere Grenze oder Frist. Ein
+Application-Benutzer darf den eigenen Antrag nur entscheiden, wenn er zusätzlich
+aktuell Platform-Owner-Rechte besitzt. Der Assistant gibt nichts frei und
+übernimmt keinen Antrag stillschweigend.
+
+Ein offener Antrag hält weder Budgetsperre noch Lebensdauer an. Bei nahendem Ablauf
+auch dann warnen, wenn die Verlängerung noch auf Entscheidung wartet. Eine
+Erhöhung erhält die gesamte Kostenhistorie; alle Sperrgründe neu auswerten.
+Eine Laufzeitfreigabe verschiebt die genehmigte Frist vom bestehenden
+Laufzeitursprung aus und entwertet alte Auftragsgenerationen. Freigabe und
+Rückbauannahme müssen dieselbe Sperre verwenden. Nach unumkehrbarer Übergabe oder
+Beginn zerstörerischer Schritte kann eine normale Freigabe die Instanz nicht
+wieder öffnen oder gelöschte Ressourcen wiederherstellen. Stattdessen aktuellen
+Rückbaustand zeigen und ausdrücklich zur Wiederherstellungsprüfung führen.
+
+Budget-/Zeitansichten und dieser Antrags-/Entscheidungsablauf gehören zum
+Configurator. Purer Accelerator-/OpenTofu-Betrieb stellt dafür kein UI,
+Benachrichtigungszentrum oder Freigabedienst bereit. Externe organisatorische oder
+manuelle Abläufe bleiben nach Abschnitt 10 möglich, ohne dieselbe Produkterfahrung
+zu versprechen.
+
 Vorhandenes Workspace-Benachrichtigungszentrum und transaktionale Versandwarteschlange
 nutzen. Neue vorgeschlagene E-Mail-Themen: **Budgets** und **Lebensdauer**, mit
 persönlicher Sprache und Auswahl. E-Mail ist optional, Sichtbarkeit in der App
 und Durchsetzung nicht. Empfänger sind Besteller und aktuell verantwortliche
-Platform Owner, keine beliebig eingegebenen E-Mail-Adressen. Warnungen bei 80 %
-und 100 %, Ablaufhinweise und Bereinigungserfolg/-fehler sind begrenzt und werden
+Platform Owner, keine beliebig eingegebenen E-Mail-Adressen. Antragstellung, Freigabe, Anpassung, Ablehnung und Rücknahme
+sind im jeweiligen Verlauf und Benachrichtigungszentrum sichtbar. Verantwortliche
+Platform Owner über neue Anträge und Application Owner über Entscheidungen
+informieren, mit der passenden Budget-/Lebensdauer-E-Mail-Präferenz. Warnungen bei
+80 % und 100 %, Ablaufhinweise und Bereinigungserfolg/-fehler sind begrenzt und werden
 je Instanz, Regel/Zeitraum, Schwelle und Generation dedupliziert. Versandfehler
 wiederholen keine Löschung und verschieben keine Regel. Ein Beobachtungs-/Testmodus
 zeigt Auswirkungen, ohne echte Kosten zu überschreiben oder Ausführung zu erlauben.
@@ -338,7 +408,8 @@ flowchart TD
 
 Regelstände/-revisionen, Projektidentitäten, verifizierte Anlagezeit/Frist,
 normalisierte Kostenintervalle und Abdeckung, Entscheidungen/Sperrgründe,
-Delegation, dauerhafte Aufträge und unveränderliche Aktionsnachweise in der
+Delegation, Änderungsanträge/Entscheidungen mit Regelrevision, dauerhafte Aufträge
+und unveränderliche Aktionsnachweise in der
 vorhandenen Datenbank außerhalb des Zielprojekts speichern. Zustände wie `ACTIVE`,
 `BUDGET_RESTRICTED`, `EXPIRED`, `RETIRING`, `ACTION_REQUIRED` und `RETIRED` entstehen
 aus unabhängigen Gründen: Die Aufhebung einer Budgetsperre hebt keine Rückbau-
@@ -376,9 +447,13 @@ Löschsperren bei lebenden Instanzen gelten weiter. Ein nicht unterstütztes ode
 zurückgezogenes Bereinigungspaket benötigt geprüfte Wiederherstellung statt
 beliebiger Ausführung des aktuellen Repository-HEAD.
 
-## 10. Nativer Accelerator ohne Configurator
+## 10. Abgrenzung: nativer Accelerator ohne Configurator
 
-Governance-Regeln als eigene versionierte Begleitdatei neben nativen `.tfvars`
+Grafische Budget-/Laufzeitansicht und der Ablauf Application-Owner-Antrag /
+Platform-Owner-Freigabe gehören ausschließlich zum Configurator-Feature. Im puren
+Accelerator wird dafür weder ein entsprechendes UI noch eine Freigabe-API versprochen.
+
+Für optionale organisatorische Integration Governance-Regeln als eigene versionierte Begleitdatei neben nativen `.tfvars`
 halten: Projekt-UUID, Anlagezeit/Frist, State-/Backend-Referenz und öffentliche
 Regeln. Gegebenenfalls mit exportieren; keine heute nicht unterstützten Metadaten
 heimlich an native Eingaben übergeben und keine Zugangsdaten darin speichern.
@@ -409,16 +484,20 @@ ohne gehosteten Dienst nutzbar.
    Wegwerfdaten qualifizieren. Bestehende ALZ-Bereinigungsabdeckung und fehlende
    Delegationsverträge erfassen.
 2. **Beobachtung:** versionierte Template-Metadaten, Bestellstände, Kosten-/Frist-UI,
-   App-/E-Mail-Benachrichtigungen und Simulation ohne automatische Änderungen.
+   barrierefreie Budget-/Zeitbalken, Antrags-/Freigabeablauf, App-/E-Mail-
+   Benachrichtigungen und Simulation ohne automatische Cloud-Änderungen.
 3. **Einschränkung:** maßgebliche Ausführungsprüfungen, Datenaktualität,
    Entwertung alter Aufträge und qualifizierte Reduktionserkennung.
 4. **Automatischer Ablauf:** ausdrückliche dauerhafte Delegation, überlebender
    State/Zugang, frische Pläne, begrenzter Rückbau, Abgleich und Benachrichtigung.
-5. **Nativer Weg:** zuerst Begleitdatei und Ablaufanleitung; eigenständiger
-   Scheduler als optionale gesonderte Umsetzung mit denselben Umfangs- und
-   Berechtigungsregeln.
+5. **Native Abgrenzung:** manuelle/organisatorische Optionen und optionalen
+   Metadatenexport dokumentieren. Ein eigener Scheduler oder eine Freigabeanwendung
+   liegt außerhalb dieses Features und wird keine Voraussetzung nativer Nutzung.
 
-Abnahmefälle: kombinierte Grenzen, EUR-Präzision, UTC-Monats-/Jahreswechsel und
+Abnahmefälle: sichtbare Grenzen und barrierefreie Balkenwerte, Überschreitung/
+fehlende Daten, Antragsteller-/Entscheiderrechte, direkte Owner-Anpassung,
+veraltete/doppelte Entscheidungen, Rücknahme, keine automatische Freigabe und
+Antrag gegen Fristablauf, kombinierte Grenzen, EUR-Präzision, UTC-Monats-/Jahreswechsel und
 Schaltjahr, Korrekturen, anfänglich fehlende Daten gegenüber 403/Ausfall, mehrere
 Projekte und Workspaces, manuelle Cloud-Kosten, gesperrte alte Freigaben und gemischte
 Pläne, sichere Verkleinerung, teilweise initiale Bereitstellung, Uhr/DST,
