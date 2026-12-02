@@ -118,9 +118,16 @@ jobs:
         with:
           tofu_version: '1.12.6'
           tofu_wrapper: false
+      - name: Find browser qualification for this exact main revision
+        id: qualification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ../infra/ci/find-browser-qualification.sh
       - name: Verify browser flow and package native runner in parallel
+        env:
+          QUALIFIED_BROWSER_RUN: ${{ steps.qualification.outputs.run }}
         run: |
-          node ../infra/ci/run-parallel.mjs browser 'node ../infra/ci/install-browser.mjs && npm run test:e2e' native '
+          node ../infra/ci/run-parallel.mjs browser 'if [[ -n "$QUALIFIED_BROWSER_RUN" ]]; then echo "Browser qualification: $QUALIFIED_BROWSER_RUN"; else node ../infra/ci/install-browser.mjs && npm run test:e2e; fi' native '
           LZC_RETIREMENT_NATIVE_TOFU_BIN="$(command -v tofu)" npx vitest run tests/retirement-http-backend-native.test.ts
           LZC_TEST_TOFU_BIN="$(command -v tofu)" npx vitest run tests/worker-recovery-hold.test.ts
           npm run test:common-contract
@@ -308,6 +315,19 @@ jobs:
           LZC_WORKLOAD_SECRET_KEY: ${{ secrets.LZC_WORKLOAD_SECRET_KEY }}
           LZC_STATE_KEY_PLATFORM: ${{ secrets.LZC_STATE_KEY_PLATFORM }}
           LZC_STATE_KEY_RUNTIME: ${{ secrets.LZC_STATE_KEY_RUNTIME }}
+      - name: Prepare compact verified Dev staging inputs
+        if: steps.lifecycle.outputs.parallel == 'true'
+        run: |
+          transport=deploy/cloud-foundry/provider-transport.mjs
+          if [[ -f "$transport" ]]; then
+            # Hash the complete qualified runner, including permissions and symlink targets.
+            # Ignore archive ownership and timestamps that vary among equivalent builds.
+            { tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - -C .local/runner . | sha256sum
+              git -C .. ls-tree -r HEAD -- bin landing-zone-configurator/deploy/runner landing-zone-configurator/deploy/cloud-foundry landing-zone-configurator/infra/ci/stage-release-runner.sh
+            } | sha256sum | cut -d' ' -f1 > "$LZC_PRIVATE/dev-runner.sha256"
+            node "$transport" pack .local/release/inspection
+            node "$transport" pack .local/runner
+          fi
       - name: Read platform and runtime outputs (private files)
         timeout-minutes: 5
         run: |

@@ -2,6 +2,12 @@
 
 [English](project-template-drafts.md) | [Deutsch](project-template-drafts.de.md)
 
+## My Landing Zones
+
+**My Landing Zones** shows the workspace's successfully deployed Application Landing Zones as cards. Application Owners see their own accessible orders; Platform Engineers see the Landing Zones accessible to their workspace role. Cards show the template, portal project link and configured budget/lifetime status. Open a card to manage its overview, limits and execution history. Orders remain available in **Orders**.
+
+A successful Apply opens the order's overview by default. A subsequent failed change does not remove an existing Landing Zone from the active list. A confirmed successful Destroy removes it from this list while retaining the order history.
+
 <a id="plattformkonfiguration-und-projekt-template-entwürfe"></a>
 
 As of: 2026-10-09. Order, Plan, Apply, Destroy and drift workflow.

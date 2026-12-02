@@ -264,3 +264,7 @@ Das Recovery-Lab prüft zusätzlich den echten OpenTofu-HTTP-/S3-Backend-Code ge
 Loopback-Protokoll-Fixtures: Bei erhaltenen Checkpoints blockiert eine verbliebene
 Sperre zunächst einen neuen Plan, bis die Fixture gezielt abgeglichen wurde.
 Dies bleibt ein lokaler Nachweis.
+
+Die Configurator-Validierung prüft Desktop und Mobilgeräte in eigenen Jobs. Der Release-Build übernimmt beide erfolgreichen Browserprüfungen aus einer erfolgreichen Push-Validierung desselben Main-Commits, sofern sie vorliegen. Andernfalls führt der Build die Browserprüfung selbst aus. Die GitHub-Actions-Zusammenfassung zeigt die Laufzeiten der parallelen Build- und Staging-Schritte einzeln.
+
+Dev überträgt kompakte Kopien der geprüften App- und Runner-Pakete. Das Staging bezieht die Linux-Provider aus der OpenTofu-Registry und prüft ihre Binärdateien gegen das Release. Scheitert das kompakte Staging, folgt ein Versuch mit dem vollständigen geprüften Paket. Dev verwendet das aktuelle Runner-Droplet erneut, wenn der Nachweis seiner letzten Qualifikation zu App-ID, Droplet-ID, vollständigem Runner-Inhalt und Staging-Quellen passt. Der erste Rollout erzeugt diesen Nachweis. Datenbankmigration und Abschlussprüfungen laufen in beiden Fällen.

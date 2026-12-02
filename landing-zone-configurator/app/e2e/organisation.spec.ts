@@ -129,6 +129,7 @@ for (const scenario of [
       canDelete: scenario !== "delete-started" && !initialApply && !interrupted,
       canArchive: initialApply && scenario !== "apply-running",
       portalAvailable: scenario === "order-table",
+      deployed: scenario === "order-table",
       name: "Plan application",
       deploymentPolicy: "approval-required",
       parameters: {},
@@ -514,6 +515,7 @@ for (const scenario of [
                         createdAt: "2026-10-09T09:30:00.000Z",
                         canDelete: false,
                         canArchive: false,
+                        deployed: false,
                         stateKey: `applications/${tenantId}/99999999-9999-4999-8999-999999999999/terraform.tfstate`,
                       },
                     ]
@@ -1184,6 +1186,33 @@ for (const scenario of [
       ).toHaveAttribute("href", portalPath);
       await expect(
         page.getByRole("region", { name: "Bestelldetails", exact: true }),
+      ).toBeVisible();
+      await page
+        .getByRole("tab", { name: "Meine Landing Zones", exact: true })
+        .click();
+      const zones = page.getByRole("tabpanel", {
+        name: "Meine Landing Zones",
+        exact: true,
+      });
+      await expect(zones.getByRole("article")).toHaveCount(1);
+      await zones.getByRole("button", { name: "Übersicht öffnen" }).click();
+      await expect(
+        page.getByRole("tab", { name: "Übersicht", exact: true }),
+      ).toHaveAttribute("aria-selected", "true");
+      await page.reload();
+      await expect(
+        page.getByRole("tab", { name: "Übersicht", exact: true }),
+      ).toHaveAttribute("aria-selected", "true");
+      await page
+        .getByRole("button", { name: "Zurück zu meinen Landing Zones" })
+        .click();
+      await expect(zones.getByRole("article")).toHaveCount(1);
+      await page.getByLabel("Sprache").selectOption("en");
+      await expect(
+        page.getByRole("tab", { name: "My Landing Zones", exact: true }),
+      ).toHaveAttribute("aria-selected", "true");
+      await expect(
+        page.getByRole("button", { name: "Open overview" }),
       ).toBeVisible();
       expect(mutations).toEqual([]);
       return;

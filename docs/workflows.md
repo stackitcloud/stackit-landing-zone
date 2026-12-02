@@ -238,3 +238,7 @@ It interrupts no hosted Runner and performs no cloud Apply. See the
 The recovery lab also exercises the real OpenTofu HTTP/S3 backend code against
 loopback protocol fixtures, including retained checkpoints and an orphaned-lock
 block before explicit fixture-only reconciliation. This remains local evidence.
+
+Desktop and mobile browser acceptance run as independent jobs during Configurator validation. The release build reuses both successful results from a successful push validation of the identical main commit when available. Otherwise it runs browser acceptance locally in the build. Parallel build and staging durations appear individually in the Actions step summary.
+
+Dev uploads a compact copy of the verified application and runner packages. Staging restores Linux provider executables from the OpenTofu registry and checks their bytes against the release before starting the application. Failed compact staging retries with the complete verified package. Dev can reuse the current runner droplet when its previous qualification receipt matches the app ID, droplet ID, complete runner payload and staging sources. The first deployment seeds this receipt. Database migration and final checks run in both cases.
