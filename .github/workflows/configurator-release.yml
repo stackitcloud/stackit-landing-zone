@@ -20,6 +20,10 @@ on:
         description: Internal main push validation run for automatic build-only preparation (leave empty for manual runs)
         type: string
         required: false
+      push_base:
+        description: Internal main push base for UI change detection (leave empty for manual runs)
+        type: string
+        required: false
       runner_pool_size:
         description: Ready one-shot Dev runners (0 disables the pool; each reserve uses 1 GiB)
         type: choice
@@ -70,6 +74,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24.21.0'
@@ -85,19 +90,29 @@ jobs:
           test "$BUILD_ONLY" = true
           test "$LZC_RELEASE_MODE" = skip
           bash ../infra/ci/main-validation.sh verify
+      - name: Classify UI-only release
+        id: scope
+        if: inputs.main_validation_run != ''
+        env:
+          PUSH_BASE: ${{ inputs.push_base }}
+        run: echo "ui_only=$(bash ../infra/ci/ui-only-push.sh)" >> "$GITHUB_OUTPUT"
       - name: Install and verify application
+        env:
+          UI_ONLY: ${{ steps.scope.outputs.ui_only }}
         run: |
           npm install --global npm@11.19.0
           npm ci
-          npm run check
+          if [[ "$UI_ONLY" == true ]]; then npm run build; else npm run check; fi
           node --test ../infra/ci/prepare-release.test.mjs ../infra/ci/runtime-features.test.mjs
           node --test ../infra/ci/buildpack-source.test.mjs
           node --test ../infra/ci/image-staging.test.mjs
           node --test ../infra/ci/ubuntu-dependencies.test.mjs
           node --test ../infra/ci/release-lifecycle.test.mjs ../infra/ci/production.test.mjs ../infra/ci/production-readiness.test.mjs
       - name: Test first preparations and stateful platform Plan/Apply broker
+        if: steps.scope.outputs.ui_only != 'true'
         run: npm run test:platform-database
       - name: Test database migrations and tenant isolation
+        if: steps.scope.outputs.ui_only != 'true'
         run: npm run test:database -- --maxWorkers=2 --testTimeout=30000
         env:
           LZC_TEST_DATABASE_URL: postgres://postgres:lzc-test-only@127.0.0.1:5432/configurator_test
@@ -106,6 +121,7 @@ jobs:
           go-version: '1.27.1'
           cache-dependency-path: landing-zone-configurator/tools/hcl-adapter/go.sum
       - name: Verify source templates match the release catalogue
+        if: steps.scope.outputs.ui_only != 'true'
         working-directory: landing-zone-configurator/tools/hcl-adapter
         run: |
           go test -count=1 ./...
@@ -142,14 +158,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MAIN_VALIDATION_RUN: ${{ inputs.main_validation_run }}
+          UI_ONLY: ${{ steps.scope.outputs.ui_only }}
           QUALIFIED_BROWSER_RUN: ${{ steps.qualification.outputs.run }}
         run: |
           node ../infra/ci/run-parallel.mjs browser 'if [[ -n "$MAIN_VALIDATION_RUN" ]]; then bash ../infra/ci/main-validation.sh wait; elif [[ -n "$QUALIFIED_BROWSER_RUN" ]]; then echo "Browser qualification: $QUALIFIED_BROWSER_RUN"; else node ../infra/ci/install-browser.mjs && npm run test:e2e; fi' native '
-          LZC_RETIREMENT_NATIVE_TOFU_BIN="$(command -v tofu)" npx vitest run tests/retirement-http-backend-native.test.ts
-          LZC_TEST_TOFU_BIN="$(command -v tofu)" npx vitest run tests/worker-recovery-hold.test.ts
-          npm run test:common-contract
-          LZC_TEST_TOFU_BIN="$(command -v tofu)" npm run test:export-native
-          LZC_TEST_TOFU_BIN="$(command -v tofu)" npm run test:plan
+          if [[ "$UI_ONLY" != true ]]; then
+            LZC_RETIREMENT_NATIVE_TOFU_BIN="$(command -v tofu)" npx vitest run tests/retirement-http-backend-native.test.ts
+            LZC_TEST_TOFU_BIN="$(command -v tofu)" npx vitest run tests/worker-recovery-hold.test.ts
+            npm run test:common-contract
+            LZC_TEST_TOFU_BIN="$(command -v tofu)" npm run test:export-native
+            LZC_TEST_TOFU_BIN="$(command -v tofu)" npm run test:plan
+          fi
           LZC_HOSTED_EXECUTION_PACKAGE=true LZC_PACKAGE_APPLICATION_ROOT=true LZC_PACKAGE_PLATFORM_UPGRADE_ROOT=true bash ../deploy/runner/package.sh
           '
           cp -R ../.local/runner ../.local/release/inspection

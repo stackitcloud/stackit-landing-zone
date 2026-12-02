@@ -27,5 +27,5 @@ if [[ "$result" != success ]]; then
 fi
 gh api "$endpoint/jobs?per_page=100" | jq -e '
   [.jobs[] | select(.conclusion == "success") | .name]
-  | contains(["browser-desktop","browser-mobile"])' >/dev/null
+  | contains(["browser-desktop","browser-mobile","application","template-catalogue"])' >/dev/null
 echo "Qualified by successful main validation $MAIN_VALIDATION_RUN"

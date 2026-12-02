@@ -44,7 +44,8 @@ jobs:
       - name: Start build-only release in parallel
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run configurator-release.yml --repo "$GITHUB_REPOSITORY" --ref main -f release_mode=skip -f build_only=true -f main_validation_run="$GITHUB_RUN_ID"
+          PUSH_BASE: ${{ github.event.before }}
+        run: gh workflow run configurator-release.yml --repo "$GITHUB_REPOSITORY" --ref main -f release_mode=skip -f build_only=true -f main_validation_run="$GITHUB_RUN_ID" -f push_base="$PUSH_BASE"
 
   template-catalogue:
     runs-on: ubuntu-latest
