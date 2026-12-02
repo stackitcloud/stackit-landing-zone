@@ -10,6 +10,7 @@ import {
   mockEmptyApplicationLists,
   openConfigurationStep,
   openTemplateDrafts,
+  openTemplateSection,
 } from "./editor-navigation";
 import type { Page } from "./fixtures";
 import { expect, test } from "./fixtures";
@@ -123,6 +124,7 @@ async function setup(page: Page, initial: CommonConfiguration) {
     })
     .click();
   await openTemplateDrafts(page);
+  await openTemplateSection(page, "Berechtigungen");
   return { mutations, saved: () => stored };
 }
 
@@ -163,10 +165,12 @@ test("legacy access rules require reviewed atomic replacement and cancel leaves 
     .check();
   // An actual template edit invalidates the prior confirmation, even when the
   // editor is still mounted; restore the unrelated value before proceeding.
+  await openTemplateSection(page, "Grundlagen");
   const name = page.getByLabel("Name des Templates", { exact: true });
   await name.fill("Changed while reviewing");
   await expect(preview).toHaveCount(0);
   await name.fill(legacyAccessTemplate.name);
+  await openTemplateSection(page, "Berechtigungen");
   await start.click();
   await expect(apply).toBeDisabled();
   await preview
@@ -389,6 +393,7 @@ test("old scoped profile responses cannot repopulate choices after the configura
     .getByLabel("STACKIT Organisations-ID", { exact: true })
     .fill(nextOrg);
   await openTemplateDrafts(page);
+  await openTemplateSection(page, "Berechtigungen");
   const source = page.getByLabel("Quelle für den initialen Projekt-Owner", {
     exact: true,
   });

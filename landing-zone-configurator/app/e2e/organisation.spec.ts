@@ -128,6 +128,7 @@ for (const scenario of [
       requestedBy: requesterId,
       canDelete: scenario !== "delete-started" && !initialApply && !interrupted,
       canArchive: initialApply && scenario !== "apply-running",
+      portalAvailable: scenario === "order-table",
       name: "Plan application",
       deploymentPolicy: "approval-required",
       parameters: {},
@@ -1151,8 +1152,36 @@ for (const scenario of [
         path: testInfo.outputPath("application-orders-table.png"),
         fullPage: true,
       });
+      const portalName = "Projekt im STACKIT Portal öffnen";
+      const portalPath = `/api/v1/applications/portal/${tenantId}/${instanceId}`;
+      await expect(
+        failed.getByRole("link", { name: portalName }),
+      ).toHaveAttribute("href", portalPath);
+      const filter = page.getByLabel("Bestellungen filtern");
+      await filter.selectOption("attention");
+      await expect(running).toBeHidden();
+      const search = page.getByRole("searchbox");
+      await search.fill("44444444");
       await failed.getByRole("button", { name: /Details anzeigen/ }).click();
-      await expect(failed).toHaveAttribute("data-selected", "true");
+      await expect(table).toBeHidden();
+      await expect(page).toHaveURL(new RegExp("resource=" + instanceId));
+      await page
+        .getByRole("button", { name: "Zurück zu Bestellungen" })
+        .click();
+      await expect(search).toHaveValue("44444444");
+      await expect(filter).toHaveValue("attention");
+      await failed
+        .getByRole("button", { name: "Plan application", exact: true })
+        .click();
+      await page.goBack();
+      await expect(table).toBeVisible();
+      await page.goForward();
+      await page.getByRole("tab", { name: "Übersicht", exact: true }).click();
+      await expect(
+        page
+          .getByRole("tabpanel", { name: "Übersicht", exact: true })
+          .getByRole("link", { name: portalName }),
+      ).toHaveAttribute("href", portalPath);
       await expect(
         page.getByRole("region", { name: "Bestelldetails", exact: true }),
       ).toBeVisible();
@@ -1160,6 +1189,13 @@ for (const scenario of [
       return;
     }
     const plan = await details();
+    if (scenario === "pending" || scenario === "rejected") {
+      const flow = page.getByRole("tablist", { name: "Bestellablauf" });
+      await expect(
+        flow.getByRole("tab", { name: "Übersicht", exact: true }),
+      ).toHaveAttribute("aria-selected", "true");
+      await flow.getByRole("tab", { name: "Plan", exact: true }).click();
+    }
     if (interrupted) {
       const start = plan.getByRole("button", {
         name: "Cloud-Plan starten",
@@ -1421,6 +1457,9 @@ for (const scenario of [
         exact: true,
       });
       await page
+        .getByRole("button", { name: "Zurück zu Bestellungen" })
+        .click();
+      await page
         .getByRole("table", { name: "Bestellungen", exact: true })
         .getByRole("button", { name: "Apply · Läuft", exact: true })
         .click();
@@ -1429,6 +1468,9 @@ for (const scenario of [
       ).toHaveAttribute("aria-selected", "true");
       await orderDetails
         .getByRole("tab", { name: "Übersicht", exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: "Zurück zu Bestellungen" })
         .click();
       await page
         .getByRole("button", {
@@ -4875,6 +4917,9 @@ for (const outcome of [
       `applications/${tenantId}/${instanceId}/terraform.tfstate`,
     );
     expect(mutations).toEqual([`instances/${instanceId}/plan-input`]);
+    await page
+      .getByRole("button", { name: /Zurück zu Bestellungen|Back to orders/ })
+      .click();
     await expect(page.getByRole("table").getByRole("rowheader")).toHaveCount(1);
   });
 }

@@ -22,6 +22,13 @@ export async function openTemplateDrafts(page: Page) {
   await expect(page.locator(".template-overview")).toBeVisible();
 }
 
+export async function openTemplateSection(page: Page, name: string) {
+  await page
+    .locator("#project-template-details")
+    .getByRole("tab", { name, exact: true })
+    .click();
+}
+
 export async function openConfigurationStep(page: Page, title: string) {
   if (
     !(await page

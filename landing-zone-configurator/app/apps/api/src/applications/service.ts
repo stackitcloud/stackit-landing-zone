@@ -65,6 +65,7 @@ import {
   readApplicationExecutionContext,
   supportsApplicationExecution,
 } from "./execution-lifecycle.js";
+import { applicationGovernanceProject } from "./governance-monitor.js";
 import { applicationPlanOnlyReduces } from "./governance-plan.js";
 import { inspectInterruptedApply } from "./interrupted-apply.js";
 import { completeInterruptedPlan } from "./interrupted-plan.js";
@@ -200,6 +201,7 @@ type InstanceRow = {
   can_archive?: boolean;
   execution_configured?: boolean;
   governance_configured?: boolean;
+  portal_available?: boolean;
   deleted_at?: Date | null;
 };
 
@@ -231,6 +233,7 @@ function instance(row: InstanceRow): ApplicationInstance {
     versionId: row.version_id,
     deploymentPolicy: row.deployment_policy,
     requestedBy: row.requested_by,
+    ...(row.portal_available ? { portalAvailable: true } : {}),
     ...(row.governance_configured ? { governanceConfigured: true } : {}),
     ...(row.can_delete !== undefined ? { canDelete: row.can_delete } : {}),
     ...(row.can_archive !== undefined ? { canArchive: row.can_archive } : {}),
@@ -1141,10 +1144,11 @@ export class Applications {
     const result = await client.query<{
       execution_configured: boolean;
       governance_configured: boolean;
+      portal_available: boolean;
       can_delete: boolean;
       can_archive: boolean;
     }>(
-      "SELECT lzc.application_order_deletable($3) AS can_delete,lzc.application_order_archivable($3) AS can_archive,EXISTS(SELECT 1 FROM lzc.application_template_versions v WHERE v.id=$1 AND v.tenant_id=$2 AND v.document?'governancePolicy') AS governance_configured,EXISTS(SELECT 1 FROM lzc.application_template_versions v JOIN lzc.application_execution_delegations binding ON binding.platform_revision=v.platform_revision AND binding.tenant_id=v.tenant_id AND binding.revoked_at IS NULL WHERE v.id=$1 AND v.tenant_id=$2) AS execution_configured",
+      "SELECT lzc.application_portal_job($3) IS NOT NULL AS portal_available,lzc.application_order_deletable($3) AS can_delete,lzc.application_order_archivable($3) AS can_archive,EXISTS(SELECT 1 FROM lzc.application_template_versions v WHERE v.id=$1 AND v.tenant_id=$2 AND v.document?'governancePolicy') AS governance_configured,EXISTS(SELECT 1 FROM lzc.application_template_versions v JOIN lzc.application_execution_delegations binding ON binding.platform_revision=v.platform_revision AND binding.tenant_id=v.tenant_id AND binding.revoked_at IS NULL WHERE v.id=$1 AND v.tenant_id=$2) AS execution_configured",
       [row.version_id, row.tenant_id, row.id],
     );
     return instance({
@@ -1152,6 +1156,7 @@ export class Applications {
       can_delete: result.rows[0]?.can_delete ?? false,
       can_archive: result.rows[0]?.can_archive ?? false,
       execution_configured: result.rows[0]?.execution_configured ?? false,
+      portal_available: result.rows[0]?.portal_available ?? false,
       governance_configured: result.rows[0]?.governance_configured ?? false,
     });
   }
@@ -1572,10 +1577,53 @@ export class Applications {
     });
   }
 
+  async portalProject(session: Session, instanceId: string) {
+    const id = z.uuid().parse(instanceId);
+    if (!this.backends?.read || !this.artifactCrypto)
+      throw new ApplicationError(503, "application_project_lookup_unavailable");
+    const raw = await this.work(
+      session,
+      "read",
+      async (client) =>
+        (
+          await client.query<{ context: unknown }>(
+            "SELECT lzc_auth.application_portal_state($1,$2) AS context",
+            [session.id, id],
+          )
+        ).rows[0]?.context,
+    );
+    if (!raw) return null;
+    const context = z
+      .object({
+        backendId: z.uuid(),
+        descriptor: s3BackendDescriptorSchema,
+        ciphertext: z.string().regex(/^[a-f0-9]+$/),
+      })
+      .parse(raw);
+    const key = `applications/${session.tenantId}/${id}/terraform.tfstate`;
+    if (context.descriptor.key !== key)
+      throw new ApplicationError(409, "application_state_binding_invalid");
+    const credentials = this.artifactCrypto.decrypt(
+      Buffer.from(context.ciphertext, "hex"),
+      session.tenantId,
+      context.backendId,
+      `backend:${context.backendId}`,
+    );
+    const backend = s3RunnerBackendSchema.parse({
+      kind: "s3",
+      descriptor: context.descriptor,
+      credentials: JSON.parse(credentials.toString("utf8")),
+    });
+    const snapshot = await this.backends.read(backend, key);
+    return snapshot
+      ? (applicationGovernanceProject(snapshot.bytes, id)?.id ?? null)
+      : null;
+  }
+
   listInstances(session: Session) {
     return this.work(session, "read", async (client) => {
       const result = await client.query<InstanceRow>(
-        "SELECT i.*,d.decision,d.decided_by,d.decided_at,d.reason,lzc.application_order_deletable(i.id) AS can_delete,lzc.application_order_archivable(i.id) AS can_archive,EXISTS(SELECT 1 FROM lzc.application_template_versions v WHERE v.id=i.version_id AND v.tenant_id=i.tenant_id AND v.document?'governancePolicy') AS governance_configured,EXISTS(SELECT 1 FROM lzc.application_template_versions v JOIN lzc.application_execution_delegations binding ON binding.platform_revision=v.platform_revision AND binding.tenant_id=v.tenant_id AND binding.revoked_at IS NULL WHERE v.id=i.version_id AND v.tenant_id=i.tenant_id) AS execution_configured FROM lzc.application_instances i LEFT JOIN lzc.application_order_decisions d ON d.instance_id=i.id AND d.tenant_id=i.tenant_id WHERE NOT EXISTS(SELECT 1 FROM lzc.application_order_deletions deleted WHERE deleted.instance_id=i.id AND deleted.tenant_id=i.tenant_id) ORDER BY i.created_at DESC,i.id DESC LIMIT 200",
+        "SELECT i.*,d.decision,d.decided_by,d.decided_at,d.reason,lzc.application_portal_job(i.id) IS NOT NULL AS portal_available,lzc.application_order_deletable(i.id) AS can_delete,lzc.application_order_archivable(i.id) AS can_archive,EXISTS(SELECT 1 FROM lzc.application_template_versions v WHERE v.id=i.version_id AND v.tenant_id=i.tenant_id AND v.document?'governancePolicy') AS governance_configured,EXISTS(SELECT 1 FROM lzc.application_template_versions v JOIN lzc.application_execution_delegations binding ON binding.platform_revision=v.platform_revision AND binding.tenant_id=v.tenant_id AND binding.revoked_at IS NULL WHERE v.id=i.version_id AND v.tenant_id=i.tenant_id) AS execution_configured FROM lzc.application_instances i LEFT JOIN lzc.application_order_decisions d ON d.instance_id=i.id AND d.tenant_id=i.tenant_id WHERE NOT EXISTS(SELECT 1 FROM lzc.application_order_deletions deleted WHERE deleted.instance_id=i.id AND deleted.tenant_id=i.tenant_id) ORDER BY i.created_at DESC,i.id DESC LIMIT 200",
       );
       return result.rows.map(instance);
     });

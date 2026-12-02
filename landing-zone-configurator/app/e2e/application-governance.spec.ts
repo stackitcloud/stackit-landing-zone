@@ -162,12 +162,6 @@ for (const language of ["de", "en"] as const)
         return route.fulfill({ json: state });
       });
       await page.goto(`/applications?resource=${instanceId}&section=overview`);
-      await page
-        .getByRole("tab", {
-          name: language === "de" ? "Bestellungen" : "Orders",
-          exact: true,
-        })
-        .click();
       const card = page.getByRole("region", {
         name: language === "de" ? "Budget und Laufzeit" : "Budget and lifetime",
         exact: true,

@@ -15,9 +15,11 @@ import {
 import { useState } from "react";
 import { t } from "../i18n";
 import type { Session } from "./Account";
+import { ApplicationAccessProfile } from "./ApplicationAccessProfile";
 import { InitialProjectOwnerOptions } from "./InitialProjectOwner";
 import { projectTemplateSummary } from "./project-template-summary";
 import { StructuredField } from "./StructuredField";
+import { TemplateEditorTabs } from "./TemplateEditorTabs";
 import { TemplateGovernance } from "./TemplateGovernance";
 import {
   TemplateParameters,
@@ -161,270 +163,359 @@ export function ProjectTemplates({
                 {t("· Zielordner:")} {summary.folder}
               </p>
               <p className="field-hint">{summary.network}</p>
-              <TemplateGovernance
-                key={template.id}
-                policy={template.governancePolicy}
-                onChange={(governancePolicy) => {
-                  perform(() =>
-                    updateProjectTemplate(draft, template.id, {
-                      governancePolicy,
-                    }),
-                  );
-                }}
-              />
-              <p className="field-hint">
-                {t("Template-Kennung:")} {template.key}
-                {t(
-                  ". Dies ist keine Projektkennung; jedes spätere Projekt erhält eine eigene Identität.",
-                )}
-              </p>
-              <div className="form-grid">
-                <div className="field">
-                  <label htmlFor={`${prefix}-name`}>
-                    {t("Name des Templates")}
-                  </label>
-                  <input
-                    id={`${prefix}-name`}
-                    value={template.name}
-                    onChange={(event) =>
-                      perform(() =>
-                        updateProjectTemplate(draft, template.id, {
-                          name: event.target.value,
-                        }),
-                      )
-                    }
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor={`${prefix}-region`}>{t("Region")}</label>
-                  <select
-                    id={`${prefix}-region`}
-                    value={template.region}
-                    onChange={(event) =>
-                      perform(() =>
-                        updateProjectTemplate(draft, template.id, {
-                          region: event.target.value as "eu01" | "eu02",
-                        }),
-                      )
-                    }
-                  >
-                    <option value="eu01">eu01</option>
-                    <option value="eu02">eu02</option>
-                  </select>
-                  <p className="field-hint">
-                    {t("Für spätere Instanzen fest vorgegeben.")}
-                  </p>
-                </div>
-                {template.kind === "corporate" && (
-                  <div className="field">
-                    <label htmlFor={`${prefix}-sna`}>
-                      {t("STACKIT Network Area (SNA)")}
-                    </label>
-                    <select
-                      id={`${prefix}-sna`}
-                      value={textValue(settings.network_area_key) || "default"}
-                      onChange={(event) =>
-                        patchSettings({ network_area_key: event.target.value })
-                      }
-                    >
-                      {!areas.some(
-                        (area) =>
-                          area.region === template.region &&
-                          area.key ===
-                            (textValue(settings.network_area_key) || "default"),
-                      ) && (
-                        <option
-                          value={
-                            textValue(settings.network_area_key) || "default"
-                          }
+              <TemplateEditorTabs
+                prefix={prefix}
+                sections={[
+                  {
+                    id: "general",
+                    label: "Grundlagen",
+                    content: (
+                      <>
+                        <p className="field-hint">
+                          {t("Template-Kennung:")} {template.key}
+                          {t(
+                            ". Dies ist keine Projektkennung; jedes spätere Projekt erhält eine eigene Identität.",
+                          )}
+                        </p>
+                        <div className="form-grid">
+                          <div className="field">
+                            <label htmlFor={`${prefix}-name`}>
+                              {t("Name des Templates")}
+                            </label>
+                            <input
+                              id={`${prefix}-name`}
+                              value={template.name}
+                              onChange={(event) =>
+                                perform(() =>
+                                  updateProjectTemplate(draft, template.id, {
+                                    name: event.target.value,
+                                  }),
+                                )
+                              }
+                            />
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`${prefix}-region`}>
+                              {t("Region")}
+                            </label>
+                            <select
+                              id={`${prefix}-region`}
+                              value={template.region}
+                              onChange={(event) =>
+                                perform(() =>
+                                  updateProjectTemplate(draft, template.id, {
+                                    region: event.target.value as
+                                      | "eu01"
+                                      | "eu02",
+                                  }),
+                                )
+                              }
+                            >
+                              <option value="eu01">eu01</option>
+                              <option value="eu02">eu02</option>
+                            </select>
+                            <p className="field-hint">
+                              {t("Für spätere Instanzen fest vorgegeben.")}
+                            </p>
+                          </div>
+                          {template.kind === "corporate" && (
+                            <div className="field">
+                              <label htmlFor={`${prefix}-sna`}>
+                                {t("STACKIT Network Area (SNA)")}
+                              </label>
+                              <select
+                                id={`${prefix}-sna`}
+                                value={
+                                  textValue(settings.network_area_key) ||
+                                  "default"
+                                }
+                                onChange={(event) =>
+                                  patchSettings({
+                                    network_area_key: event.target.value,
+                                  })
+                                }
+                              >
+                                {!areas.some(
+                                  (area) =>
+                                    area.region === template.region &&
+                                    area.key ===
+                                      (textValue(settings.network_area_key) ||
+                                        "default"),
+                                ) && (
+                                  <option
+                                    value={
+                                      textValue(settings.network_area_key) ||
+                                      "default"
+                                    }
+                                  >
+                                    {t("Bitte eine vorhandene SNA auswählen")}
+                                  </option>
+                                )}
+                                {areas
+                                  .filter(
+                                    (area) => area.region === template.region,
+                                  )
+                                  .map((area) => (
+                                    <option key={area.id} value={area.key}>
+                                      {textValue(area.settings.name) ||
+                                        area.key}{" "}
+                                      · {area.region}
+                                    </option>
+                                  ))}
+                              </select>
+                              <p className="field-hint">
+                                {t(
+                                  "Die SNA wird im Bereich Netzwerk definiert und hier referenziert.",
+                                )}
+                              </p>
+                            </div>
+                          )}
+                          {template.kind === "public" && (
+                            <div className="field">
+                              <label
+                                className="check"
+                                htmlFor={`${prefix}-network`}
+                              >
+                                <input
+                                  id={`${prefix}-network`}
+                                  type="checkbox"
+                                  checked={settings.network_enabled === true}
+                                  onChange={(event) =>
+                                    patchSettings({
+                                      network_enabled: event.target.checked,
+                                    })
+                                  }
+                                />
+                                {t("Lokales Projektnetz anlegen")}
+                              </label>
+                            </div>
+                          )}
+                          {(template.kind === "corporate" ||
+                            (template.kind === "public" &&
+                              settings.network_enabled === true)) && (
+                            <div className="field">
+                              <label htmlFor={`${prefix}-network-prefix`}>
+                                {t("Netzgröße (IPv4-Präfixlänge)")}
+                              </label>
+                              <input
+                                id={`${prefix}-network-prefix`}
+                                aria-describedby={`${prefix}-network-prefix-hint`}
+                                type="number"
+                                step="1"
+                                placeholder={t("Automatisch")}
+                                value={
+                                  typeof settings.network_prefix_length ===
+                                  "number"
+                                    ? settings.network_prefix_length
+                                    : ""
+                                }
+                                onChange={(event) =>
+                                  patchSettings({
+                                    network_prefix_length:
+                                      event.target.value === ""
+                                        ? null
+                                        : Number(event.target.value),
+                                  })
+                                }
+                              />
+                              <p
+                                id={`${prefix}-network-prefix-hint`}
+                                className="field-hint"
+                              >
+                                {t(
+                                  "Bestimmt die Größe des IPv4-Adressbereichs: /24 umfasst 256 Adressen, /25 umfasst 128, /26 umfasst 64. Je höher die Zahl, desto kleiner das Netz. Nicht alle Adressen stehen für VMs zur Verfügung. Leer lassen für Automatisch: Corporate übernimmt die Standardgröße der angebundenen SNA, Public die Vorgabe von STACKIT.",
+                                )}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                t(
+                                  "Diesen Template-Entwurf entfernen? Es werden keine Cloud-Projekte gelöscht.",
+                                ),
+                              )
+                            )
+                              perform(() =>
+                                removeProjectTemplate(draft, template.id),
+                              );
+                          }}
                         >
-                          {t("Bitte eine vorhandene SNA auswählen")}
-                        </option>
-                      )}
-                      {areas
-                        .filter((area) => area.region === template.region)
-                        .map((area) => (
-                          <option key={area.id} value={area.key}>
-                            {textValue(area.settings.name) || area.key} ·{" "}
-                            {area.region}
-                          </option>
-                        ))}
-                    </select>
-                    <p className="field-hint">
-                      {t(
-                        "Die SNA wird im Bereich Netzwerk definiert und hier referenziert.",
-                      )}
-                    </p>
-                  </div>
-                )}
-                {template.kind === "public" && (
-                  <div className="field">
-                    <label className="check" htmlFor={`${prefix}-network`}>
-                      <input
-                        id={`${prefix}-network`}
-                        type="checkbox"
-                        checked={settings.network_enabled === true}
-                        onChange={(event) =>
-                          patchSettings({
-                            network_enabled: event.target.checked,
-                          })
-                        }
+                          {t("Template entfernen")}
+                        </button>
+                      </>
+                    ),
+                  },
+                  ...(template.kind === "sandbox"
+                    ? []
+                    : [
+                        {
+                          id: "services",
+                          label: "Dienste und Bestellparameter",
+                          content: (
+                            <TemplateParameters
+                              template={template}
+                              onChange={(patch) =>
+                                perform(() =>
+                                  updateProjectTemplate(
+                                    draft,
+                                    template.id,
+                                    patch,
+                                  ),
+                                )
+                              }
+                            />
+                          ),
+                        },
+                        {
+                          id: "access",
+                          label: "Berechtigungen",
+                          content: (
+                            <ApplicationAccessProfile
+                              template={template}
+                              onChange={(patch) =>
+                                perform(() =>
+                                  updateProjectTemplate(
+                                    draft,
+                                    template.id,
+                                    patch,
+                                  ),
+                                )
+                              }
+                            />
+                          ),
+                        },
+                      ]),
+                  {
+                    id: "governance",
+                    label: "Budget und Laufzeit",
+                    content: (
+                      <TemplateGovernance
+                        key={template.id}
+                        policy={template.governancePolicy}
+                        onChange={(governancePolicy) => {
+                          perform(() =>
+                            updateProjectTemplate(draft, template.id, {
+                              governancePolicy,
+                            }),
+                          );
+                        }}
                       />
-                      {t("Lokales Projektnetz anlegen")}
-                    </label>
-                  </div>
-                )}
-                {(template.kind === "corporate" ||
-                  (template.kind === "public" &&
-                    settings.network_enabled === true)) && (
-                  <div className="field">
-                    <label htmlFor={`${prefix}-network-prefix`}>
-                      {t("Netzgröße (IPv4-Präfixlänge)")}
-                    </label>
-                    <input
-                      id={`${prefix}-network-prefix`}
-                      aria-describedby={`${prefix}-network-prefix-hint`}
-                      type="number"
-                      step="1"
-                      placeholder={t("Automatisch")}
-                      value={
-                        typeof settings.network_prefix_length === "number"
-                          ? settings.network_prefix_length
-                          : ""
-                      }
-                      onChange={(event) =>
-                        patchSettings({
-                          network_prefix_length:
-                            event.target.value === ""
-                              ? null
-                              : Number(event.target.value),
-                        })
-                      }
-                    />
-                    <p
-                      id={`${prefix}-network-prefix-hint`}
-                      className="field-hint"
-                    >
-                      {t(
-                        "Bestimmt die Größe des IPv4-Adressbereichs: /24 umfasst 256 Adressen, /25 umfasst 128, /26 umfasst 64. Je höher die Zahl, desto kleiner das Netz. Nicht alle Adressen stehen für VMs zur Verfügung. Leer lassen für Automatisch: Corporate übernimmt die Standardgröße der angebundenen SNA, Public die Vorgabe von STACKIT.",
-                      )}
-                    </p>
-                  </div>
-                )}
-              </div>
-              <TemplateParameters
-                template={template}
-                onChange={(patch) =>
-                  perform(() =>
-                    updateProjectTemplate(draft, template.id, patch),
-                  )
-                }
+                    ),
+                  },
+                  {
+                    id: "advanced",
+                    label: "Erweiterte Einstellungen",
+                    content: (
+                      <>
+                        {template.kind === "sandbox" && (
+                          <p>
+                            {t(
+                              "Sandbox-Einstellungen bleiben vorerst fest vorgegeben. Ihre Parameter müssen gesondert gegen das Sandbox-Modul qualifiziert werden.",
+                            )}
+                          </p>
+                        )}
+
+                        <StructuredField
+                          name="project-template-settings"
+                          hideInactiveDetails
+                          title={t("Projektdienste und Rechte")}
+                          type={collection[1] as InputType}
+                          value={settings}
+                          omit={[
+                            ...(template.accessProfile
+                              ? [
+                                  "automation_role",
+                                  "custom_roles",
+                                  "role_assignments",
+                                ]
+                              : []),
+                            "project_name",
+                            "project_code",
+                            "owner_email",
+                            "project_owner_email",
+                            "corporate",
+                            "region",
+                            "network_area_key",
+                            "secretsmanager_enabled",
+                            ...(template.kind !== "sandbox"
+                              ? [
+                                  "env",
+                                  "observability",
+                                  "git",
+                                  "network_enabled",
+                                  "network_prefix_length",
+                                ]
+                              : []),
+                          ]}
+                          regionContext={template.region}
+                          onChange={(value) =>
+                            perform(() =>
+                              updateProjectTemplate(draft, template.id, {
+                                settings: objectValue(value),
+                              }),
+                            )
+                          }
+                        />
+                        {template.kind !== "sandbox" &&
+                          templateObservabilityConfigurable(template) && (
+                            <StructuredField
+                              name="observability-name"
+                              title={t(
+                                "Fester Name der Observability-Instanz (optional)",
+                              )}
+                              type="string"
+                              optional
+                              value={objectValue(settings.observability).name}
+                              onChange={(value) =>
+                                patchSettings({
+                                  observability: {
+                                    ...objectValue(settings.observability),
+                                    name: value ?? null,
+                                  },
+                                })
+                              }
+                            />
+                          )}
+                        {template.namespaceServices !== undefined && (
+                          <>
+                            <p className="info-banner">
+                              {t(
+                                "Diese Vorlage enthält Kubernetes-Namespace-Dienste aus der Accelerator-Vorlage. Sie bleiben als Entwurf erhalten; ihre spätere Zuordnung zu einem Plattform-Cluster und die Ausführung sind noch nicht freigegeben.",
+                              )}
+                            </p>
+                            <StructuredField
+                              name="namespaceServices"
+                              hideInactiveDetails
+                              title={t("Kubernetes-Namespace-Dienste")}
+                              type={
+                                (
+                                  inputDefinition(
+                                    "landing_zone_namespace_services",
+                                  ).type as [string, InputType]
+                                )[1]
+                              }
+                              value={template.namespaceServices}
+                              regionContext={template.region}
+                              onChange={(value) =>
+                                perform(() =>
+                                  updateProjectTemplate(draft, template.id, {
+                                    namespaceServices: objectValue(value),
+                                  }),
+                                )
+                              }
+                            />
+                          </>
+                        )}
+                      </>
+                    ),
+                  },
+                ]}
               />
-              <details>
-                <summary>{t("Weitere Template-Einstellungen")}</summary>
-                <StructuredField
-                  name="project-template-settings"
-                  hideInactiveDetails
-                  title={t("Projektdienste und Rechte")}
-                  type={collection[1] as InputType}
-                  value={settings}
-                  omit={[
-                    ...(template.accessProfile
-                      ? ["automation_role", "custom_roles", "role_assignments"]
-                      : []),
-                    "project_name",
-                    "project_code",
-                    "owner_email",
-                    "project_owner_email",
-                    "corporate",
-                    "region",
-                    "network_area_key",
-                    "secretsmanager_enabled",
-                    ...(template.kind !== "sandbox"
-                      ? [
-                          "env",
-                          "observability",
-                          "git",
-                          "network_enabled",
-                          "network_prefix_length",
-                        ]
-                      : []),
-                  ]}
-                  regionContext={template.region}
-                  onChange={(value) =>
-                    perform(() =>
-                      updateProjectTemplate(draft, template.id, {
-                        settings: objectValue(value),
-                      }),
-                    )
-                  }
-                />
-                {template.kind !== "sandbox" &&
-                  templateObservabilityConfigurable(template) && (
-                    <StructuredField
-                      name="observability-name"
-                      title={t(
-                        "Fester Name der Observability-Instanz (optional)",
-                      )}
-                      type="string"
-                      optional
-                      value={objectValue(settings.observability).name}
-                      onChange={(value) =>
-                        patchSettings({
-                          observability: {
-                            ...objectValue(settings.observability),
-                            name: value ?? null,
-                          },
-                        })
-                      }
-                    />
-                  )}
-                {template.namespaceServices !== undefined && (
-                  <>
-                    <p className="info-banner">
-                      {t(
-                        "Diese Vorlage enthält Kubernetes-Namespace-Dienste aus der Accelerator-Vorlage. Sie bleiben als Entwurf erhalten; ihre spätere Zuordnung zu einem Plattform-Cluster und die Ausführung sind noch nicht freigegeben.",
-                      )}
-                    </p>
-                    <StructuredField
-                      name="namespaceServices"
-                      hideInactiveDetails
-                      title={t("Kubernetes-Namespace-Dienste")}
-                      type={
-                        (
-                          inputDefinition("landing_zone_namespace_services")
-                            .type as [string, InputType]
-                        )[1]
-                      }
-                      value={template.namespaceServices}
-                      regionContext={template.region}
-                      onChange={(value) =>
-                        perform(() =>
-                          updateProjectTemplate(draft, template.id, {
-                            namespaceServices: objectValue(value),
-                          }),
-                        )
-                      }
-                    />
-                  </>
-                )}
-              </details>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      t(
-                        "Diesen Template-Entwurf entfernen? Es werden keine Cloud-Projekte gelöscht.",
-                      ),
-                    )
-                  )
-                    perform(() => removeProjectTemplate(draft, template.id));
-                }}
-              >
-                {t("Template entfernen")}
-              </button>
             </section>
           );
         })}
