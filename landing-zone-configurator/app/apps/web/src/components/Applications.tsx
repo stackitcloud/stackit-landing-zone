@@ -5054,33 +5054,67 @@ export function Applications({
           <div className="application-landing-zones">
             {instances
               .filter((item) => item.deployed)
-              .map((item) => (
-                <article className="template-card" key={item.id}>
-                  <h3>{item.name}</h3>
-                  <p>
-                    {versions.find((version) => version.id === item.versionId)
-                      ?.template.name ?? t("Application Landing Zone")}
-                  </p>
-                  <p>{t("Bereitgestellt")}</p>
-                  {item.governanceConfigured && (
-                    <ApplicationGovernance
-                      session={session}
-                      instanceId={item.id}
-                      compact
-                    />
-                  )}
-                  <div className="application-order-actions">
-                    <button
-                      type="button"
-                      className="button secondary"
-                      onClick={() => openOrder(item, "overview")}
-                    >
-                      {t("Übersicht öffnen")}
-                    </button>
-                    <OrderPortalLink session={session} instance={item} />
-                  </div>
-                </article>
-              ))}
+              .map((item) => {
+                const version = versions.find(
+                  (candidate) => candidate.id === item.versionId,
+                );
+                return (
+                  <article
+                    className="template-card landing-zone-card"
+                    key={item.id}
+                  >
+                    <header>
+                      <h3>{item.name}</h3>
+                      <span className="landing-zone-status">
+                        {t("Bereitgestellt")}
+                      </span>
+                    </header>
+                    <dl className="landing-zone-facts">
+                      {version && (
+                        <>
+                          <dt>{t("Vorlage")}</dt>
+                          <dd>
+                            {version.template.name} · {t("Version")}{" "}
+                            {version.version}
+                          </dd>
+                          <dt>{t("Region")}</dt>
+                          <dd>{version.template.region}</dd>
+                        </>
+                      )}
+                      <dt>{t("Bestelldatum")}</dt>
+                      <dd>
+                        <time dateTime={item.createdAt}>
+                          {new Date(item.createdAt).toLocaleDateString(
+                            currentLanguage(),
+                            { dateStyle: "medium" },
+                          )}
+                        </time>
+                      </dd>
+                      <dt>{t("Bestell-ID")}</dt>
+                      <dd>
+                        <code title={item.id}>{item.id.slice(0, 8)}</code>
+                      </dd>
+                    </dl>
+                    {item.governanceConfigured && (
+                      <ApplicationGovernance
+                        session={session}
+                        instanceId={item.id}
+                        compact
+                      />
+                    )}
+                    <div className="application-order-actions">
+                      <button
+                        type="button"
+                        className="button secondary"
+                        onClick={() => openOrder(item, "overview")}
+                      >
+                        {t("Übersicht öffnen")}
+                      </button>
+                      <OrderPortalLink session={session} instance={item} />
+                    </div>
+                  </article>
+                );
+              })}
           </div>
         </section>
       )}

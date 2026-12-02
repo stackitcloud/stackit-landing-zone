@@ -131,6 +131,52 @@ export function ApplicationGovernance({
         observations: state.observations,
       })
     : null;
+  if (compact) {
+    return (
+      <section
+        className="landing-zone-limits"
+        aria-label={t("Budget und Laufzeit")}
+      >
+        {error && <span role="alert">{t(error)}</span>}
+        {evaluation?.budgets.map((budget) => (
+          <div className="landing-zone-budget" key={budget.period}>
+            <span>{t(labels[budget.period])}</span>
+            <span>
+              {budget.chargeCents === null
+                ? t("Kostendaten noch nicht verfügbar")
+                : money(budget.chargeCents)}{" "}
+              / {money(budget.limitCents)}
+            </span>
+            {budget.progress !== null && (
+              <progress
+                aria-label={t(labels[budget.period])}
+                max={1}
+                value={budget.progress}
+              />
+            )}
+          </div>
+        ))}
+        {evaluation?.lifetime && (
+          <span>
+            {evaluation.lifetime.deadline ? (
+              <>
+                {t(
+                  evaluation.lifetime.expired
+                    ? "Laufzeit abgelaufen"
+                    : "Gültig bis:",
+                )}{" "}
+                <time dateTime={evaluation.lifetime.deadline}>
+                  {date(evaluation.lifetime.deadline)}
+                </time>
+              </>
+            ) : (
+              t("Die Laufzeit beginnt mit der ersten Projektanlage.")
+            )}
+          </span>
+        )}
+      </section>
+    );
+  }
   return (
     <section
       className="application-governance"
@@ -280,8 +326,7 @@ export function ApplicationGovernance({
               )}
             </p>
           )}
-          {!compact &&
-            state &&
+          {state &&
             state.canRequest &&
             (state.canManage ||
               !state.requests.some(
@@ -315,7 +360,7 @@ export function ApplicationGovernance({
                 </p>
               </details>
             )}
-          {!compact && state && state.requests.length > 0 && (
+          {state && state.requests.length > 0 && (
             <div>
               <h4>{t("Anträge")}</h4>
               {state.requests.map((request) => (
@@ -403,11 +448,9 @@ export function ApplicationGovernance({
           )}
         </>
       )}
-      {!compact && (
-        <button type="button" disabled={busy} onClick={() => void mutate("")}>
-          {t("Status aktualisieren")}
-        </button>
-      )}
+      <button type="button" disabled={busy} onClick={() => void mutate("")}>
+        {t("Status aktualisieren")}
+      </button>
     </section>
   );
 }

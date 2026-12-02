@@ -2777,6 +2777,50 @@ button.template-node:hover {
 
 .application-landing-zones {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-  gap: 1.25rem;
+  align-items: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}
+.landing-zone-card {
+  padding: 1rem;
+  gap: 0.875rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.landing-zone-card header,
+.landing-zone-budget {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+.landing-zone-card h3,
+.landing-zone-facts,
+.landing-zone-facts dd {
+  margin: 0;
+}
+.landing-zone-status,
+.landing-zone-facts dt {
+  color: #626b73;
+}
+.landing-zone-facts,
+.landing-zone-status,
+.landing-zone-limits {
+  font-size: var(--nds-viewport-font-size-body-small);
+}
+.landing-zone-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+}
+.landing-zone-limits {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 0.625rem;
+  display: grid;
+  gap: 0.5rem;
+}
+.landing-zone-budget progress {
+  width: 100%;
+  height: 0.35rem;
 }
