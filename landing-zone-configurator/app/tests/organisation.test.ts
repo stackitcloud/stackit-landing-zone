@@ -365,6 +365,9 @@ function setup(
       retiredBy: session.userId,
     })),
     listInstances: vi.fn(async () => []),
+    portalProject: vi.fn(
+      async (_session: Session, _id: string): Promise<string | null> => null,
+    ),
     checkRecoveryReplan: vi.fn(async (_session: Session, jobId: string) => ({
       jobId,
     })),
@@ -472,6 +475,32 @@ function setup(
   return { app, service, headers, applications, auth };
 }
 
+it("opens only the authenticated workspace order on the fixed STACKIT Portal origin", async () => {
+  const { app, applications, headers } = setup();
+  const id = randomUUID(),
+    project = randomUUID();
+  const url = `/api/v1/applications/portal/${session.tenantId}/${id}`;
+  expect((await app.inject({ url })).statusCode).toBe(401);
+  const browser = { cookie: headers.cookie };
+  expect(
+    (
+      await app.inject({
+        url: url.replace(session.tenantId, randomUUID()),
+        headers: browser,
+      })
+    ).statusCode,
+  ).toBe(404);
+  expect(applications.portalProject).not.toHaveBeenCalled();
+  expect((await app.inject({ url, headers: browser })).statusCode).toBe(404);
+  applications.portalProject.mockResolvedValueOnce(project);
+  const response = await app.inject({ url, headers: browser });
+  expect(applications.portalProject).toHaveBeenCalledWith(session, id);
+  expect(response.statusCode).toBe(302);
+  expect(response.headers.location).toBe(
+    `https://portal.stackit.cloud/dashboard?project=${project}`,
+  );
+  expect(response.headers["cache-control"]).toContain("no-store");
+});
 it("protects workspace quota reads and changes and preserves actionable conflicts", async () => {
   const { app, headers, applications } = setup(false, false, true);
   const url = "/api/v1/applications/order-quota";

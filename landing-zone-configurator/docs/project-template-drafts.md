@@ -27,6 +27,10 @@ Already published versions remain bound unchanged to their old source. The new R
 <a id="application-bestellung-vorschau-und-apply"></a>
 ## Application ordering, preview and Apply
 
+Under **Orders**, search by name or order ID and filter by **My orders** or **Needs attention**. Open an order to see its status and next steps. **Back to orders** returns to the filtered list. **New order** opens the catalogue.
+
+Use **Open project in the STACKIT Portal** in the order list or on the order’s Overview tab. The Configurator verifies the project ID against the order’s state and opens its dashboard in a new tab.
+
 An order without a requested Apply can be deleted even after a successful or failed, completed Plan. Running or unresolved executions and any Apply request continue to block deletion. Deletion removes the order from self-service; job history and encrypted plan artifacts remain unchanged. No Apply can then be started from these plans. Deletion is not cloud Destroy.
 
 For a directly approved template version with active execution delegation, **Order** starts the cloud Plan immediately. Separate confirmations for Plan preparation and Plan start are no longer needed. Business order approval remains necessary only for `approval-required`; afterwards, the Application Owner starts the Plan with one click. The order is retained even if Plan startup fails and can be continued without ordering again.
@@ -86,6 +90,8 @@ SKE project permissions manage clusters; Kubernetes RBAC inside a cluster is a s
 
 <a id="template-eingaben-und-verknüpfungen"></a>
 ## Template inputs and bindings
+
+The template editor opens on **Basics**, where you set the name, region and network. Use **Services and order parameters** to choose what requesters can configure, **Permissions** to edit the access profile, and **Budget and lifetime** to set spending and time limits. Additional technical options are under **Advanced settings**. Sandbox templates show only the tabs they support.
 
 The previous fixed settings do not yet constitute a complete template contract. Stage should normally be a bounded order input; service relationships such as “Observability only from the project's own network” need typed bindings. [Value sources, instantiation and implementation plan](template-parameters-and-bindings.md). Parameter policy, five approved fields and local order preview are implemented. Publication, further field bindings and real orders remain outstanding.
 

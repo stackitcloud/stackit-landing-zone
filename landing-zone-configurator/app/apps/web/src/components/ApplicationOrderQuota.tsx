@@ -23,32 +23,34 @@ export function ApplicationOrderQuota({
       className="application-order-quota"
       aria-label={t("Bestellkontingent")}
     >
-      <h3>{t("Bestellkontingent")}</h3>
-      <p>
-        {t(
-          formatMessage(
-            "Reservierte Bestellungen: {{value0}} · Grenze: {{value1}}",
-            {
-              value0: String(quota.reservedOrders),
-              value1:
-                quota.maxReservedOrders === null
-                  ? t("Unbegrenzt")
-                  : String(quota.maxReservedOrders),
-            },
-          ),
+      <details>
+        <summary>
+          <strong>{t("Bestellkontingent")}</strong> ·{" "}
+          {t(
+            formatMessage(
+              "Reservierte Bestellungen: {{value0}} · Grenze: {{value1}}",
+              {
+                value0: String(quota.reservedOrders),
+                value1:
+                  quota.maxReservedOrders === null
+                    ? t("Unbegrenzt")
+                    : String(quota.maxReservedOrders),
+              },
+            ),
+          )}
+        </summary>
+        <p>
+          {t(
+            "Das Kontingent gilt für den gesamten Arbeitsbereich, nicht für einzelne Benutzer oder Cloud-Ressourcen. Bestellungen reservieren einen Platz. Archivierung gibt ihn frei, wenn noch kein Apply gestartet wurde oder ein erfolgreicher Destroy nachgewiesen ist. Archivierte fehlgeschlagene oder teilweise ausgeführte Applies zählen weiter.",
+          )}
+        </p>
+        {canManage && (
+          <details>
+            <summary>{t("Bestellkontingent verwalten")}</summary>
+            <QuotaForm key={quota.revision} quota={quota} onSave={onSave} />
+          </details>
         )}
-      </p>
-      <p>
-        {t(
-          "Das Kontingent gilt für den gesamten Arbeitsbereich, nicht für einzelne Benutzer oder Cloud-Ressourcen. Bestellungen reservieren einen Platz. Archivierung gibt ihn frei, wenn noch kein Apply gestartet wurde oder ein erfolgreicher Destroy nachgewiesen ist. Archivierte fehlgeschlagene oder teilweise ausgeführte Applies zählen weiter.",
-        )}
-      </p>
-      {canManage && (
-        <details>
-          <summary>{t("Bestellkontingent verwalten")}</summary>
-          <QuotaForm key={quota.revision} quota={quota} onSave={onSave} />
-        </details>
-      )}
+      </details>
     </section>
   );
 }

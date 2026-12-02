@@ -88,6 +88,7 @@ for (const manage of [true, false]) {
     await expect(region).toContainText(
       "nicht für einzelne Benutzer oder Cloud-Ressourcen",
     );
+    await region.locator("summary").first().click();
     if (manage) {
       await region
         .getByText("Bestellkontingent verwalten", { exact: true })

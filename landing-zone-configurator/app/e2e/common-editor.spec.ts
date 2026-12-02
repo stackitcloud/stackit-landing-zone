@@ -13,6 +13,7 @@ import {
   mockEmptyApplicationLists,
   openConfigurationStep,
   openTemplateDrafts,
+  openTemplateSection,
 } from "./editor-navigation";
 import { expect, test } from "./fixtures";
 
@@ -92,6 +93,7 @@ test("platform editor defines project templates without concrete application pro
   await page.getByRole("button", { name: "Zurück", exact: true }).click();
   await expect(page).toHaveURL(/\/configurations\/edit\/platform$/);
   await openTemplateDrafts(page);
+  await openTemplateSection(page, "Dienste und Bestellparameter");
   const corporate = page
     .locator("section.project-card")
     .filter({ hasText: /Entwurf · Corporate/ })
@@ -118,6 +120,7 @@ test("platform editor defines project templates without concrete application pro
     .selectOption("true");
   await openConfigurationStep(page, "Netzwerk");
   await openTemplateDrafts(page);
+  await openTemplateSection(page, "Dienste und Bestellparameter");
   await expect(
     corporate.getByLabel("Fester Wert: STACKIT Secrets Manager", {
       exact: true,
@@ -554,6 +557,7 @@ test("shared configuration saves, reopens and restores in the account workspace"
   await expect(page.locator(".template-overview")).toBeVisible();
   await expect(page.getByLabel("Projektname", { exact: true })).toHaveCount(0);
   await page.getByLabel("Name des Templates").first().fill("Team-Anwendungen");
+  await openTemplateSection(page, "Dienste und Bestellparameter");
   const firstTemplate = page.locator("section.project-card").first();
   await firstTemplate
     .getByText("Umgebung / Stage · Fest vorgegeben", { exact: true })
@@ -596,6 +600,7 @@ test("shared configuration saves, reopens and restores in the account workspace"
   await expect(page.getByLabel("Name des Templates").first()).toHaveValue(
     "Team-Anwendungen",
   );
+  await openTemplateSection(page, "Dienste und Bestellparameter");
   await page
     .locator("section.project-card")
     .first()

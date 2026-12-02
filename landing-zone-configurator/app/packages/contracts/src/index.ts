@@ -131,6 +131,7 @@ export const applicationInstanceSchema = z.strictObject({
   canArchive: z.boolean().optional(),
   executionConfigured: z.boolean().optional(),
   governanceConfigured: z.boolean().optional(),
+  portalAvailable: z.boolean().optional(),
   name: z.string().min(1).max(40),
   parameters: z.record(z.string(), z.json()),
   settings: z.record(z.string(), z.json()),

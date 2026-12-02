@@ -1616,6 +1616,94 @@ async function appliedOrderHistory(f: Awaited<ReturnType<typeof fixture>>) {
   });
   return j;
 }
+it("resolves the portal project of an existing order without governance from its own applied State", async () => {
+  const { Applications } = await import(
+    "../apps/api/src/applications/service.js"
+  );
+  const f = await fixture(),
+    project = randomUUID();
+  const key = `applications/${owner.tenantId}/${f.instance}/terraform.tfstate`;
+  const read = vi.fn(async () => ({
+    identity: "test",
+    bytes: Buffer.from(
+      JSON.stringify({
+        version: 4,
+        lineage: randomUUID(),
+        serial: 1,
+        resources: [
+          {
+            mode: "managed",
+            type: "terraform_data",
+            name: "contract",
+            instances: [{ attributes: { input: f.instance } }],
+          },
+          {
+            module: "module.application",
+            mode: "managed",
+            type: "stackit_resourcemanager_project",
+            name: "this",
+            instances: [
+              {
+                attributes: {
+                  project_id: project,
+                  creation_time: new Date().toISOString(),
+                },
+              },
+            ],
+          },
+        ],
+      }),
+    ),
+  }));
+  const service = new Applications(
+    runtime,
+    undefined,
+    undefined,
+    { runner: vi.fn(), read },
+    undefined,
+    crypto,
+  );
+  expect(await service.portalProject(owner, f.instance)).toBeNull();
+  const plan = await appliedOrderHistory(f);
+  const applyId = (
+    await admin.query("SELECT id FROM lzc.application_jobs WHERE plan_id=$1", [
+      plan.id,
+    ])
+  ).rows[0].id;
+  await imported(async () => {
+    await admin.query(
+      "INSERT INTO lzc.application_job_backends(job_id,tenant_id,owner_user_id,approved_by,approval_session_id,backend_id,descriptor,expires_at) SELECT $1,tenant_id,owner_user_id,approved_by,approval_session_id,backend_id,descriptor,expires_at FROM lzc.application_job_backends WHERE job_id=$2 ON CONFLICT DO NOTHING",
+      [applyId, plan.id],
+    );
+  });
+  expect(
+    (await service.listInstances(owner)).find((item) => item.id === f.instance)
+      ?.portalAvailable,
+  ).toBe(true);
+  for (const actor of [owner, engineer])
+    expect(await service.portalProject(actor, f.instance)).toBe(project);
+  expect(read).toHaveBeenCalledWith(
+    {
+      kind: "s3",
+      descriptor: { ...f.descriptor, key },
+      credentials: f.credentials,
+    },
+    key,
+  );
+  await expect(service.portalProject(outsider, f.instance)).rejects.toThrow();
+  expect(read).toHaveBeenCalledTimes(2);
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc.application_jobs SET inputs=jsonb_set(inputs,'{purpose}',to_jsonb('destroy'::text)) WHERE id=$1",
+      [applyId],
+    );
+  });
+  expect(await service.portalProject(owner, f.instance)).toBeNull();
+  expect(
+    (await service.listInstances(owner)).find((item) => item.id === f.instance)
+      ?.portalAvailable,
+  ).toBeUndefined();
+});
 function journeyAuth(origin: string): AuthServices {
   return {
     origin,

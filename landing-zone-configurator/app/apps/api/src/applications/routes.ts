@@ -197,6 +197,7 @@ export function registerApplications(
     Partial<
       Pick<
         Applications,
+        | "portalProject"
         | "orderQuota"
         | "updateOrderQuota"
         | "governance"
@@ -263,6 +264,55 @@ export function registerApplications(
 ) {
   const sessions = new WeakMap<FastifyRequest, Session>();
   const outputStreams = new Map<string, number>();
+  const portalProject = applications.portalProject?.bind(applications);
+  if (portalProject) {
+    app.get(
+      "/api/v1/applications/portal/:tenantId/:id",
+      async (request, reply) => {
+        reply
+          .header("Cache-Control", "private, no-store")
+          .header("Referrer-Policy", "no-referrer");
+        const session = await authenticatedSession(request, auth);
+        if (!session) return reply.code(401).send();
+        const params = z
+          .object({ tenantId: z.uuid(), id: z.uuid() })
+          .safeParse(request.params);
+        if (!params.success || params.data.tenantId !== session.tenantId)
+          return reply.code(404).send();
+        const english = /^en/i.test(request.headers["accept-language"] ?? "");
+        try {
+          const project = await portalProject(session, params.data.id);
+          if (!project)
+            return reply
+              .code(404)
+              .type("text/plain")
+              .send(
+                english
+                  ? "No project is available for this order."
+                  : "Für diese Bestellung ist kein Projekt verfügbar.",
+              );
+          const url = new URL("https://portal.stackit.cloud/dashboard");
+          url.searchParams.set("project", z.uuid().parse(project));
+          return reply.redirect(url.href);
+        } catch (error) {
+          if (
+            error instanceof Error &&
+            "code" in error &&
+            error.code === "42501"
+          )
+            return reply.code(403).send();
+          return reply
+            .code(503)
+            .type("text/plain")
+            .send(
+              english
+                ? "The project could not be verified. Please try again later."
+                : "Das Projekt konnte nicht geprüft werden. Bitte versuche es später erneut.",
+            );
+        }
+      },
+    );
+  }
   app.register(async (routes) => {
     routes.setErrorHandler((error, _request, reply) => {
       if (

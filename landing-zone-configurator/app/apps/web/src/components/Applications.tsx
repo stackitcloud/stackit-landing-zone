@@ -406,6 +406,54 @@ type OrderView =
   | "destroy"
   | "drift";
 
+function orderRoute() {
+  const params = new URLSearchParams(window.location.search);
+  const resource = params.get("resource");
+  return {
+    resource,
+    tab: resource ? "orders" : params.get("tab"),
+    view:
+      params.get("section") === "overview"
+        ? ("overview" as const)
+        : ("plan" as const),
+  };
+}
+
+function orderApproval(instance: ApplicationInstance) {
+  return (
+    instance.approval?.status ??
+    (instance.deploymentPolicy === "direct" ? "not-required" : "pending")
+  );
+}
+
+function OrderPortalLink({
+  instance,
+  session,
+}: {
+  instance: ApplicationInstance;
+  session: Session;
+}) {
+  if (!instance.portalAvailable || !session.tenant?.id) return null;
+  return (
+    <a
+      href={`/api/v1/applications/portal/${session.tenant.id}/${instance.id}`}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {t("Projekt im STACKIT Portal öffnen")}
+    </a>
+  );
+}
+
+function approvalLabel(instance: ApplicationInstance) {
+  return {
+    pending: "Freigabe ausstehend",
+    approved: "Bestellung freigegeben",
+    rejected: "Bestellung abgelehnt",
+    "not-required": "Keine Bestellfreigabe erforderlich",
+  }[orderApproval(instance)];
+}
+
 function OrderGovernanceSummary({
   policy,
 }: {
@@ -472,19 +520,55 @@ function OrderGovernanceSummary({
   );
 }
 
+type OrderJob = z.infer<typeof applicationPlanJobSchema>;
+
+function jobPhase(job: OrderJob) {
+  return job.purpose === "standard" ? job.operation : job.purpose;
+}
+
+function jobLabel(job: OrderJob) {
+  const phase = {
+    plan: "Plan",
+    apply: "Apply",
+    destroy: "Destroy",
+    drift: "Drift",
+  }[jobPhase(job)];
+  const status = {
+    prepared: "Vorbereitet",
+    reserved: "Reserviert",
+    starting: "Startet",
+    initializing: "Backend wird initialisiert",
+    validating: "Terraform wird validiert",
+    planning: "Läuft",
+    applying: "Läuft",
+    succeeded: "Erfolgreich",
+    failed: "Fehlgeschlagen",
+    reconciliation_required: "Abschluss prüfen",
+  }[job.status];
+  return t(phase) + " · " + t(status);
+}
+
+function nextOrderAction(instance: ApplicationInstance, job?: OrderJob) {
+  if (orderApproval(instance) === "pending") return "Freigabe ansehen";
+  if (job?.status === "failed") return "Fehler prüfen";
+  if (job?.status === "reconciliation_required") return "Abschluss prüfen";
+  if (job?.canApply) return "Plan prüfen";
+  return "Details anzeigen";
+}
+
 function ApplicationOrderExecutionStatus({
   instance,
   session,
   active,
   available,
-  selected,
+  onLatestJob,
   onOpen,
 }: {
   instance: ApplicationInstance;
   session: Session;
   active: boolean;
   available: boolean;
-  selected: boolean;
+  onLatestJob: (id: string, job?: OrderJob) => void;
   onOpen: (view: "plan" | "apply" | "destroy" | "drift") => void;
 }) {
   const [execution, setExecution] = useState<{
@@ -495,7 +579,7 @@ function ApplicationOrderExecutionStatus({
     if (!active || !available) return;
     const controller = new AbortController();
     let timer: number | undefined;
-    let polling = selected;
+    let polling = false;
     async function refresh() {
       try {
         const result = z
@@ -511,16 +595,16 @@ function ApplicationOrderExecutionStatus({
         if (controller.signal.aborted) return;
         const job = result.jobs[0];
         setExecution(job ? { job } : {});
-        polling =
-          selected ||
-          !!(
-            job &&
-            !["succeeded", "failed", "reconciliation_required"].includes(
-              job.status,
-            )
-          );
+        onLatestJob(instance.id, job);
+        polling = !!(
+          job &&
+          !["succeeded", "failed", "reconciliation_required"].includes(
+            job.status,
+          )
+        );
       } catch {
         if (controller.signal.aborted) return;
+        onLatestJob(instance.id);
         setExecution({ failed: true });
       }
       if (!controller.signal.aborted && polling)
@@ -531,7 +615,7 @@ function ApplicationOrderExecutionStatus({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [active, available, instance, session, selected]);
+  }, [active, available, instance, session, onLatestJob]);
   if (!available || execution?.failed)
     return <span className="muted">{t("Status nicht verfügbar")}</span>;
   if (!execution)
@@ -559,30 +643,7 @@ function ApplicationOrderExecutionStatus({
         );
       }}
     >
-      {t(
-        job.purpose === "destroy"
-          ? "Destroy"
-          : job.purpose === "drift"
-            ? "Drift"
-            : job.operation === "apply"
-              ? "Apply"
-              : "Plan",
-      )}
-      {" · "}
-      {t(
-        {
-          prepared: "Vorbereitet",
-          reserved: "Reserviert",
-          starting: "Startet",
-          initializing: "Backend wird initialisiert",
-          validating: "Terraform wird validiert",
-          planning: "Läuft",
-          applying: "Läuft",
-          succeeded: "Erfolgreich",
-          failed: "Fehlgeschlagen",
-          reconciliation_required: "Abschluss prüfen",
-        }[job.status],
-      )}
+      {jobLabel(job)}
     </button>
   );
 }
@@ -1155,6 +1216,7 @@ function ApplicationPlanControls({
   view,
   onViewChange,
   onTerminal,
+  onLatestJob,
 }: {
   instance: ApplicationInstance;
   session: Session;
@@ -1167,6 +1229,7 @@ function ApplicationPlanControls({
   delegationRequired?: boolean;
   view: OrderView;
   onViewChange: (view: OrderView) => void;
+  onLatestJob: (id: string, job?: OrderJob) => void;
   onTerminal: (signal?: AbortSignal) => Promise<void>;
 }) {
   const [jobs, setJobs] = useState<z.infer<typeof applicationPlanJobSchema>[]>(
@@ -1289,6 +1352,7 @@ function ApplicationPlanControls({
         );
       if (signal?.aborted) return;
       setJobs(result.jobs);
+      onLatestJob(instance.id, result.jobs[0]);
       if (!initialViewSelected.current) {
         initialViewSelected.current = true;
         // A delayed history response must not override explicit navigation.
@@ -1356,7 +1420,15 @@ function ApplicationPlanControls({
       }
       setLoaded(true);
     },
-    [instance.id, session, isEngineer, onViewChange, onTerminal, upgradeWizard],
+    [
+      instance.id,
+      session,
+      isEngineer,
+      onViewChange,
+      onTerminal,
+      onLatestJob,
+      upgradeWizard,
+    ],
   );
   useEffect(() => {
     const controller = new AbortController();
@@ -2629,7 +2701,9 @@ export function Applications({
   const [platformRevision, setPlatformRevision] = useState("");
   const [expertMode, setExpertMode] = useState(false);
   const [showPublication, setShowPublication] = useState(false);
-  const [activeTab, setActiveTab] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<string | null>(
+    () => orderRoute().tab,
+  );
   useEffect(() => {
     onTemplateEditingChange?.(activeTab === null || activeTab === "drafts");
   }, [activeTab, onTemplateEditingChange]);
@@ -2663,13 +2737,100 @@ export function Applications({
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState<string | FormattedMessage>("");
-  const [selectedInstance, setSelectedInstance] =
-    useState<ApplicationInstance | null>(null);
-  const [orderView, setOrderView] = useState<OrderView>(() =>
-    new URLSearchParams(window.location.search).get("section") === "overview"
-      ? "overview"
-      : "plan",
+  const [resource, setResource] = useState(() => orderRoute().resource);
+  const selectedInstance = instances.find((item) => item.id === resource);
+  const [orderView, setOrderView] = useState<OrderView>(
+    () => orderRoute().view,
   );
+  const [search, setSearch] = useState("");
+  const [orderFilter, setOrderFilter] = useState("all");
+  const [latestJobs, setLatestJobs] = useState<
+    Record<string, OrderJob | undefined>
+  >({});
+  const reportLatestJob = useCallback((id: string, job?: OrderJob) => {
+    setLatestJobs((previous) =>
+      previous[id] === job ? previous : { ...previous, [id]: job },
+    );
+  }, []);
+  const listPosition = useRef({ scroll: 0, opener: "" });
+  const resetOrderForm = useCallback(() => {
+    setPlanInput(null);
+    setDecisionReason("");
+    setConfirmOrderDecision(false);
+  }, []);
+  const restoreOrderList = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      document
+        .getElementById(listPosition.current.opener)
+        ?.focus({ preventScroll: true });
+      window.scrollTo(0, listPosition.current.scroll);
+    });
+  }, []);
+  useEffect(() => {
+    function restore() {
+      const route = orderRoute();
+      setResource(route.resource);
+      setActiveTab(route.tab);
+      setOrderView(route.view);
+      resetOrderForm();
+      if (route.tab === "orders" && !route.resource) restoreOrderList();
+    }
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [resetOrderForm, restoreOrderList]);
+  function navigateOrders(
+    tab: string,
+    id?: string,
+    view: OrderView = "plan",
+    replace = false,
+  ) {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("notification");
+    url.searchParams.set("tab", tab);
+    if (id) url.searchParams.set("resource", id);
+    else url.searchParams.delete("resource");
+    if (id && view === "overview") url.searchParams.set("section", view);
+    else url.searchParams.delete("section");
+    if (url.href !== window.location.href)
+      window.history[replace ? "replaceState" : "pushState"](
+        { fromOrderList: !!id && orderRoute().tab === "orders" && !resource },
+        "",
+        url,
+      );
+    setResource(id ?? null);
+    setActiveTab(tab);
+    setOrderView(view);
+    resetOrderForm();
+    setNotice("");
+    setError("");
+  }
+  function openOrder(item: ApplicationInstance, view?: OrderView) {
+    listPosition.current = {
+      scroll: window.scrollY,
+      opener: "open-order-" + item.id,
+    };
+    navigateOrders(
+      "orders",
+      item.id,
+      view ??
+        (orderApproval(item) === "pending" ||
+        item.approval?.status === "rejected"
+          ? "overview"
+          : "plan"),
+    );
+    window.requestAnimationFrame(() =>
+      document.getElementById("application-order-heading")?.focus(),
+    );
+  }
+  function switchTab(tab: string) {
+    if (tab === "orders" && resource && window.history.state?.fromOrderList) {
+      window.history.back();
+      return;
+    }
+    if (tab === "orders" || resource || orderRoute().tab) navigateOrders(tab);
+    else setActiveTab(tab);
+    if (tab === "orders" && resource) restoreOrderList();
+  }
   const [upgradeWizardOrder, setUpgradeWizardOrder] = useState("");
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -2815,16 +2976,6 @@ export function Applications({
           );
         }
       }
-      setSelectedInstance((previous) =>
-        previous
-          ? (storedOrders.instances.find((item) => item.id === previous.id) ??
-            null)
-          : (storedOrders.instances.find(
-              (item) =>
-                item.id ===
-                new URLSearchParams(window.location.search).get("resource"),
-            ) ?? null),
-      );
       setContracts(
         z
           .object({ contracts: z.array(approvedContractSchema).max(200) })
@@ -2920,6 +3071,17 @@ export function Applications({
     : canPublish
       ? "drafts"
       : "catalogue";
+  const matchesOrder = (item: ApplicationInstance) =>
+    (orderFilter !== "mine" || item.requestedBy === session.user.id) &&
+    (orderFilter !== "attention" ||
+      orderApproval(item) === "pending" ||
+      ["failed", "reconciliation_required"].includes(
+        latestJobs[item.id]?.status ?? "",
+      ) ||
+      latestJobs[item.id]?.canApply) &&
+    (item.name + " " + item.id)
+      .toLocaleLowerCase()
+      .includes(search.trim().toLocaleLowerCase());
   const publicationAccess =
     publicationGroupIds ??
     applicationGroups.groups
@@ -3370,9 +3532,7 @@ export function Applications({
         instance,
         ...previous.filter((item) => item.id !== instance.id),
       ]);
-      setSelectedInstance(instance);
-      setActiveTab("orders");
-      setPlanInput(null);
+      openOrder(instance);
       if (
         instance.deploymentPolicy === "direct" &&
         planEnabled &&
@@ -3427,7 +3587,7 @@ export function Applications({
       setInstances((previous) =>
         previous.map((item) => (item.id === updated.id ? updated : item)),
       );
-      setSelectedInstance(updated);
+
       setConfirmOrderDecision(false);
       setDecisionReason("");
       setPlanInput(null);
@@ -3471,10 +3631,8 @@ export function Applications({
       setInstances((previous) =>
         previous.filter((item) => item.id !== ordered.id),
       );
-      setSelectedInstance((previous) =>
-        previous?.id === ordered.id ? null : previous,
-      );
-      if (selectedInstance?.id === ordered.id) setPlanInput(null);
+      if (selectedInstance?.id === ordered.id)
+        navigateOrders("orders", undefined, "plan", true);
       setNotice(
         ordered.canArchive ? "Bestellung archiviert." : "Bestellung gelöscht.",
       );
@@ -3570,7 +3728,7 @@ export function Applications({
   }
   return (
     <div className="application-self-service">
-      {orderQuota && (
+      {orderQuota && !(selectedTab === "orders" && resource) && (
         <ApplicationOrderQuota
           quota={orderQuota}
           canManage={!!canPublish}
@@ -3590,7 +3748,7 @@ export function Applications({
           aria-pressed={expertMode}
           onClick={() => {
             setExpertMode((value) => !value);
-            setActiveTab("drafts");
+            switchTab("drafts");
           }}
         >
           {t(expertMode ? "Zurück zum einfachen Ablauf" : "Erweitert")}
@@ -3610,7 +3768,7 @@ export function Applications({
             aria-selected={selectedTab === tab.id}
             aria-controls={`application-panel-${tab.id}`}
             tabIndex={selectedTab === tab.id ? 0 : -1}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => switchTab(tab.id)}
             onKeyDown={(event) => {
               const next =
                 event.key === "ArrowRight"
@@ -3626,7 +3784,7 @@ export function Applications({
               event.preventDefault();
               const target = tabs[next];
               if (!target) return;
-              setActiveTab(target.id);
+              switchTab(target.id);
               document.getElementById(`application-tab-${target.id}`)?.focus();
             }}
           >
@@ -4448,13 +4606,22 @@ export function Applications({
         hidden={selectedTab !== "catalogue" && !archived}
       >
         <h2>{t("Application Landing Zone Templates")}</h2>
-        <p>
-          {t(
-            archived
-              ? "Stillgelegte Template-Versionen sind für neue Bestellungen gesperrt. Bestehende Bestellungen bleiben erhalten."
-              : "Wähle eine veröffentlichte Template-Version. Eine Bestellung speichert einen Auftrag; Cloud-Ressourcen werden dabei nicht erzeugt.",
-          )}
-        </p>
+        {archived ? (
+          <p>
+            {t(
+              "Stillgelegte Template-Versionen sind für neue Bestellungen gesperrt. Bestehende Bestellungen bleiben erhalten.",
+            )}
+          </p>
+        ) : (
+          <details>
+            <summary>{t("Hilfe zur Bestellung")}</summary>
+            <p>
+              {t(
+                "Wähle eine veröffentlichte Template-Version. Eine Bestellung speichert einen Auftrag; Cloud-Ressourcen werden dabei nicht erzeugt.",
+              )}
+            </p>
+          </details>
+        )}
         {loaded && !visibleVersions.length && (
           <p className="muted">
             {t(
@@ -4858,512 +5025,544 @@ export function Applications({
         aria-labelledby="application-tab-orders"
         hidden={selectedTab !== "orders"}
       >
-        <h2>{t("Bestellungen")}</h2>
-        <button
-          className="button secondary"
-          type="button"
-          disabled={busy}
-          onClick={() =>
-            void load().catch((cause) =>
-              setError(
-                cause instanceof Error
-                  ? cause.message
-                  : "Bestellentscheidung fehlgeschlagen.",
-              ),
-            )
-          }
-        >
-          {t("Bestellungen aktualisieren")}
-        </button>
-        {loaded && !instances.length && (
-          <p className="muted">{t("Noch keine Bestellungen.")}</p>
-        )}
-        {instances.length > 0 && (
-          <div className="application-orders">
-            <table aria-label={t("Bestellungen")}>
-              <thead>
-                <tr>
-                  <th scope="col">{t("Bestellung")}</th>
-                  <th scope="col">{t("Bestelldatum")}</th>
-                  <th scope="col">{t("Freigabe")}</th>
-                  <th scope="col">{t("Ausführung")}</th>
-                  <th scope="col">{t("Aktionen")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {instances.map((item) => (
-                  <tr
-                    key={item.id}
-                    data-selected={selectedInstance?.id === item.id}
-                  >
-                    <th scope="row">
-                      <strong>{item.name}</strong>
-                      <small className="muted">
-                        {t("Bestell-ID")}:{" "}
-                        <code title={item.id}>{item.id.slice(0, 8)}</code>
-                      </small>
-                    </th>
-                    <td>
-                      <time dateTime={item.createdAt}>
-                        {new Date(item.createdAt).toLocaleString(
-                          currentLanguage(),
-                          {
-                            dateStyle: "medium",
-                            timeStyle: "short",
-                          },
-                        )}
-                      </time>
-                    </td>
-                    <td>
-                      {t(
-                        {
-                          pending: "Freigabe ausstehend",
-                          approved: "Bestellung freigegeben",
-                          rejected: "Bestellung abgelehnt",
-                          "not-required": "Keine Bestellfreigabe erforderlich",
-                        }[
-                          item.approval?.status ??
-                            (item.deploymentPolicy === "direct"
-                              ? "not-required"
-                              : "pending")
-                        ],
-                      )}
-                    </td>
-                    <td>
-                      <ApplicationOrderExecutionStatus
-                        instance={item}
-                        session={session}
-                        active={selectedTab === "orders"}
-                        available={planJobsEnabled}
-                        selected={selectedInstance?.id === item.id}
-                        onOpen={(view) => {
-                          setSelectedInstance(item);
-                          setPlanRefresh((previous) => previous + 1);
-                          setOrderView(view);
-                          setPlanInput(null);
-                          setDecisionReason("");
-                          setConfirmOrderDecision(false);
-                        }}
-                      />
-                    </td>
-                    <td>
-                      <div className="application-order-actions">
-                        <button
-                          className="button secondary"
-                          type="button"
-                          title={t("Details anzeigen")}
-                          aria-label={`${t("Details anzeigen")}: ${item.name} (${item.id.slice(0, 8)})`}
-                          disabled={busy}
-                          onClick={() => {
-                            setSelectedInstance(item);
-                            setPlanRefresh((previous) => previous + 1);
-                            setOrderView("plan");
-                            setPlanInput(null);
-                            setDecisionReason("");
-                            setConfirmOrderDecision(false);
-                          }}
-                        >
-                          <Eye size={18} aria-hidden="true" />
-                        </button>
-                        {orderDeletionEnabled &&
-                          (item.canDelete || item.canArchive) && (
-                            <button
-                              className="button secondary"
-                              type="button"
-                              title={t(
-                                item.canArchive
-                                  ? "Bestellung archivieren"
-                                  : "Bestellung löschen",
-                              )}
-                              aria-label={t(
-                                item.canArchive
-                                  ? "Bestellung archivieren"
-                                  : "Bestellung löschen",
-                              )}
-                              disabled={busy}
-                              onClick={() => void deleteOrder(item)}
-                            >
-                              {item.canArchive ? (
-                                <Archive size={18} aria-hidden="true" />
-                              ) : (
-                                <Trash2 size={18} aria-hidden="true" />
-                              )}
-                            </button>
-                          )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-      {selectedInstance && (
-        <section
-          id="application-order-details"
-          aria-label={t("Bestelldetails")}
-          hidden={selectedTab !== "orders"}
-        >
-          <h2>{selectedInstance.name}</h2>
-          {orderDeletionEnabled &&
-            (selectedInstance.canDelete || selectedInstance.canArchive) && (
-              <button
-                type="button"
-                className="button secondary"
-                disabled={busy}
-                onClick={() => void deleteOrder()}
-              >
-                {selectedInstance.canArchive && (
-                  <Archive size={18} aria-hidden="true" />
-                )}
-                {t(
-                  selectedInstance.canArchive
-                    ? "Bestellung archivieren"
-                    : "Bestellung löschen",
-                )}
-              </button>
-            )}
-          <div
-            className="application-tabs application-order-tabs"
-            role="tablist"
-            aria-label={t("Bestellablauf")}
-          >
-            {(
-              [
-                { id: "overview", label: "Übersicht" },
-                ...(executionLifecycleEnabled || upgradesEnabled
-                  ? ([{ id: "updates", label: "Updates" }] as const)
-                  : []),
-                { id: "plan", label: "Plan" },
-                { id: "apply", label: "Apply" },
-                ...(maintenanceEnabled
-                  ? ([
-                      { id: "drift", label: "Drift" },
-                      { id: "destroy", label: "Destroy" },
-                    ] as const)
-                  : []),
-                { id: "history", label: "Verlauf" },
-              ] as const
-            ).map((tab, index, tabs) => (
-              <button
-                key={tab.id}
-                id={`application-order-tab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={orderView === tab.id}
-                aria-controls={`application-order-panel-${tab.id === "overview" ? "overview" : tab.id === "updates" ? "updates" : "execution"}`}
-                tabIndex={orderView === tab.id ? 0 : -1}
-                onClick={() => setOrderView(tab.id)}
-                onKeyDown={(event) => {
-                  const next =
-                    event.key === "ArrowRight"
-                      ? (index + 1) % tabs.length
-                      : event.key === "ArrowLeft"
-                        ? (index + tabs.length - 1) % tabs.length
-                        : event.key === "Home"
-                          ? 0
-                          : event.key === "End"
-                            ? tabs.length - 1
-                            : null;
-                  if (next === null) return;
-                  event.preventDefault();
-                  const target = tabs[next];
-                  if (!target) return;
-                  setOrderView(target.id);
-                  document
-                    .getElementById(`application-order-tab-${target.id}`)
-                    ?.focus();
-                }}
-              >
-                {t(tab.label)}
-              </button>
-            ))}
-          </div>
-          <div
-            id="application-order-panel-updates"
-            role="tabpanel"
-            aria-labelledby="application-order-tab-updates"
-            hidden={orderView !== "updates"}
-          >
-            <header className="application-updates-header">
-              <h3>{t("Updates für dieselbe Bestellung")}</h3>
-              <p>
-                {t(
-                  "Aktualisiere eine bestehende Landing Zone Schritt für Schritt. Bestellung und State-Zuordnung bleiben erhalten.",
-                )}
-              </p>
-            </header>
-            {upgradesEnabled && (
-              <ApplicationOrderUpdates
-                key={`template-updates:${session.tenant?.id}:${session.user.id}:${selectedInstance.id}`}
-                session={session}
-                instanceId={selectedInstance.id}
-                requestedBy={selectedInstance.requestedBy}
-                onWithdrawn={() => setUpgradeWizardOrder("")}
-                onPlan={() => {
-                  setUpgradeWizardOrder(
-                    `${session.tenant?.id}:${session.user.id}:${selectedInstance.id}`,
-                  );
-                  setOrderView("plan");
-                  document
-                    .getElementById("application-order-tab-plan")
-                    ?.focus();
-                }}
-                onChanged={async (signal) => {
-                  setPlanInput(null);
-                  setPlanRefresh((value) => value + 1);
-                  await load(signal);
-                }}
-              />
-            )}
-            {executionLifecycleEnabled && (
-              <ApplicationExecutionLifecycle
-                key={`${session.tenant?.id}:${session.user.id}:${selectedInstance.id}`}
-                session={session}
-                instanceId={selectedInstance.id}
-                requestedBy={selectedInstance.requestedBy}
-                onUpgraded={async (signal) => {
-                  setPlanInput(null);
-                  setPlanRefresh((value) => value + 1);
-                  setOrderView("updates");
-                  await load(signal);
-                }}
-              />
-            )}
-          </div>
-          <div
-            id="application-order-panel-overview"
-            role="tabpanel"
-            aria-labelledby="application-order-tab-overview"
-            hidden={orderView !== "overview"}
-          >
-            {selectedInstance.governanceConfigured && (
-              <ApplicationGovernance
-                key={`${session.tenant?.id}:${selectedInstance.id}`}
-                session={session}
-                instanceId={selectedInstance.id}
-              />
-            )}
-            {selectedInstance.approval && (
-              <p>
-                {t(
-                  {
-                    pending: "Freigabe ausstehend",
-                    approved: "Bestellung freigegeben",
-                    rejected: "Bestellung abgelehnt",
-                    "not-required": "Keine Bestellfreigabe erforderlich",
-                  }[selectedInstance.approval.status],
-                )}
-              </p>
-            )}
-            {selectedInstance.approval &&
-              "decidedAt" in selectedInstance.approval && (
-                <dl className="application-properties">
-                  <dt>{t("Entschieden am")}</dt>
-                  <dd>
-                    {new Date(
-                      selectedInstance.approval.decidedAt,
-                    ).toLocaleString(currentLanguage())}
-                  </dd>
-                  <dt>{t("Begründung")}</dt>
-                  <dd>
-                    {selectedInstance.approval.reason ||
-                      t("Keine Begründung angegeben")}
-                  </dd>
-                </dl>
+        <div hidden={!!selectedInstance}>
+          <h2>{t("Bestellungen")}</h2>
+          {loaded && resource && !selectedInstance && (
+            <p role="status">
+              {t(
+                "Diese Bestellung ist in diesem Arbeitsbereich nicht verfügbar.",
               )}
-            {orderDecisionEnabled &&
-              selectedInstance.approval?.status === "pending" &&
-              selectedInstance.requestedBy !== session.user.id &&
-              (session.tenant?.kind !== "organisation" ||
-                session.tenant.roles?.includes("platform-engineer")) && (
-                <fieldset disabled={busy}>
-                  <legend>{t("Bestellentscheidung")}</legend>
+            </p>
+          )}
+          <div className="order-list-toolbar">
+            <button
+              type="button"
+              className="button"
+              onClick={() => switchTab("catalogue")}
+            >
+              {t("Neue Bestellung")}
+            </button>
+            <button
+              className="button secondary"
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void load().catch((cause) =>
+                  setError(
+                    cause instanceof Error
+                      ? cause.message
+                      : "Bestellentscheidung fehlgeschlagen.",
+                  ),
+                )
+              }
+            >
+              {t("Bestellungen aktualisieren")}
+            </button>
+          </div>
+          {!!instances.length && (
+            <div className="order-list-toolbar">
+              <label>
+                {t("Bestellungen durchsuchen")}
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </label>
+              <label>
+                {t("Bestellungen filtern")}
+                <select
+                  value={orderFilter}
+                  onChange={(event) => setOrderFilter(event.target.value)}
+                >
+                  <option value="all">{t("Alle Bestellungen")}</option>
+                  <option value="mine">{t("Meine Bestellungen")}</option>
+                  <option value="attention">{t("Handlungsbedarf")}</option>
+                </select>
+              </label>
+            </div>
+          )}
+          {!!instances.length && !instances.some(matchesOrder) && (
+            <p role="status">{t("Keine passenden Bestellungen.")}</p>
+          )}
+          {loaded && !instances.length && (
+            <p className="muted">{t("Noch keine Bestellungen.")}</p>
+          )}
+          {instances.length > 0 && (
+            <div className="application-orders">
+              <table aria-label={t("Bestellungen")}>
+                <thead>
+                  <tr>
+                    <th scope="col">{t("Bestellung")}</th>
+                    <th scope="col">{t("Bestelldatum")}</th>
+                    <th scope="col">{t("Freigabe")}</th>
+                    <th scope="col">{t("Ausführung")}</th>
+                    <th scope="col">{t("Aktionen")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {instances.map((item) => (
+                    <tr key={item.id} hidden={!matchesOrder(item)}>
+                      <th scope="row">
+                        <button
+                          className="text-button"
+                          type="button"
+                          id={`open-order-${item.id}`}
+                          onClick={() => openOrder(item)}
+                        >
+                          {item.name}
+                        </button>
+                        <small className="muted">
+                          {t("Bestell-ID")}:{" "}
+                          <code title={item.id}>{item.id.slice(0, 8)}</code>
+                        </small>
+                      </th>
+                      <td>
+                        <time dateTime={item.createdAt}>
+                          {new Date(item.createdAt).toLocaleString(
+                            currentLanguage(),
+                            {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            },
+                          )}
+                        </time>
+                      </td>
+                      <td>{t(approvalLabel(item))}</td>
+                      <td>
+                        <ApplicationOrderExecutionStatus
+                          instance={item}
+                          session={session}
+                          active={selectedTab === "orders" && !selectedInstance}
+                          available={planJobsEnabled}
+                          onLatestJob={reportLatestJob}
+                          onOpen={(view) => openOrder(item, view)}
+                        />
+                      </td>
+                      <td>
+                        <div className="application-order-actions">
+                          <button
+                            className="button secondary"
+                            type="button"
+                            title={t("Details anzeigen")}
+                            aria-label={`${t("Details anzeigen")}: ${item.name} (${item.id.slice(0, 8)})`}
+                            disabled={busy}
+                            onClick={() => openOrder(item)}
+                          >
+                            <Eye size={18} aria-hidden="true" />{" "}
+                            {t(nextOrderAction(item, latestJobs[item.id]))}
+                          </button>
+                          <OrderPortalLink session={session} instance={item} />
+                          {orderDeletionEnabled &&
+                            (item.canDelete || item.canArchive) && (
+                              <button
+                                className="button secondary"
+                                type="button"
+                                title={t(
+                                  item.canArchive
+                                    ? "Bestellung archivieren"
+                                    : "Bestellung löschen",
+                                )}
+                                aria-label={t(
+                                  item.canArchive
+                                    ? "Bestellung archivieren"
+                                    : "Bestellung löschen",
+                                )}
+                                disabled={busy}
+                                onClick={() => void deleteOrder(item)}
+                              >
+                                {item.canArchive ? (
+                                  <Archive size={18} aria-hidden="true" />
+                                ) : (
+                                  <Trash2 size={18} aria-hidden="true" />
+                                )}
+                              </button>
+                            )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+        {selectedInstance && (
+          <section
+            id="application-order-details"
+            aria-label={t("Bestelldetails")}
+            hidden={selectedTab !== "orders"}
+          >
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => switchTab("orders")}
+            >
+              {t("Zurück zu Bestellungen")}
+            </button>
+            <h2 id="application-order-heading" tabIndex={-1}>
+              {selectedInstance.name}
+            </h2>
+            <p>
+              {t(approvalLabel(selectedInstance))}
+              {latestJobs[selectedInstance.id] && (
+                <> · {jobLabel(latestJobs[selectedInstance.id]!)}</>
+              )}
+            </p>
+            {orderDeletionEnabled &&
+              (selectedInstance.canDelete || selectedInstance.canArchive) && (
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={busy}
+                  onClick={() => void deleteOrder()}
+                >
+                  {selectedInstance.canArchive && (
+                    <Archive size={18} aria-hidden="true" />
+                  )}
+                  {t(
+                    selectedInstance.canArchive
+                      ? "Bestellung archivieren"
+                      : "Bestellung löschen",
+                  )}
+                </button>
+              )}
+            <div
+              className="application-tabs application-order-tabs"
+              role="tablist"
+              aria-label={t("Bestellablauf")}
+            >
+              {(
+                [
+                  { id: "overview", label: "Übersicht" },
+                  ...(executionLifecycleEnabled || upgradesEnabled
+                    ? ([{ id: "updates", label: "Updates" }] as const)
+                    : []),
+                  { id: "plan", label: "Plan" },
+                  { id: "apply", label: "Apply" },
+                  ...(maintenanceEnabled
+                    ? ([
+                        { id: "drift", label: "Drift" },
+                        { id: "destroy", label: "Destroy" },
+                      ] as const)
+                    : []),
+                  { id: "history", label: "Verlauf" },
+                ] as const
+              ).map((tab, index, tabs) => (
+                <button
+                  key={tab.id}
+                  id={`application-order-tab-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={orderView === tab.id}
+                  aria-controls={`application-order-panel-${tab.id === "overview" ? "overview" : tab.id === "updates" ? "updates" : "execution"}`}
+                  tabIndex={orderView === tab.id ? 0 : -1}
+                  onClick={() => setOrderView(tab.id)}
+                  onKeyDown={(event) => {
+                    const next =
+                      event.key === "ArrowRight"
+                        ? (index + 1) % tabs.length
+                        : event.key === "ArrowLeft"
+                          ? (index + tabs.length - 1) % tabs.length
+                          : event.key === "Home"
+                            ? 0
+                            : event.key === "End"
+                              ? tabs.length - 1
+                              : null;
+                    if (next === null) return;
+                    event.preventDefault();
+                    const target = tabs[next];
+                    if (!target) return;
+                    setOrderView(target.id);
+                    document
+                      .getElementById(`application-order-tab-${target.id}`)
+                      ?.focus();
+                  }}
+                >
+                  {t(tab.label)}
+                </button>
+              ))}
+            </div>
+            <div
+              id="application-order-panel-updates"
+              role="tabpanel"
+              aria-labelledby="application-order-tab-updates"
+              hidden={orderView !== "updates"}
+            >
+              <header className="application-updates-header">
+                <h3>{t("Updates für dieselbe Bestellung")}</h3>
+                <p>
+                  {t(
+                    "Aktualisiere eine bestehende Landing Zone Schritt für Schritt. Bestellung und State-Zuordnung bleiben erhalten.",
+                  )}
+                </p>
+              </header>
+              {upgradesEnabled && (
+                <ApplicationOrderUpdates
+                  key={`template-updates:${session.tenant?.id}:${session.user.id}:${selectedInstance.id}`}
+                  session={session}
+                  instanceId={selectedInstance.id}
+                  requestedBy={selectedInstance.requestedBy}
+                  onWithdrawn={() => setUpgradeWizardOrder("")}
+                  onPlan={() => {
+                    setUpgradeWizardOrder(
+                      `${session.tenant?.id}:${session.user.id}:${selectedInstance.id}`,
+                    );
+                    setOrderView("plan");
+                    document
+                      .getElementById("application-order-tab-plan")
+                      ?.focus();
+                  }}
+                  onChanged={async (signal) => {
+                    setPlanInput(null);
+                    setPlanRefresh((value) => value + 1);
+                    await load(signal);
+                  }}
+                />
+              )}
+              {executionLifecycleEnabled && (
+                <ApplicationExecutionLifecycle
+                  key={`${session.tenant?.id}:${session.user.id}:${selectedInstance.id}`}
+                  session={session}
+                  instanceId={selectedInstance.id}
+                  requestedBy={selectedInstance.requestedBy}
+                  onUpgraded={async (signal) => {
+                    setPlanInput(null);
+                    setPlanRefresh((value) => value + 1);
+                    setOrderView("updates");
+                    await load(signal);
+                  }}
+                />
+              )}
+            </div>
+            <div
+              id="application-order-panel-overview"
+              role="tabpanel"
+              aria-labelledby="application-order-tab-overview"
+              hidden={orderView !== "overview"}
+            >
+              <OrderPortalLink session={session} instance={selectedInstance} />
+              {selectedInstance.governanceConfigured && (
+                <ApplicationGovernance
+                  key={`${session.tenant?.id}:${selectedInstance.id}`}
+                  session={session}
+                  instanceId={selectedInstance.id}
+                />
+              )}
+              {selectedInstance.approval &&
+                "decidedAt" in selectedInstance.approval && (
+                  <dl className="application-properties">
+                    <dt>{t("Entschieden am")}</dt>
+                    <dd>
+                      {new Date(
+                        selectedInstance.approval.decidedAt,
+                      ).toLocaleString(currentLanguage())}
+                    </dd>
+                    <dt>{t("Begründung")}</dt>
+                    <dd>
+                      {selectedInstance.approval.reason ||
+                        t("Keine Begründung angegeben")}
+                    </dd>
+                  </dl>
+                )}
+              {orderDecisionEnabled &&
+                selectedInstance.approval?.status === "pending" &&
+                selectedInstance.requestedBy !== session.user.id &&
+                (session.tenant?.kind !== "organisation" ||
+                  session.tenant.roles?.includes("platform-engineer")) && (
+                  <fieldset disabled={busy}>
+                    <legend>{t("Bestellentscheidung")}</legend>
+                    <div className="field">
+                      <label htmlFor="application-decision-reason">
+                        {t("Begründung")}
+                      </label>
+                      <textarea
+                        id="application-decision-reason"
+                        maxLength={1000}
+                        rows={3}
+                        value={decisionReason}
+                        onChange={(event) =>
+                          setDecisionReason(event.target.value)
+                        }
+                      />
+                    </div>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={confirmOrderDecision}
+                        onChange={(event) =>
+                          setConfirmOrderDecision(event.target.checked)
+                        }
+                      />
+                      {t("Bestellentscheidung bestätigen")}
+                    </label>
+                    <div className="application-actions">
+                      <button
+                        type="button"
+                        className="button primary"
+                        disabled={!confirmOrderDecision}
+                        onClick={() => void decideOrder("approved")}
+                      >
+                        {t("Bestellung freigeben")}
+                      </button>
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={
+                          !confirmOrderDecision || !decisionReason.trim()
+                        }
+                        onClick={() => void decideOrder("rejected")}
+                      >
+                        {t("Bestellung ablehnen")}
+                      </button>
+                    </div>
+                  </fieldset>
+                )}
+              <dl className="application-properties">
+                <dt>{t("Instanz")}</dt>
+                <dd>{selectedInstance.id}</dd>
+                <dt>{t("Application Landing Zone Template-Version")}</dt>
+                <dd>
+                  {versions.find(
+                    (item) => item.id === selectedInstance.versionId,
+                  )?.version ?? selectedInstance.versionId}
+                </dd>
+                <dt>{t("State-Key")}</dt>
+                <dd>
+                  <code>{selectedInstance.stateKey}</code>
+                </dd>
+                {!(planEnabled && planJobsEnabled) && (
+                  <>
+                    <dt>{t("Planstatus")}</dt>
+                    <dd>
+                      {t(
+                        planEnabled
+                          ? "Planstatus in den Details"
+                          : "Gesperrt · Kein Cloud-Plan ausgeführt",
+                      )}
+                    </dd>
+                    <dt>{t("Ressourcen")}</dt>
+                    <dd>
+                      {t(
+                        planEnabled
+                          ? "Plan-Zusammenfassung in den Details"
+                          : "Noch nicht ermittelt",
+                      )}
+                    </dd>
+                  </>
+                )}
+                <dt>{t("STACKIT-Identität")}</dt>
+                <dd>
+                  {typeof selectedInstance.settings.owner_email === "string"
+                    ? t("Bei Bestellung verifiziert: {{value0}}", {
+                        value0: selectedInstance.settings.owner_email,
+                      })
+                    : t("Bei Bestellung nicht verifiziert")}
+                </dd>
+                <dt>{t("Plattformvertrag")}</dt>
+                <dd>
+                  {detailVersion
+                    ? (detailVersion.platformRevision ?? t("Nicht gebunden"))
+                    : t("Version nicht im aktuellen Katalog")}
+                </dd>
+                <dt>{t("Plattformziel")}</dt>
+                <dd>{detailVersion?.targetKey ?? t("Nicht gebunden")}</dd>
+              </dl>
+              {selectedInstance.requestedBy === session.user.id && (
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={busy}
+                  onClick={() => void checkPlanInput()}
+                >
+                  {t("Plan-Input prüfen")}
+                </button>
+              )}
+              {planInput && (
+                <div>
+                  <h3>
+                    {t("Plan-Input geprüft · Kein Cloud-Plan ausgeführt")}
+                  </h3>
+                  <dl className="application-properties">
+                    <dt>{t("Entrypoint")}</dt>
+                    <dd>{planInput.plan.entrypoint}</dd>
+                    <dt>{t("Accelerator-Revision")}</dt>
+                    <dd>{planInput.plan.acceleratorRevision}</dd>
+                  </dl>
+                  <ul>
+                    {planInput.blockers.map((blocker) => (
+                      <li key={blocker}>{blocker}</li>
+                    ))}
+                  </ul>
                   <div className="field">
-                    <label htmlFor="application-decision-reason">
-                      {t("Begründung")}
+                    <label htmlFor="application-plan-input">
+                      {t("Terraform-Variablen · JSON")}
                     </label>
                     <textarea
-                      id="application-decision-reason"
-                      maxLength={1000}
-                      rows={3}
-                      value={decisionReason}
-                      onChange={(event) =>
-                        setDecisionReason(event.target.value)
-                      }
+                      id="application-plan-input"
+                      rows={18}
+                      readOnly
+                      value={JSON.stringify(planInput.plan.variables, null, 2)}
                     />
                   </div>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={confirmOrderDecision}
-                      onChange={(event) =>
-                        setConfirmOrderDecision(event.target.checked)
-                      }
-                    />
-                    {t("Bestellentscheidung bestätigen")}
-                  </label>
-                  <div className="application-actions">
-                    <button
-                      type="button"
-                      className="button primary"
-                      disabled={!confirmOrderDecision}
-                      onClick={() => void decideOrder("approved")}
-                    >
-                      {t("Bestellung freigeben")}
-                    </button>
-                    <button
-                      type="button"
-                      className="button secondary"
-                      disabled={!confirmOrderDecision || !decisionReason.trim()}
-                      onClick={() => void decideOrder("rejected")}
-                    >
-                      {t("Bestellung ablehnen")}
-                    </button>
-                  </div>
-                </fieldset>
+                </div>
               )}
-            <dl className="application-properties">
-              <dt>{t("Instanz")}</dt>
-              <dd>{selectedInstance.id}</dd>
-              <dt>{t("Application Landing Zone Template-Version")}</dt>
-              <dd>
-                {versions.find((item) => item.id === selectedInstance.versionId)
-                  ?.version ?? selectedInstance.versionId}
-              </dd>
-              <dt>{t("State-Key")}</dt>
-              <dd>
-                <code>{selectedInstance.stateKey}</code>
-              </dd>
-              {!(planEnabled && planJobsEnabled) && (
-                <>
-                  <dt>{t("Planstatus")}</dt>
-                  <dd>
-                    {t(
-                      planEnabled
-                        ? "Planstatus in den Details"
-                        : "Gesperrt · Kein Cloud-Plan ausgeführt",
-                    )}
-                  </dd>
-                  <dt>{t("Ressourcen")}</dt>
-                  <dd>
-                    {t(
-                      planEnabled
-                        ? "Plan-Zusammenfassung in den Details"
-                        : "Noch nicht ermittelt",
-                    )}
-                  </dd>
-                </>
-              )}
-              <dt>{t("STACKIT-Identität")}</dt>
-              <dd>
-                {typeof selectedInstance.settings.owner_email === "string"
-                  ? t("Bei Bestellung verifiziert: {{value0}}", {
-                      value0: selectedInstance.settings.owner_email,
-                    })
-                  : t("Bei Bestellung nicht verifiziert")}
-              </dd>
-              <dt>{t("Plattformvertrag")}</dt>
-              <dd>
-                {detailVersion
-                  ? (detailVersion.platformRevision ?? t("Nicht gebunden"))
-                  : t("Version nicht im aktuellen Katalog")}
-              </dd>
-              <dt>{t("Plattformziel")}</dt>
-              <dd>{detailVersion?.targetKey ?? t("Nicht gebunden")}</dd>
-            </dl>
-            {selectedInstance.requestedBy === session.user.id && (
-              <button
-                type="button"
-                className="button secondary"
-                disabled={busy}
-                onClick={() => void checkPlanInput()}
-              >
-                {t("Plan-Input prüfen")}
-              </button>
-            )}
-            {planInput && (
-              <div>
-                <h3>{t("Plan-Input geprüft · Kein Cloud-Plan ausgeführt")}</h3>
-                <dl className="application-properties">
-                  <dt>{t("Entrypoint")}</dt>
-                  <dd>{planInput.plan.entrypoint}</dd>
-                  <dt>{t("Accelerator-Revision")}</dt>
-                  <dd>{planInput.plan.acceleratorRevision}</dd>
-                </dl>
-                <ul>
-                  {planInput.blockers.map((blocker) => (
+              <ul>
+                {selectedInstance.blockers
+                  .filter(
+                    (blocker) =>
+                      !planEnabled ||
+                      blocker !==
+                        "Der isolierte Application-Plan-Runner ist noch nicht freigegeben. Es wurde kein Cloud-Plan ausgeführt.",
+                  )
+                  .map((blocker) => (
                     <li key={blocker}>{blocker}</li>
                   ))}
-                </ul>
-                <div className="field">
-                  <label htmlFor="application-plan-input">
-                    {t("Terraform-Variablen · JSON")}
-                  </label>
-                  <textarea
-                    id="application-plan-input"
-                    rows={18}
-                    readOnly
-                    value={JSON.stringify(planInput.plan.variables, null, 2)}
-                  />
-                </div>
-              </div>
-            )}
-            <ul>
-              {selectedInstance.blockers
-                .filter(
-                  (blocker) =>
-                    !planEnabled ||
-                    blocker !==
-                      "Der isolierte Application-Plan-Runner ist noch nicht freigegeben. Es wurde kein Cloud-Plan ausgeführt.",
-                )
-                .map((blocker) => (
-                  <li key={blocker}>{blocker}</li>
-                ))}
-            </ul>
-            <details>
-              <summary>{t("Wirksame Template-Vorgaben")}</summary>
-              <pre>
-                {JSON.stringify(
-                  objectValue(selectedInstance.settings),
-                  null,
-                  2,
-                )}
-              </pre>
-            </details>
-          </div>
-          <div
-            id="application-order-panel-execution"
-            role="tabpanel"
-            aria-labelledby={`application-order-tab-${orderView}`}
-            hidden={orderView === "overview" || orderView === "updates"}
-          >
-            {planJobsEnabled ? (
-              <ApplicationPlanControls
-                key={`${session.tenant?.id}:${session.user.id}:${selectedInstance.id}:${planRefresh}`}
-                instance={selectedInstance}
-                session={session}
-                upgradesEnabled={upgradesEnabled}
-                upgradeWizard={
-                  upgradeWizardOrder ===
-                  `${session.tenant?.id}:${session.user.id}:${selectedInstance.id}`
-                }
-                planEnabled={planEnabled}
-                applyEnabled={applyEnabled}
-                recoveryReviewsEnabled={recoveryReviewsEnabled}
-                stateRecoveryEnabled={stateRecoveryEnabled}
-                delegationRequired={delegationRequired}
-                view={orderView}
-                onViewChange={setOrderView}
-                onTerminal={load}
-              />
-            ) : (
-              <p>{t("Der Application-Plan-Runner ist nicht aktiviert.")}</p>
-            )}
-          </div>
-        </section>
-      )}
+              </ul>
+              <details>
+                <summary>{t("Wirksame Template-Vorgaben")}</summary>
+                <pre>
+                  {JSON.stringify(
+                    objectValue(selectedInstance.settings),
+                    null,
+                    2,
+                  )}
+                </pre>
+              </details>
+            </div>
+            <div
+              id="application-order-panel-execution"
+              role="tabpanel"
+              aria-labelledby={`application-order-tab-${orderView}`}
+              hidden={orderView === "overview" || orderView === "updates"}
+            >
+              {planJobsEnabled ? (
+                <ApplicationPlanControls
+                  key={`${session.tenant?.id}:${session.user.id}:${selectedInstance.id}:${planRefresh}`}
+                  instance={selectedInstance}
+                  session={session}
+                  upgradesEnabled={upgradesEnabled}
+                  upgradeWizard={
+                    upgradeWizardOrder ===
+                    `${session.tenant?.id}:${session.user.id}:${selectedInstance.id}`
+                  }
+                  planEnabled={planEnabled}
+                  applyEnabled={applyEnabled}
+                  recoveryReviewsEnabled={recoveryReviewsEnabled}
+                  stateRecoveryEnabled={stateRecoveryEnabled}
+                  delegationRequired={delegationRequired}
+                  view={orderView}
+                  onViewChange={setOrderView}
+                  onTerminal={load}
+                  onLatestJob={reportLatestJob}
+                />
+              ) : (
+                <p>{t("Der Application-Plan-Runner ist nicht aktiviert.")}</p>
+              )}
+            </div>
+          </section>
+        )}
+      </section>
     </div>
   );
 }

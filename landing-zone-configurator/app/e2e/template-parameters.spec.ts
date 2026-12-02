@@ -6,6 +6,7 @@ import {
   mockEmptyApplicationLists,
   openConfigurationStep,
   openTemplateDrafts,
+  openTemplateSection,
 } from "./editor-navigation";
 import { expect, test } from "./fixtures";
 
@@ -32,6 +33,11 @@ for (const language of ["de", "en"] as const)
       await page
         .getByRole("combobox", { name: "Sprache", exact: true })
         .selectOption("en");
+    const budget = page.getByRole("tab", {
+      name: language === "de" ? "Budget und Laufzeit" : "Budget and lifetime",
+      exact: true,
+    });
+    await budget.click();
     const policy = page.getByRole("region", {
       name: language === "de" ? "Budget und Laufzeit" : "Budget and lifetime",
       exact: true,
@@ -46,6 +52,10 @@ for (const language of ["de", "en"] as const)
     await policy
       .locator('select[name="lifetime-action"]')
       .selectOption("retire-project");
+    await budget.press("Home");
+    await expect(policy).toBeHidden();
+    await budget.click();
+    await expect(policy.locator('input[name="duration"]')).toHaveValue("2");
     const save = policy.getByRole("button", {
       name:
         language === "de"
@@ -88,6 +98,7 @@ test("new templates separate cloud project access from requester identity and re
   await page
     .getByRole("button", { name: "Template hinzufügen", exact: true })
     .click();
+  await openTemplateSection(page, "Berechtigungen");
   const template = page.locator("section.project-card").filter({
     has: page.getByRole("group", {
       name: "Application-Rechteprofil",
@@ -241,6 +252,7 @@ test("MVP Observability has no ACL editor or required order input", async ({
     .getByRole("button", { name: "Konfiguration erstellen", exact: true })
     .click();
   await openTemplateDrafts(page);
+  await openTemplateSection(page, "Dienste und Bestellparameter");
   const template = page.locator("section.project-card").first();
   await template
     .getByText("STACKIT Observability · Fest vorgegeben", { exact: true })
@@ -283,6 +295,7 @@ test("disabled Observability hides dependent details without discarding their va
     .getByRole("button", { name: "Konfiguration erstellen", exact: true })
     .click();
   await openTemplateDrafts(page);
+  await openTemplateSection(page, "Dienste und Bestellparameter");
   const template = page.locator("section.project-card").first();
   const planSection = template.getByText(
     "Observability-Leistungsklasse · Fest vorgegeben",
@@ -379,6 +392,7 @@ test("a public template retains its local VM network independently of SNA", asyn
   await expect(prefix).toHaveCount(0);
   await enabled.check();
   await expect(prefix).toHaveValue("24");
+  await openTemplateSection(page, "Dienste und Bestellparameter");
   await template
     .getByText("STACKIT Observability · Fest vorgegeben", { exact: true })
     .click();
@@ -402,6 +416,7 @@ test("platform engineer controls stage inputs and can test an order without prov
     .getByRole("button", { name: "Konfiguration erstellen", exact: true })
     .click();
   await openTemplateDrafts(page);
+  await openTemplateSection(page, "Dienste und Bestellparameter");
   const template = page.locator("section.project-card").first();
   await template
     .getByText("Umgebung / Stage · Bei Bestellung auswählbar", { exact: true })
@@ -454,6 +469,7 @@ test("platform engineer controls stage inputs and can test an order without prov
     .selectOption("prod");
   await openConfigurationStep(page, "Grundlagen");
   await openTemplateDrafts(page);
+  await openTemplateSection(page, "Dienste und Bestellparameter");
   await template
     .getByText("Umgebung / Stage · Bei Bestellung auswählbar", { exact: true })
     .click();
@@ -483,6 +499,7 @@ test("corporate Observability does not require an ACL network relationship", asy
     .getByRole("button", { name: "Konfiguration erstellen", exact: true })
     .click();
   await openTemplateDrafts(page);
+  await openTemplateSection(page, "Dienste und Bestellparameter");
   const template = page
     .locator("section.project-card")
     .filter({ hasText: /Entwurf · Corporate/ })
@@ -524,6 +541,7 @@ test("project Git is opt-in, retains size/access and previews the separate manag
     .getByRole("button", { name: "Konfiguration erstellen", exact: true })
     .click();
   await openTemplateDrafts(page);
+  await openTemplateSection(page, "Dienste und Bestellparameter");
   const template = page.locator("section.project-card").first();
   await expect(
     template.getByText("Git-Leistungsklasse · Fest vorgegeben", {

@@ -2,6 +2,7 @@ import {
   mockEmptyApplicationLists,
   openConfigurationStep,
   openTemplateDrafts,
+  openTemplateSection,
 } from "./editor-navigation";
 import { expect, test } from "./fixtures";
 
@@ -211,6 +212,7 @@ for (const kind of ["personal", "organisation"]) {
       .getByLabel("Dienst-Leistungsklasse", { exact: true })
       .selectOption("Observability-Monitoring-Medium-EU01");
     await openTemplateDrafts(page);
+    await openTemplateSection(page, "Dienste und Bestellparameter");
     const template = page.locator("section.project-card").first();
     await template
       .getByText("STACKIT Observability · Fest vorgegeben", { exact: true })
@@ -634,6 +636,7 @@ test("product choices preserve imported values and restore manual fields when ca
     .getByLabel("Dienst-Leistungsklasse", { exact: true })
     .selectOption("Observability-Starter-EU01");
   await openTemplateDrafts(page);
+  await openTemplateSection(page, "Dienste und Bestellparameter");
   const template = page.locator("section.project-card").first();
   await template
     .getByText("STACKIT Observability · Fest vorgegeben", { exact: true })
@@ -661,7 +664,7 @@ test("product choices preserve imported values and restore manual fields when ca
     allowed.getByLabel("Observability Medium", { exact: true }),
   ).not.toBeChecked();
   await template
-    .getByText("Weitere Template-Einstellungen", { exact: true })
+    .getByRole("tab", { name: "Erweiterte Einstellungen", exact: true })
     .click();
   await template
     .getByText("Projektdienste und Rechte", { exact: true })
@@ -691,6 +694,7 @@ test("product choices preserve imported values and restore manual fields when ca
   await expect(
     roles.getByLabel("Berechtigungen 1", { exact: true }),
   ).toHaveValue("project.read");
+  await openTemplateSection(page, "Dienste und Bestellparameter");
   await template
     .getByText("Projektrollen der verantwortlichen Person · Fest vorgegeben", {
       exact: true,

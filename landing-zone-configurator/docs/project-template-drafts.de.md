@@ -60,6 +60,10 @@ nötig; bestehende Aufträge und Plan-Artefakte werden nicht umgeschrieben.
 
 ## Application-Bestellung, Vorschau und Apply
 
+Unter **Bestellungen** kannst du nach Name oder Bestell-ID suchen und nach **Meine Bestellungen** oder **Handlungsbedarf** filtern. Wähle eine Bestellung, um ihren Status und die nächsten Schritte zu sehen. **Zurück zu Bestellungen** bringt dich zur gefilterten Liste zurück. **Neue Bestellung** öffnet den Katalog.
+
+Über **Projekt im STACKIT Portal öffnen** gelangst du aus den Listenaktionen oder der Bestellübersicht zum Projekt. Der Configurator prüft beim Öffnen die Projekt-ID im State der Bestellung. Der Link öffnet das STACKIT Portal in einem neuen Tab.
+
 Eine Bestellung ohne angeforderten Apply kann auch nach einem erfolgreichen
 oder fehlgeschlagenen, abgeschlossenen Plan gelöscht werden. Laufende oder
 ungeklärte Ausführungen und jede Apply-Anforderung sperren das Löschen weiterhin.
@@ -167,6 +171,8 @@ SKE-Projektrechte verwalten Cluster; Kubernetes-RBAC innerhalb eines Clusters is
 <a id="template-inputs-and-bindings"></a>
 
 ## Template-Eingaben und Verknüpfungen
+
+Im Vorlageneditor öffnet sich zuerst **Grundlagen** mit Name, Region und Netzwerk. Unter **Dienste und Bestellparameter** legst du fest, welche Einstellungen der Besteller wählen darf. **Berechtigungen** bündelt das Rechteprofil. Unter **Budget und Laufzeit** setzt du Kosten- und Zeitgrenzen. Weitere technische Optionen findest du unter **Erweiterte Einstellungen**. Sandbox-Vorlagen zeigen nur die für sie verfügbaren Reiter.
 
 Die bisherigen festen Einstellungen sind noch kein vollständiger Template-Vertrag.
 Stage soll normalerweise eine begrenzte Bestelleingabe sein; Dienstbeziehungen

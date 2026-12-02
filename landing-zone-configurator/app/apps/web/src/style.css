@@ -265,6 +265,10 @@
   margin-bottom: 20px;
   border-bottom: 1px solid var(--border);
 }
+.template-editor-tabs {
+  position: static;
+  background: transparent;
+}
 .configuration-context {
   flex: 1 1 100%;
   overflow-wrap: anywhere;
@@ -451,6 +455,17 @@
 .application-plan-job summary {
   overflow-wrap: anywhere;
 }
+.order-list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-block: 12px;
+}
+.order-list-toolbar label {
+  display: grid;
+  gap: 4px;
+}
 .application-orders {
   max-width: 100%;
   margin-block: 1rem;
@@ -491,8 +506,10 @@
 .application-orders td:nth-child(4) {
   min-width: 14rem;
 }
-.application-orders tr[data-selected="true"] {
-  background: #edf7f6;
+.application-order-actions .button:first-child {
+  width: auto;
+  flex: 0 0 auto;
+  padding-inline: 8px;
 }
 .application-order-actions {
   display: flex;
