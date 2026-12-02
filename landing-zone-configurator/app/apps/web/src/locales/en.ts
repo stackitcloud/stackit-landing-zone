@@ -1,4 +1,5 @@
 export const englishMessages: Record<string, string> = {
+  "Application Landing Zone": "Application Landing Zone",
   "Meine Landing Zones": "My Landing Zones",
   "Zurück zu meinen Landing Zones": "Back to My Landing Zones",
   "Noch keine aktiven Landing Zones.": "No active landing zones yet.",
