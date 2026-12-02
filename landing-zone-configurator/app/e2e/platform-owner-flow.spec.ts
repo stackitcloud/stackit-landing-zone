@@ -208,6 +208,7 @@ test("Platform Owner edits the same saved configuration inline before platform b
     "Vorlagen",
     "Katalog",
     "Bestellungen",
+    "Meine Landing Zones",
   ]);
   await expect(
     tabs.getByRole("tab", { name: "Vorlagen", exact: true }),
@@ -299,7 +300,11 @@ test("Application Owner receives the catalogue without platform editor, binding 
     name: "Application Landing Zones",
     exact: true,
   });
-  await expect(tabs.getByRole("tab")).toHaveText(["Katalog", "Bestellungen"]);
+  await expect(tabs.getByRole("tab")).toHaveText([
+    "Katalog",
+    "Bestellungen",
+    "Meine Landing Zones",
+  ]);
   await expect(
     tabs.getByRole("tab", { name: "Katalog", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
@@ -893,7 +898,7 @@ for (const language of ["de", "en"] as const) {
           exact: true,
         })
         .getByRole("tab"),
-    ).toHaveText(["Vorlagen", "Katalog", "Bestellungen"]);
+    ).toHaveText(["Vorlagen", "Katalog", "Bestellungen", "Meine Landing Zones"]);
     await page
       .getByRole("button", { name: "Vorlagen bereitstellen", exact: true })
       .click();
