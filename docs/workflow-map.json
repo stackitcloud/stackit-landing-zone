@@ -45,10 +45,11 @@
         },
         "build": {
           "jobs": [
-            "application"
+            "application",
+            "browser"
           ],
-          "en": "Test build • PostgreSQL\nHTTP / upgrade journey\nDesktop + mobile tests",
-          "de": "Test-Build • PostgreSQL\nHTTP / Upgrade-Ablauf\nDesktop- und Mobiltests",
+          "en": "Test build • PostgreSQL\nHTTP / upgrade journey\nParallel desktop + mobile tests",
+          "de": "Test-Build • PostgreSQL\nHTTP / Upgrade-Ablauf\nParallele Desktop- und Mobiltests",
           "conditional": false
         }
       }

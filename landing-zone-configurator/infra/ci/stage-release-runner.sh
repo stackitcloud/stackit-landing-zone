@@ -13,9 +13,9 @@ if [[ -f "$fingerprint_file" && "${LZC_RUNNER_ORG_NAME:-}" == lzc-dev-runners ]]
   [[ "$fingerprint" =~ ^[0-9a-f]{64}$ ]]
   if app_id=$(cf app lzc-plan-template --guid); then
     # The receipt binds successful qualification to this exact app and current droplet.
-    receipt=$(cf curl "/v3/apps/$app_id" | jq -r '.metadata.annotations["lzc-dev-runner"] // empty')
-    droplet=$(cf curl "/v3/apps/$app_id/droplets/current" | jq -r 'select(.state=="STAGED") | .guid // empty')
-    if [[ -n "$droplet" && "$receipt" == "$app_id:$droplet:$fingerprint" ]]; then
+    if receipt=$(cf curl "/v3/apps/$app_id" | jq -r '.metadata.annotations["lzc-dev-runner"] // empty') &&
+       droplet=$(cf curl "/v3/apps/$app_id/droplets/current" | jq -r 'select(.state=="STAGED") | .guid // empty') &&
+       [[ -n "$droplet" && "$receipt" == "$app_id:$droplet:$fingerprint" ]]; then
       export LZC_RUNNER_TEMPLATE_ID="$app_id" LZC_RUNNER_DROPLET_ID="$droplet"
       node infra/ci/prepare-release.mjs runner
       echo "Dev runner: reused qualified droplet" >> "$GITHUB_STEP_SUMMARY"
