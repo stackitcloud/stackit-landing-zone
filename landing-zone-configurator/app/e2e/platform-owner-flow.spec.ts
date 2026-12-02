@@ -898,7 +898,12 @@ for (const language of ["de", "en"] as const) {
           exact: true,
         })
         .getByRole("tab"),
-    ).toHaveText(["Vorlagen", "Katalog", "Bestellungen", "Meine Landing Zones"]);
+    ).toHaveText([
+      "Vorlagen",
+      "Katalog",
+      "Bestellungen",
+      "Meine Landing Zones",
+    ]);
     await page
       .getByRole("button", { name: "Vorlagen bereitstellen", exact: true })
       .click();
