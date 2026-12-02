@@ -16,6 +16,10 @@ on:
         description: Promote this existing successful build without rebuilding
         type: string
         required: false
+      main_validation_run:
+        description: Internal main push validation run for automatic build-only preparation (leave empty for manual runs)
+        type: string
+        required: false
       runner_pool_size:
         description: Ready one-shot Dev runners (0 disables the pool; each reserve uses 1 GiB)
         type: choice
@@ -30,7 +34,7 @@ env:
   LZC_RELEASE_MODE: ${{ inputs.release_mode || 'qualified' }}
 
 concurrency:
-  group: configurator-lzc-dev-mutation
+  group: ${{ inputs.main_validation_run && inputs.build_only && format('configurator-prepare-{0}', github.sha) || 'configurator-lzc-dev-mutation' }}
   cancel-in-progress: false
 
 jobs:
@@ -48,7 +52,7 @@ jobs:
     needs: assistant
     if: always() && !cancelled() && ((inputs.release_mode == 'skip' && github.ref == 'refs/heads/main' && needs.assistant.result == 'skipped') || (inputs.release_mode == 'qualified' && needs.assistant.result == 'success')) && vars.LZC_RELEASE_CI_ENABLED == 'true' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && !inputs.release_run_id && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/landing-zone-configurator')
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres@sha256:d74eeac9a635390a49bc21bd49fccd973de707e2a53a76ac49b552b8712ec46f
@@ -71,6 +75,16 @@ jobs:
           node-version: '24.21.0'
           cache: npm
           cache-dependency-path: landing-zone-configurator/app/package-lock.json
+      - name: Verify source of automatic build
+        if: inputs.main_validation_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAIN_VALIDATION_RUN: ${{ inputs.main_validation_run }}
+          BUILD_ONLY: ${{ inputs.build_only }}
+        run: |
+          test "$BUILD_ONLY" = true
+          test "$LZC_RELEASE_MODE" = skip
+          bash ../infra/ci/main-validation.sh verify
       - name: Install and verify application
         run: |
           npm install --global npm@11.19.0
@@ -119,15 +133,18 @@ jobs:
           tofu_version: '1.12.6'
           tofu_wrapper: false
       - name: Find browser qualification for this exact main revision
+        if: inputs.main_validation_run == ''
         id: qualification
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash ../infra/ci/find-browser-qualification.sh
       - name: Verify browser flow and package native runner in parallel
         env:
+          GH_TOKEN: ${{ github.token }}
+          MAIN_VALIDATION_RUN: ${{ inputs.main_validation_run }}
           QUALIFIED_BROWSER_RUN: ${{ steps.qualification.outputs.run }}
         run: |
-          node ../infra/ci/run-parallel.mjs browser 'if [[ -n "$QUALIFIED_BROWSER_RUN" ]]; then echo "Browser qualification: $QUALIFIED_BROWSER_RUN"; else node ../infra/ci/install-browser.mjs && npm run test:e2e; fi' native '
+          node ../infra/ci/run-parallel.mjs browser 'if [[ -n "$MAIN_VALIDATION_RUN" ]]; then bash ../infra/ci/main-validation.sh wait; elif [[ -n "$QUALIFIED_BROWSER_RUN" ]]; then echo "Browser qualification: $QUALIFIED_BROWSER_RUN"; else node ../infra/ci/install-browser.mjs && npm run test:e2e; fi' native '
           LZC_RETIREMENT_NATIVE_TOFU_BIN="$(command -v tofu)" npx vitest run tests/retirement-http-backend-native.test.ts
           LZC_TEST_TOFU_BIN="$(command -v tofu)" npx vitest run tests/worker-recovery-hold.test.ts
           npm run test:common-contract

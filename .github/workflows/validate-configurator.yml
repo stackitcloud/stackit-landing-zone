@@ -34,6 +34,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  prepare-release:
+    name: Start build for this main validation
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.LZC_RELEASE_CI_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start build-only release in parallel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run configurator-release.yml --repo "$GITHUB_REPOSITORY" --ref main -f release_mode=skip -f build_only=true -f main_validation_run="$GITHUB_RUN_ID"
+
   template-catalogue:
     runs-on: ubuntu-latest
     timeout-minutes: 10

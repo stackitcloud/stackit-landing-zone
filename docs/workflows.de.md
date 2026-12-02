@@ -54,6 +54,8 @@ Bereinigung aus, auch in der Vorprüfungsphase von **Publish Release**.
 <a id="current-repository-workflows"></a>
 ### Dev-Release ohne Live-Qualifikation des Assistant
 
+Bei jedem Configurator-Prüflauf durch einen Push auf main startet parallel ein Build-Only-Release, sofern die Release-CI aktiviert ist. Die Paketierung läuft während der Prüfung. Das Artefakt wird nach erfolgreicher Prüfung desselben Commits einschließlich beider Browserjobs veröffentlicht. Für den Dev-Rollout **Configurator Release** mit der **release_run_id** des Build-Only-Releases, **release_mode=skip**, **build_only=false** und der gewünschten Dev-Runner-Anzahl starten. **main_validation_run** bei manuellen Läufen leer lassen.
+
 **Configurator Release** auf **main** verwenden. **release_mode=skip** (Standard)
 wählen, wenn keine neue Live-Qualifikation des Assistant nötig ist; **qualified**
 führt die vollständige wiederholte Live-Suite aus. Änderungen an Assistant-Fakten/
