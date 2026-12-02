@@ -1,3 +1,9 @@
+## Meine Landing Zones
+
+**Meine Landing Zones** zeigt die erfolgreich bereitgestellten Application Landing Zones im Arbeitsbereich als Karten. Application Owner sehen ihre eigenen zugänglichen Bestellungen; Platform Engineers sehen die Landing Zones entsprechend ihrer Workspace-Berechtigung. Die Karten zeigen Template, Portal-Projektlink und konfigurierte Budget- und Laufzeitdaten. Über die Übersicht sind Grenzen und Ausführungsverlauf erreichbar. Die Bestellungen bleiben unter **Bestellungen** verfügbar.
+
+Nach erfolgreichem Apply öffnet sich standardmäßig die Übersicht. Ein späterer fehlgeschlagener Änderungsversuch entfernt eine bestehende Landing Zone nicht aus der aktiven Liste. Ein bestätigter erfolgreicher Destroy entfernt sie aus dieser Sicht; die Bestellhistorie bleibt erhalten.
+
 <a id="platform-configuration-and-project-template-drafts"></a>
 
 # Plattformkonfiguration und Projekt-Template-Entwürfe

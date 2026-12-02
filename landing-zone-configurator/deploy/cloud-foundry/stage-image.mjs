@@ -1,6 +1,7 @@
 import { lstat, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { restore } from "./provider-transport.mjs";
 import { prepareFirewallImage } from "./firewall-image.mjs";
 
 const [build, cache] = process.argv.slice(2);
@@ -35,6 +36,7 @@ for (const candidate of [build, resolve(build, "inspection")]) {
 }
 if (roots.length !== 1)
   throw new Error("Exactly one qualified runner root required");
+await restore(resolve(roots[0], ".."));
 const result = await prepareFirewallImage(
   platformFirewallImage,
   resolve(cache, "lzc-firewall-images"),

@@ -2774,3 +2774,9 @@ button.template-node:hover {
   flex: 0 0 auto;
   margin-top: 0.25rem;
 }
+
+.application-landing-zones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1.25rem;
+}

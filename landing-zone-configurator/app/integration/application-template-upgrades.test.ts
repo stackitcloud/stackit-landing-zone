@@ -1664,6 +1664,10 @@ it("resolves the portal project of an existing order without governance from its
     crypto,
   );
   expect(await service.portalProject(owner, f.instance)).toBeNull();
+  expect(
+    (await service.listInstances(owner)).find((item) => item.id === f.instance)
+      ?.deployed,
+  ).toBeUndefined();
   const plan = await appliedOrderHistory(f);
   const applyId = (
     await admin.query("SELECT id FROM lzc.application_jobs WHERE plan_id=$1", [
@@ -1680,8 +1684,14 @@ it("resolves the portal project of an existing order without governance from its
     (await service.listInstances(owner)).find((item) => item.id === f.instance)
       ?.portalAvailable,
   ).toBe(true);
-  for (const actor of [owner, engineer])
+  for (const actor of [owner, engineer]) {
+    expect(
+      (await service.listInstances(actor)).find(
+        (item) => item.id === f.instance,
+      )?.deployed,
+    ).toBe(true);
     expect(await service.portalProject(actor, f.instance)).toBe(project);
+  }
   expect(read).toHaveBeenCalledWith(
     {
       kind: "s3",
@@ -1699,6 +1709,10 @@ it("resolves the portal project of an existing order without governance from its
     );
   });
   expect(await service.portalProject(owner, f.instance)).toBeNull();
+  expect(
+    (await service.listInstances(owner)).find((item) => item.id === f.instance)
+      ?.deployed,
+  ).toBeUndefined();
   expect(
     (await service.listInstances(owner)).find((item) => item.id === f.instance)
       ?.portalAvailable,

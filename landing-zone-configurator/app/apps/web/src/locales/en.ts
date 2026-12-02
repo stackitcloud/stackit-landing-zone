@@ -1,4 +1,9 @@
 export const englishMessages: Record<string, string> = {
+  "Meine Landing Zones": "My Landing Zones",
+  "Zurück zu meinen Landing Zones": "Back to My Landing Zones",
+  "Noch keine aktiven Landing Zones.": "No active landing zones yet.",
+  "Übersicht öffnen": "Open overview",
+  Bereitgestellt: "Deployed",
   "Projekt im STACKIT Portal öffnen": "Open project in the STACKIT Portal",
   "Fehler prüfen": "Review error",
   "Hilfe zur Bestellung": "Ordering help",

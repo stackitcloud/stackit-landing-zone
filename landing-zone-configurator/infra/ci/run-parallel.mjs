@@ -1,3 +1,4 @@
+import { appendFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -35,6 +36,8 @@ export async function runParallel(lanes) {
       child.on("exit", (code) => {
         children.delete(child);
         console.log(`Release lane ${name}: ${code === 0 ? "passed" : "failed"} (${Math.round((Date.now() - started) / 1000)}s)`);
+        if (process.env.GITHUB_STEP_SUMMARY)
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${name} · ${code === 0 ? "passed" : "failed"} · ${Math.round((Date.now() - started) / 1000)} s\n`);
         if (code !== 0) stop();
         resolve(code === 0);
       });

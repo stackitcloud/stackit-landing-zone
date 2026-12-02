@@ -411,11 +411,21 @@ function orderRoute() {
   const resource = params.get("resource");
   return {
     resource,
-    tab: resource ? "orders" : params.get("tab"),
-    view:
-      params.get("section") === "overview"
-        ? ("overview" as const)
-        : ("plan" as const),
+    tab:
+      resource && params.get("tab") !== "landing-zones"
+        ? "orders"
+        : params.get("tab"),
+    view: ([
+      "overview",
+      "plan",
+      "apply",
+      "updates",
+      "history",
+      "destroy",
+      "drift",
+    ].includes(params.get("section") ?? "")
+      ? params.get("section")
+      : "plan") as OrderView,
   };
 }
 
@@ -2742,6 +2752,14 @@ export function Applications({
   const [orderView, setOrderView] = useState<OrderView>(
     () => orderRoute().view,
   );
+  useEffect(() => {
+    if (
+      selectedInstance?.id &&
+      selectedInstance.deployed &&
+      !new URLSearchParams(window.location.search).has("section")
+    )
+      setOrderView("overview");
+  }, [selectedInstance?.id, selectedInstance?.deployed]);
   const [search, setSearch] = useState("");
   const [orderFilter, setOrderFilter] = useState("all");
   const [latestJobs, setLatestJobs] = useState<
@@ -2789,7 +2807,7 @@ export function Applications({
     url.searchParams.set("tab", tab);
     if (id) url.searchParams.set("resource", id);
     else url.searchParams.delete("resource");
-    if (id && view === "overview") url.searchParams.set("section", view);
+    if (id) url.searchParams.set("section", view);
     else url.searchParams.delete("section");
     if (url.href !== window.location.href)
       window.history[replace ? "replaceState" : "pushState"](
@@ -2810,10 +2828,11 @@ export function Applications({
       opener: "open-order-" + item.id,
     };
     navigateOrders(
-      "orders",
+      activeTab === "landing-zones" ? "landing-zones" : "orders",
       item.id,
       view ??
-        (orderApproval(item) === "pending" ||
+        (item.deployed ||
+        orderApproval(item) === "pending" ||
         item.approval?.status === "rejected"
           ? "overview"
           : "plan"),
@@ -3064,6 +3083,7 @@ export function Applications({
       : []),
     { id: "catalogue", label: "Katalog" },
     { id: "orders", label: "Bestellungen" },
+    { id: "landing-zones", label: "Meine Landing Zones" },
     ...(canPublish && expertMode ? [{ id: "archive", label: "Archiv" }] : []),
   ];
   const selectedTab = tabs.some((tab) => tab.id === activeTab)
@@ -3728,18 +3748,20 @@ export function Applications({
   }
   return (
     <div className="application-self-service">
-      {orderQuota && !(selectedTab === "orders" && resource) && (
-        <ApplicationOrderQuota
-          quota={orderQuota}
-          canManage={!!canPublish}
-          onSave={async (input) => {
-            const saved = applicationOrderQuotaSchema.parse(
-              await request("order-quota", session, input),
-            );
-            setOrderQuota(saved);
-          }}
-        />
-      )}
+      {orderQuota &&
+        selectedTab !== "landing-zones" &&
+        !(selectedTab === "orders" && resource) && (
+          <ApplicationOrderQuota
+            quota={orderQuota}
+            canManage={!!canPublish}
+            onSave={async (input) => {
+              const saved = applicationOrderQuotaSchema.parse(
+                await request("order-quota", session, input),
+              );
+              setOrderQuota(saved);
+            }}
+          />
+        )}
 
       {canPublish && (
         <button
@@ -5019,13 +5041,67 @@ export function Applications({
           </form>
         )}
       </section>
+      {selectedTab === "landing-zones" && !selectedInstance && (
+        <section
+          role="tabpanel"
+          id="application-panel-landing-zones"
+          aria-labelledby="application-tab-landing-zones"
+        >
+          <h2>{t("Meine Landing Zones")}</h2>
+          {loaded && !instances.some((item) => item.deployed) && (
+            <p>{t("Noch keine aktiven Landing Zones.")}</p>
+          )}
+          <div className="application-landing-zones">
+            {instances
+              .filter((item) => item.deployed)
+              .map((item) => (
+                <article className="template-card" key={item.id}>
+                  <h3>{item.name}</h3>
+                  <p>
+                    {versions.find((version) => version.id === item.versionId)
+                      ?.template.name ?? t("Application Landing Zone")}
+                  </p>
+                  <p>{t("Bereitgestellt")}</p>
+                  {item.governanceConfigured && (
+                    <ApplicationGovernance
+                      session={session}
+                      instanceId={item.id}
+                      compact
+                    />
+                  )}
+                  <div className="application-order-actions">
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => openOrder(item, "overview")}
+                    >
+                      {t("Übersicht öffnen")}
+                    </button>
+                    <OrderPortalLink session={session} instance={item} />
+                  </div>
+                </article>
+              ))}
+          </div>
+        </section>
+      )}
       <section
-        id="application-panel-orders"
+        id={
+          selectedTab === "landing-zones" && selectedInstance
+            ? "application-panel-landing-zones"
+            : "application-panel-orders"
+        }
         role="tabpanel"
-        aria-labelledby="application-tab-orders"
-        hidden={selectedTab !== "orders"}
+        aria-labelledby={
+          selectedTab === "landing-zones"
+            ? "application-tab-landing-zones"
+            : "application-tab-orders"
+        }
+        hidden={
+          selectedTab !== "orders" &&
+          !(selectedTab === "landing-zones" && selectedInstance)
+        }
       >
-        <div hidden={!!selectedInstance}>
+        <div hidden={!!selectedInstance || selectedTab !== "orders"}>
           <h2>{t("Bestellungen")}</h2>
           {loaded && resource && !selectedInstance && (
             <p role="status">
@@ -5191,14 +5267,22 @@ export function Applications({
           <section
             id="application-order-details"
             aria-label={t("Bestelldetails")}
-            hidden={selectedTab !== "orders"}
+            hidden={selectedTab !== "orders" && selectedTab !== "landing-zones"}
           >
             <button
               type="button"
               className="text-button"
-              onClick={() => switchTab("orders")}
+              onClick={() =>
+                switchTab(
+                  selectedTab === "landing-zones" ? "landing-zones" : "orders",
+                )
+              }
             >
-              {t("Zurück zu Bestellungen")}
+              {t(
+                selectedTab === "landing-zones"
+                  ? "Zurück zu meinen Landing Zones"
+                  : "Zurück zu Bestellungen",
+              )}
             </button>
             <h2 id="application-order-heading" tabIndex={-1}>
               {selectedInstance.name}

@@ -66,9 +66,11 @@ async function governanceRequest(
 export function ApplicationGovernance({
   session,
   instanceId,
+  compact = false,
 }: {
   session: Session;
   instanceId: string;
+  compact?: boolean;
 }) {
   const [state, setState] = useState<ApplicationGovernanceState | null>(null);
   const [error, setError] = useState("");
@@ -278,7 +280,8 @@ export function ApplicationGovernance({
               )}
             </p>
           )}
-          {state &&
+          {!compact &&
+            state &&
             state.canRequest &&
             (state.canManage ||
               !state.requests.some(
@@ -312,7 +315,7 @@ export function ApplicationGovernance({
                 </p>
               </details>
             )}
-          {state && state.requests.length > 0 && (
+          {!compact && state && state.requests.length > 0 && (
             <div>
               <h4>{t("Anträge")}</h4>
               {state.requests.map((request) => (
@@ -400,9 +403,11 @@ export function ApplicationGovernance({
           )}
         </>
       )}
-      <button type="button" disabled={busy} onClick={() => void mutate("")}>
-        {t("Status aktualisieren")}
-      </button>
+      {!compact && (
+        <button type="button" disabled={busy} onClick={() => void mutate("")}>
+          {t("Status aktualisieren")}
+        </button>
+      )}
     </section>
   );
 }
