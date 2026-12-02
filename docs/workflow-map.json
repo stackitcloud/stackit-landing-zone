@@ -46,7 +46,8 @@
         "build": {
           "jobs": [
             "application",
-            "browser"
+            "browser",
+            "prepare-release"
           ],
           "en": "Test build • PostgreSQL\nHTTP / upgrade journey\nParallel desktop + mobile tests",
           "de": "Test-Build • PostgreSQL\nHTTP / Upgrade-Ablauf\nParallele Desktop- und Mobiltests",
