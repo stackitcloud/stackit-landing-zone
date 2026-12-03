@@ -9,6 +9,7 @@ type Profile = {
   name: string;
   serviceAccount: string;
   keyId: string;
+  federation?: { issuer: string; audience: string; subject: string };
   state: "pending" | "stored";
   firewallAdministrationConfigured?: boolean;
   lastCheck?: AccessCheck | null;
@@ -297,6 +298,63 @@ export function Credentials({
                 <article className="project-form" key={profile.id}>
                   <h3>{profile.name}</h3>
                   <p className="credential-account">{profile.serviceAccount}</p>
+                  {profile.federation && (
+                    <details>
+                      <summary>
+                        {t("Föderation für dieses Profil einrichten")}
+                      </summary>
+                      <p>
+                        {t(
+                          "Trage diese Werte beim angezeigten Service Account unter Federated identity providers ein. Für aud und sub muss der Wert genau übereinstimmen.",
+                        )}
+                      </p>
+                      <dl>
+                        <dt>Issuer (iss)</dt>
+                        <dd>
+                          <code>{profile.federation.issuer}</code>
+                        </dd>
+                        <dt>Audience (aud)</dt>
+                        <dd>
+                          <code>{profile.federation.audience}</code>
+                        </dd>
+                        <dt>Subject (sub)</dt>
+                        <dd>
+                          <code>{profile.federation.subject}</code>
+                        </dd>
+                      </dl>
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={busy}
+                        onClick={() =>
+                          void perform(async () => {
+                            const response = await fetch(
+                              `/api/v1/credentials/${profile.id}/federation`,
+                              {
+                                method: "POST",
+                                credentials: "same-origin",
+                                signal: lifetime.current?.signal ?? null,
+                                headers: { "X-LZC-CSRF": session.csrfToken },
+                              },
+                            );
+                            if (
+                              response.status === 409 &&
+                              (await response.json()).verified === false
+                            )
+                              throw new Error(
+                                "STACKIT hat die Föderation abgelehnt. Prüfe Aussteller, Audience und Subject beim Service Account.",
+                              );
+                            await checked(response);
+                            setNotice(
+                              "STACKIT hat die Föderation bestätigt. Bestehende Deployments nutzen weiterhin ihren bisherigen Zugang.",
+                            );
+                          })
+                        }
+                      >
+                        {t("Föderation prüfen")}
+                      </button>
+                    </details>
+                  )}
                   {profile.state === "stored" &&
                     profile.firewallAdministrationConfigured && (
                       <p>

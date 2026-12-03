@@ -31,6 +31,11 @@ import { registerCloudCatalogues } from "./credentials/catalogue-routes.js";
 import type { PostgresCloudCatalogues } from "./credentials/catalogues.js";
 import type { CredentialProfiles } from "./credentials/profiles.js";
 import { registerCredentials } from "./credentials/routes.js";
+import {
+  registerWorkloadDiscovery,
+  type workloadDiscovery,
+} from "./credentials/workload-discovery.js";
+import type { WorkloadFederation } from "./credentials/workload-federation.js";
 import { registerBackends } from "./deployments/backend-routes.js";
 import type { Backends } from "./deployments/backends.js";
 import type { Preparations } from "./deployments/preparations.js";
@@ -60,6 +65,11 @@ import type { Retirements } from "./retirements/service.js";
 
 export function buildApp(
   options: {
+    workloadFederation?: Pick<
+      WorkloadFederation,
+      "registration" | "verifyTrust"
+    >;
+    workloadDiscovery?: ReturnType<typeof workloadDiscovery>;
     webRoot?: string;
     retirementExecution?: RetirementExecutionRoutes;
     retirementAutomation?: Pick<
@@ -146,6 +156,8 @@ export function buildApp(
     },
     bodyLimit: 1024 * 1024,
   });
+  if (options.workloadDiscovery)
+    registerWorkloadDiscovery(app, options.workloadDiscovery);
   if (options.runnerPool) registerRunnerPool(app, options.runnerPool);
   if (options.auth && options.retirements)
     registerRetirements(
@@ -268,7 +280,12 @@ export function buildApp(
     if (options.preparations)
       registerPreparations(app, options.auth, options.preparations);
     if (options.credentials)
-      registerCredentials(app, options.auth, options.credentials);
+      registerCredentials(
+        app,
+        options.auth,
+        options.credentials,
+        options.workloadFederation,
+      );
     registerRepositories(
       app,
       options.auth,

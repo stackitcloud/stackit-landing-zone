@@ -7,11 +7,13 @@ import {
 } from "../auth/routes.js";
 import { parseServiceAccountKey } from "./key.js";
 import { CredentialError, type CredentialProfiles } from "./profiles.js";
+import type { WorkloadFederation } from "./workload-federation.js";
 
 export function registerCredentials(
   app: FastifyInstance,
   auth: AuthServices,
   profiles: CredentialProfiles,
+  federation?: Pick<WorkloadFederation, "registration" | "verifyTrust">,
 ) {
   app.register(async (routes) => {
     routes.addHook("preHandler", async (request, reply) => {
@@ -42,8 +44,39 @@ export function registerCredentials(
       const session = await authenticatedSession(request, auth);
       if (!session)
         return reply.code(401).send({ error: "authentication_required" });
-      return { profiles: await profiles.list(session) };
+      const visible = await profiles.list(session);
+      return {
+        profiles: federation
+          ? visible.map((profile) => ({
+              ...profile,
+              federation: federation.registration(session.tenantId, profile.id),
+            }))
+          : visible,
+      };
     });
+    if (federation) {
+      routes.route({
+        method: "POST",
+        url: "/api/v1/credentials/:id/federation",
+        handler: async (request, reply) => {
+          const session = await authenticatedSession(request, auth);
+          if (!session)
+            return reply.code(401).send({ error: "authentication_required" });
+          if (request.body !== undefined)
+            z.strictObject({}).parse(request.body);
+          const { id } = z.object({ id: z.uuid() }).parse(request.params);
+          const profile = (await profiles.list(session)).find(
+            (profile) => profile.id === id,
+          );
+          if (!profile) throw new CredentialError(404, "credential_not_found");
+          const verified = await federation.verifyTrust(
+            session.tenantId,
+            profile,
+          );
+          return reply.code(verified ? 200 : 409).send({ verified });
+        },
+      });
+    }
     routes.post(
       "/api/v1/credentials",
       { bodyLimit: 32768 },

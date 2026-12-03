@@ -255,13 +255,43 @@ it("protects credential routes with the session and CSRF, rejects identity injec
     create: vi.fn(async () => "11111111-2222-4333-8444-555555555555"),
     remove: vi.fn(async () => {}),
   };
-  const app = buildApp({ auth, credentials: profiles });
+  const federation = { registration: vi.fn(), verifyTrust: vi.fn() };
+  const app = buildApp({
+    auth,
+    credentials: profiles,
+    workloadFederation: federation,
+  });
   apps.push(app);
   const headers = {
     cookie: `__Host-lzc-session=${"b".repeat(43)}`,
     origin: auth.origin,
     "x-lzc-csrf": session.csrfToken,
   };
+  const verificationUrl = `/api/v1/credentials/${randomUUID()}/federation`;
+  expect(
+    (await app.inject({ method: "POST", url: verificationUrl, headers }))
+      .statusCode,
+  ).toBe(404);
+  expect(
+    (
+      await app.inject({
+        method: "POST",
+        url: verificationUrl,
+        headers: { ...headers, "x-lzc-csrf": "" },
+      })
+    ).statusCode,
+  ).toBe(403);
+  expect(
+    (
+      await app.inject({
+        method: "POST",
+        url: verificationUrl,
+        headers,
+        payload: { tenantId: randomUUID() },
+      })
+    ).statusCode,
+  ).toBe(400);
+  expect(federation.verifyTrust).not.toHaveBeenCalled();
   const payload = { name: "My profile", serviceAccountKey: key };
   expect(
     (await app.inject({ method: "POST", url: "/api/v1/credentials", payload }))

@@ -24,6 +24,8 @@ import { Configurations } from "./configurations/service.js";
 import { PostgresCloudCatalogues } from "./credentials/catalogues.js";
 import { PostgresCredentialProfiles } from "./credentials/profiles.js";
 import { VaultCredentialSecrets } from "./credentials/secrets.js";
+import { workloadDiscovery } from "./credentials/workload-discovery.js";
+import { WorkloadFederation } from "./credentials/workload-federation.js";
 import { Backends } from "./deployments/backends.js";
 import { Preparations } from "./deployments/preparations.js";
 import { Repositories } from "./github/repositories.js";
@@ -391,7 +393,29 @@ const delivery =
         Math.ceil(3600 / mailConfig.ratePerHour),
       )
     : undefined;
+const discovery =
+  !process.env.LZC_WORKLOAD_PUBLIC_JWKS
+    ? undefined
+    : workloadDiscovery(
+        process.env.LZC_PUBLIC_ORIGIN ?? "",
+        process.env.LZC_WORKLOAD_PUBLIC_JWKS,
+      );
+if (process.env.LZC_WORKLOAD_SIGNING_PEM !== undefined && !discovery)
+  throw new Error("Workload signer requires published keys");
 const app = buildApp({
+  ...(discovery
+    ? {
+        workloadDiscovery: discovery,
+        ...(process.env.LZC_WORKLOAD_SIGNING_PEM !== undefined
+          ? {
+              workloadFederation: new WorkloadFederation(
+                discovery,
+                process.env.LZC_WORKLOAD_SIGNING_PEM,
+              ),
+            }
+          : {}),
+      }
+    : {}),
   ...(pool &&
   artifactCrypto &&
   backends &&

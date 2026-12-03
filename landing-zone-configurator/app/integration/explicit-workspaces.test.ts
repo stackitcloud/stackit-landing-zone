@@ -240,3 +240,48 @@ it("upgrades empty personal homes to hidden accounts and retains used homes as o
     await migration.query("ROLLBACK");
   }
 });
+
+it("blocks legacy credentials and execution for a held workspace while leaving other workspaces available", async () => {
+  const { session } = await login();
+  const held = await workspaces.create(
+    session,
+    "Migrating workspace",
+    randomUUID(),
+  );
+  const unaffected = await workspaces.create(
+    session,
+    "Other workspace",
+    randomUUID(),
+  );
+  await migration.query(
+    "UPDATE lzc.tenants SET credential_migration_hold=true WHERE id=$1",
+    [held],
+  );
+  const insertProfile = (tenantId: string) =>
+    migration.query(
+      "INSERT INTO lzc.credential_profiles(id,tenant_id,owner_user_id,name,service_account,key_id) VALUES($1,$2,$3,'Test','fixture@sa.stackit.cloud','fixture')",
+      [randomUUID(), tenantId, session.userId],
+    );
+  await expect(insertProfile(held)).rejects.toMatchObject({
+    message: "credential_migration_required",
+  });
+  expect((await insertProfile(unaffected)).rowCount).toBe(1);
+  for (const table of [
+    "plan_runs",
+    "application_jobs",
+    "retirement_jobs",
+    "application_state_recovery_tasks",
+  ]) {
+    await expect(
+      migration.query(`INSERT INTO lzc.${table}(tenant_id) VALUES($1)`, [held]),
+    ).rejects.toMatchObject({ message: "credential_migration_required" });
+  }
+  await expect(
+    withTenant(pool, { ...session, tenantId: held }, (c) =>
+      c.query(
+        "UPDATE lzc.tenants SET credential_migration_hold=false WHERE id=$1",
+        [held],
+      ),
+    ),
+  ).rejects.toMatchObject({ code: "42501" });
+});
