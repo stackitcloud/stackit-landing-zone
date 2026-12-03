@@ -4,7 +4,7 @@
 
 [English](README.md) | [Deutsch](README.de.md)
 
-TypeScript-Workspace mit React/Vite, Fastify, Fachmodell und API-Verträgen. Abhängigkeiten sind exakt gepinnt, das npm-Lockfile wird versioniert. Voraussetzungen: Node.js **24.21.0**, npm **11.19.0**. `../mise.toml` und `.node-version` dokumentieren die Runtime unabhängig vom Accelerator.
+TypeScript-Workspace mit React/Vite, Fastify, Fachmodell und API-Verträgen. Abhängigkeiten sind exakt gepinnt, das npm-Lockfile wird versioniert. Voraussetzungen: Node.js **24.23.0**, npm **11.19.0**. `../mise.toml` und `.node-version` dokumentieren die Runtime unabhängig vom Accelerator.
 
 <a id="install-and-check"></a>
 
@@ -32,8 +32,8 @@ keinen Apply und keinen Zugriff auf eine Kunden-Cloud.
 Falls die passende Runtime lokal noch fehlt, funktioniert ohne globale Installation beispielsweise:
 
 ```sh
-npm exec --yes --package=node@24.21.0 --package=npm@11.19.0 -- npm ci
-npm exec --yes --package=node@24.21.0 --package=npm@11.19.0 -- npm run check
+npm exec --yes --package=node@24.23.0 --package=npm@11.19.0 -- npm ci
+npm exec --yes --package=node@24.23.0 --package=npm@11.19.0 -- npm run check
 ```
 
 <a id="start-locally"></a>
@@ -456,7 +456,7 @@ Accelerator-Quellstand bleibt unverändert.
 
 ### Lokale Plan-/Apply-Ausführung
 
-Mit Node 24.21.0, npm 11.19.0 und checksum-geprüftem OpenTofu 1.12.6 im `PATH`:
+Mit Node 24.23.0, npm 11.19.0 und checksum-geprüftem OpenTofu 1.12.6 im `PATH`:
 
 ```sh
 npm run build

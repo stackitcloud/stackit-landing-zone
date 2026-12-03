@@ -3,7 +3,7 @@
 [English](README.md) | [Deutsch](README.de.md)
 
 `.github/workflows/configurator-release.yml` builds and tests the application,
-packages production dependencies and the checksum-pinned Node 24.21.0 Linux runtime,
+packages production dependencies and the checksum-pinned Node 24.23.0 Linux runtime,
 and deploys the same archive with explicit `cf` CLI commands. The CF node buildpack
 currently offers an older Node version, so the application and runner use the
 repository's final binary/image buildpack, pinned to the exact approved release

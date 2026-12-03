@@ -12,7 +12,7 @@ Select the reviewed environment explicitly for production; the default remains D
 
 ## Provision and bind
 
-Use Node 24.21.0 and the official STACKIT CLI. The operator key needs MailOut access
+Use Node 24.23.0 and the official STACKIT CLI. The operator key needs MailOut access
 in the selected project and DNS access to the existing parent zone. Keep keys outside version control.
 The application route/domain is not changed; only the sending domain's SPF,
 DMARC, DKIM and return-path records are managed. Do not remove these records after

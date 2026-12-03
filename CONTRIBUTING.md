@@ -78,7 +78,7 @@ Read the [development map](landing-zone-configurator/docs/development.md) and
 8. **Documentation:** update user-visible behavior, architecture and contributor
    guidance. Link follow-up issues for deliberate limits.
 
-For Configurator setup, use Node **24.21.0**, npm **11.19.0** and its own lockfile:
+For Configurator setup, use Node **24.23.0**, npm **11.19.0** and its own lockfile:
 
 ```sh
 cd landing-zone-configurator/app

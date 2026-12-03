@@ -100,8 +100,8 @@ real Runner dispatch for local validation:
 
 ```sh
 cd landing-zone-configurator/app
-npm exec --yes --package=node@24.21.0 --package=npm@11.19.0 -- node node_modules/vitest/vitest.mjs run tests/platform-worker.test.ts
-npm exec --yes --package=node@24.21.0 --package=npm@11.19.0 -- node --test ../infra/ci/runner-evidence.test.mjs
+npm exec --yes --package=node@24.23.0 --package=npm@11.19.0 -- node node_modules/vitest/vitest.mjs run tests/platform-worker.test.ts
+npm exec --yes --package=node@24.23.0 --package=npm@11.19.0 -- node --test ../infra/ci/runner-evidence.test.mjs
 ```
 
 Before real commissioning, API approval, additive stage/result

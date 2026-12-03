@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import {
   cp,
@@ -11,11 +12,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { runRetirementWorker } from "../apps/worker/src/retirement.js";
 import { brokerOrigin } from "../apps/worker/src/runner.js";
 import {
   applicationSourcePayloadSha256,
+  readRetirementSource,
   retirementAdapterCommit,
   retirementInventory,
   retirementProviderLockSha256,
@@ -25,6 +27,44 @@ import {
 const sha = (value: string | Buffer) =>
   createHash("sha256").update(value).digest("hex");
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
+let adapterPackage: string;
+let temporaryPackage: string | undefined;
+beforeAll(async () => {
+  if (process.env.LZC_TEST_RUNNER_ROOT) {
+    adapterPackage = process.env.LZC_TEST_RUNNER_ROOT;
+  } else {
+    temporaryPackage = await mkdtemp(join(tmpdir(), "lzc-retirement-source-"));
+    adapterPackage = temporaryPackage;
+    const source = join(adapterPackage, "retirement-src");
+    await mkdir(source);
+    // Materialize the exact Git tree selected by production packaging.
+    const archive = execFileSync("git", [
+      "-C",
+      repo,
+      "archive",
+      retirementAdapterCommit,
+      "src/retirement",
+      "src/modules/governance",
+    ]);
+    execFileSync("tar", ["-x", "--strip-components=1", "-C", source], {
+      input: archive,
+    });
+    await writeFile(
+      join(adapterPackage, "retirement-source.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        revision: retirementAdapterCommit,
+        providerLockSha256: retirementProviderLockSha256,
+        payloadSha256: await applicationSourcePayloadSha256(source),
+      }),
+    );
+  }
+  expect(await readRetirementSource(adapterPackage)).toBeTruthy();
+});
+afterAll(async () => {
+  if (temporaryPackage)
+    await rm(temporaryPackage, { recursive: true, force: true });
+});
 const dirs: string[] = [];
 afterEach(async () => {
   for (const dir of dirs.splice(0))
@@ -101,30 +141,11 @@ async function fixture(
   await mkdir(join(root, "tools"), { recursive: true });
   await mkdir(join(root, "providers"));
   await mkdir(workRoot);
-  for (const [source, destination] of [
-    ["src/retirement", "retirement-src/retirement"],
-    ["src/modules/governance", "retirement-src/modules/governance"],
-  ]) {
-    if (!source || !destination) throw Error("Fixture path missing");
-    await cp(join(repo, source), join(root, destination), {
+  for (const entry of ["retirement-src", "retirement-source.json"]) {
+    await cp(join(adapterPackage, entry), join(root, entry), {
       recursive: true,
-      filter: (path) =>
-        !/(^|\/)(\.terraform|__pycache__|.*\.tfstate(?:\..*)?)(\/|$)/.test(
-          path,
-        ),
     });
   }
-  await writeFile(
-    join(root, "retirement-source.json"),
-    JSON.stringify({
-      schemaVersion: 1,
-      revision: retirementAdapterCommit,
-      providerLockSha256: retirementProviderLockSha256,
-      payloadSha256: await applicationSourcePayloadSha256(
-        join(root, "retirement-src"),
-      ),
-    }),
-  );
   const bucketAttributes = {
     id: `${projectId},eu01,fixture-state-bucket`,
     project_id: projectId,

@@ -8,7 +8,7 @@ As of 2026-09-29. **Status: accepted in the planning discussion.**
 <a id="entscheidung"></a>
 ## Decision
 
-TypeScript as the primary language for the React interface, Node.js backend and worker. Shared domain model, runtime schemas, API contracts, configuration compiler and graph model as internal packages. Backend: Fastify; frontend: React with Vite. npm workspaces with lockfile. Runtime: Node.js 24.21.0 LTS and npm 11.19.0; concrete package versions in `app/package.json` and the workspace manifests.
+TypeScript as the primary language for the React interface, Node.js backend and worker. Shared domain model, runtime schemas, API contracts, configuration compiler and graph model as internal packages. Backend: Fastify; frontend: React with Vite. npm workspaces with lockfile. Runtime: Node.js 24.23.0 LTS and npm 11.19.0; concrete package versions in `app/package.json` and the workspace manifests.
 
 Limit Go to a small HCL import adapter. OpenTofu runs as a pinned external process in isolated Runners. The app therefore does not need to be written in Go. Only choose additional Go for a Runner supervisor when packaging or process control demonstrates a concrete advantage.
 

@@ -80,3 +80,5 @@ mkdir "$work_dir/worker"
 (cd "$app_dir" && TMPDIR="$work_dir/worker" LZC_FIREWALL_IMAGE_PACKAGE="$runner_root" LZC_MIRROR_TEST_PACKAGE="$runner_root" \
   node node_modules/vitest/vitest.mjs run tests/platform-worker.test.ts tests/local-runner.test.ts tests/runner-packaging.test.ts \
   -t 'uses the verified packaged image|advertises firewall plans only|proves unpacked native provider checksums')
+
+(cd "$app_dir" && LZC_TEST_RUNNER_ROOT="$runner_root" node node_modules/vitest/vitest.mjs run tests/retirement-worker.test.ts)

@@ -63,7 +63,7 @@ jobs:
           cache-dependency-path: landing-zone-configurator/tools/hcl-adapter/go.sum
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '24.21.0'
+          node-version: '24.23.0'
       - name: Build shared model for native HCL round-trip tests
         working-directory: landing-zone-configurator/app
         run: |
@@ -99,6 +99,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # Worker tests use the reviewed retirement adapter commit.
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -201,7 +202,7 @@ jobs:
       - name: Setup Node.js for read-only Apply observer tests
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '24.21.0'
+          node-version: '24.23.0'
       - name: Setup OpenTofu
         uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
         with:

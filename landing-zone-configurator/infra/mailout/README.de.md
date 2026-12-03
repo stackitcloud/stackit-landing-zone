@@ -12,7 +12,7 @@ automatisch. Für Produktion die geprüfte Umgebung ausdrücklich auswählen; St
 
 ## Einrichten und anbinden
 
-Node 24.21.0 und die offizielle STACKIT CLI verwenden. Der Betreiber-Key benötigt
+Node 24.23.0 und die offizielle STACKIT CLI verwenden. Der Betreiber-Key benötigt
 MailOut-Zugriff im gewählten Projekt und DNS-Zugriff auf die vorhandene Elternzone. Schlüssel
 nicht versionieren. Die App-Route bleibt unverändert; verwaltet werden ausschließlich
 SPF, DMARC, DKIM und Return-Path der Absenderdomain. MailOut prüft die Einträge
