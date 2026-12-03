@@ -15,3 +15,5 @@ Run `tofu init -lockfile=readonly -backend-config=PRIVATE_BACKEND_FILE`, then `t
 ## Test access
 
 Pin the server's SSH host key. Open a noninteractive SSH connection to `inbox-reader@mx.auth-test.dev.landing-zone.runs.onstackit.cloud` with the reader key and strict host-key checking. Send one line on stdin per connection. `LIST` returns JSON with message IDs and receive times. `GET <id>` returns one RFC 5322 message. Keep message bodies, authentication codes and sessions in the protected test process and out of logs, traces and screenshots. Limit the test identity's permissions to the intended Dev scope.
+
+The separate `lzc-dev-e2e-secrets` instance stores the Dev test identity. Only the operator host is allowlisted. Keep the sensitive OpenTofu output `test_identity_store` inside the provisioning process.
