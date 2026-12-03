@@ -15,8 +15,8 @@ import {
 import { join, resolve } from "node:path";
 import {
   applicationExecutionProfile,
-  platformRunnerSourceSchema,
   platformProviderLock,
+  platformRunnerSourceSchema,
   retirementPlanFailureCodeSchema,
 } from "@lzc/contracts";
 import {

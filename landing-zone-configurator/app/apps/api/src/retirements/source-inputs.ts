@@ -1,4 +1,8 @@
-import { applicationExecutionProfiles } from "@lzc/contracts";
+import {
+  applicationExecutionProfiles,
+  platformProviderLock,
+  platformUpgradeAcceleratorCommit,
+} from "@lzc/contracts";
 import {
   type RetirementNativePhase,
   retirementAdapterCommit,
@@ -11,10 +15,6 @@ import {
 } from "@lzc/domain";
 import { z } from "zod";
 import { CredentialError } from "../credentials/profiles.js";
-import {
-  platformProviderLock,
-  platformUpgradeAcceleratorCommit,
-} from "@lzc/contracts";
 
 // The previous platform root has identical resources and variables. A fresh
 // retirement plan can use its reviewed provider update under a new approval.

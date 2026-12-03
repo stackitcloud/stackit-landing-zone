@@ -168,9 +168,9 @@ export {
   applicationRunnerSourceSchema,
   InvalidPlan,
   platformFirewallImage,
+  platformProviderLock,
   platformRunnerSourceSchema,
   platformUpgradeAcceleratorCommit,
-  platformProviderLock,
   summarizePlan,
 } from "./plan.js";
 export type { PlanOutput } from "./plan-output.js";

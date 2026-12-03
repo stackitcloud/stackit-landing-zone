@@ -24,8 +24,8 @@ import {
   applicationExecutionCurrentRevision,
   applicationExecutionProfiles,
   platformFirewallImage,
-  platformRunnerSourceSchema,
   platformProviderLock,
+  platformRunnerSourceSchema,
 } from "@lzc/contracts";
 import { applicationSourcePayloadSha256 } from "@lzc/contracts/recovery";
 import {

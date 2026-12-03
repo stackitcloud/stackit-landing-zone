@@ -1,4 +1,3 @@
-import { platformProviderLock } from "@lzc/contracts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { EventEmitter, once } from "node:events";
 import { isIP } from "node:net";
@@ -6,6 +5,7 @@ import {
   planResultSchema,
   planStageSchema,
   platformApplySchema,
+  platformProviderLock,
   platformUpgradeAcceleratorCommit,
   runnerArtifactSchema,
 } from "@lzc/contracts";
