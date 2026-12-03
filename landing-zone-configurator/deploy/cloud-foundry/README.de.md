@@ -34,6 +34,8 @@ Jede App nutzt eine eigene Instanz des STACKIT App AutoScaler im Anwendungs-Spac
 
 **Erste Bereitstellung.** Einen vollständigen Lauf mit `ui_only=false` starten. Die Pipeline bereitet die API vor, führt Migrationen aus und prüft den Runner. Vor dem Wechsel der Hauptroute prüft sie die UI und ordnet die Pfade für die Anmeldung und die API dem Backend zu. Bei einem Fehler geben `cf routes`, der Status beider Apps und ihre Autoscaler-Bindungen Auskunft. Ein erneuter vollständiger Lauf setzt einen teilweise abgeschlossenen Wechsel fort.
 
+Bei weiteren vollständigen Releases bereitet Cloud Foundry geänderte UI- und API-Pakete parallel zu Migrationen und Runner vor. Schlägt eine dieser Prüfungen fehl, startet die Aktivierung nicht. Zuerst wird die API aktiviert, danach wechselt die UI rollierend auf das vorbereitete Paket. Ein identisches UI-Paket benötigt kein Staging.
+
 **Weitere Releases.** Für reine Browseränderungen `ui_only=true` wählen. Die Pipeline vergleicht den Release mit der letzten erfolgreich ausgerollten API-Revision. Zulässig sind Änderungen unter `app/apps/web/src/` sowie an den Release Notes. Artefaktprüfung und Freigabe der Umgebung gelten auch für die UI. API, Migrationen und Runner werden dabei nicht neu bereitgestellt. Ein vollständiger Lauf kann ein identisches, bereits laufendes UI-Paket übernehmen. Für einen Rollback einen früheren kompatiblen Release mit getrennter UI und API über den vollständigen Workflow ausrollen. Die Rückkehr zur alten Architektur erfordert, zuerst den Monolithen wiederherzustellen und danach die Hauptroute zurückzuschalten und von der UI zu entfernen.
 
 ## Manueller Entwicklungsrelease in GitHub

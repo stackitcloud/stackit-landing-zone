@@ -524,7 +524,9 @@ jobs:
         id: stage_runner
         run: |
           rm -f "$LZC_PRIVATE/app-stage.json"
-          node infra/ci/run-parallel.mjs runner 'bash infra/ci/stage-release-runner.sh' migration 'bash infra/ci/stage-release-migration.sh' application 'bash infra/ci/stage-release-application.sh'
+          lanes=()
+          if [ -f infra/ci/finish-staged-ui.sh ]; then lanes+=(ui 'node infra/ci/deploy-components.mjs stage-ui'); fi
+          node infra/ci/run-parallel.mjs runner 'bash infra/ci/stage-release-runner.sh' migration 'bash infra/ci/stage-release-migration.sh' application 'bash infra/ci/stage-release-application.sh' "${lanes[@]}"
       - name: Runner staging failure diagnostics
         if: failure() && steps.stage_runner.outcome == 'failure'
         run: |
@@ -554,11 +556,14 @@ jobs:
           cf logs landing-zone-configurator --recent | awk '/\[STG\/[0-9]+\]/ { print }'
       - name: Publish UI after successful staging lanes
         if: steps.lifecycle.outputs.parallel == 'true' && !inputs.ui_only
-        run: if [ -f infra/ci/deploy-components.mjs ]; then node infra/ci/deploy-components.mjs all; fi
+        run: if [ ! -f "$LZC_PRIVATE/ui-after-api" ] && [ -f infra/ci/deploy-components.mjs ]; then node infra/ci/deploy-components.mjs all; fi
       - name: Activate application after migration and runner validation
         if: steps.lifecycle.outputs.parallel == 'true' && !inputs.ui_only
         id: push
         run: node infra/ci/activate-release.mjs
+      - name: Activate prepared UI after the API is ready
+        if: steps.push.outcome == 'success'
+        run: if [ -f "$LZC_PRIVATE/ui-after-api" ]; then bash infra/ci/finish-staged-ui.sh; fi
       - name: Verify that the sequential rollback target still uses the original topology
         if: steps.lifecycle.outputs.parallel != 'true'
         run: |

@@ -30,6 +30,8 @@ Each app binds its own STACKIT App AutoScaler instance in the application space.
 
 **First deployment.** Run a full release with `ui_only=false`. The workflow stages the API, runs migrations and qualifies the Runner before switching the public UI route. It checks UI readiness and maps the authentication and API routes before detaching the root from the original application. Inspect `cf routes`, both applications and the two autoscaler bindings if a step fails. A full rerun reconciles a partial switch.
 
+On subsequent full releases, Cloud Foundry stages changed UI and API packages in parallel with migrations and Runner preparation. A failed lane prevents activation. The API is activated first, followed by a rolling switch to the prepared UI droplet. An identical UI package skips staging.
+
 **Subsequent deployments.** For browser changes, select `ui_only=true`. The workflow compares the release with the last successfully deployed API revision. Only changes under `app/apps/web/src/` and release notes qualify. The selected UI release uses the usual artifact verification and environment approval. The API, migrations and Runner keep running. A full release reuses an identical running UI package. To roll back, promote a previous compatible split release through the full workflow. Returning to a pre-split architecture requires restoring the monolith before moving its root route back and removing the UI mapping.
 
 ## Manual development release in GitHub

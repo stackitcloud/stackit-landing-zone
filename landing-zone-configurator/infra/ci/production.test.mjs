@@ -83,7 +83,7 @@ test("production consumes published stable source-bound releases and never Dev e
   assert.throws(()=>verifyReleaseManifest(directory,source));
  }finally{rmSync(directory,{recursive:true,force:true});}
 });
-test("production rolling activation keeps existing replicas running and rejects unsuccessful deployments",()=>{
+for (const stage of ["lzc-dev","lzc-prod"]) test(stage+" rolling activation keeps existing replicas running and rejects unsuccessful deployments",()=>{
  const directory=mkdtempSync(join(tmpdir(),"lzc-prod-rolling-"));
  try{
   writeFileSync(join(directory,"app-stage.json"),JSON.stringify({app:id,package:id,build:id,droplet:id}));
@@ -98,7 +98,7 @@ test("production rolling activation keeps existing replicas running and rejects 
     [`/v3/processes/${id}/stats`]:{resources:[{state:"RUNNING"},{state:"RUNNING"},{state:"RUNNING"}]},
    };
    writeFileSync(join(directory,"cf"),`#!/usr/bin/env node\nconst fs=require('node:fs'),args=process.argv.slice(2);fs.appendFileSync(${JSON.stringify(join(directory,"calls"))},JSON.stringify(args)+'\\n');if(args[0]==='curl')console.log(JSON.stringify(${JSON.stringify(replies)}[args[1]]));\n`,{mode:0o700});
-   const result=spawnSync(process.execPath,[new URL("./activate-release.mjs",import.meta.url).pathname],{env:{...process.env,PATH:`${directory}:${process.env.PATH}`,LZC_ENVIRONMENT:"lzc-prod",LZC_PRIVATE:directory,LZC_CF_SPACE_ID:id},encoding:"utf8"});
+   const result=spawnSync(process.execPath,[new URL("./activate-release.mjs",import.meta.url).pathname],{env:{...process.env,PATH:`${directory}:${process.env.PATH}`,LZC_ENVIRONMENT:stage,LZC_PRIVATE:directory,LZC_CF_SPACE_ID:id},encoding:"utf8"});
    assert.equal(result.status===0,reason==="DEPLOYED",result.stderr);
   }
   const calls=readFileSync(join(directory,"calls"),"utf8").trim().split("\n").map(JSON.parse);
