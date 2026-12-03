@@ -24,3 +24,13 @@ updates:
       github-actions:
         patterns:
           - "*"
+
+  - package-ecosystem: "npm"
+    directory: "/landing-zone-configurator/app"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "gomod"
+    directory: "/landing-zone-configurator/tools/hcl-adapter"
+    schedule:
+      interval: "weekly"

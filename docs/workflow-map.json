@@ -16,10 +16,11 @@
             "tflint",
             "validate",
             "test",
+            "dependency-review",
             "workflow-docs"
           ],
-          "en": "Scope • format • lint\nNative / firewall tests\nWorkflow map freshness",
-          "de": "Umfang • Format • Lint\nNative / Firewall-Tests\nAktualität der Grafik",
+          "en": "Scope • format • lint\nDependencies / native tests\nWorkflow map freshness",
+          "de": "Umfang • Format • Lint\nAbhängigkeiten / native Tests\nAktualität der Grafik",
           "conditional": false
         }
       }
@@ -273,11 +274,12 @@
       "phases": {
         "checks": {
           "jobs": [
+            "scan",
             "source",
             "publish"
           ],
-          "en": "Verify source / assets\nStable release + attestations",
-          "de": "Quellstand / Assets prüfen\nStabiles Release + Nachweise",
+          "en": "Scan packages / verify source\nStable release + attestations",
+          "de": "Pakete scannen / Quelle prüfen\nStabiles Release + Nachweise",
           "conditional": false
         },
         "publish": {
