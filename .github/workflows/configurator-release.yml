@@ -395,6 +395,7 @@ jobs:
         run: node infra/ci/prepare-release.mjs application
         env:
           LZC_RELEASE_REVISION: ${{ steps.source.outputs.release_revision }}
+          LZC_WORKLOAD_PUBLIC_JWKS: ${{ vars.LZC_WORKLOAD_PUBLIC_JWKS }}
           LZC_AUTH_ENABLED: ${{ vars.LZC_AUTH_ENABLED }}
           LZC_ASSISTANT_ENABLED: ${{ vars.LZC_ASSISTANT_ENABLED }}
           LZC_STACKIT_DEVICE_ENABLED: ${{ vars.LZC_STACKIT_DEVICE_ENABLED }}

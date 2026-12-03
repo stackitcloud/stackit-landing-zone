@@ -24,6 +24,7 @@ import { Configurations } from "./configurations/service.js";
 import { PostgresCloudCatalogues } from "./credentials/catalogues.js";
 import { PostgresCredentialProfiles } from "./credentials/profiles.js";
 import { VaultCredentialSecrets } from "./credentials/secrets.js";
+import { workloadDiscovery } from "./credentials/workload-discovery.js";
 import { Backends } from "./deployments/backends.js";
 import { Preparations } from "./deployments/preparations.js";
 import { Repositories } from "./github/repositories.js";
@@ -392,6 +393,14 @@ const delivery =
       )
     : undefined;
 const app = buildApp({
+  ...(process.env.LZC_WORKLOAD_PUBLIC_JWKS
+    ? {
+        workloadDiscovery: workloadDiscovery(
+          process.env.LZC_PUBLIC_ORIGIN ?? "",
+          process.env.LZC_WORKLOAD_PUBLIC_JWKS,
+        ),
+      }
+    : {}),
   ...(pool &&
   artifactCrypto &&
   backends &&
