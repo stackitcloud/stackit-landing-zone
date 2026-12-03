@@ -42,15 +42,17 @@ env:
   LZC_RELEASE_TAG: ${{ inputs.version || github.event.release.tag_name }}
 
 jobs:
-  publish:
+  scan:
     if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && github.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
-      contents: write
+      contents: read
       actions: read
-      id-token: write
-      attestations: write
+    outputs:
+      sha256: ${{ steps.inventory.outputs.sha256 }}
+      revision: ${{ steps.source.outputs.release_revision }}
+      artifact_id: ${{ steps.source.outputs.artifact_id }}
     defaults:
       run:
         working-directory: landing-zone-configurator
@@ -81,10 +83,60 @@ jobs:
           github-token: ${{ github.token }}
           merge-multiple: true
           path: landing-zone-configurator/.local
+      - name: Scan immutable release and produce package inventory
+        id: inventory
+        run: |
+          cd .local
+          sha256sum --check configurator-release.sha256
+          bash ../infra/ci/scan-release.sh configurator-release.tar.gz inventory.json
+          echo "sha256=$(sha256sum configurator-release.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-security-inventory
+          path: landing-zone-configurator/.local/inventory.json
+          include-hidden-files: true
+          if-no-files-found: error
+  publish:
+    needs: scan
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        working-directory: landing-zone-configurator
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LZC_RELEASE_MODE: ${{ inputs.release_mode }}
+      LZC_RELEASE_RUN_ID: ${{ inputs.release_run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.21.0'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.scan.outputs.artifact_id }}
+          run-id: ${{ inputs.release_run_id }}
+          github-token: ${{ github.token }}
+          merge-multiple: true
+          path: landing-zone-configurator/.local
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-security-inventory
+          path: landing-zone-configurator/.local
       - name: Verify and bind release assets
         env:
-          LZC_RELEASE_REVISION: ${{ steps.source.outputs.release_revision }}
+          SCANNED_SHA256: ${{ needs.scan.outputs.sha256 }}
+          LZC_RELEASE_REVISION: ${{ needs.scan.outputs.revision }}
         run: |
+          echo "$SCANNED_SHA256  .local/configurator-release.tar.gz" | sha256sum --check
           (cd .local && sha256sum --check configurator-release.sha256)
           tar -xzf .local/configurator-release.tar.gz -C .local
           node infra/ci/production-release.mjs metadata
@@ -95,12 +147,13 @@ jobs:
           subject-path: |
             landing-zone-configurator/.local/configurator-release.tar.gz
             landing-zone-configurator/.local/production-release.json
+            landing-zone-configurator/.local/inventory.json
       - name: Publish versioned release with concise notes
         env:
-          REVISION: ${{ steps.source.outputs.release_revision }}
+          REVISION: ${{ needs.scan.outputs.revision }}
         run: |
           node infra/ci/release-notes.mjs > "$RUNNER_TEMP/release-notes.md"
-          gh release create "$LZC_RELEASE_TAG" .local/configurator-release.tar.gz .local/configurator-release.sha256 .local/production-release.json --target "$REVISION" --title "$LZC_RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
+          gh release create "$LZC_RELEASE_TAG" .local/configurator-release.tar.gz .local/configurator-release.sha256 .local/production-release.json .local/inventory.json --target "$REVISION" --title "$LZC_RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
 
   source:
     needs: publish
