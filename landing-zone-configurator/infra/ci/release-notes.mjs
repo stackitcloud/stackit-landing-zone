@@ -1,6 +1,14 @@
 const tag=process.env.LZC_RELEASE_TAG;
 if(!/^v(?:[2-9]|[1-9][0-9]+)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(tag??""))throw new Error("Expected a stable product release tag");
 const notes={
+ "v2.5.0": {
+  introduction:"Application Landing Zone budgets and lifetimes, a new project overview, and independently scalable UI and API.",
+  changes:[
+   "Set budget and lifetime limits in templates, show them before ordering, and request extensions. Templates can notify owners or retire an expired project.",
+   "Find deployed projects in My Landing Zones and open the STACKIT Portal directly from the project or order.",
+   "Scale UI and API independently with Cloud Foundry App AutoScaler. Full releases can stage both packages in parallel, and compatible UI changes can be promoted separately.",
+  ],
+ },
  "v2.4.0": {
   introduction:"Optional automatic retirement after a reviewed overall approval.",
   changes:[
