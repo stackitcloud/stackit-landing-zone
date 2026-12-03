@@ -11,6 +11,8 @@ The Configurator can deploy, modify and retire resources using customer credenti
 | API → runner | The preparation binds a configuration revision and credential version. The runner receives job inputs for its authorized operation. The release suite tests the Plan/Apply broker, migrations and tenant isolation. See [deployment credentials](deployment-credentials.md) and [plan execution](plan-execution.md). |
 | Source → production | GitHub verifies the archive's provenance and source revision before deployment. Production uses a protected environment. See [release workflow](../../.github/workflows/configurator-production.yml). |
 
+The [broker tests](../app/tests/platform-plan.test.ts) exercise expired grants and concurrent requests for the same job credentials. The [credential profile tests](../app/tests/credentials.test.ts) cover encrypted storage, ownership and deletion of local profiles.
+
 ## What gets checked
 
 - Secret scanning and push protection cover supported credential patterns. CodeQL analyzes supported source languages. Maintainers review alerts in the repository Security tab.

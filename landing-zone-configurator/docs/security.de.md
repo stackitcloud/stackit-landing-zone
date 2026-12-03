@@ -11,6 +11,8 @@ Der Configurator kann mit Kundenzugängen Ressourcen anlegen, ändern und zurüc
 | API → Runner | Die Vorbereitung bindet Konfigurationsrevision und Zugangsversion. Der Runner erhält Eingaben für seinen autorisierten Auftrag. Die Release-Tests prüfen die Vermittlung von Plan und Apply, Datenbankmigrationen und Mandantentrennung. Siehe [Deployment-Zugänge](deployment-credentials.de.md) und [Plan-Ausführung](plan-execution.de.md). |
 | Quellcode → Produktion | GitHub prüft vor dem Deployment die Herkunft des Archivs und die Quellrevision. Die Produktion nutzt ein geschütztes Environment. Siehe [Release-Workflow](../../.github/workflows/configurator-production.yml). |
 
+Die [Broker-Tests](../app/tests/platform-plan.test.ts) prüfen unter anderem abgelaufene Zugriffsfreigaben und konkurrierende Anfragen nach Zugangsdaten für denselben Auftrag. Die [Profiltests](../app/tests/credentials.test.ts) prüfen die verschlüsselte Speicherung, die Eigentümerbindung und das Entfernen lokaler Profile.
+
 ## Was geprüft wird
 
 - Secret Scanning und Push Protection erkennen unterstützte Zugangsdatenmuster. CodeQL analysiert die unterstützten Quellsprachen. Maintainer prüfen Meldungen im Bereich „Security“ des Repositorys.
