@@ -1,6 +1,6 @@
 import fastifyStatic from "@fastify/static";
 import type { HealthResponse } from "@lzc/contracts";
-import { catalogue } from "@lzc/domain";
+import { catalogue, webRoutes } from "@lzc/domain";
 import Fastify, { LogController } from "fastify";
 import {
   type ApplicationRunnerServices,
@@ -332,28 +332,7 @@ export function buildApp(
   if (options.webRoot) {
     // Explicit SPA routes only: API/auth errors and missing assets must remain errors.
     for (const path of [
-      "/workspaces",
-      "/templates",
-      "/repositories",
-      "/configurations",
-      "/credentials",
-      "/deployments",
-      "/deployments/preparation",
-      "/deployments/plan",
-      "/deployments/apply",
-      "/deployments/history",
-      "/deployments/retire",
-      "/organisation",
-      "/notifications",
-      "/applications",
-      "/configurations/edit",
-      "/configurations/edit/basics",
-      "/configurations/edit/projects",
-      "/configurations/edit/folders",
-      "/configurations/edit/network",
-      "/configurations/edit/platform",
-      "/configurations/edit/operations",
-      "/configurations/edit/review",
+      ...webRoutes,
       ...catalogue.templates.map((template) => `/templates/${template.id}`),
     ]) {
       app.get(path, async (_request, reply) =>

@@ -1,3 +1,4 @@
+import { scalingBounds } from "./autoscaling.mjs";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -21,7 +22,8 @@ if (app.name !== "landing-zone-configurator" || app.relationships.space.data.gui
     droplet.state !== "STAGED" || droplet.relationships.app.data.guid !== receipt.app)
   throw new Error("Staged application no longer matches the verified release");
 cf(["apply-manifest", "-f", "deploy/cloud-foundry/manifest.yml", "--vars-file", join(process.env.LZC_PRIVATE, "app-vars.json"), "--redact-env"]);
-if (process.env.LZC_ENVIRONMENT === "lzc-prod" && app.state === "STARTED") {
+const bounds = scalingBounds("api");
+if (bounds.min >= 2 && app.state === "STARTED") {
   const deployment = cf(["curl", "/v3/deployments", "-X", "POST", "-d", JSON.stringify({
     relationships: {app: {data: {guid: receipt.app}}}, droplet: {guid: receipt.droplet}, strategy: "rolling", options: {max_in_flight: 1},
   })], true);
@@ -42,8 +44,9 @@ if (process.env.LZC_ENVIRONMENT === "lzc-prod" && app.state === "STARTED") {
   cf(["set-droplet", "landing-zone-configurator", receipt.droplet]);
   cf(["start", "landing-zone-configurator"]);
 }
-if (process.env.LZC_ENVIRONMENT === "lzc-prod") {
+if (bounds.min >= 2) {
   await waitForProductionReplicas({
+    ...bounds,
     readProcesses: () => cf(["curl", `/v3/apps/${receipt.app}/processes`], true),
     readStats: guid => cf(["curl", `/v3/processes/${guid}/stats`], true),
   });

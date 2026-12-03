@@ -163,5 +163,5 @@ if (args[0] === 'curl') console.log(JSON.stringify(${JSON.stringify(replies)}[ar
   assert.ok(blocks.length >= 8);
   for (const block of blocks) assert.match(block.split("\n      - name:")[0], /if: steps.lifecycle.outputs.parallel != 'true'/);
   assert.match(workflow, /steps.legacy_push.outcome == 'success'/);
-  assert.match(workflow, /if: steps.lifecycle.outputs.parallel == 'true'\n        id: stage_runner/);
+  assert.match(workflow, /if: steps.lifecycle.outputs.parallel == 'true' && !inputs.ui_only\n        id: stage_runner/);
  });

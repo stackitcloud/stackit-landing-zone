@@ -51,6 +51,8 @@ when that call appears in the pre-check phase of **Publish Release**.
 
 Each Configurator validation triggered by a push to main starts a build-only release in parallel when release CI is enabled. Packaging overlaps validation. Publishing the artifact requires successful validation of the same commit, including both browser jobs. To deploy, start **Configurator Release** with its **release_run_id** (the build-only release run ID), **release_mode=skip**, **build_only=false** and your Dev runner pool size. Leave **main_validation_run** and **push_base** empty for manual runs.
 
+After the first full rollout, use `ui_only=true` to promote compatible browser changes independently. Each environment configures separate UI and API scaling limits. [Operations guide](../landing-zone-configurator/deploy/cloud-foundry/README.md#ui-and-api-on-cloud-foundry)
+
 For changes confined to web UI sources, the automatic release build reuses the successful application, database, catalogue and native test jobs from the same main validation. It still builds the complete package, tests the packaged runner and deploys the frontend and API together. Mixed changes and unavailable comparison history use the full build.
 
 Use **Configurator Release** on **main**. Choose **release_mode=skip** (default)

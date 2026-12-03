@@ -1,0 +1,13 @@
+---
+applications:
+  - name: landing-zone-configurator-ui
+    memory: 128M
+    disk_quota: 256M
+    stack: cflinuxfs4
+    buildpacks: [binary_buildpack]
+    command: ./runtime/bin/node server.mjs
+    health-check-type: http
+    health-check-http-endpoint: /ui-healthz
+    routes:
+      - route: ((LZC_APP_ROUTE))/ui-healthz
+    services: [lzc-ui-autoscaler]
