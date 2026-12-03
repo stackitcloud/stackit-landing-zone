@@ -41,7 +41,7 @@ Die Plattform verwaltet getrennte Model-Serving-Token für die Anwendung und die
 
 ## Lokal validieren, ohne Cloud-Zugriff
 
-Benötigt werden OpenTofu 1.12.6 und Node.js 24.21.0 für die reine Umgebungs-Vorbereitung. Aus `landing-zone-configurator/`, beispielhaft für `platform`:
+Benötigt werden OpenTofu 1.12.6 und Node.js 24.23.0 für die reine Umgebungs-Vorbereitung. Aus `landing-zone-configurator/`, beispielhaft für `platform`:
 
 ```sh
 node infra/prepare-local.mjs platform --validation

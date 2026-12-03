@@ -60,7 +60,7 @@ STACKIT-Projekt-Service-Account und CF-Runtime-Service-Account sind unterschiedl
 
 ## Lokale Entwicklungsprüfung
 
-- [x] Reproduzierbare Installation mit Node.js 24.21.0, npm 11.19.0 und `npm ci`.
+- [x] Reproduzierbare Installation mit Node.js 24.23.0, npm 11.19.0 und `npm ci`.
 - [x] Biome-Lint/Format und strikte TypeScript-Prüfung einschließlich Testcode.
 - [x] Produktionsbuild von API, gemeinsamen Paketen und React-Oberfläche.
 - [x] Fünf Tests: Tenant-Grenze, Rollenabgrenzung, ungültige Identitäten, Health-Vertrag, abgewiesene gefälschte Login-Header.

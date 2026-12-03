@@ -41,7 +41,7 @@ The [bootstrap workflow](../../.github/workflows/configurator-bootstrap.yml), [p
 
 ## Validate locally without cloud access
 
-OpenTofu 1.12.6 and Node.js 24.21.0 are required for environment preparation only. From `landing-zone-configurator/`, using `platform` as an example:
+OpenTofu 1.12.6 and Node.js 24.23.0 are required for environment preparation only. From `landing-zone-configurator/`, using `platform` as an example:
 
 ```sh
 node infra/prepare-local.mjs platform --validation

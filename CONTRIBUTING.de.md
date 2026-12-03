@@ -85,7 +85,7 @@ sichtbares UI-Feld. Lesen Sie zuerst die
 8. **Dokumentation:** Aktualisieren Sie sichtbares Benutzerverhalten, Architektur und Hinweise
    für Mitwirkende. Verlinken Sie Folge-Issues für bewusst gesetzte Grenzen.
 
-Verwenden Sie für die Configurator-Einrichtung Node **24.21.0**, npm **11.19.0** und dessen eigene Lockdatei:
+Verwenden Sie für die Configurator-Einrichtung Node **24.23.0**, npm **11.19.0** und dessen eigene Lockdatei:
 
 ```sh
 cd landing-zone-configurator/app

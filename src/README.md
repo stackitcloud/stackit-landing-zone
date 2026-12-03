@@ -10,11 +10,11 @@ The generated technical reference below documents this root module.
 | Name | Version |
 | ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.11 |
-| <a name="requirement_grafana"></a> [grafana](#requirement\_grafana) | 4.45.2 |
+| <a name="requirement_grafana"></a> [grafana](#requirement\_grafana) | 4.57.0 |
 | <a name="requirement_helm"></a> [helm](#requirement\_helm) | 3.3.0 |
 | <a name="requirement_kubernetes"></a> [kubernetes](#requirement\_kubernetes) | 3.2.1 |
 | <a name="requirement_opnsense"></a> [opnsense](#requirement\_opnsense) | 0.26.0 |
-| <a name="requirement_random"></a> [random](#requirement\_random) | 3.9.0 |
+| <a name="requirement_random"></a> [random](#requirement\_random) | 3.9.1 |
 | <a name="requirement_stackit"></a> [stackit](#requirement\_stackit) | 0.114.0 |
 | <a name="requirement_time"></a> [time](#requirement\_time) | 0.14.1 |
 | <a name="requirement_vault"></a> [vault](#requirement\_vault) | 5.11.0 |

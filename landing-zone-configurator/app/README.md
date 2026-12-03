@@ -4,7 +4,7 @@
 
 <a id="configurator-entwicklung"></a>
 
-TypeScript workspace with React/Vite, Fastify, a domain model and API contracts. Dependencies are pinned exactly, and the npm lockfile is versioned. Prerequisites: Node.js **24.21.0**, npm **11.19.0**. `../mise.toml` and `.node-version` document the runtime independently of the Accelerator.
+TypeScript workspace with React/Vite, Fastify, a domain model and API contracts. Dependencies are pinned exactly, and the npm lockfile is versioned. Prerequisites: Node.js **24.23.0**, npm **11.19.0**. `../mise.toml` and `.node-version` document the runtime independently of the Accelerator.
 
 <a id="installieren-und-prüfen"></a>
 
@@ -32,8 +32,8 @@ provider mocks bypass this validation; no Apply or customer cloud access is used
 If the matching runtime is not yet available locally, the following works without a global installation, for example:
 
 ```sh
-npm exec --yes --package=node@24.21.0 --package=npm@11.19.0 -- npm ci
-npm exec --yes --package=node@24.21.0 --package=npm@11.19.0 -- npm run check
+npm exec --yes --package=node@24.23.0 --package=npm@11.19.0 -- npm ci
+npm exec --yes --package=node@24.23.0 --package=npm@11.19.0 -- npm run check
 ```
 
 <a id="lokal-starten"></a>
@@ -450,7 +450,7 @@ Apply requires its own clearance. The original Accelerator pin is unchanged.
 
 ### Local Plan/Apply execution
 
-With Node 24.21.0, npm 11.19.0 and checksum-verified OpenTofu 1.12.6 in `PATH`:
+With Node 24.23.0, npm 11.19.0 and checksum-verified OpenTofu 1.12.6 in `PATH`:
 
 ```sh
 npm run build

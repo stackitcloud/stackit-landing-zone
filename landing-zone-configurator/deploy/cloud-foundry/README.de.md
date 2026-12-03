@@ -5,7 +5,7 @@
 [English](README.md) | [Deutsch](README.de.md)
 
 `.github/workflows/configurator-release.yml` baut und testet die Anwendung,
-paketiert Produktionsabhängigkeiten und die per Prüfsumme gepinnte Node-24.21.0-Linux-Runtime
+paketiert Produktionsabhängigkeiten und die per Prüfsumme gepinnte Node-24.23.0-Linux-Runtime
 und deployt dasselbe Archiv mit expliziten `cf`-CLI-Befehlen. Das CF-Node-Buildpack
 bietet derzeit eine ältere Node-Version an; deshalb verwenden Anwendung und Runner das
 finale Binary-/Image-Buildpack des Repositorys, gepinnt auf den exakt freigegebenen Release-

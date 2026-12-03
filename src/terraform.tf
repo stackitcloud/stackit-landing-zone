@@ -20,7 +20,7 @@ terraform {
     }
     random = {
       source  = "hashicorp/random"
-      version = "3.9.0"
+      version = "3.9.1"
     }
     vault = {
       source  = "hashicorp/vault"
@@ -28,7 +28,7 @@ terraform {
     }
     grafana = {
       source  = "grafana/grafana"
-      version = "4.45.2"
+      version = "4.57.0"
     }
     opnsense = {
       source  = "browningluke/opnsense"
