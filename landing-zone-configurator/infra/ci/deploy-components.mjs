@@ -98,7 +98,7 @@ export async function deployComponents(
     cf("set-label", "app", api, "lzc-api-revision=" + revision);
     return;
   }
-  if (!["prepare", "all", "ui"].includes(mode))
+  if (!["prepare", "all", "ui", "stage-ui", "ready"].includes(mode))
     throw new Error("Unknown component selection");
   if (mode === "ui") {
     const backendRoutes = backend ? routes(backend.guid) : [];
@@ -200,11 +200,63 @@ export async function deployComponents(
   }
   if (mode === "ui") provision("ui");
   const digest = uiDigest(directory);
+  if (mode === "stage-ui") {
+    // Bootstrap still needs the old API to serve the root until its first UI is live.
+    if (
+      !backend ||
+      !frontend ||
+      !routes(frontend.guid).includes(stage.route) ||
+      routes(backend.guid).includes(stage.route) ||
+      frontend.state !== "STARTED"
+    )
+      return;
+    if (frontend.metadata.annotations?.[marker] !== digest) {
+      cf("create-package", ui, "-p", directory);
+      const [pkg] = query(
+        `/v3/packages?app_guids=${frontend.guid}&order_by=-created_at&per_page=1`,
+      ).resources;
+      if (
+        !pkg ||
+        pkg.state !== "READY" ||
+        pkg.relationships.app.data.guid !== frontend.guid ||
+        !uuid.test(pkg.guid)
+      )
+        throw new Error("Missing ready UI package");
+      cf("stage-package", ui, "--package-guid", pkg.guid);
+      const build = query(
+        `/v3/builds?app_guids=${frontend.guid}&order_by=-created_at&per_page=1`,
+      ).resources[0];
+      if (
+        build?.state !== "STAGED" ||
+        build.package.guid !== pkg.guid ||
+        !uuid.test(build.droplet.guid)
+      )
+        throw new Error("UI build does not match the staged package");
+      writeFileSync(
+        join(env.LZC_PRIVATE, "ui-stage.json"),
+        JSON.stringify({
+          app: frontend.guid,
+          package: pkg.guid,
+          build: build.guid,
+          droplet: build.droplet.guid,
+          digest,
+        }),
+      );
+    }
+    writeFileSync(join(env.LZC_PRIVATE, "ui-after-api"), digest);
+    return;
+  }
+  if (
+    mode === "ready" &&
+    digest !== readFileSync(join(env.LZC_PRIVATE, "ui-after-api"), "utf8")
+  )
+    throw new Error("UI package changed after staging");
   const current = frontend ? replicas(frontend.guid) : 0;
   const count = Math.max(bounds.ui.min, Math.min(current, bounds.ui.max));
   if (
-    frontend?.metadata?.annotations?.[marker] !== digest ||
-    frontend.state !== "STARTED"
+    mode !== "ready" &&
+    (frontend?.metadata?.annotations?.[marker] !== digest ||
+      frontend.state !== "STARTED")
   ) {
     cf(
       "push",

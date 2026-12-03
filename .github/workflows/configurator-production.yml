@@ -327,13 +327,19 @@ jobs:
           fi
       - name: Stage runner, migration and application
         if: ${{ !inputs.ui_only }}
-        run: node infra/ci/run-parallel.mjs runner 'bash infra/ci/stage-release-runner.sh' migration 'bash infra/ci/stage-release-migration.sh' application 'bash infra/ci/stage-release-application.sh'
+        run: |
+          lanes=()
+          if [ -f infra/ci/finish-staged-ui.sh ]; then lanes+=(ui 'node infra/ci/deploy-components.mjs stage-ui'); fi
+          node infra/ci/run-parallel.mjs runner 'bash infra/ci/stage-release-runner.sh' migration 'bash infra/ci/stage-release-migration.sh' application 'bash infra/ci/stage-release-application.sh' "${lanes[@]}"
       - name: Publish UI after successful staging lanes
         if: ${{ !inputs.ui_only }}
-        run: if [ -f infra/ci/deploy-components.mjs ]; then node infra/ci/deploy-components.mjs all; fi
+        run: if [ ! -f "$LZC_PRIVATE/ui-after-api" ] && [ -f infra/ci/deploy-components.mjs ]; then node infra/ci/deploy-components.mjs all; fi
       - name: Activate verified droplet with rolling deployment
         if: ${{ !inputs.ui_only }}
         run: node infra/ci/activate-release.mjs
+      - name: Activate prepared UI after the API is ready
+        if: ${{ !inputs.ui_only }}
+        run: if [ -f "$LZC_PRIVATE/ui-after-api" ]; then bash infra/ci/finish-staged-ui.sh; fi
       - name: Check public TLS, authentication and tenant boundary
         run: node infra/ci/check-production-route.mjs
       - name: Verify runtime service and isolated Runner connections

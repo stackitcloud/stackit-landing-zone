@@ -308,3 +308,70 @@ test("wrong CF space or existing broker offering stops before changing it", asyn
     ),
   );
 });
+
+test("full releases stage a changed UI without activating it and reuse the exact package after the API", async (t) => {
+  const f = platform(t, "lzc-dev");
+  await f.run("stage-ui");
+  assert.equal(
+    existsSync(join(f.options.env.LZC_PRIVATE, "ui-after-api")),
+    false,
+  );
+  await f.run("all");
+  f.calls.length = 0;
+  // Simulate the build directory (release receipts are outside the UI package).
+  f.options.env.LZC_PRIVATE = temp(t);
+  await f.run("stage-ui");
+  assert.ok(existsSync(join(f.options.env.LZC_PRIVATE, "ui-after-api")));
+  assert.ok(!f.calls.some((args) => args[0] === "stage-package"));
+  const pkg = "11111111-2222-4333-8444-555555555555";
+  writeFileSync(join(f.options.directory, "public/new.css"), "test");
+  const original = f.options.cf;
+  const calls = [];
+  f.options.cf = (...args) => {
+    calls.push(args);
+    if (["create-package", "stage-package"].includes(args[0])) return;
+    if (args[1]?.startsWith("/v3/packages?"))
+      return JSON.stringify({
+        resources: [
+          {
+            guid: pkg,
+            state: "READY",
+            relationships: { app: { data: { guid: f.ui } } },
+          },
+        ],
+      });
+    if (args[1]?.startsWith("/v3/builds?"))
+      return JSON.stringify({
+        resources: [
+          {
+            guid: pkg,
+            state: "STAGED",
+            package: { guid: pkg },
+            droplet: { guid: pkg },
+          },
+        ],
+      });
+    return original(...args);
+  };
+  await f.run("stage-ui");
+  assert.ok(
+    calls.some((args) => args[0] === "stage-package" && args.at(-1) === pkg),
+  );
+  assert.ok(
+    !calls.some((args) =>
+      ["push", "map-route", "set-droplet", "start", "stop"].includes(args[0]),
+    ),
+  );
+  const receipt = JSON.parse(
+    readFileSync(join(f.options.env.LZC_PRIVATE, "ui-stage.json")),
+  );
+  assert.equal(receipt.droplet, pkg);
+  assert.equal(receipt.app, f.ui);
+  calls.length = 0;
+  await f.run("ready");
+  assert.ok(
+    !calls.some((args) =>
+      ["push", "stage-package", "create-package"].includes(args[0]),
+    ),
+  );
+});
