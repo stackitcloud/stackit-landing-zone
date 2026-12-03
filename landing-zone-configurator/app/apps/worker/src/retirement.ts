@@ -15,6 +15,7 @@ import {
 import { join, resolve } from "node:path";
 import {
   applicationExecutionProfile,
+  platformProviderLock,
   platformRunnerSourceSchema,
   retirementPlanFailureCodeSchema,
 } from "@lzc/contracts";
@@ -188,7 +189,7 @@ export async function runRetirementWorker(
       if (
         metadata.acceleratorCommit !== input.sourceRevision ||
         input.providerLockSha256 !==
-          "a52433c424472d6e618caa3a94579bbcd19b60b759d053cf0d5caf9ac6872888"
+          platformProviderLock(metadata.acceleratorCommit)
       )
         throw Error("retirement_source_unavailable");
       packageSource = join(root, "accelerator");

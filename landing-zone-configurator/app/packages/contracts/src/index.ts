@@ -168,6 +168,7 @@ export {
   applicationRunnerSourceSchema,
   InvalidPlan,
   platformFirewallImage,
+  platformProviderLock,
   platformRunnerSourceSchema,
   platformUpgradeAcceleratorCommit,
   summarizePlan,

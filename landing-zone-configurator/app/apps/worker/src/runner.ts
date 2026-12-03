@@ -26,6 +26,7 @@ import {
   openTofuProgress,
   planResultSchema,
   platformFirewallImage,
+  platformProviderLock,
   platformRunnerSourceSchema,
   type S3RunnerBackend,
   s3BackendConfiguration,
@@ -254,7 +255,7 @@ export async function runWorker(
       : (platformSource?.acceleratorCommit ?? acceleratorCommit);
     const expectedLockHash = applicationJob
       ? applicationProviderLockHash
-      : providerLockHash;
+      : platformProviderLock(expectedCommit);
     if (
       input.id !== options.id ||
       applicationJob !== (broker === "application") ||

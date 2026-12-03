@@ -5,6 +5,7 @@ import {
   planResultSchema,
   planStageSchema,
   platformApplySchema,
+  platformProviderLock,
   platformUpgradeAcceleratorCommit,
   runnerArtifactSchema,
 } from "@lzc/contracts";
@@ -50,12 +51,11 @@ import {
   executionLive,
   manifestBinding,
   type PlatformExecution,
-  providerLockHash,
   sha256,
 } from "./execution.js";
 
 const live = executionLive;
-const lockHash = providerLockHash;
+
 const invalid = (code: string, status = 409) =>
   new CredentialError(status, code);
 export class Plans {
@@ -841,7 +841,7 @@ export class Plans {
         : undefined;
       if (this.execution) await this.checkCurrent(c, session, manifest);
       await c.query(
-        "INSERT INTO lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,mode,state_key,state_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+        "INSERT INTO lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,mode,state_key,state_version,provider_lock_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
         [
           id,
           session.tenantId,
@@ -851,6 +851,7 @@ export class Plans {
           this.execution ? "platform-plan" : "initial-plan-only",
           state?.key ?? null,
           state?.version ?? null,
+          platformProviderLock(manifest.accelerator.commit),
         ],
       );
       await this.issueCredentialGrant(c, session, id, manifest);
@@ -975,7 +976,7 @@ export class Plans {
       );
       if (active.rowCount) throw invalid("plan_already_running");
       await client.query(
-        "INSERT INTO lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,mode,operation,plan_id,artifact_sha256,state_key,state_version) VALUES($1,$2,$3,$4,$5,'platform-apply','apply',$6,$7,$8,$9)",
+        "INSERT INTO lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,mode,operation,plan_id,artifact_sha256,state_key,state_version,provider_lock_sha256) VALUES($1,$2,$3,$4,$5,'platform-apply','apply',$6,$7,$8,$9,$10)",
         [
           id,
           session.tenantId,
@@ -986,6 +987,7 @@ export class Plans {
           request.artifactSha256,
           current.state_key,
           current.state_version,
+          current.provider_lock_sha256,
         ],
       );
       await this.issueCredentialGrant(client, session, id, manifest);
@@ -1173,7 +1175,7 @@ export class Plans {
         ? { assessApplicationDependencies: true }
         : {}),
       acceleratorCommit: manifest.accelerator.commit,
-      lockHash,
+      lockHash: platformProviderLock(manifest.accelerator.commit),
       tfvars,
       tfvarsSha256: manifest.tfvarsSha256,
       ...(initialPlanRequiresFirewallImage(manifest.configuration)

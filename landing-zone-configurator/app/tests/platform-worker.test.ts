@@ -24,6 +24,7 @@ import {
   applicationExecutionCurrentRevision,
   applicationExecutionProfiles,
   platformFirewallImage,
+  platformProviderLock,
   platformRunnerSourceSchema,
 } from "@lzc/contracts";
 import { applicationSourcePayloadSha256 } from "@lzc/contracts/recovery";
@@ -647,7 +648,12 @@ it.runIf(Boolean(process.env.LZC_FIREWALL_IMAGE_PACKAGE))(
         join(packageRoot, "platform-source.json"),
         join(test.root, "platform-source.json"),
       );
+      await copyFile(
+        join(packageRoot, "accelerator/.terraform.lock.hcl"),
+        join(test.root, "accelerator/.terraform.lock.hcl"),
+      );
       test.input.acceleratorCommit = metadata.acceleratorCommit;
+      test.input.lockHash = platformProviderLock(metadata.acceleratorCommit);
       test.input.firewallInfrastructure = true;
       test.input.tfvars =
         'connectivity = { network_area = { ranges = ["10.0.0.0/16"], transfer_network = "10.255.0.0/24" }, firewall = { name = "fixture", flavor = "c1.2", zone = "eu01-1", lan_network_range = "10.0.0.0/24", wan_network_range = "10.0.1.0/24", ha = { backup_zone = "eu01-2" } } }\n';
@@ -1007,7 +1013,6 @@ it.runIf(process.env.LZC_NATIVE_RUNNER_TEST === "true")(
     const {
       runWorker: nativeWorker,
       acceleratorCommit: nativeCommit,
-      providerLockHash: nativeLockHash,
     }: typeof import("../apps/worker/src/runner.js") = await import(
       pathToFileURL(join(root, "apps/worker/dist/runner.js")).href
     );
@@ -1041,7 +1046,7 @@ it.runIf(process.env.LZC_NATIVE_RUNNER_TEST === "true")(
             id: "native-init-test",
             mode: "initial-plan-only",
             acceleratorCommit: nativeSource,
-            lockHash: nativeLockHash,
+            lockHash: platformProviderLock(nativeSource),
             tfvars,
             tfvarsSha256: digest(tfvars),
             key: {},

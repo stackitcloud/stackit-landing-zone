@@ -1,4 +1,8 @@
-import { applicationExecutionProfiles } from "@lzc/contracts";
+import {
+  applicationExecutionProfiles,
+  platformProviderLock,
+  platformUpgradeAcceleratorCommit,
+} from "@lzc/contracts";
 import {
   type RetirementNativePhase,
   retirementAdapterCommit,
@@ -11,7 +15,14 @@ import {
 } from "@lzc/domain";
 import { z } from "zod";
 import { CredentialError } from "../credentials/profiles.js";
-import { providerLockHash } from "../plans/execution.js";
+
+// The previous platform root has identical resources and variables. A fresh
+// retirement plan can use its reviewed provider update under a new approval.
+export function privateRetirementRevision(revision: string) {
+  return revision === "0158273593f9c99ec7bc34b46b85facf3e1f7f21"
+    ? platformUpgradeAcceleratorCommit
+    : revision;
+}
 
 const json = z.record(z.string(), z.json());
 const fail = (code: string) => new CredentialError(409, code);
@@ -62,8 +73,8 @@ export function retirementSourceInputs(
               }
             : {}),
         });
-        revision = manifest.accelerator.commit;
-        lock = providerLockHash;
+        revision = privateRetirementRevision(manifest.accelerator.commit);
+        lock = platformProviderLock(revision);
       } else {
         variables = json.parse(
           Object.fromEntries(

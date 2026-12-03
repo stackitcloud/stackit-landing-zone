@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
-import { planSummarySchema, s3RunnerBackendSchema } from "@lzc/contracts";
+import {
+  planSummarySchema,
+  platformProviderLock,
+  s3RunnerBackendSchema,
+} from "@lzc/contracts";
 import type pg from "pg";
 import type { Session } from "../auth/store.js";
 import { parseServiceAccountKey } from "../credentials/key.js";
@@ -356,7 +360,9 @@ export class PlatformExecution {
       canonicalJson(run.summary) !== canonicalJson(artifact.summary) ||
       artifact.binding_sha256 !== manifestBinding(manifest) ||
       artifact.engine_version !== engineVersion ||
-      artifact.provider_lock_sha256 !== providerLockHash ||
+      artifact.provider_lock_sha256 !== run.provider_lock_sha256 ||
+      artifact.provider_lock_sha256 !==
+        platformProviderLock(manifest.accelerator.commit) ||
       artifact.runner_droplet_id !== run.runner_droplet_id ||
       artifact.state_key !== run.state_key ||
       String(artifact.state_version) !== String(run.state_version) ||
