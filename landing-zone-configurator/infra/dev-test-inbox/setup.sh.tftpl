@@ -1,0 +1,41 @@
+#!/bin/bash
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+# Prevent packages from accepting connections before policy is installed.
+systemctl mask postfix.service
+apt-get update -o Acquire::Retries=3
+apt-get install -y --no-install-recommends postfix ssl-cert cron
+id inbox-mail >/dev/null 2>&1 || useradd --system --create-home --home-dir /var/lib/inbox-mail --shell /usr/sbin/nologin inbox-mail
+home=/var/lib/inbox-mail
+install -d -o inbox-mail -g inbox-mail -m 0700 "$home/Maildir" "$home/Maildir/"{cur,new,tmp}
+postconf -e 'inet_protocols = ipv4' 'inet_interfaces = all' 'myhostname = ${hostname}' \
+  'mydestination =' 'relay_domains =' 'mynetworks = 127.0.0.0/8' \
+  'smtpd_relay_restrictions = reject_unauth_destination' \
+  'smtpd_recipient_restrictions = reject_unlisted_recipient, reject_unauth_destination' \
+  'virtual_mailbox_domains = ${domain}' 'virtual_mailbox_base = /var/lib/inbox-mail' \
+  'virtual_mailbox_maps = hash:/etc/postfix/test-recipients' \
+  "virtual_uid_maps = static:$(id -u inbox-mail)" "virtual_gid_maps = static:$(id -g inbox-mail)" \
+  'recipient_delimiter =' 'message_size_limit = 1048576' 'smtpd_tls_security_level = may' \
+  'smtpd_tls_cert_file = /etc/ssl/certs/ssl-cert-snakeoil.pem' \
+  'smtpd_tls_key_file = /etc/ssl/private/ssl-cert-snakeoil.key'
+echo 'lzc-e2e@${domain} Maildir/' > /etc/postfix/test-recipients
+postmap /etc/postfix/test-recipients
+# Restrict the reader key to listing message IDs or fetching one message.
+install -d -m 0755 /usr/local/lib/lzc-inbox
+install -m 0555 /etc/lzc-inbox-reader.py /usr/local/lib/lzc-inbox/read.py
+cat > /usr/local/bin/read-inbox <<'SH'
+#!/bin/sh
+exec sudo -n -u inbox-mail -- /usr/bin/python3 -I /usr/local/lib/lzc-inbox/read.py
+SH
+chmod 0755 /usr/local/bin/read-inbox
+echo 'inbox-reader ALL=(inbox-mail) NOPASSWD: /usr/bin/python3 -I /usr/local/lib/lzc-inbox/read.py' > /etc/sudoers.d/lzc-inbox-read
+chmod 0440 /etc/sudoers.d/lzc-inbox-read
+visudo -cf /etc/sudoers.d/lzc-inbox-read
+postfix check
+systemctl unmask postfix.service
+systemctl enable --now postfix.service
+cat > /etc/cron.hourly/expire-test-mail <<'SH'
+#!/bin/sh
+find /var/lib/inbox-mail/Maildir/new /var/lib/inbox-mail/Maildir/cur -type f -mmin +60 -delete
+SH
+chmod 0755 /etc/cron.hourly/expire-test-mail

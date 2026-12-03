@@ -22,6 +22,7 @@ Cloud-Ressourcen und ist von diesen gehosteten OpenTofu-Roots getrennt.
 | `backend` | Versionierung des Workload-State-Buckets | Verwaltungs-Bucket |
 | `platform` | CF-Organisation/Manager, PostgreSQL/Datenbank/Migrationsnutzer, Secrets Manager/Provisionierungsnutzer, Artefakt-Bucket und Model-Serving-Token | Workload-Bucket |
 | `runtime` | CF-Space, Organisations-/Space-Rollen, PostgreSQL-/Secrets-Laufzeitbenutzer | Workload-Bucket, eigener Schlüssel |
+| [`dev-test-inbox`](dev-test-inbox/README.de.md) | Separates Empfangspostfach für die Dev-Testidentität | Eigener verschlüsselter State im Dev-Management-Bucket |
 
 Bootstrap, Backend, Plattform und Runtime sind in `lzc-dev/eu01` provisioniert. Die Plattform enthält neun verwaltete Ressourcen; der [Betriebsstand](../docs/platform-readiness.de.md) dokumentiert Abnahme und offene Konnektivitätsarbeiten.
 

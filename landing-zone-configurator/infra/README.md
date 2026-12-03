@@ -22,6 +22,7 @@ and is separate from these hosted OpenTofu roots.
 | `backend` | Workload state bucket versioning | Management bucket |
 | `platform` | CF organization/manager, PostgreSQL/database/migration user, Secrets Manager/provisioning user, artifact bucket and Model Serving token | Workload bucket |
 | `runtime` | CF space, organization/space roles, PostgreSQL/Secrets runtime users | Workload bucket, separate key |
+| [`dev-test-inbox`](dev-test-inbox/README.md) | Dedicated inbound mailbox for the Dev test identity | Dedicated encrypted key in the Dev management bucket |
 
 Bootstrap, backend, platform and runtime are provisioned in `lzc-dev/eu01`. The platform contains nine managed resources; the [operational status](../docs/platform-readiness.md) documents acceptance and outstanding connectivity work.
 
