@@ -56,6 +56,8 @@ Bereinigung aus, auch in der Vorprüfungsphase von **Publish Release**.
 
 Bei jedem Configurator-Prüflauf durch einen Push auf main startet parallel ein Build-Only-Release, sofern die Release-CI aktiviert ist. Die Paketierung läuft während der Prüfung. Das Artefakt wird nach erfolgreicher Prüfung desselben Commits einschließlich beider Browserjobs veröffentlicht. Für den Dev-Rollout **Configurator Release** mit der **release_run_id** des Build-Only-Releases, **release_mode=skip**, **build_only=false** und der gewünschten Dev-Runner-Anzahl starten. **main_validation_run** und **push_base** bei manuellen Läufen leer lassen.
 
+Nach dem ersten vollständigen Rollout aktualisiert `ui_only=true` bei kompatiblen Browseränderungen nur die UI. Die Skalierungsgrenzen für UI und API sind je Umgebung einstellbar. [Betriebsanleitung](../landing-zone-configurator/deploy/cloud-foundry/README.de.md#ui-und-api-auf-cloud-foundry)
+
 Bei reinen Änderungen am UI-Quellcode übernimmt der automatische Release-Build die erfolgreichen Anwendungs-, Datenbank-, Katalog- und nativen Tests der main-Prüfung desselben Commits. Er baut das vollständige Paket und prüft den paketierten Runner. Frontend und API werden weiterhin gemeinsam ausgerollt. Bei gemischten Änderungen oder fehlender Vergleichshistorie läuft der vollständige Build.
 
 **Configurator Release** auf **main** verwenden. **release_mode=skip** (Standard)

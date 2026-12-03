@@ -1,7 +1,6 @@
 ---
 applications:
   - name: landing-zone-configurator
-    instances: ((LZC_APP_INSTANCES))
     memory: 1024M
     disk_quota: 6144M
     stack: cflinuxfs4
@@ -11,11 +10,14 @@ applications:
     health-check-http-endpoint: /healthz
     timeout: 120
     routes:
-      - route: ((LZC_APP_ROUTE))
+      - route: ((LZC_APP_ROUTE))/api
+      - route: ((LZC_APP_ROUTE))/auth
+      - route: ((LZC_APP_ROUTE))/healthz
+    services: [lzc-api-autoscaler]
     env:
       NODE_ENV: production
       HOST: 0.0.0.0
-      LZC_WEB_ROOT: /home/vcap/app/public
+      LZC_WEB_ROOT: ""
       LZC_DATABASE_HOST: ((LZC_DATABASE_HOST))
       LZC_DATABASE_PORT: ((LZC_DATABASE_PORT))
       LZC_DATABASE_NAME: ((LZC_DATABASE_NAME))

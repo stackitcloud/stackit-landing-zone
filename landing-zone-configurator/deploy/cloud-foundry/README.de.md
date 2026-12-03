@@ -17,6 +17,25 @@ plattformseitig gepflegt (`cflinuxfs4`).
 
 <a id="manual-development-release-in-github"></a>
 
+## UI und API auf Cloud Foundry
+
+Der öffentliche Hostname bleibt gleich. Cloud Foundry leitet `/api`, `/auth` und `/healthz` an `landing-zone-configurator`. Die Hauptroute und `/ui-healthz` gehören zu `landing-zone-configurator-ui`. Das UI-Paket enthält den Browser-Build, einen Webserver für statische Dateien und die festgelegte Node-Laufzeit. Nur die API erhält die Einstellungen für Datenbank, Anmeldung, Mail und Runner. Sitzungen, Login-Callbacks und gestreamte Antworten verwenden die bestehende Adresse.
+
+| Variable im Release-Environment | Dev-Standard | Prod-Standard |
+| --- | ---: | ---: |
+| `LZC_UI_MIN_INSTANCES` | 1 | 2 |
+| `LZC_UI_MAX_INSTANCES` | 4 | 6 |
+| `LZC_API_MIN_INSTANCES` | 1 | 3 |
+| `LZC_API_MAX_INSTANCES` | 4 | 6 |
+
+Die vier Werte lassen sich im GitHub-Environment `lzc-dev-release` bzw. `lzc-prod-release` setzen. Ein vollständiger Release-Lauf übernimmt beide Regeln. Minimum und Maximum sind positive ganze Zahlen. Das Maximum muss mindestens dem Minimum entsprechen. Produktion erfordert mindestens zwei Instanzen pro App. Die Quota für Organisation und Space muss beide Maxima sowie eine zusätzliche Instanz beim rollierenden Update abdecken. Der Runner-Pool behält seine eigene Größe.
+
+Jede App nutzt eine eigene Instanz des STACKIT App AutoScaler im Anwendungs-Space. Ab zwei Minuten mit mindestens 70 % CPU-Auslastung kommt eine Instanz hinzu. Nach fünf Minuten unter 25 % entfällt eine Instanz. Ein Release übernimmt eine bereits innerhalb der Grenzen liegende Instanzzahl. Der Deployment-Zugang benötigt Zugriff auf den Serviceplan `autoscaler-free-plan`. [STACKIT App AutoScaler](https://docs.stackit.cloud/products/runtime/cloud-foundry/how-tos/use-the-app-autoscaler/)
+
+**Erste Bereitstellung.** Einen vollständigen Lauf mit `ui_only=false` starten. Die Pipeline bereitet die API vor, führt Migrationen aus und prüft den Runner. Vor dem Wechsel der Hauptroute prüft sie die UI und ordnet die Pfade für die Anmeldung und die API dem Backend zu. Bei einem Fehler geben `cf routes`, der Status beider Apps und ihre Autoscaler-Bindungen Auskunft. Ein erneuter vollständiger Lauf setzt einen teilweise abgeschlossenen Wechsel fort.
+
+**Weitere Releases.** Für reine Browseränderungen `ui_only=true` wählen. Die Pipeline vergleicht den Release mit der letzten erfolgreich ausgerollten API-Revision. Zulässig sind Änderungen unter `app/apps/web/src/` sowie an den Release Notes. Artefaktprüfung und Freigabe der Umgebung gelten auch für die UI. API, Migrationen und Runner werden dabei nicht neu bereitgestellt. Ein vollständiger Lauf kann ein identisches, bereits laufendes UI-Paket übernehmen. Für einen Rollback einen früheren kompatiblen Release mit getrennter UI und API über den vollständigen Workflow ausrollen. Die Rückkehr zur alten Architektur erfordert, zuerst den Monolithen wiederherzustellen und danach die Hauptroute zurückzuschalten und von der UI zu entfernen.
+
 ## Manueller Entwicklungsrelease in GitHub
 
 Kein Push oder Merge deployt den Configurator. Auf der **Actions**-Seite

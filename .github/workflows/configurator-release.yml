@@ -24,6 +24,10 @@ on:
         description: Internal main push base for UI change detection (leave empty for manual runs)
         type: string
         required: false
+      ui_only:
+        description: Deploy only the UI (requires an existing split deployment and compatible API revision)
+        type: boolean
+        default: false
       runner_pool_size:
         description: Ready one-shot Dev runners (0 disables the pool; each reserve uses 1 GiB)
         type: choice
@@ -261,6 +265,10 @@ jobs:
       run:
         working-directory: landing-zone-configurator
     env:
+      LZC_UI_MIN_INSTANCES: ${{ vars.LZC_UI_MIN_INSTANCES }}
+      LZC_UI_MAX_INSTANCES: ${{ vars.LZC_UI_MAX_INSTANCES }}
+      LZC_API_MIN_INSTANCES: ${{ vars.LZC_API_MIN_INSTANCES }}
+      LZC_API_MAX_INSTANCES: ${{ vars.LZC_API_MAX_INSTANCES }}
       CF_STAGING_TIMEOUT: '15'
       CF_STARTUP_TIMEOUT: '5'
     steps:
@@ -284,6 +292,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ steps.source.outputs.release_revision }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Reject a superseded branch revision
         if: inputs.release_run_id == ''
@@ -325,6 +334,9 @@ jobs:
           else
             echo 'parallel=false' >> "$GITHUB_OUTPUT"
           fi
+      - name: Check UI-only compatibility
+        if: inputs.ui_only
+        run: test -f infra/ci/deploy-components.mjs
       - name: Unpack application
         env:
           LZC_RELEASE_REVISION: ${{ steps.source.outputs.release_revision }}
@@ -335,6 +347,11 @@ jobs:
           node infra/ci/release-artifact.mjs verify .local
           (cd .local && sha256sum --check release.sha256)
           mkdir -p .local/release
+          if [ "${{ inputs.ui_only }}" = true ]; then
+            test -f infra/ci/deploy-components.mjs
+            tar -xzf .local/release.tar.gz -C .local/release ./public ./runtime/bin/node ./runtime/LICENSE
+            exit 0
+          fi
           tar -xzf .local/release.tar.gz -C .local/release
           (cd .local && sha256sum --check runner.sha256)
           mkdir -p .local/runner
@@ -352,7 +369,7 @@ jobs:
           LZC_STATE_KEY_PLATFORM: ${{ secrets.LZC_STATE_KEY_PLATFORM }}
           LZC_STATE_KEY_RUNTIME: ${{ secrets.LZC_STATE_KEY_RUNTIME }}
       - name: Prepare compact verified Dev staging inputs
-        if: steps.lifecycle.outputs.parallel == 'true'
+        if: steps.lifecycle.outputs.parallel == 'true' && !inputs.ui_only
         run: |
           transport=deploy/cloud-foundry/provider-transport.mjs
           if [[ -f "$transport" ]]; then
@@ -490,8 +507,20 @@ jobs:
           }
           LZC_RUNTIME_FEATURES
           # END GENERATED RUNTIME FEATURE POLICY
-      - name: Stage runner, migration and application in parallel
+      - name: Prepare independent component packages and autoscaling
         if: steps.lifecycle.outputs.parallel == 'true'
+        env:
+          COMPONENTS: ${{ inputs.ui_only && 'ui' || 'all' }}
+        run: |
+          if [ -f infra/ci/deploy-components.mjs ]; then
+            node infra/ci/package-ui.mjs .local/release .local/ui
+            if [ "$COMPONENTS" = ui ]; then node infra/ci/deploy-components.mjs ui; else node infra/ci/deploy-components.mjs prepare; fi
+            rm -rf -- .local/release/public
+          else
+            cf curl "/v3/apps?space_guids=$LZC_CF_SPACE_ID&names=landing-zone-configurator-ui" | jq -e '.resources == []'
+          fi
+      - name: Stage runner, migration and application in parallel
+        if: steps.lifecycle.outputs.parallel == 'true' && !inputs.ui_only
         id: stage_runner
         run: |
           rm -f "$LZC_PRIVATE/app-stage.json"
@@ -523,10 +552,21 @@ jobs:
             echo "Latest build has no associated droplet; no droplet diagnostics available." >&2
           fi
           cf logs landing-zone-configurator --recent | awk '/\[STG\/[0-9]+\]/ { print }'
+      - name: Publish UI after successful staging lanes
+        if: steps.lifecycle.outputs.parallel == 'true' && !inputs.ui_only
+        run: if [ -f infra/ci/deploy-components.mjs ]; then node infra/ci/deploy-components.mjs all; fi
       - name: Activate application after migration and runner validation
-        if: steps.lifecycle.outputs.parallel == 'true'
+        if: steps.lifecycle.outputs.parallel == 'true' && !inputs.ui_only
         id: push
         run: node infra/ci/activate-release.mjs
+      - name: Verify that the sequential rollback target still uses the original topology
+        if: steps.lifecycle.outputs.parallel != 'true'
+        run: |
+          cf api "$CF_API_URL"
+          cf auth
+          cf target -o lzc-dev -s configurator
+          test "$(cf space configurator --guid)" = "$LZC_CF_SPACE_ID"
+          cf curl "/v3/apps?space_guids=$LZC_CF_SPACE_ID&names=landing-zone-configurator-ui" | jq -e '.resources == []'
       - name: Legacy source — Stage isolated runner template in its own organisation
         if: steps.lifecycle.outputs.parallel != 'true'
         id: legacy_stage_runner
@@ -609,15 +649,18 @@ jobs:
           fi
           cf logs landing-zone-configurator --recent | awk '/\[STG\/[0-9]+\]/ { print }'
       - name: CF network diagnostics
+        if: ${{ !inputs.ui_only }}
         timeout-minutes: 3
         run: cf run-task landing-zone-configurator --command './runtime/bin/node apps/api/dist/check-network.js' --name "network-$GITHUB_RUN_ID" -m 128M -k 4096M --wait
       - name: CF service connection tests
+        if: ${{ !inputs.ui_only }}
         id: connectivity
         timeout-minutes: 5
         run: |
           node infra/ci/verify-mailout-binding.mjs
           cf run-task landing-zone-configurator --command './runtime/bin/node apps/api/dist/check-connections.js' --name "connections-$GITHUB_RUN_ID" -m 128M -k 4096M --wait
       - name: Verify separate runner app, bindings and rejected job ticket
+        if: ${{ !inputs.ui_only }}
         timeout-minutes: 10
         run: |
           cf run-task landing-zone-configurator --command "./runtime/bin/node apps/api/dist/check-plan-runner.js $GITHUB_RUN_ID" --name "runner-$GITHUB_RUN_ID" -m 128M -k 4096M --wait
@@ -655,14 +698,18 @@ jobs:
             done
           fi
       - name: Retire previous suffixed route after canonical checks
+        if: ${{ !inputs.ui_only }}
         run: |
           app_id="$(cf app landing-zone-configurator --guid)"
           legacy_mapped="$(cf curl "/v3/apps/$app_id/routes" | jq -r 'if .pagination.next != null then error("Unexpected application route pagination") else any(.resources[]; .url == "lzc-dev-configurator-7dbff805.apps.01.cf.eu01.stackit.cloud") end')"
           if [ "$legacy_mapped" = true ]; then
             cf unmap-route landing-zone-configurator apps.01.cf.eu01.stackit.cloud --hostname lzc-dev-configurator-7dbff805
           fi
+      - name: Record verified API revision for UI-only promotions
+        if: steps.push.outcome == 'success'
+        run: if [ -f infra/ci/deploy-components.mjs ]; then node infra/ci/deploy-components.mjs record; fi
       - name: Clean up migration application after failure or cancellation
-        if: failure() || cancelled()
+        if: (failure() || cancelled()) && !inputs.ui_only
         run: |
           if [ "${{ steps.lifecycle.outputs.parallel }}" = true ]; then export CF_HOME="$LZC_PRIVATE/cf-migration"; fi
           cf delete landing-zone-configurator-migrate -f

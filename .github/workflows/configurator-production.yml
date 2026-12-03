@@ -3,6 +3,10 @@ name: Configurator Production Release
 on:
   workflow_dispatch:
     inputs:
+      ui_only:
+        description: Promote only compatible UI changes from the published release
+        type: boolean
+        default: false
       publish:
         description: Publish a new release; false redeploys an existing published release
         type: boolean
@@ -147,12 +151,17 @@ jobs:
       LZC_RELEASE_REVISION: ${{ needs.source.outputs.revision }}
       LZC_RELEASE_RUN_ID: ${{ needs.source.outputs.run_id }}
       LZC_RELEASE_MODE: ${{ needs.source.outputs.mode }}
+      LZC_UI_MIN_INSTANCES: ${{ vars.LZC_UI_MIN_INSTANCES }}
+      LZC_UI_MAX_INSTANCES: ${{ vars.LZC_UI_MAX_INSTANCES }}
+      LZC_API_MIN_INSTANCES: ${{ vars.LZC_API_MIN_INSTANCES }}
+      LZC_API_MAX_INSTANCES: ${{ vars.LZC_API_MAX_INSTANCES }}
       CF_STAGING_TIMEOUT: '15'
       CF_STARTUP_TIMEOUT: '5'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ needs.source.outputs.revision }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
@@ -170,6 +179,11 @@ jobs:
           node infra/ci/buildpack-source.mjs
           (cd .local && sha256sum --check release.sha256 && sha256sum --check runner.sha256)
           mkdir -p .local/release .local/runner
+          if [ "${{ inputs.ui_only }}" = true ]; then
+            test -f infra/ci/deploy-components.mjs
+            tar -xzf .local/release.tar.gz -C .local/release ./public ./runtime/bin/node ./runtime/LICENSE
+            exit 0
+          fi
           tar -xzf .local/release.tar.gz -C .local/release
           tar -xzf .local/runner.tar.gz -C .local/runner
           diff -qr .local/release/inspection .local/runner
@@ -299,13 +313,31 @@ jobs:
           }
           LZC_RUNTIME_FEATURES
           # END GENERATED RUNTIME FEATURE POLICY
+      - name: Prepare independent component packages and autoscaling
+        env:
+          COMPONENTS: ${{ inputs.ui_only && 'ui' || 'prepare' }}
+        run: |
+          if [ -f infra/ci/deploy-components.mjs ]; then
+            node infra/ci/package-ui.mjs .local/release .local/ui
+            node infra/ci/deploy-components.mjs "$COMPONENTS"
+            rm -rf -- .local/release/public
+          else
+            test "$COMPONENTS" = prepare
+            cf curl "/v3/apps?space_guids=$LZC_CF_SPACE_ID&names=landing-zone-configurator-ui" | jq -e '.resources == []'
+          fi
       - name: Stage runner, migration and application
+        if: ${{ !inputs.ui_only }}
         run: node infra/ci/run-parallel.mjs runner 'bash infra/ci/stage-release-runner.sh' migration 'bash infra/ci/stage-release-migration.sh' application 'bash infra/ci/stage-release-application.sh'
+      - name: Publish UI after successful staging lanes
+        if: ${{ !inputs.ui_only }}
+        run: if [ -f infra/ci/deploy-components.mjs ]; then node infra/ci/deploy-components.mjs all; fi
       - name: Activate verified droplet with rolling deployment
+        if: ${{ !inputs.ui_only }}
         run: node infra/ci/activate-release.mjs
       - name: Check public TLS, authentication and tenant boundary
         run: node infra/ci/check-production-route.mjs
       - name: Verify runtime service and isolated Runner connections
+        if: ${{ !inputs.ui_only }}
         run: |
           pool_size="$(node --input-type=module -e 'import { deploymentStage } from "./infra/ci/stages.mjs"; const size=deploymentStage("lzc-prod").runnerPoolSize; if(!Number.isInteger(size)||size<1||size>4)throw new Error("Invalid published Runner capacity"); console.log(size);')"
           node infra/ci/verify-mailout-binding.mjs
@@ -316,6 +348,9 @@ jobs:
             test "$attempt" -lt 3 || exit 1
             sleep 5
           done
+      - name: Record verified API revision for UI-only promotions
+        if: ${{ !inputs.ui_only }}
+        run: if [ -f infra/ci/deploy-components.mjs ]; then node infra/ci/deploy-components.mjs record; fi
       - name: Remove private inputs and privileged migration application
         if: always()
         run: |

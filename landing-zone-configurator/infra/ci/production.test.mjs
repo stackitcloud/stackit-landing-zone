@@ -109,7 +109,7 @@ test("production rolling activation keeps existing replicas running and rejects 
  }finally{rmSync(directory,{recursive:true,force:true});}
 });
 
-test("production preparation uses scoped bindings, exact PKCE origin and three replicas without state access",()=>{
+test("production preparation uses scoped bindings, exact PKCE origin and independently managed scaling without state access",()=>{
  const directory=mkdtempSync(join(tmpdir(),"lzc-prod-prepare-"));
  const apiDist=new URL("../../app/apps/api/dist/",import.meta.url).pathname;
  try{
@@ -120,7 +120,7 @@ test("production preparation uses scoped bindings, exact PKCE origin and three r
   assert.equal(run("backend").status,0);
   const result=run("application");assert.equal(result.status,0,result.stderr);
   const prepared=JSON.parse(readFileSync(join(directory,"lzc-release/app-vars.json"),"utf8"));
-  assert.equal(prepared.LZC_RUNNER_POOL_SIZE,"4");assert.equal(prepared.LZC_APP_INSTANCES,3);assert.equal(prepared.LZC_APP_ROUTE,"app.landing-zone.runs.onstackit.cloud");assert.equal(prepared.LZC_ASSISTANT_ENABLED,"true");assert.equal(prepared.LZC_RUNNER_CF_USERNAME,"runner-space-deployer");
+  assert.equal(prepared.LZC_RUNNER_POOL_SIZE,"4");assert.equal(prepared.LZC_APP_INSTANCES,undefined);assert.equal(prepared.LZC_APP_ROUTE,"app.landing-zone.runs.onstackit.cloud");assert.equal(prepared.LZC_ASSISTANT_ENABLED,"true");assert.equal(prepared.LZC_RUNNER_CF_USERNAME,"runner-space-deployer");
   env.LZC_RUNNER_POOL_SIZE="2";assert.notEqual(run("application").status,0,"Stale capacity must not override reviewed production capacity");env.LZC_RUNNER_POOL_SIZE="4";
   assert.ok(!JSON.stringify(prepared).includes("org-manager"));assert.equal(existsSync(join(directory,"lzc-release/platform.backend.hcl")),false);
   const mailout={schemaVersion:1,projectId:id,domainId:id,senderId:runnerId,from:"notifications@landing-zone.runs.onstackit.cloud",host:"smtp.mailout.eu01.stackit.cloud",port:25,username:"synthetic-smtp-user",password:"synthetic-smtp-password"};

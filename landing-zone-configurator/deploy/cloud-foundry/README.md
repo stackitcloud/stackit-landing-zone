@@ -13,6 +13,25 @@ The migration-only application retains `binary_buildpack`.
 Update the version and checksum together when upgrading Node. The CF stack remains
 platform-maintained (`cflinuxfs4`).
 
+## UI and API on Cloud Foundry
+
+The public hostname stays the same. Cloud Foundry sends `/api`, `/auth` and `/healthz` to `landing-zone-configurator`. The root route and `/ui-healthz` belong to `landing-zone-configurator-ui`. The UI package contains the browser build, a static file server and the pinned Node runtime. Only the API has database, identity provider, mail and Runner settings. Sessions, callbacks and streamed responses use the existing origin.
+
+| Release environment variable | Dev default | Prod default |
+| --- | ---: | ---: |
+| `LZC_UI_MIN_INSTANCES` | 1 | 2 |
+| `LZC_UI_MAX_INSTANCES` | 4 | 6 |
+| `LZC_API_MIN_INSTANCES` | 1 | 3 |
+| `LZC_API_MAX_INSTANCES` | 4 | 6 |
+
+Set these GitHub environment variables on `lzc-dev-release` or `lzc-prod-release`. A full release reconciles both policies. Min and max must be positive integers, max must cover min, and production requires at least two replicas of each app. Allow org and space quota for both maxima and a spare instance during rolling deployment. The Runner pool has its own sizing.
+
+Each app binds its own STACKIT App AutoScaler instance in the application space. Its CPU policy adds one instance after two minutes at or above 70% and removes one after five minutes below 25%. A release preserves the existing instance count within the configured range. The deployment identity needs access to the `autoscaler-free-plan`. [STACKIT App AutoScaler](https://docs.stackit.cloud/products/runtime/cloud-foundry/how-tos/use-the-app-autoscaler/)
+
+**First deployment.** Run a full release with `ui_only=false`. The workflow stages the API, runs migrations and qualifies the Runner before switching the public UI route. It checks UI readiness and maps the authentication and API routes before detaching the root from the original application. Inspect `cf routes`, both applications and the two autoscaler bindings if a step fails. A full rerun reconciles a partial switch.
+
+**Subsequent deployments.** For browser changes, select `ui_only=true`. The workflow compares the release with the last successfully deployed API revision. Only changes under `app/apps/web/src/` and release notes qualify. The selected UI release uses the usual artifact verification and environment approval. The API, migrations and Runner keep running. A full release reuses an identical running UI package. To roll back, promote a previous compatible split release through the full workflow. Returning to a pre-split architecture requires restoring the monolith before moving its root route back and removing the UI mapping.
+
 ## Manual development release in GitHub
 
 No push or merge deploys the Configurator. Use the repository's **Actions**

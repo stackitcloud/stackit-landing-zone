@@ -54,3 +54,4 @@ export * from "./observability-plans.js";
 export * from "./project-templates.js";
 export * from "./template-parameters.js";
 export * from "./tfvars.js";
+export { default as webRoutes } from "./web-routes.json" with { type: "json" };

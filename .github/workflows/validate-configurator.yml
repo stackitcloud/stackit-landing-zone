@@ -114,7 +114,7 @@ jobs:
       - name: Check release configuration with the built API validators
         run: node --test ../infra/ci/prepare-release.test.mjs ../infra/ci/runtime-features.test.mjs
       - name: Check parallel release lifecycle and slim migration payload
-        run: node --test ../infra/ci/release-lifecycle.test.mjs ../infra/ci/production.test.mjs ../infra/ci/production-readiness.test.mjs
+        run: node --test ../infra/ci/release-lifecycle.test.mjs ../infra/ci/production.test.mjs ../infra/ci/production-readiness.test.mjs ../infra/ci/deploy-components.test.mjs
       - name: Check release configuration under the explicit Dev exception
         run: node --test ../infra/ci/prepare-release.test.mjs ../infra/ci/runtime-features.test.mjs
         env:
