@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1145.0",
-    "@fastify/static": "10.1.5",
+    "@fastify/static": "10.1.12",
     "@lzc/contracts": "0.1.0",
     "@lzc/domain": "0.1.0",
     "eventsource-parser": "4.1.1",
