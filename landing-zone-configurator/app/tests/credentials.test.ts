@@ -298,6 +298,25 @@ it("protects credential routes with the session and CSRF, rejects identity injec
     ).statusCode,
   ).toBe(400);
   expect(federation.verifyTrust).not.toHaveBeenCalled();
+  // The missing profile and the invalid request body each consumed an attempt.
+  for (let attempt = 2; attempt < 10; attempt++) {
+    const response = await federatedApp.inject({
+      method: "POST",
+      url: verificationUrl,
+      headers,
+    });
+    expect(response.statusCode).toBe(404);
+  }
+  const lookups = profiles.list.mock.calls.length;
+  const limited = await federatedApp.inject({
+    method: "POST",
+    url: `/api/v1/credentials/${randomUUID()}/federation`,
+    headers,
+  });
+  expect(limited.statusCode).toBe(429);
+  expect(limited.headers["retry-after"]).toBeDefined();
+  expect(profiles.list).toHaveBeenCalledTimes(lookups);
+  expect(federation.verifyTrust).not.toHaveBeenCalled();
   const identity = { name: "New", serviceAccount: "fixture@sa.stackit.cloud" };
   const submit = (body: object) =>
     federatedApp.inject({

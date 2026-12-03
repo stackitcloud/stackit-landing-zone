@@ -330,12 +330,19 @@ it("blocks legacy credentials and execution for a held workspace while leaving o
 
 it("waits for legacy reads to finish before activating the migration hold", async () => {
   const { session } = await login();
-  const id = await workspaces.create(session, "Cutover concurrency", randomUUID());
+  const id = await workspaces.create(
+    session,
+    "Cutover concurrency",
+    randomUUID(),
+  );
   const owner = { ...session, tenantId: id };
   const read = (client: pg.PoolClient) =>
     client.query("SELECT lzc_auth.require_legacy_credential_access($1)", [id]);
   const activate = () =>
-    migration.query("UPDATE lzc.tenants SET credential_migration_hold=true WHERE id=$1", [id]);
+    migration.query(
+      "UPDATE lzc.tenants SET credential_migration_hold=true WHERE id=$1",
+      [id],
+    );
   await withTenant(pool, owner, async (client) => {
     await read(client);
     await migration.query("BEGIN");

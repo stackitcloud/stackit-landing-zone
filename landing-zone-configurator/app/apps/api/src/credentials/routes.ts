@@ -1,3 +1,4 @@
+import rateLimit from "@fastify/rate-limit";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
@@ -58,7 +59,16 @@ export function registerCredentials(
       };
     });
     if (federation) {
+      await routes.register(rateLimit, {
+        global: false,
+        hook: "preHandler",
+        keyGenerator: async (request) =>
+          (await authenticatedSession(request, auth))?.userId ?? request.ip,
+        errorResponseBuilder: () =>
+          new CredentialError(429, "federation_check_rate_limited"),
+      });
       routes.route({
+        config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
         method: "POST",
         url: "/api/v1/credentials/:id/federation",
         handler: async (request, reply) => {
@@ -104,12 +114,10 @@ export function registerCredentials(
             input.name,
             input.serviceAccount,
           );
-          return reply
-            .code(201)
-            .send({
-              profileId,
-              federation: federation.registration(session.tenantId, profileId),
-            });
+          return reply.code(201).send({
+            profileId,
+            federation: federation.registration(session.tenantId, profileId),
+          });
         }
         const input = z
           .object({

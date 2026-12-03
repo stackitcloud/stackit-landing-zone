@@ -1,7 +1,7 @@
 import type pg from "pg";
-import { withTenant } from "../storage/database.js";
 import { z } from "zod";
 import type { Session } from "../auth/store.js";
+import { withTenant } from "../storage/database.js";
 import type { VaultConnection } from "../storage/vault.js";
 import { parseServiceAccountKey, type ServiceAccountKey } from "./key.js";
 

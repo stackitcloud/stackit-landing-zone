@@ -1133,9 +1133,10 @@ export class Plans {
             )
           ).rows[0];
           if (!state) throw invalid("state_failed");
-          await client.query("SELECT lzc_auth.require_legacy_credential_access($1)", [
-            session.tenantId,
-          ]);
+          await client.query(
+            "SELECT lzc_auth.require_legacy_credential_access($1)",
+            [session.tenantId],
+          );
           runnerKey = this.execution!.runnerKey(session, state) ?? secret.key;
           if (state.backend_id) {
             if (!this.execution!.backends)

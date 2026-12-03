@@ -15,7 +15,7 @@ Terraform/OpenTofu nutzbar.
 | --- | --- |
 | Benutzer | [Benutzerhandbuch](docs/user-guide.de.md) und [Umfang und Grenzen](docs/mvp-scope.de.md) |
 | Architekten | [Komponenten, Diagramme und Vertrauensgrenzen](docs/architecture.de.md) |
-| Sicherheit | [Schutzmaßnahmen, Prüfungen und Meldeweg](docs/security.de.md) |
+| Sicherheit | [Schutzmaßnahmen, Prüfungen und Meldeweg](docs/security.de.md) · [Föderierter Zugang im Dev-Test](docs/workload-federation.de.md) |
 | Mitwirkende | [Entwicklungsübersicht](docs/development.de.md), [lokale Einrichtung](app/README.de.md) und [Mitwirken](../CONTRIBUTING.de.md) |
 | Betreiber | [Infrastruktur](infra/README.de.md), [manueller CI-Betrieb](infra/ci/README.de.md) und [CF-Releases](deploy/cloud-foundry/README.de.md) |
 
