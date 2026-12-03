@@ -1,3 +1,5 @@
+import type pg from "pg";
+import { withTenant } from "../storage/database.js";
 import { z } from "zod";
 import type { Session } from "../auth/store.js";
 import type { VaultConnection } from "../storage/vault.js";
@@ -7,6 +9,7 @@ export interface CredentialSecrets {
   get(
     session: Pick<Session, "tenantId" | "userId">,
     id: string,
+    client?: pg.PoolClient,
   ): Promise<{
     key: ServiceAccountKey;
     version: number;
@@ -17,6 +20,7 @@ export interface CredentialSecrets {
     id: string,
     key: ServiceAccountKey,
     firewallAdministration?: FirewallAdministration,
+    client?: pg.PoolClient,
   ): Promise<void>;
   remove(session: Session, id: string): Promise<void>;
 }
@@ -111,3 +115,48 @@ import {
   type FirewallAdministration,
   firewallAdministrationSchema,
 } from "@lzc/contracts";
+
+// The API wires this wrapper around the hosted Vault store. Purging obsolete
+// versions remains possible while reads and new writes are on hold.
+export class MigrationGuardedSecrets implements CredentialSecrets {
+  constructor(
+    private readonly pool: pg.Pool,
+    private readonly store: CredentialSecrets,
+  ) {}
+
+  private async allowed<T>(
+    session: Pick<Session, "tenantId" | "userId">,
+    existing: pg.PoolClient | undefined,
+    operation: () => Promise<T>,
+  ) {
+    const run = async (client: pg.PoolClient) => {
+      await client.query(
+        "SELECT lzc_auth.require_legacy_credential_access($1)",
+        [session.tenantId],
+      );
+      return operation();
+    };
+    return existing ? run(existing) : withTenant(this.pool, session, run);
+  }
+  get(
+    session: Pick<Session, "tenantId" | "userId">,
+    id: string,
+    client?: pg.PoolClient,
+  ) {
+    return this.allowed(session, client, () => this.store.get(session, id));
+  }
+  put(
+    session: Session,
+    id: string,
+    key: ServiceAccountKey,
+    firewall?: FirewallAdministration,
+    client?: pg.PoolClient,
+  ) {
+    return this.allowed(session, client, () =>
+      this.store.put(session, id, key, firewall),
+    );
+  }
+  remove(session: Session, id: string) {
+    return this.store.remove(session, id);
+  }
+}

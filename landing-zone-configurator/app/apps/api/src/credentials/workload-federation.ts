@@ -37,13 +37,10 @@ export class WorkloadFederation {
     };
   }
 
-  async verifyTrust(
-    workspaceId: string,
-    profile: { id: string; serviceAccount: string },
-  ) {
-    const { issuer, subject } = this.registration(workspaceId, profile.id);
+  async issueAssertion(workspaceId: string, profileId: string) {
+    const { issuer, subject } = this.registration(workspaceId, profileId);
     // The target account and profile come from the session-scoped profile store.
-    const assertion = await new SignJWT({})
+    return new SignJWT({})
       .setProtectedHeader({ alg: "RS256", kid: this.kid, typ: "JWT" })
       .setIssuer(issuer)
       .setSubject(subject)
@@ -52,6 +49,13 @@ export class WorkloadFederation {
       .setExpirationTime("2m")
       .setJti(randomUUID())
       .sign(this.signer);
+  }
+
+  async verifyTrust(
+    workspaceId: string,
+    profile: { id: string; serviceAccount: string },
+  ) {
+    const assertion = await this.issueAssertion(workspaceId, profile.id);
     const response = await this.request(exchangeUrl, {
       method: "POST",
       redirect: "error",

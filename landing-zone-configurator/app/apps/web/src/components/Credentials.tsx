@@ -8,9 +8,9 @@ type Profile = {
   id: string;
   name: string;
   serviceAccount: string;
-  keyId: string;
+  keyId: string | null;
   federation?: { issuer: string; audience: string; subject: string };
-  state: "pending" | "stored";
+  state: "pending" | "stored" | "federation_pending";
   firewallAdministrationConfigured?: boolean;
   lastCheck?: AccessCheck | null;
 };
@@ -47,6 +47,11 @@ export function Credentials({
   const [organizations, setOrganizations] = useState<Record<string, string>>(
     {},
   );
+  const [registrationMode, setRegistrationMode] = useState<
+    "legacy" | "federation" | null
+  >(null);
+  const [serviceAccount, setServiceAccount] = useState("");
+  const [newFederatedId, setNewFederatedId] = useState("");
   const [name, setName] = useState("");
   const [firewallAdministration, setFirewallAdministration] = useState(false);
   const [firewallUsername, setFirewallUsername] = useState("");
@@ -74,7 +79,12 @@ export function Credentials({
         ...(signal ? { signal } : {}),
       }),
     );
-    setProfiles((await response.json()).profiles);
+    const data = await response.json();
+    if (signal?.aborted) return;
+    setRegistrationMode(
+      data.registrationMode === "federation" ? "federation" : "legacy",
+    );
+    setProfiles(data.profiles);
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: refresh only uses a fixed endpoint and state setter.
   useEffect(() => {
@@ -110,6 +120,36 @@ export function Credentials({
   }
   async function save() {
     if (!session) return;
+    if (!registrationMode) return;
+    if (registrationMode === "federation") {
+      await perform(async () => {
+        const response = await checked(
+          await fetch("/api/v1/credentials", {
+            method: "POST",
+            credentials: "same-origin",
+            signal: lifetime.current?.signal ?? null,
+            headers: {
+              "Content-Type": "application/json",
+              "X-LZC-CSRF": session.csrfToken,
+            },
+            body: JSON.stringify({
+              name: name.trim(),
+              serviceAccount: serviceAccount.trim(),
+            }),
+          }),
+        );
+        const { profileId } = await response.json();
+        if (lifetime.current?.signal.aborted) return;
+        setNewFederatedId(profileId);
+        setName("");
+        setServiceAccount("");
+        setNotice(
+          "Richte die Föderation mit den angezeigten Werten im Kundenprojekt ein.",
+        );
+        await refresh(lifetime.current?.signal);
+      });
+      return;
+    }
     const selected = file.current?.files?.[0];
     if (!selected || selected.size > 24576 || !name.trim()) {
       setError(
@@ -180,107 +220,133 @@ export function Credentials({
         </div>
       ) : (
         <>
-          <p>
-            {t(
-              "Die Schlüsseldatei wird serverseitig geschützt abgelegt. Sie wird weder im Git-Repository gespeichert noch wieder angezeigt. Deine Anmeldung und technische STACKIT-Zugriffe verwenden getrennte Identitäten.",
-            )}
-          </p>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void save();
-            }}
-          >
-            <Field
-              id="credential-name"
-              label="Profilname"
-              value={name}
-              onChange={setName}
-              hint="Zum Wiederfinden, z. B. Entwicklung · Team Plattform. Das Profil legt noch kein Deployment-Ziel fest."
-            />
-            <div className="field">
-              <label htmlFor="credential-file">
-                {t("Service-Account-Schlüssel (JSON)")}
-              </label>
-              <input
-                id="credential-file"
-                type="file"
-                accept=".json,application/json"
-                ref={file}
-                required
-                disabled={busy}
-                aria-describedby="credential-file-hint"
-              />
-              <p id="credential-file-hint" className="field-hint">
-                {t(
-                  "Verwende die heruntergeladene STACKIT-Schlüsseldatei mit enthaltenem privatem RSA-Schlüssel. Bestehende Projekte und Berechtigungen werden dadurch nicht verändert.",
-                )}
-              </p>
-            </div>
-            <label className="checkbox-label">
-              <input
-                type="checkbox"
-                checked={firewallAdministration}
-                disabled={busy}
-                onChange={(event) => {
-                  setFirewallAdministration(event.target.checked);
-                  setFirewallPassword("");
-                }}
-              />
-              {t("OPNsense-Administrationszugang für Firewall-HA hinterlegen")}
-            </label>
-            {firewallAdministration && (
-              <>
-                <p className="field-hint">
-                  {t(
-                    "Für die HA-Einrichtung benötigt der Runner den gültigen Administrationszugang beider Appliances. Dieser Zugang wird gemeinsam mit dem Service-Account geschützt gespeichert, nie wieder angezeigt und weder an den Assistant noch in Konfigurationsexporte übergeben. Das Hinterlegen ändert kein Appliance-Passwort.",
-                  )}
-                </p>
-                <div className="field">
-                  <label htmlFor="credential-firewall-username">
-                    {t("OPNsense-Benutzername")}
-                  </label>
-                  <input
-                    id="credential-firewall-username"
-                    autoComplete="off"
-                    value={firewallUsername}
-                    onChange={(event) =>
-                      setFirewallUsername(event.target.value)
-                    }
-                    required
-                    maxLength={64}
-                    pattern="[a-zA-Z0-9_.@-]+"
-                    disabled={busy}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="credential-firewall-password">
-                    {t("OPNsense-Passwort")}
-                  </label>
-                  <input
-                    id="credential-firewall-password"
-                    type="password"
-                    autoComplete="current-password"
-                    value={firewallPassword}
-                    onChange={(event) =>
-                      setFirewallPassword(event.target.value)
-                    }
-                    required
-                    maxLength={1024}
-                    disabled={busy}
-                  />
-                </div>
-              </>
-            )}
-            <button
-              type="submit"
-              className="button primary"
-              disabled={busy || !name.trim()}
+          {registrationMode === "legacy" && (
+            <p>
+              {t(
+                "Die Schlüsseldatei wird serverseitig geschützt abgelegt. Sie wird weder im Git-Repository gespeichert noch wieder angezeigt. Deine Anmeldung und technische STACKIT-Zugriffe verwenden getrennte Identitäten.",
+              )}
+            </p>
+          )}
+          {registrationMode && (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void save();
+              }}
             >
-              {t("Zugang sicher speichern")}
-            </button>
-          </form>
-          {!createOnly && (
+              <Field
+                id="credential-name"
+                label="Profilname"
+                value={name}
+                onChange={setName}
+                hint="Zum Wiederfinden, z. B. Entwicklung · Team Plattform. Das Profil legt noch kein Deployment-Ziel fest."
+              />
+              {registrationMode === "federation" ? (
+                <div className="field">
+                  <label htmlFor="federation-account">
+                    {t("Service-Account-E-Mail")}
+                  </label>
+                  <input
+                    id="federation-account"
+                    type="email"
+                    required
+                    disabled={busy}
+                    value={serviceAccount}
+                    onChange={(event) => setServiceAccount(event.target.value)}
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="field">
+                    <label htmlFor="credential-file">
+                      {t("Service-Account-Schlüssel (JSON)")}
+                    </label>
+                    <input
+                      id="credential-file"
+                      type="file"
+                      accept=".json,application/json"
+                      ref={file}
+                      required
+                      disabled={busy}
+                      aria-describedby="credential-file-hint"
+                    />
+                    <p id="credential-file-hint" className="field-hint">
+                      {t(
+                        "Verwende die heruntergeladene STACKIT-Schlüsseldatei mit enthaltenem privatem RSA-Schlüssel. Bestehende Projekte und Berechtigungen werden dadurch nicht verändert.",
+                      )}
+                    </p>
+                  </div>
+                  <label className="checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={firewallAdministration}
+                      disabled={busy}
+                      onChange={(event) => {
+                        setFirewallAdministration(event.target.checked);
+                        setFirewallPassword("");
+                      }}
+                    />
+                    {t(
+                      "OPNsense-Administrationszugang für Firewall-HA hinterlegen",
+                    )}
+                  </label>
+                  {firewallAdministration && (
+                    <>
+                      <p className="field-hint">
+                        {t(
+                          "Für die HA-Einrichtung benötigt der Runner den gültigen Administrationszugang beider Appliances. Dieser Zugang wird gemeinsam mit dem Service-Account geschützt gespeichert, nie wieder angezeigt und weder an den Assistant noch in Konfigurationsexporte übergeben. Das Hinterlegen ändert kein Appliance-Passwort.",
+                        )}
+                      </p>
+                      <div className="field">
+                        <label htmlFor="credential-firewall-username">
+                          {t("OPNsense-Benutzername")}
+                        </label>
+                        <input
+                          id="credential-firewall-username"
+                          autoComplete="off"
+                          value={firewallUsername}
+                          onChange={(event) =>
+                            setFirewallUsername(event.target.value)
+                          }
+                          required
+                          maxLength={64}
+                          pattern="[a-zA-Z0-9_.@-]+"
+                          disabled={busy}
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="credential-firewall-password">
+                          {t("OPNsense-Passwort")}
+                        </label>
+                        <input
+                          id="credential-firewall-password"
+                          type="password"
+                          autoComplete="current-password"
+                          value={firewallPassword}
+                          onChange={(event) =>
+                            setFirewallPassword(event.target.value)
+                          }
+                          required
+                          maxLength={1024}
+                          disabled={busy}
+                        />
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+              <button
+                type="submit"
+                className="button primary"
+                disabled={busy || !name.trim()}
+              >
+                {registrationMode === "federation"
+                  ? t("Föderation einrichten")
+                  : t("Zugang sicher speichern")}
+              </button>
+            </form>
+          )}
+          {(!createOnly || newFederatedId) && (
             <>
               <h3>{t("Deine gespeicherten Zugänge")}</h3>
               <button
@@ -294,183 +360,199 @@ export function Credentials({
               {!profiles.length && (
                 <p>{t("Noch keine persönlichen Zugänge geladen.")}</p>
               )}
-              {profiles.map((profile) => (
-                <article className="project-form" key={profile.id}>
-                  <h3>{profile.name}</h3>
-                  <p className="credential-account">{profile.serviceAccount}</p>
-                  {profile.federation && (
-                    <details>
-                      <summary>
-                        {t("Föderation für dieses Profil einrichten")}
-                      </summary>
-                      <p>
-                        {t(
-                          "Trage diese Werte beim angezeigten Service Account unter Federated identity providers ein. Für aud und sub muss der Wert genau übereinstimmen.",
-                        )}
-                      </p>
-                      <dl>
-                        <dt>Issuer (iss)</dt>
-                        <dd>
-                          <code>{profile.federation.issuer}</code>
-                        </dd>
-                        <dt>Audience (aud)</dt>
-                        <dd>
-                          <code>{profile.federation.audience}</code>
-                        </dd>
-                        <dt>Subject (sub)</dt>
-                        <dd>
-                          <code>{profile.federation.subject}</code>
-                        </dd>
-                      </dl>
-                      <button
-                        type="button"
-                        className="button secondary"
-                        disabled={busy}
-                        onClick={() =>
-                          void perform(async () => {
-                            const response = await fetch(
-                              `/api/v1/credentials/${profile.id}/federation`,
-                              {
-                                method: "POST",
-                                credentials: "same-origin",
-                                signal: lifetime.current?.signal ?? null,
-                                headers: { "X-LZC-CSRF": session.csrfToken },
-                              },
-                            );
-                            if (
-                              response.status === 409 &&
-                              (await response.json()).verified === false
-                            )
-                              throw new Error(
-                                "STACKIT hat die Föderation abgelehnt. Prüfe Aussteller, Audience und Subject beim Service Account.",
-                              );
-                            await checked(response);
-                            setNotice(
-                              "STACKIT hat die Föderation bestätigt. Bestehende Deployments nutzen weiterhin ihren bisherigen Zugang.",
-                            );
-                          })
-                        }
+              {profiles
+                .filter(
+                  (profile) => !createOnly || profile.id === newFederatedId,
+                )
+                .map((profile) => (
+                  <article className="project-form" key={profile.id}>
+                    <h3>{profile.name}</h3>
+                    <p className="credential-account">
+                      {profile.serviceAccount}
+                    </p>
+                    {profile.federation && (
+                      <details
+                        open={newFederatedId === profile.id || undefined}
                       >
-                        {t("Föderation prüfen")}
-                      </button>
-                    </details>
-                  )}
-                  {profile.state === "stored" &&
-                    profile.firewallAdministrationConfigured && (
-                      <p>
-                        {t("OPNsense-Administrationszugang sicher hinterlegt")}
-                      </p>
-                    )}
-                  <p>
-                    {profile.state === "stored"
-                      ? profile.lastCheck
-                        ? t("Sicher gespeichert · letzte Prüfung siehe unten")
-                        : t(
-                            "Sicher gespeichert · Berechtigungen noch nicht geprüft",
-                          )
-                      : t(
-                          "Speicherung unvollständig · bitte löschen und neu anlegen",
-                        )}
-                  </p>
-                  {profile.lastCheck && (
-                    <CheckSummary check={profile.lastCheck} />
-                  )}
-                  {profile.state === "stored" && (
-                    <>
-                      <Field
-                        id={`organization-${profile.id}`}
-                        label="Zielorganisation (UUID)"
-                        value={
-                          organizations[profile.id] ??
-                          profile.lastCheck?.organizationId ??
-                          ""
-                        }
-                        onChange={(value) =>
-                          setOrganizations((previous) => ({
-                            ...previous,
-                            [profile.id]: value,
-                          }))
-                        }
-                        hint="Die Organisations-ID findest du im STACKIT Portal oder in deiner Konfiguration. Diese Prüfung verändert keine Cloud-Ressourcen."
-                      />
-                      <button
-                        type="button"
-                        className="button secondary"
-                        disabled={
-                          busy ||
-                          !(
-                            organizations[profile.id] ??
-                            profile.lastCheck?.organizationId
-                          )
-                        }
-                        onClick={() =>
-                          void perform(async () => {
-                            const response = await checked(
-                              await fetch(
-                                `/api/v1/credentials/${profile.id}/check`,
+                        <summary>
+                          {t("Föderation für dieses Profil einrichten")}
+                        </summary>
+                        <p>
+                          {t(
+                            "Trage diese Werte beim angezeigten Service Account unter Federated identity providers ein. Für aud und sub muss der Wert genau übereinstimmen.",
+                          )}
+                        </p>
+                        <dl>
+                          <dt>{t("Aussteller (iss)")}</dt>
+                          <dd>
+                            <code>{profile.federation.issuer}</code>
+                          </dd>
+                          <dt>{t("Empfänger (aud)")}</dt>
+                          <dd>
+                            <code>{profile.federation.audience}</code>
+                          </dd>
+                          <dt>{t("Identität (sub)")}</dt>
+                          <dd>
+                            <code>{profile.federation.subject}</code>
+                          </dd>
+                        </dl>
+                        <button
+                          type="button"
+                          className="button secondary"
+                          disabled={busy}
+                          onClick={() =>
+                            void perform(async () => {
+                              const response = await fetch(
+                                `/api/v1/credentials/${profile.id}/federation`,
                                 {
                                   method: "POST",
                                   credentials: "same-origin",
-                                  headers: {
-                                    "Content-Type": "application/json",
-                                    "X-LZC-CSRF": session.csrfToken,
-                                  },
-                                  body: JSON.stringify({
-                                    organizationId:
-                                      organizations[profile.id] ??
-                                      profile.lastCheck?.organizationId,
-                                  }),
+                                  signal: lifetime.current?.signal ?? null,
+                                  headers: { "X-LZC-CSRF": session.csrfToken },
                                 },
-                              ),
-                            );
-                            const result = await response.json();
-                            setNotice(
-                              result.check.status === "passed"
-                                ? "Anmeldung und Organisationszugriff geprüft. Schreibrechte für ein Deployment sind damit noch nicht bestätigt."
-                                : "Prüfung abgeschlossen. Bitte beachte das Ergebnis am Profil.",
-                            );
-                            await refresh();
-                          })
-                        }
-                      >
-                        {t("Zugang prüfen")}
-                      </button>
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    className="text-button danger"
-                    disabled={busy}
-                    onClick={() => {
-                      if (
-                        !window.confirm(
-                          t(
-                            "Zugang „{{value0}}“ aus dem Configurator löschen? Der Schlüssel wird in STACKIT selbst nicht widerrufen.",
-                            { value0: profile.name },
-                          ),
+                              );
+                              if (
+                                response.status === 409 &&
+                                (await response.json()).verified === false
+                              )
+                                throw new Error(
+                                  "STACKIT hat die Föderation abgelehnt. Prüfe Aussteller, Audience und Subject beim Service Account.",
+                                );
+                              await checked(response);
+                              setNotice(
+                                profile.state === "federation_pending"
+                                  ? "STACKIT hat die Föderation für dieses Profil bestätigt."
+                                  : "STACKIT hat die Föderation bestätigt. Bestehende Deployments nutzen weiterhin ihren bisherigen Zugang.",
+                              );
+                            })
+                          }
+                        >
+                          {t("Föderation prüfen")}
+                        </button>
+                      </details>
+                    )}
+                    {profile.state === "stored" &&
+                      profile.firewallAdministrationConfigured && (
+                        <p>
+                          {t(
+                            "OPNsense-Administrationszugang sicher hinterlegt",
+                          )}
+                        </p>
+                      )}
+                    <p>
+                      {profile.state === "stored"
+                        ? profile.lastCheck
+                          ? t("Sicher gespeichert · letzte Prüfung siehe unten")
+                          : t(
+                              "Sicher gespeichert · Berechtigungen noch nicht geprüft",
+                            )
+                        : profile.state === "federation_pending"
+                          ? t(
+                              "Föderiertes Profil · für Deployments noch nicht freigeschaltet",
+                            )
+                          : t(
+                              "Speicherung unvollständig · bitte löschen und neu anlegen",
+                            )}
+                    </p>
+                    {profile.lastCheck && (
+                      <CheckSummary check={profile.lastCheck} />
+                    )}
+                    {profile.state === "stored" && (
+                      <>
+                        <Field
+                          id={`organization-${profile.id}`}
+                          label="Zielorganisation (UUID)"
+                          value={
+                            organizations[profile.id] ??
+                            profile.lastCheck?.organizationId ??
+                            ""
+                          }
+                          onChange={(value) =>
+                            setOrganizations((previous) => ({
+                              ...previous,
+                              [profile.id]: value,
+                            }))
+                          }
+                          hint="Die Organisations-ID findest du im STACKIT Portal oder in deiner Konfiguration. Diese Prüfung verändert keine Cloud-Ressourcen."
+                        />
+                        <button
+                          type="button"
+                          className="button secondary"
+                          disabled={
+                            busy ||
+                            !(
+                              organizations[profile.id] ??
+                              profile.lastCheck?.organizationId
+                            )
+                          }
+                          onClick={() =>
+                            void perform(async () => {
+                              const response = await checked(
+                                await fetch(
+                                  `/api/v1/credentials/${profile.id}/check`,
+                                  {
+                                    method: "POST",
+                                    credentials: "same-origin",
+                                    headers: {
+                                      "Content-Type": "application/json",
+                                      "X-LZC-CSRF": session.csrfToken,
+                                    },
+                                    body: JSON.stringify({
+                                      organizationId:
+                                        organizations[profile.id] ??
+                                        profile.lastCheck?.organizationId,
+                                    }),
+                                  },
+                                ),
+                              );
+                              const result = await response.json();
+                              setNotice(
+                                result.check.status === "passed"
+                                  ? "Anmeldung und Organisationszugriff geprüft. Schreibrechte für ein Deployment sind damit noch nicht bestätigt."
+                                  : "Prüfung abgeschlossen. Bitte beachte das Ergebnis am Profil.",
+                              );
+                              await refresh();
+                            })
+                          }
+                        >
+                          {t("Zugang prüfen")}
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className="text-button danger"
+                      disabled={busy}
+                      onClick={() => {
+                        if (
+                          !window.confirm(
+                            t(
+                              "Zugang „{{value0}}“ aus dem Configurator löschen? Der Schlüssel wird in STACKIT selbst nicht widerrufen.",
+                              { value0: profile.name },
+                            ),
+                          )
                         )
-                      )
-                        return;
-                      void perform(async () => {
-                        await checked(
-                          await fetch(`/api/v1/credentials/${profile.id}`, {
-                            method: "DELETE",
-                            credentials: "same-origin",
-                            headers: { "X-LZC-CSRF": session.csrfToken },
-                          }),
-                        );
-                        setNotice(
-                          "Zugang aus dem Configurator entfernt. Zum Widerrufen des STACKIT-Schlüssels nutze die Service-Account-Verwaltung im Portal.",
-                        );
-                        await refresh();
-                      });
-                    }}
-                  >
-                    {t("Zugang löschen")}
-                    <span className="sr-only">: {profile.name}</span>
-                  </button>
-                </article>
-              ))}
+                          return;
+                        void perform(async () => {
+                          await checked(
+                            await fetch(`/api/v1/credentials/${profile.id}`, {
+                              method: "DELETE",
+                              credentials: "same-origin",
+                              headers: { "X-LZC-CSRF": session.csrfToken },
+                            }),
+                          );
+                          setNotice(
+                            "Zugang aus dem Configurator entfernt. Zum Widerrufen des STACKIT-Schlüssels nutze die Service-Account-Verwaltung im Portal.",
+                          );
+                          await refresh();
+                        });
+                      }}
+                    >
+                      {t("Zugang löschen")}
+                      <span className="sr-only">: {profile.name}</span>
+                    </button>
+                  </article>
+                ))}
             </>
           )}
           <p className="field-error" role="alert">

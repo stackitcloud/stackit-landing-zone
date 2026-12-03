@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { PostgresAuthStore } from "../apps/api/src/auth/store.js";
+import { PostgresCredentialProfiles } from "../apps/api/src/credentials/profiles.js";
+import { MigrationGuardedSecrets } from "../apps/api/src/credentials/secrets.js";
 import { Invitations } from "../apps/api/src/organisation/invitations.js";
 import { PostgresOrganisations } from "../apps/api/src/organisation/service.js";
 import { withTenant } from "../apps/api/src/storage/database.js";
@@ -266,6 +268,46 @@ it("blocks legacy credentials and execution for a held workspace while leaving o
     message: "credential_migration_required",
   });
   expect((await insertProfile(unaffected)).rowCount).toBe(1);
+  const unexpected = async (): Promise<never> => {
+    throw Error("Unexpected secret store access");
+  };
+  const profiles = new PostgresCredentialProfiles(pool, {
+    get: unexpected,
+    put: unexpected,
+    remove: unexpected,
+  });
+  const owner = { ...session, tenantId: held };
+  const guarded = new MigrationGuardedSecrets(pool, {
+    get: unexpected,
+    put: unexpected,
+    remove: unexpected,
+  });
+  await expect(guarded.get(owner, randomUUID())).rejects.toMatchObject({
+    message: "credential_migration_required",
+  });
+  await expect(
+    guarded.get({ ...owner, tenantId: unaffected }, randomUUID()),
+  ).rejects.toThrow("Unexpected secret store access");
+  await expect(
+    withTenant(pool, owner, (c) =>
+      c.query("SELECT lzc_auth.require_legacy_credential_access($1)", [
+        unaffected,
+      ]),
+    ),
+  ).rejects.toMatchObject({ code: "42501" });
+  const id = await profiles.createFederated(
+    owner,
+    "Migrating",
+    "fixture@sa.stackit.cloud",
+  );
+  expect(await profiles.list(owner)).toEqual([
+    expect.objectContaining({ id, keyId: null, state: "federation_pending" }),
+  ]);
+  await expect(profiles.check(owner, id, randomUUID())).rejects.toMatchObject({
+    code: "credential_not_stored",
+  });
+  await profiles.remove(owner, id);
+  expect(await profiles.list(owner)).toEqual([]);
   for (const table of [
     "plan_runs",
     "application_jobs",
@@ -284,4 +326,28 @@ it("blocks legacy credentials and execution for a held workspace while leaving o
       ),
     ),
   ).rejects.toMatchObject({ code: "42501" });
+});
+
+it("waits for legacy reads to finish before activating the migration hold", async () => {
+  const { session } = await login();
+  const id = await workspaces.create(session, "Cutover concurrency", randomUUID());
+  const owner = { ...session, tenantId: id };
+  const read = (client: pg.PoolClient) =>
+    client.query("SELECT lzc_auth.require_legacy_credential_access($1)", [id]);
+  const activate = () =>
+    migration.query("UPDATE lzc.tenants SET credential_migration_hold=true WHERE id=$1", [id]);
+  await withTenant(pool, owner, async (client) => {
+    await read(client);
+    await migration.query("BEGIN");
+    try {
+      await migration.query("SET LOCAL lock_timeout='200ms'");
+      await expect(activate()).rejects.toMatchObject({ code: "55P03" });
+    } finally {
+      await migration.query("ROLLBACK");
+    }
+  });
+  await activate();
+  await expect(withTenant(pool, owner, read)).rejects.toMatchObject({
+    message: "credential_migration_required",
+  });
 });

@@ -46,6 +46,9 @@ export function registerCredentials(
         return reply.code(401).send({ error: "authentication_required" });
       const visible = await profiles.list(session);
       return {
+        ...(federation && profiles.createFederated
+          ? { registrationMode: "federation" }
+          : {}),
         profiles: federation
           ? visible.map((profile) => ({
               ...profile,
@@ -84,6 +87,30 @@ export function registerCredentials(
         const session = await authenticatedSession(request, auth);
         if (!session)
           return reply.code(401).send({ error: "authentication_required" });
+        if (federation) {
+          if (!profiles.createFederated)
+            throw new CredentialError(503, "federation_unavailable");
+          const input = z
+            .strictObject({
+              name: z.string().trim().min(1).max(64),
+              serviceAccount: z
+                .email()
+                .max(254)
+                .regex(/@sa\.stackit\.cloud$/),
+            })
+            .parse(request.body);
+          const profileId = await profiles.createFederated(
+            session,
+            input.name,
+            input.serviceAccount,
+          );
+          return reply
+            .code(201)
+            .send({
+              profileId,
+              federation: federation.registration(session.tenantId, profileId),
+            });
+        }
         const input = z
           .object({
             name: z.string().trim().min(1).max(64),

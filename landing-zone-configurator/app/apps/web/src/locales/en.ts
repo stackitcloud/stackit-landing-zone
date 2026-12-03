@@ -1,4 +1,15 @@
 export const englishMessages: Record<string, string> = {
+  "Aussteller (iss)": "Issuer (iss)",
+  "Empfänger (aud)": "Audience (aud)",
+  "Identität (sub)": "Subject (sub)",
+  "Föderation einrichten": "Set up federation",
+  "Service-Account-E-Mail": "Service account email",
+  "Richte die Föderation mit den angezeigten Werten im Kundenprojekt ein.":
+    "Set up federation in your STACKIT project using the values shown below.",
+  "STACKIT hat die Föderation für dieses Profil bestätigt.":
+    "STACKIT verified federation for this profile.",
+  "Föderiertes Profil · für Deployments noch nicht freigeschaltet":
+    "Federated profile · pending deployment activation",
   "Föderation für dieses Profil einrichten":
     "Set up federation for this profile",
   "Trage diese Werte beim angezeigten Service Account unter Federated identity providers ein. Für aud und sub muss der Wert genau übereinstimmen.":

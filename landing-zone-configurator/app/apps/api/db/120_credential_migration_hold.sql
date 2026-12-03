@@ -1,13 +1,24 @@
--- Only the migration operator can change the hold. Lock the workspace row so
--- activation also waits for concurrent grant/claim transactions to finish.
 ALTER TABLE lzc.tenants ADD COLUMN credential_migration_hold boolean NOT NULL DEFAULT false;
+
+-- Use a separate lock so active jobs do not block unrelated workspace updates.
+CREATE FUNCTION lzc_auth.lock_credential_cutover() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+BEGIN
+ PERFORM pg_advisory_xact_lock(hashtextextended('lzc:credential-cutover:' || NEW.id::text,0));
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION lzc_auth.lock_credential_cutover() FROM PUBLIC;
+CREATE TRIGGER credential_cutover_lock BEFORE UPDATE OF credential_migration_hold ON lzc.tenants
+ FOR EACH ROW WHEN (OLD.credential_migration_hold IS DISTINCT FROM NEW.credential_migration_hold)
+ EXECUTE FUNCTION lzc_auth.lock_credential_cutover();
 
 CREATE FUNCTION lzc_auth.guard_legacy_execution() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE held boolean;
 BEGIN
+ PERFORM pg_advisory_xact_lock_shared(hashtextextended('lzc:credential-cutover:' || NEW.tenant_id::text,0));
  SELECT credential_migration_hold INTO STRICT held FROM lzc.tenants
- WHERE id=NEW.tenant_id FOR SHARE;
+ WHERE id=NEW.tenant_id;
  IF held THEN
   RAISE EXCEPTION 'credential_migration_required' USING ERRCODE='55000';
  END IF;

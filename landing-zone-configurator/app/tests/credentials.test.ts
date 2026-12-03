@@ -255,13 +255,14 @@ it("protects credential routes with the session and CSRF, rejects identity injec
     create: vi.fn(async () => "11111111-2222-4333-8444-555555555555"),
     remove: vi.fn(async () => {}),
   };
+  const createFederated = vi.fn(async () => randomUUID());
   const federation = { registration: vi.fn(), verifyTrust: vi.fn() };
-  const app = buildApp({
+  const federatedApp = buildApp({
     auth,
-    credentials: profiles,
+    credentials: { ...profiles, createFederated },
     workloadFederation: federation,
   });
-  apps.push(app);
+  apps.push(federatedApp);
   const headers = {
     cookie: `__Host-lzc-session=${"b".repeat(43)}`,
     origin: auth.origin,
@@ -269,12 +270,17 @@ it("protects credential routes with the session and CSRF, rejects identity injec
   };
   const verificationUrl = `/api/v1/credentials/${randomUUID()}/federation`;
   expect(
-    (await app.inject({ method: "POST", url: verificationUrl, headers }))
-      .statusCode,
+    (
+      await federatedApp.inject({
+        method: "POST",
+        url: verificationUrl,
+        headers,
+      })
+    ).statusCode,
   ).toBe(404);
   expect(
     (
-      await app.inject({
+      await federatedApp.inject({
         method: "POST",
         url: verificationUrl,
         headers: { ...headers, "x-lzc-csrf": "" },
@@ -283,7 +289,7 @@ it("protects credential routes with the session and CSRF, rejects identity injec
   ).toBe(403);
   expect(
     (
-      await app.inject({
+      await federatedApp.inject({
         method: "POST",
         url: verificationUrl,
         headers,
@@ -292,6 +298,30 @@ it("protects credential routes with the session and CSRF, rejects identity injec
     ).statusCode,
   ).toBe(400);
   expect(federation.verifyTrust).not.toHaveBeenCalled();
+  const identity = { name: "New", serviceAccount: "fixture@sa.stackit.cloud" };
+  const submit = (body: object) =>
+    federatedApp.inject({
+      method: "POST",
+      url: "/api/v1/credentials",
+      headers,
+      payload: body,
+    });
+  expect(
+    (await submit({ ...identity, serviceAccountKey: key })).statusCode,
+  ).toBe(400);
+  expect(
+    (await submit({ ...identity, serviceAccount: "person@example.com" }))
+      .statusCode,
+  ).toBe(400);
+  expect((await submit(identity)).statusCode).toBe(201);
+  expect(createFederated).toHaveBeenCalledExactlyOnceWith(
+    session,
+    identity.name,
+    identity.serviceAccount,
+  );
+  expect(profiles.create).not.toHaveBeenCalled();
+  const app = buildApp({ auth, credentials: profiles });
+  apps.push(app);
   const payload = { name: "My profile", serviceAccountKey: key };
   expect(
     (await app.inject({ method: "POST", url: "/api/v1/credentials", payload }))

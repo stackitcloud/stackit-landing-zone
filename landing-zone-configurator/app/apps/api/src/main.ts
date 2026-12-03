@@ -23,7 +23,10 @@ import { PostgresAuthStore } from "./auth/store.js";
 import { Configurations } from "./configurations/service.js";
 import { PostgresCloudCatalogues } from "./credentials/catalogues.js";
 import { PostgresCredentialProfiles } from "./credentials/profiles.js";
-import { VaultCredentialSecrets } from "./credentials/secrets.js";
+import {
+  MigrationGuardedSecrets,
+  VaultCredentialSecrets,
+} from "./credentials/secrets.js";
 import { workloadDiscovery } from "./credentials/workload-discovery.js";
 import { WorkloadFederation } from "./credentials/workload-federation.js";
 import { Backends } from "./deployments/backends.js";
@@ -138,8 +141,9 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
     username: required("LZC_SECRETS_USERNAME"),
     password: required("LZC_SECRETS_PASSWORD"),
   };
-  const credentialSecrets = new VaultCredentialSecrets(
-    new VaultConnection(secretConfig),
+  const credentialSecrets = new MigrationGuardedSecrets(
+    pool,
+    new VaultCredentialSecrets(new VaultConnection(secretConfig)),
   );
   credentials = new PostgresCredentialProfiles(pool, credentialSecrets);
   catalogues = new PostgresCloudCatalogues(pool, credentialSecrets);
@@ -393,13 +397,12 @@ const delivery =
         Math.ceil(3600 / mailConfig.ratePerHour),
       )
     : undefined;
-const discovery =
-  !process.env.LZC_WORKLOAD_PUBLIC_JWKS
-    ? undefined
-    : workloadDiscovery(
-        process.env.LZC_PUBLIC_ORIGIN ?? "",
-        process.env.LZC_WORKLOAD_PUBLIC_JWKS,
-      );
+const discovery = !process.env.LZC_WORKLOAD_PUBLIC_JWKS
+  ? undefined
+  : workloadDiscovery(
+      process.env.LZC_PUBLIC_ORIGIN ?? "",
+      process.env.LZC_WORKLOAD_PUBLIC_JWKS,
+    );
 if (process.env.LZC_WORKLOAD_SIGNING_PEM !== undefined && !discovery)
   throw new Error("Workload signer requires published keys");
 const app = buildApp({
