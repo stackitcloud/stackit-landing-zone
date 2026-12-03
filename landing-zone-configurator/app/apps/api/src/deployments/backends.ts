@@ -321,7 +321,10 @@ export class Backends {
     id: string,
   ): Promise<S3RunnerBackend> {
     const row = (
-      await client.query("SELECT * FROM lzc.state_backends WHERE id=$1", [id])
+      await client.query(
+        "SELECT * FROM lzc.state_backends WHERE id=$1 AND lzc_auth.require_legacy_credential_access(tenant_id)",
+        [id],
+      )
     ).rows[0];
     if (!row) throw new CredentialError(404, "backend_not_found");
     try {

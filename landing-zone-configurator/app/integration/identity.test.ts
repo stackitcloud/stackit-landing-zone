@@ -10812,6 +10812,7 @@ describe("personal credential metadata with real PostgreSQL RLS", () => {
       profile.id,
       key,
       administration,
+      expect.objectContaining({ query: expect.any(Function) }),
     );
     expect(await profiles.list(bob)).toEqual([]);
     await expect(

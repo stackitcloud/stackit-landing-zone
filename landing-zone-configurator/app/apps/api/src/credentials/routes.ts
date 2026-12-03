@@ -1,3 +1,4 @@
+import rateLimit from "@fastify/rate-limit";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
@@ -7,11 +8,13 @@ import {
 } from "../auth/routes.js";
 import { parseServiceAccountKey } from "./key.js";
 import { CredentialError, type CredentialProfiles } from "./profiles.js";
+import type { WorkloadFederation } from "./workload-federation.js";
 
 export function registerCredentials(
   app: FastifyInstance,
   auth: AuthServices,
   profiles: CredentialProfiles,
+  federation?: Pick<WorkloadFederation, "registration" | "verifyTrust">,
 ) {
   app.register(async (routes) => {
     routes.addHook("preHandler", async (request, reply) => {
@@ -42,8 +45,51 @@ export function registerCredentials(
       const session = await authenticatedSession(request, auth);
       if (!session)
         return reply.code(401).send({ error: "authentication_required" });
-      return { profiles: await profiles.list(session) };
+      const visible = await profiles.list(session);
+      return {
+        ...(federation && profiles.createFederated
+          ? { registrationMode: "federation" }
+          : {}),
+        profiles: federation
+          ? visible.map((profile) => ({
+              ...profile,
+              federation: federation.registration(session.tenantId, profile.id),
+            }))
+          : visible,
+      };
     });
+    if (federation) {
+      await routes.register(rateLimit, {
+        global: false,
+        hook: "preHandler",
+        keyGenerator: async (request) =>
+          (await authenticatedSession(request, auth))?.userId ?? request.ip,
+        errorResponseBuilder: () =>
+          new CredentialError(429, "federation_check_rate_limited"),
+      });
+      routes.route({
+        config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+        method: "POST",
+        url: "/api/v1/credentials/:id/federation",
+        handler: async (request, reply) => {
+          const session = await authenticatedSession(request, auth);
+          if (!session)
+            return reply.code(401).send({ error: "authentication_required" });
+          if (request.body !== undefined)
+            z.strictObject({}).parse(request.body);
+          const { id } = z.object({ id: z.uuid() }).parse(request.params);
+          const profile = (await profiles.list(session)).find(
+            (profile) => profile.id === id,
+          );
+          if (!profile) throw new CredentialError(404, "credential_not_found");
+          const verified = await federation.verifyTrust(
+            session.tenantId,
+            profile,
+          );
+          return reply.code(verified ? 200 : 409).send({ verified });
+        },
+      });
+    }
     routes.post(
       "/api/v1/credentials",
       { bodyLimit: 32768 },
@@ -51,6 +97,28 @@ export function registerCredentials(
         const session = await authenticatedSession(request, auth);
         if (!session)
           return reply.code(401).send({ error: "authentication_required" });
+        if (federation) {
+          if (!profiles.createFederated)
+            throw new CredentialError(503, "federation_unavailable");
+          const input = z
+            .strictObject({
+              name: z.string().trim().min(1).max(64),
+              serviceAccount: z
+                .email()
+                .max(254)
+                .regex(/@sa\.stackit\.cloud$/),
+            })
+            .parse(request.body);
+          const profileId = await profiles.createFederated(
+            session,
+            input.name,
+            input.serviceAccount,
+          );
+          return reply.code(201).send({
+            profileId,
+            federation: federation.registration(session.tenantId, profileId),
+          });
+        }
         const input = z
           .object({
             name: z.string().trim().min(1).max(64),

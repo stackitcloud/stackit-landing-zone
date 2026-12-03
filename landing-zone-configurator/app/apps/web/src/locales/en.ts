@@ -1,4 +1,24 @@
 export const englishMessages: Record<string, string> = {
+  "Aussteller (iss)": "Issuer (iss)",
+  "Empfänger (aud)": "Audience (aud)",
+  "Identität (sub)": "Subject (sub)",
+  "Föderation einrichten": "Set up federation",
+  "Service-Account-E-Mail": "Service account email",
+  "Richte die Föderation mit den angezeigten Werten im Kundenprojekt ein.":
+    "Set up federation in your STACKIT project using the values shown below.",
+  "STACKIT hat die Föderation für dieses Profil bestätigt.":
+    "STACKIT verified federation for this profile.",
+  "Föderiertes Profil · für Deployments noch nicht freigeschaltet":
+    "Federated profile · pending deployment activation",
+  "Föderation für dieses Profil einrichten":
+    "Set up federation for this profile",
+  "Trage diese Werte beim angezeigten Service Account unter Federated identity providers ein. Für aud und sub muss der Wert genau übereinstimmen.":
+    "Under Federated identity providers for this service account, enter these values. Configure exact matches for aud and sub.",
+  "Föderation prüfen": "Verify federation",
+  "STACKIT hat die Föderation abgelehnt. Prüfe Aussteller, Audience und Subject beim Service Account.":
+    "STACKIT rejected the federation. Check the issuer, audience and subject on the service account.",
+  "STACKIT hat die Föderation bestätigt. Bestehende Deployments nutzen weiterhin ihren bisherigen Zugang.":
+    "STACKIT verified the federation. Existing deployments still use their current credentials.",
   "Application Landing Zone": "Application Landing Zone",
   "Meine Landing Zones": "My Landing Zones",
   "Zurück zu meinen Landing Zones": "Back to My Landing Zones",

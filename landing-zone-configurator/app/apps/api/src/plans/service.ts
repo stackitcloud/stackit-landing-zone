@@ -1133,6 +1133,10 @@ export class Plans {
             )
           ).rows[0];
           if (!state) throw invalid("state_failed");
+          await client.query(
+            "SELECT lzc_auth.require_legacy_credential_access($1)",
+            [session.tenantId],
+          );
           runnerKey = this.execution!.runnerKey(session, state) ?? secret.key;
           if (state.backend_id) {
             if (!this.execution!.backends)
@@ -1159,7 +1163,7 @@ export class Plans {
         [id],
       );
       const grant = await client.query(
-        "SELECT credential_grant.run_id FROM lzc.plan_credential_grants credential_grant JOIN lzc.plan_runs run ON run.id=credential_grant.run_id WHERE credential_grant.run_id=$1 AND credential_grant.consumed_at IS NOT NULL AND credential_grant.revoked_at IS NULL AND credential_grant.expires_at>now() AND run.input_claimed AND run.status='initializing' AND run.expires_at>now()",
+        "SELECT credential_grant.run_id FROM lzc.plan_credential_grants credential_grant JOIN lzc.plan_runs run ON run.id=credential_grant.run_id WHERE credential_grant.run_id=$1 AND credential_grant.consumed_at IS NOT NULL AND credential_grant.revoked_at IS NULL AND credential_grant.expires_at>now() AND run.input_claimed AND run.status='initializing' AND run.expires_at>now() AND lzc_auth.require_legacy_credential_access(run.tenant_id)",
         [id],
       );
       if (grant.rowCount !== 1)

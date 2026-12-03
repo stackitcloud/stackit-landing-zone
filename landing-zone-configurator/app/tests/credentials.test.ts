@@ -255,13 +255,92 @@ it("protects credential routes with the session and CSRF, rejects identity injec
     create: vi.fn(async () => "11111111-2222-4333-8444-555555555555"),
     remove: vi.fn(async () => {}),
   };
-  const app = buildApp({ auth, credentials: profiles });
-  apps.push(app);
+  const createFederated = vi.fn(async () => randomUUID());
+  const federation = { registration: vi.fn(), verifyTrust: vi.fn() };
+  const federatedApp = buildApp({
+    auth,
+    credentials: { ...profiles, createFederated },
+    workloadFederation: federation,
+  });
+  apps.push(federatedApp);
   const headers = {
     cookie: `__Host-lzc-session=${"b".repeat(43)}`,
     origin: auth.origin,
     "x-lzc-csrf": session.csrfToken,
   };
+  const verificationUrl = `/api/v1/credentials/${randomUUID()}/federation`;
+  expect(
+    (
+      await federatedApp.inject({
+        method: "POST",
+        url: verificationUrl,
+        headers,
+      })
+    ).statusCode,
+  ).toBe(404);
+  expect(
+    (
+      await federatedApp.inject({
+        method: "POST",
+        url: verificationUrl,
+        headers: { ...headers, "x-lzc-csrf": "" },
+      })
+    ).statusCode,
+  ).toBe(403);
+  expect(
+    (
+      await federatedApp.inject({
+        method: "POST",
+        url: verificationUrl,
+        headers,
+        payload: { tenantId: randomUUID() },
+      })
+    ).statusCode,
+  ).toBe(400);
+  expect(federation.verifyTrust).not.toHaveBeenCalled();
+  // The missing profile and the invalid request body each consumed an attempt.
+  for (let attempt = 2; attempt < 10; attempt++) {
+    const response = await federatedApp.inject({
+      method: "POST",
+      url: verificationUrl,
+      headers,
+    });
+    expect(response.statusCode).toBe(404);
+  }
+  const lookups = profiles.list.mock.calls.length;
+  const limited = await federatedApp.inject({
+    method: "POST",
+    url: `/api/v1/credentials/${randomUUID()}/federation`,
+    headers,
+  });
+  expect(limited.statusCode).toBe(429);
+  expect(limited.headers["retry-after"]).toBeDefined();
+  expect(profiles.list).toHaveBeenCalledTimes(lookups);
+  expect(federation.verifyTrust).not.toHaveBeenCalled();
+  const identity = { name: "New", serviceAccount: "fixture@sa.stackit.cloud" };
+  const submit = (body: object) =>
+    federatedApp.inject({
+      method: "POST",
+      url: "/api/v1/credentials",
+      headers,
+      payload: body,
+    });
+  expect(
+    (await submit({ ...identity, serviceAccountKey: key })).statusCode,
+  ).toBe(400);
+  expect(
+    (await submit({ ...identity, serviceAccount: "person@example.com" }))
+      .statusCode,
+  ).toBe(400);
+  expect((await submit(identity)).statusCode).toBe(201);
+  expect(createFederated).toHaveBeenCalledExactlyOnceWith(
+    session,
+    identity.name,
+    identity.serviceAccount,
+  );
+  expect(profiles.create).not.toHaveBeenCalled();
+  const app = buildApp({ auth, credentials: profiles });
+  apps.push(app);
   const payload = { name: "My profile", serviceAccountKey: key };
   expect(
     (await app.inject({ method: "POST", url: "/api/v1/credentials", payload }))

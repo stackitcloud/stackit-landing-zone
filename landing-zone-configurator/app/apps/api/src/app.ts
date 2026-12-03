@@ -35,6 +35,7 @@ import {
   registerWorkloadDiscovery,
   type workloadDiscovery,
 } from "./credentials/workload-discovery.js";
+import type { WorkloadFederation } from "./credentials/workload-federation.js";
 import { registerBackends } from "./deployments/backend-routes.js";
 import type { Backends } from "./deployments/backends.js";
 import type { Preparations } from "./deployments/preparations.js";
@@ -64,6 +65,10 @@ import type { Retirements } from "./retirements/service.js";
 
 export function buildApp(
   options: {
+    workloadFederation?: Pick<
+      WorkloadFederation,
+      "registration" | "verifyTrust"
+    >;
     workloadDiscovery?: ReturnType<typeof workloadDiscovery>;
     webRoot?: string;
     retirementExecution?: RetirementExecutionRoutes;
@@ -275,7 +280,12 @@ export function buildApp(
     if (options.preparations)
       registerPreparations(app, options.auth, options.preparations);
     if (options.credentials)
-      registerCredentials(app, options.auth, options.credentials);
+      registerCredentials(
+        app,
+        options.auth,
+        options.credentials,
+        options.workloadFederation,
+      );
     registerRepositories(
       app,
       options.auth,

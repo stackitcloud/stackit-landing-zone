@@ -14,7 +14,7 @@ Terraform/OpenTofu.
 | --- | --- |
 | Users | [User guide](docs/user-guide.md) and [Scope and limits](docs/mvp-scope.md) |
 | Architects | [Components, diagrams and trust boundaries](docs/architecture.md) |
-| Security | [Controls, checks and reporting](docs/security.md) |
+| Security | [Controls, checks and reporting](docs/security.md) · [Dev federation verification](docs/workload-federation.md) |
 | Contributors | [Development map](docs/development.md), [local setup](app/README.md) and [contributing](../CONTRIBUTING.md) |
 | Operators | [Infrastructure](infra/README.md), [manual CI operations](infra/ci/README.md) and [CF releases](deploy/cloud-foundry/README.md) |
 

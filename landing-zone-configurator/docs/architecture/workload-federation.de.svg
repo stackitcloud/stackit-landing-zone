@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1020" viewBox="0 0 1440 1020" role="img" aria-labelledby="title desc"><title id="title">Schlüsselloser Zugang für den Landing Zone Configurator</title><desc id="desc">Zielarchitektur mit SaaS-eigenem OIDC-Aussteller. Drei Spalten zeigen Speicherorte und den Ablauf von der Einrichtung über den Tokenaustausch bis zum API-Aufruf im Kundenkonto.</desc>
+<rect x="0" y="0" width="1440" height="1020" rx="0" fill="#ffffff" stroke="none"/>
+<text x="44" y="55" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="36" font-weight="700" fill="#183345">Schlüsselloser Zugang zum Kundenkonto</text>
+<text x="45" y="90" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="400" fill="#48606c">Zielarchitektur für das SaaS-Angebot mit eigenem OIDC-Aussteller</text>
+<rect x="44" y="119" width="422" height="254" rx="12" fill="#eaf6f3" stroke="none"/>
+<rect x="62" y="139" width="5" height="45" rx="2" fill="#126658" stroke="none"/>
+<text x="78" y="158" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="23" font-weight="700" fill="#126658">Kundenkonto</text>
+<text x="78" y="184" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="600" fill="#126658">Bootstrap-Projekt</text>
+<text x="66" y="221" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="400" fill="#183345">Service Account für die Bereitstellung</text>
+<text x="66" y="250" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="400" fill="#183345">IAM-Rollen und ihr Geltungsbereich</text>
+<text x="66" y="279" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="400" fill="#183345">Vertrauensregel am Service Account</text>
+<text x="66" y="308" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="400" fill="#183345">Aussteller (iss), Identität (sub), Ziel (aud)</text>
+<text x="66" y="337" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="400" fill="#183345">Kein RSA-Schlüssel für diesen Zugang</text>
+<rect x="482" y="119" width="476" height="254" rx="12" fill="#eaf3fa" stroke="none"/>
+<rect x="500" y="139" width="5" height="45" rx="2" fill="#155a80" stroke="none"/>
+<text x="516" y="158" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="23" font-weight="700" fill="#155a80">Configurator-SaaS-Projekt</text>
+<text x="516" y="184" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="600" fill="#155a80">Backend, OIDC-Aussteller und Runner</text>
+<text x="504" y="221" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="400" fill="#183345">Dauerhaft: Workspace → Service Account,</text>
+<text x="504" y="250" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="400" fill="#183345">Zweck und Föderationsparameter</text>
+<text x="504" y="279" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="400" fill="#183345">Beim Aussteller: eigener Signaturschlüssel</text>
+<text x="504" y="308" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="400" fill="#183345">Im Runner: Nachweis und Zugriffstoken</text>
+<text x="504" y="337" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="400" fill="#183345">nur während des Auftrags</text>
+<rect x="974" y="119" width="422" height="254" rx="12" fill="#f1eef8" stroke="none"/>
+<rect x="992" y="139" width="5" height="45" rx="2" fill="#654780" stroke="none"/>
+<text x="1008" y="158" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="23" font-weight="700" fill="#654780">STACKIT-Identitätsdienst</text>
+<text x="1008" y="184" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="600" fill="#654780">Tokenausgabe durch STACKIT</text>
+<text x="996" y="221" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="400" fill="#183345">Prüft die Signatur des Ausstellers</text>
+<text x="996" y="250" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="400" fill="#183345">und die konfigurierte Vertrauensregel.</text>
+<text x="996" y="279" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="400" fill="#183345">Stellt bei Übereinstimmung ein</text>
+<text x="996" y="308" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="400" fill="#183345">kurzlebiges STACKIT-Zugriffstoken</text>
+<text x="996" y="337" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="400" fill="#183345">für den Service Account aus.</text>
+<line x1="255" y1="382" x2="255" y2="893" stroke="#a6cfc6" stroke-width="2" stroke-dasharray="4 6"/>
+<line x1="720" y1="382" x2="720" y2="893" stroke="#a1bdcc" stroke-width="2" stroke-dasharray="4 6"/>
+<line x1="1185" y1="382" x2="1185" y2="893" stroke="#c6b7d6" stroke-width="2" stroke-dasharray="4 6"/>
+<rect x="44" y="391" width="1352" height="35" rx="4" fill="#f2f5f6" stroke="none"/>
+<text x="58" y="415" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#183345">Einmalig beim Onboarding</text>
+<line x1="720" y1="488" x2="255" y2="488" stroke="#155a80" stroke-width="2" />
+<path d="M 266 483 L 255 488 L 266 493" fill="none" stroke="#155a80" stroke-width="2.6"/>
+<text x="487.5" y="478" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="600" fill="#155a80">1   SaaS zeigt iss, sub und aud an</text>
+<text x="255" y="522" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="600" fill="#126658">Platform Owner hinterlegt die Regel</text>
+<text x="255" y="544" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="400" fill="#126658">und vergibt die IAM-Rechte.</text>
+<rect x="44" y="572" width="1352" height="35" rx="4" fill="#f2f5f6" stroke="none"/>
+<text x="58" y="596" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#183345">Bei jedem Auftrag  ·  Bestellung, Apply oder geplanter Rückbau</text>
+<text x="720" y="638" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="600" fill="#155a80">2   Der Runner erhält vom SaaS-Aussteller einen signierten OIDC-Nachweis.</text>
+<line x1="720" y1="701" x2="1185" y2="701" stroke="#155a80" stroke-width="2" />
+<path d="M 1174 696 L 1185 701 L 1174 706" fill="none" stroke="#155a80" stroke-width="2.6"/>
+<text x="952.5" y="691" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="600" fill="#155a80">3   OIDC-Nachweis zum Tokenaustausch</text>
+<line x1="1185" y1="766" x2="720" y2="766" stroke="#654780" stroke-width="2" />
+<path d="M 731 761 L 720 766 L 731 771" fill="none" stroke="#654780" stroke-width="2.6"/>
+<text x="952.5" y="756" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="600" fill="#654780">4   Kurzlebiges STACKIT-Zugriffstoken</text>
+<line x1="720" y1="831" x2="255" y2="831" stroke="#126658" stroke-width="2" />
+<path d="M 266 826 L 255 831 L 266 836" fill="none" stroke="#126658" stroke-width="2.6"/>
+<text x="487.5" y="821" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="600" fill="#126658">5   OpenTofu ruft STACKIT-APIs mit Token auf</text>
+<text x="255" y="865" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="700" fill="#126658">Wirkung im Kundenkonto</text>
+<text x="255" y="888" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="400" fill="#126658">gemäß den IAM-Rechten des Service Accounts</text>
+<rect x="44" y="916" width="1352" height="78" rx="10" fill="#fff6df" stroke="none"/>
+<text x="64" y="946" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="18" font-weight="700" fill="#704600">Vertrauensgrenze</text>
+<text x="64" y="975" text-anchor="start" font-family="DejaVu Sans, sans-serif" font-size="19" font-weight="400" fill="#563c13">Wer den SaaS-Aussteller kontrolliert, kann passende Nachweise ausstellen und damit die delegierten Kundenrechte nutzen.</text>
+</svg>

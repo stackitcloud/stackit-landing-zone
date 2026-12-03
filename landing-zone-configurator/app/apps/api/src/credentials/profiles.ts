@@ -14,8 +14,8 @@ export type Profile = {
   id: string;
   name: string;
   serviceAccount: string;
-  keyId: string;
-  state: "pending" | "stored";
+  keyId: string | null;
+  state: "pending" | "stored" | "federation_pending";
   createdAt: Date;
   firewallAdministrationConfigured?: boolean;
   lastCheck?: CredentialCheck | null;
@@ -32,6 +32,11 @@ export class CredentialError extends Error {
 }
 export interface CredentialProfiles {
   list(session: Session): Promise<Profile[]>;
+  createFederated?(
+    session: Session,
+    name: string,
+    serviceAccount: string,
+  ): Promise<string>;
   check(
     session: Session,
     id: string,
@@ -75,6 +80,43 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
     const administration = firewallAdministration
       ? firewallAdministrationSchema.parse(firewallAdministration)
       : undefined;
+    const id = await this.insertProfile(
+      session,
+      name,
+      key.credentials.iss,
+      key.credentials.kid,
+      administration !== undefined,
+    );
+    // Row lock serializes deletion with the write to the external secret store.
+    await withTenant(this.pool, session, async (c) => {
+      const row = await c.query(
+        "SELECT state FROM lzc.credential_profiles WHERE id=$1 FOR UPDATE",
+        [id],
+      );
+      if (row.rows[0]?.state !== "pending")
+        throw new CredentialError(409, "credential_changed");
+      await this.secrets.put(session, id, key, administration, c);
+      await c.query(
+        "UPDATE lzc.credential_profiles SET state='stored' WHERE id=$1",
+        [id],
+      );
+    });
+    return id;
+  }
+  async createFederated(
+    session: Session,
+    name: string,
+    serviceAccount: string,
+  ) {
+    return this.insertProfile(session, name, serviceAccount, null, false);
+  }
+  private async insertProfile(
+    session: Session,
+    name: string,
+    serviceAccount: string,
+    keyId: string | null,
+    hasFirewall: boolean,
+  ) {
     const id = randomUUID();
     // Persist recovery metadata first: a crash can never leave an untracked secret.
     await withTenant(this.pool, session, async (c) => {
@@ -93,30 +135,17 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
       if (count.rows[0].count >= 20)
         throw new CredentialError(409, "credential_limit_reached");
       await c.query(
-        "INSERT INTO lzc.credential_profiles(id, tenant_id, owner_user_id, name, service_account, key_id, firewall_administration_configured) VALUES($1,$2,$3,$4,$5,$6,$7)",
+        "INSERT INTO lzc.credential_profiles(id, tenant_id, owner_user_id, name, service_account, key_id, firewall_administration_configured,state) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
         [
           id,
           session.tenantId,
           session.userId,
           name,
-          key.credentials.iss,
-          key.credentials.kid,
-          administration !== undefined,
+          serviceAccount,
+          keyId,
+          hasFirewall,
+          keyId === null ? "federation_pending" : "pending",
         ],
-      );
-    });
-    // Row lock serializes deletion with the write to the external secret store.
-    await withTenant(this.pool, session, async (c) => {
-      const row = await c.query(
-        "SELECT state FROM lzc.credential_profiles WHERE id=$1 FOR UPDATE",
-        [id],
-      );
-      if (row.rows[0]?.state !== "pending")
-        throw new CredentialError(409, "credential_changed");
-      await this.secrets.put(session, id, key, administration);
-      await c.query(
-        "UPDATE lzc.credential_profiles SET state='stored' WHERE id=$1",
-        [id],
       );
     });
     return id;
@@ -147,13 +176,13 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
       );
       const profile = row.rows[0];
       if (!profile) throw new CredentialError(404, "credential_not_found");
-      if (profile.state !== "stored")
+      if (profile.state !== "stored" || profile.keyId === null)
         throw new CredentialError(409, "credential_not_stored");
       let check: CredentialCheck;
       let version = 0;
       let firewallAdministrationConfigured = false;
       try {
-        const secret = await this.secrets.get(session, id);
+        const secret = await this.secrets.get(session, id, c);
         if (
           secret.key.credentials.kid !== profile.keyId ||
           secret.key.credentials.iss !== profile.serviceAccount
@@ -198,13 +227,13 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
   async remove(session: Session, id: string) {
     await withTenant(this.pool, session, async (c) => {
       const row = await c.query(
-        "SELECT id FROM lzc.credential_profiles WHERE id=$1 FOR UPDATE",
+        "SELECT id,key_id FROM lzc.credential_profiles WHERE id=$1 FOR UPDATE",
         [id],
       );
       if (!row.rows.length)
         throw new CredentialError(404, "credential_not_found");
       // Delete all Vault versions before the metadata. Failed/ambiguous deletes are retryable.
-      await this.secrets.remove(session, id);
+      if (row.rows[0].key_id !== null) await this.secrets.remove(session, id);
       await c.query("DELETE FROM lzc.credential_profiles WHERE id=$1", [id]);
     });
   }
