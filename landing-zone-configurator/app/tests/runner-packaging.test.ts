@@ -60,8 +60,17 @@ it.runIf(Boolean(publicPackage))(
       const platform = engine.platform as string;
       await mkdir(join(mirror, provider), { recursive: true });
       await mkdir(source);
+      const pinnedLock = await readFile(
+        join(publicPackage as string, "accelerator/.terraform.lock.hcl"),
+        "utf8",
+      );
+      const randomVersion = pinnedLock.match(
+        /provider "registry\.opentofu\.org\/hashicorp\/random" \{\s+version\s+= "([^"]+)"/,
+      )?.[1];
+      if (!randomVersion)
+        throw Error("Packaged Random provider version missing");
       for (const [name, version] of [
-        ["random", "3.9.0"],
+        ["random", randomVersion],
         ["time", "0.14.1"],
       ] as const) {
         const path = `registry.opentofu.org/hashicorp/${name}`;
@@ -99,10 +108,7 @@ it.runIf(Boolean(publicPackage))(
           );
         }
       }
-      const pinnedLock = await readFile(
-        join(runner, "accelerator.lock.hcl"),
-        "utf8",
-      );
+
       await writeFile(
         join(source, ".terraform.lock.hcl"),
         `${["random", "time"]
@@ -121,7 +127,7 @@ it.runIf(Boolean(publicPackage))(
       const lock = await readFile(join(source, ".terraform.lock.hcl"), "utf8");
       await writeFile(
         join(source, "main.tf"),
-        'terraform {\n required_providers {\n random = {\n source = "hashicorp/random"\n version = ">= 3.9.0, 3.9.0"\n }\n time = {\n source = "hashicorp/time"\n version = ">= 0.14.1, 0.14.1"\n }\n }\n}\nresource "random_uuid" "fixture" {}\nresource "time_static" "fixture" {}\n',
+        `terraform {\n required_providers {\n random = {\n source = "hashicorp/random"\n version = ">= 3.9.0, ${randomVersion}"\n }\n time = {\n source = "hashicorp/time"\n version = ">= 0.14.1, 0.14.1"\n }\n }\n}\nresource "random_uuid" "fixture" {}\nresource "time_static" "fixture" {}\n`,
       );
       await run(
         "/bin/bash",
@@ -131,9 +137,9 @@ it.runIf(Boolean(publicPackage))(
       expect(await readFile(join(source, ".terraform.lock.hcl"), "utf8")).toBe(
         lock,
       );
-      const unpacked = join(mirror, provider, "3.9.0", platform);
+      const unpacked = join(mirror, provider, randomVersion, platform);
       expect((await lstat(unpacked)).mode & 0o222).toBe(0);
-      expect(await readdir(join(mirror, provider))).toEqual(["3.9.0"]);
+      expect(await readdir(join(mirror, provider))).toEqual([randomVersion]);
       const config = join(root, "runner.tfrc");
       await writeFile(
         config,
@@ -165,7 +171,13 @@ it.runIf(Boolean(publicPackage))(
       expect(
         (
           await lstat(
-            join(source, ".terraform/providers", provider, "3.9.0", platform),
+            join(
+              source,
+              ".terraform/providers",
+              provider,
+              randomVersion,
+              platform,
+            ),
           )
         ).isSymbolicLink(),
       ).toBe(true);

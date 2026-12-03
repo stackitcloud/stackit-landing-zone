@@ -55,7 +55,7 @@ test('removes initialized provider cache and rejects Terraform state from the pa
 test('qualifies initial platform capabilities against source identity and lock before packaging',()=>{
  const source=readFileSync(packageRunner,'utf8');
  const qualification=source.indexOf('LZC_TEST_RUNNER_ROOT="$(cd "$runner_dir" && pwd)" bash scripts/test-initial-plan-contract.sh');
- assert.ok(qualification>source.indexOf('a52433c424472d6e618caa3a94579bbcd19b60b759d053cf0d5caf9ac6872888'));
+ assert.ok(source.includes('platformProviderLock(process.argv[2])') && qualification>source.indexOf('platformProviderLock(process.argv[2])'));
  assert.ok(source.indexOf('prepare-firewall-image.mjs')<qualification);
  assert.ok(source.includes('firewallImageSha256:platformFirewallImage.sha256'));
  assert.ok(qualification<source.indexOf('tar -czf'));

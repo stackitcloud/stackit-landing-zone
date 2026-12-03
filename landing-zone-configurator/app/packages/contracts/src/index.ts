@@ -170,6 +170,7 @@ export {
   platformFirewallImage,
   platformRunnerSourceSchema,
   platformUpgradeAcceleratorCommit,
+  platformProviderLock,
   summarizePlan,
 } from "./plan.js";
 export type { PlanOutput } from "./plan-output.js";

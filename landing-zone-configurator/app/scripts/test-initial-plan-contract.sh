@@ -34,7 +34,11 @@ while IFS= read -r source; do
   cmp "$source" "$work_dir/root/${source#"$runner_root/accelerator/"}"
 done < <(find "$runner_root/accelerator" -type f -name '*.tf' | sort)
 rm -rf "$work_dir/root/tests"
-cmp "$app_dir/../deploy/runner/accelerator.lock.hcl" "$runner_root/accelerator/.terraform.lock.hcl"
+if [[ "$accelerator_commit" == a256f6896d11134fdc351786f1be5eba4e56b2e2 ]]; then
+  cmp "$app_dir/../deploy/runner/accelerator.lock.hcl" "$runner_root/accelerator/.terraform.lock.hcl"
+else
+  cmp "$work_dir/root/.terraform.lock.hcl" "$runner_root/accelerator/.terraform.lock.hcl"
+fi
 cp "$runner_root/accelerator/.terraform.lock.hcl" "$work_dir/root/.terraform.lock.hcl"
 (cd "$app_dir" && node --input-type=module - "$runner_root" "$work_dir/root" <<'NODE'
 import {constants,createReadStream} from "node:fs";

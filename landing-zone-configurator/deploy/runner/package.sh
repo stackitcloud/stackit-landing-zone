@@ -56,8 +56,10 @@ if [[ "${LZC_LOCAL_RUNNER_PACKAGE:-false}" != "true" && -f "$runner_dir/accelera
 fi
 node scripts/prepare-firewall-image.mjs "$(cd "$runner_dir/accelerator" && pwd)"
 node --input-type=module -e 'import {writeFileSync} from "node:fs"; import {platformFirewallImage,platformRunnerSourceSchema} from "./packages/contracts/dist/index.js"; writeFileSync(process.argv[1], JSON.stringify(platformRunnerSourceSchema.parse({schemaVersion:1,acceleratorCommit:process.argv[2],firewallImageSha256:platformFirewallImage.sha256})), {flag:"wx",mode:0o600})' "$runner_dir/platform-source.json" "$platform_commit"
-cp ../deploy/runner/accelerator.lock.hcl "$runner_dir/accelerator/.terraform.lock.hcl"
-node --input-type=module -e 'import {readFileSync} from "node:fs"; import {createHash} from "node:crypto"; if (createHash("sha256").update(readFileSync(process.argv[1])).digest("hex") !== "a52433c424472d6e618caa3a94579bbcd19b60b759d053cf0d5caf9ac6872888") process.exit(1)' "$runner_dir/accelerator/.terraform.lock.hcl"
+if [[ "${LZC_PACKAGE_PLATFORM_UPGRADE_ROOT:-false}" != "true" ]]; then
+  cp ../deploy/runner/accelerator.lock.hcl "$runner_dir/accelerator/.terraform.lock.hcl"
+fi
+node --input-type=module -e 'import {readFileSync} from "node:fs"; import {createHash} from "node:crypto"; import {platformProviderLock} from "./packages/contracts/dist/index.js"; if (createHash("sha256").update(readFileSync(process.argv[1])).digest("hex") !== platformProviderLock(process.argv[2])) process.exit(1)' "$runner_dir/accelerator/.terraform.lock.hcl" "$platform_commit"
 "$tofu_bin" -chdir="$runner_dir/accelerator" init -backend=false -input=false -lockfile=readonly -no-color
 "$tofu_bin" -chdir="$runner_dir/accelerator" validate -no-color
 "$tofu_bin" -chdir="$runner_dir/accelerator" providers mirror -platform="$provider_platform" "$(cd "$runner_dir/providers" && pwd)"

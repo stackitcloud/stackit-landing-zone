@@ -25,6 +25,7 @@ import {
   applicationExecutionProfiles,
   platformFirewallImage,
   platformRunnerSourceSchema,
+  platformProviderLock,
 } from "@lzc/contracts";
 import { applicationSourcePayloadSha256 } from "@lzc/contracts/recovery";
 import {
@@ -1007,7 +1008,6 @@ it.runIf(process.env.LZC_NATIVE_RUNNER_TEST === "true")(
     const {
       runWorker: nativeWorker,
       acceleratorCommit: nativeCommit,
-      providerLockHash: nativeLockHash,
     }: typeof import("../apps/worker/src/runner.js") = await import(
       pathToFileURL(join(root, "apps/worker/dist/runner.js")).href
     );
@@ -1041,7 +1041,7 @@ it.runIf(process.env.LZC_NATIVE_RUNNER_TEST === "true")(
             id: "native-init-test",
             mode: "initial-plan-only",
             acceleratorCommit: nativeSource,
-            lockHash: nativeLockHash,
+            lockHash: platformProviderLock(nativeSource),
             tfvars,
             tfvarsSha256: digest(tfvars),
             key: {},

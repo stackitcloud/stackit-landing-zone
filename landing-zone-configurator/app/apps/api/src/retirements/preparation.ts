@@ -23,7 +23,10 @@ import type { PlanRunner } from "../plans/cloud-foundry.js";
 import type { ArtifactCrypto } from "../plans/crypto.js";
 import { type RetirementActor, withRetirementActor } from "./authority.js";
 import { RetirementCapture } from "./capture.js";
-import { retirementSourceInputs } from "./source-inputs.js";
+import {
+  privateRetirementRevision,
+  retirementSourceInputs,
+} from "./source-inputs.js";
 
 export const retirementPrepareSchema = z.strictObject({
   generation: z.number().int().positive().refine(Number.isSafeInteger),
@@ -294,7 +297,7 @@ export class RetirementPreparation {
           .parse(scope.source.manifest);
         if (
           !this.executionRunner.supportsRetirement?.(
-            manifest.accelerator.commit,
+            privateRetirementRevision(manifest.accelerator.commit),
             "private_workloads",
           )
         )
