@@ -3509,6 +3509,7 @@ describe.skipIf(!enabled)(
         id,
         key,
         undefined,
+        expect.objectContaining({ query: expect.any(Function) }),
       );
     });
 
