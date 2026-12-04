@@ -75,11 +75,13 @@ module "connectivity" {
 
   # Desired credentials initialize new VMs and authenticate HA setup. Image credentials
   # are creation-only; the optional endpoint override applies to HA, not initialization.
-  firewall_admin_endpoint     = try(var.firewall_config.endpoint, null)
-  firewall_admin_username     = var.firewall_admin_username
-  firewall_admin_password     = var.firewall_admin_password
-  firewall_bootstrap_username = var.firewall_bootstrap_username
-  firewall_bootstrap_password = var.firewall_bootstrap_password
+  firewall_admin_endpoint      = try(var.firewall_config.endpoint, null)
+  firewall_admin_username      = var.firewall_admin_username
+  firewall_admin_password      = var.firewall_admin_password
+  firewall_bootstrap_username  = var.firewall_bootstrap_username
+  firewall_bootstrap_password  = var.firewall_bootstrap_password
+  firewall_external_carp_areas = var.firewall_external_carp_areas
+  firewall_carp_passwords      = var.firewall_carp_passwords
 }
 
 module "connectivity_eu01" {
@@ -99,11 +101,13 @@ module "connectivity_eu01" {
   vpn                 = try(var.connectivity_regions["eu01"].vpn, null)
   vpn_pre_shared_keys = var.vpn_pre_shared_keys
 
-  firewall_admin_endpoint     = try(var.firewall_config.endpoint, null)
-  firewall_admin_username     = var.firewall_admin_username
-  firewall_admin_password     = var.firewall_admin_password
-  firewall_bootstrap_username = var.firewall_bootstrap_username
-  firewall_bootstrap_password = var.firewall_bootstrap_password
+  firewall_admin_endpoint      = try(var.firewall_config.endpoint, null)
+  firewall_admin_username      = var.firewall_admin_username
+  firewall_admin_password      = var.firewall_admin_password
+  firewall_bootstrap_username  = var.firewall_bootstrap_username
+  firewall_bootstrap_password  = var.firewall_bootstrap_password
+  firewall_external_carp_areas = toset([for area in var.firewall_external_carp_areas : trimprefix(area, "eu01/") if startswith(area, "eu01/")])
+  firewall_carp_passwords      = { for area, secret in var.firewall_carp_passwords : trimprefix(area, "eu01/") => secret if startswith(area, "eu01/") }
 }
 
 module "connectivity_eu02" {
@@ -123,11 +127,13 @@ module "connectivity_eu02" {
   vpn                 = try(var.connectivity_regions["eu02"].vpn, null)
   vpn_pre_shared_keys = var.vpn_pre_shared_keys
 
-  firewall_admin_endpoint     = try(var.firewall_config.endpoint, null)
-  firewall_admin_username     = var.firewall_admin_username
-  firewall_admin_password     = var.firewall_admin_password
-  firewall_bootstrap_username = var.firewall_bootstrap_username
-  firewall_bootstrap_password = var.firewall_bootstrap_password
+  firewall_admin_endpoint      = try(var.firewall_config.endpoint, null)
+  firewall_admin_username      = var.firewall_admin_username
+  firewall_admin_password      = var.firewall_admin_password
+  firewall_bootstrap_username  = var.firewall_bootstrap_username
+  firewall_bootstrap_password  = var.firewall_bootstrap_password
+  firewall_external_carp_areas = toset([for area in var.firewall_external_carp_areas : trimprefix(area, "eu02/") if startswith(area, "eu02/")])
+  firewall_carp_passwords      = { for area, secret in var.firewall_carp_passwords : trimprefix(area, "eu02/") => secret if startswith(area, "eu02/") }
 }
 
 #####################

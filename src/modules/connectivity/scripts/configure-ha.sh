@@ -28,9 +28,11 @@ ENDPOINT="${1:?usage: configure-ha.sh <https://host> <primary|backup>}"
 ROLE="${2:?usage: configure-ha.sh <https://host> <primary|backup>}"
 USERNAME="${OPNSENSE_USERNAME:-root}"
 PASSWORD="${OPNSENSE_PASSWORD:?set OPNSENSE_PASSWORD}"
+unset OPNSENSE_PASSWORD
 LAN_VIP_CIDR="${LAN_VIP_CIDR:?set LAN_VIP_CIDR (e.g. 10.0.2.6/28)}"
 VHID="${VHID:?set VHID}"
-CARP_PASSWORD="${CARP_PASSWORD:?set CARP_PASSWORD}"
+carp_secret="${CARP_PASSWORD:?set CARP_PASSWORD}"
+unset CARP_PASSWORD
 PEER_LAN_IP="${PEER_LAN_IP:?set PEER_LAN_IP}"
 
 case "$ROLE" in
@@ -42,12 +44,19 @@ esac
 JAR="$(mktemp)"
 trap 'rm -f "$JAR"' EXIT
 
-curl_opts=(--silent --show-error --max-time 30 --insecure)
+tls_opts=(--proto '=https')
+if [[ -n "${OPNSENSE_CA_FILE:-}" ]]; then
+  tls_opts+=(--cacert "$OPNSENSE_CA_FILE")
+elif [[ "${STACKIT_USE_OIDC:-}" != "true" ]]; then
+  # Standalone installations may use the appliance's self-signed certificate.
+  tls_opts+=(--insecure)
+fi
+curl_opts=(--silent --show-error --max-time 30 "${tls_opts[@]}")
 
 # 0) Wait for the appliance, then log in (see ../../firewall-config/scripts/bootstrap-api-key.sh
 #    for the mechanics).
 deadline=$((SECONDS + 600))
-until login_page="$(curl --silent --max-time 10 --insecure -c "$JAR" "$ENDPOINT/")" \
+until login_page="$(curl --silent --max-time 10 "${tls_opts[@]}" -c "$JAR" "$ENDPOINT/")" \
   && grep -q '<input type="hidden"' <<<"$login_page"; do
   if ((SECONDS >= deadline)); then
     echo "appliance at $ENDPOINT did not serve a login page within 10 minutes" >&2
@@ -60,10 +69,10 @@ hidden="$(grep -oE '<input type="hidden" name="[^"]+" value="[^"]+"' <<<"$login_
 csrf_name="$(sed -E 's/.*name="([^"]+)" value=.*/\1/' <<<"$hidden")"
 csrf_value="$(sed -E 's/.*value="([^"]+)"$/\1/' <<<"$hidden")"
 
-curl "${curl_opts[@]}" -b "$JAR" -c "$JAR" -o /dev/null \
+printf '%s' "$PASSWORD" | curl "${curl_opts[@]}" -b "$JAR" -c "$JAR" -o /dev/null \
   --data-urlencode "$csrf_name=$csrf_value" \
   --data-urlencode "usernamefld=$USERNAME" \
-  --data-urlencode "passwordfld=$PASSWORD" \
+  --data-urlencode 'passwordfld@-' \
   --data-urlencode "login=1" \
   "$ENDPOINT/index.php"
 
@@ -107,26 +116,25 @@ existing_uuid="$(api /api/interfaces/vip_settings/search_item -d '{"current":1,"
   | jq -r --arg vhid "$VHID" \
       '.rows[] | select(((.vhid // .vhid_txt // "") | tostring | split(" ")[0]) == $vhid) | .uuid' | head -1)"
 
-vip_payload="$(jq -n \
+vip_payload="$(printf '%s' "$carp_secret" | jq -Rs \
   --arg interface "lan" \
   --arg network "$network" \
   --arg prefix "$prefix" \
   --arg vhid "$VHID" \
   --arg advskew "$ADVSKEW" \
-  --arg password "$CARP_PASSWORD" \
   --arg peer "$PEER_LAN_IP" \
   '{vip: {interface: $interface, mode: "carp", network: ($network + "/" + $prefix),
-          vhid: $vhid, advbase: "1", advskew: $advskew, password: $password,
+          vhid: $vhid, advbase: "1", advskew: $advskew, password: .,
           peer: $peer, nosync: "1",
           descr: "ha-lan-vip (managed by configure-ha.sh)"}}')"
 
 if [[ -n "$existing_uuid" ]]; then
-  result="$(api "/api/interfaces/vip_settings/set_item/$existing_uuid" -d "$vip_payload")"
+  result="$(printf '%s' "$vip_payload" | api "/api/interfaces/vip_settings/set_item/$existing_uuid" --data-binary @-)"
 else
-  result="$(api /api/interfaces/vip_settings/add_item -d "$vip_payload")"
+  result="$(printf '%s' "$vip_payload" | api /api/interfaces/vip_settings/add_item --data-binary @-)"
 fi
 if [[ "$(jqr '.result' <<<"$result")" != "saved" ]]; then
-  echo "FATAL: VIP save failed: $result" >&2
+  echo "FATAL: VIP save failed" >&2
   exit 1
 fi
 api /api/interfaces/vip_settings/reconfigure -d '{}' >/dev/null
@@ -151,10 +159,10 @@ if [[ "$ROLE" == "primary" ]]; then
   want[syncitems]="aliases,categories,rules,nat,staticroutes"
 fi
 
-hasync_payload="{}"
+hasync_fields=()
 for key in "${!want[@]}"; do
   if jq -e --arg k "$key" '.hasync | has($k)' <<<"$hasync_model" >/dev/null; then
-    hasync_payload="$(jq --arg k "$key" --arg v "${want[$key]}" '. + {($k): $v}' <<<"$hasync_payload")"
+    hasync_fields+=("$key" "${want[$key]}")
   else
     echo "note: hasync model has no field '$key', skipping" >&2
   fi
@@ -165,9 +173,16 @@ done
 # itself. The sync only ever runs when firewall-config's ha_sync trigger fires it;
 # OPNsense never fires it on its own for API-written config.
 
-result="$(api /api/core/hasync/set -d "$(jq -n --argjson h "$hasync_payload" '{hasync: $h}')")"
+if ((${#hasync_fields[@]} == 0)); then
+  echo "FATAL: appliance exposes no HA settings" >&2
+  exit 1
+fi
+# NUL separators preserve literal whitespace and punctuation in form values.
+result="$(printf '%s\0' "${hasync_fields[@]}" |
+  jq -Rs 'split("\u0000") as $v | {hasync: (reduce range(0; ($v|length)-1; 2) as $i ({}; .[$v[$i]] = $v[$i+1]))}' |
+  api /api/core/hasync/set --data-binary @-)"
 if [[ "$(jqr '.result' <<<"$result")" == "failed" ]]; then
-  echo "FATAL: hasync save failed: $result" >&2
+  echo "FATAL: hasync save failed" >&2
   exit 1
 fi
 api /api/core/hasync/reconfigure -d '{}' >/dev/null 2>&1 || true

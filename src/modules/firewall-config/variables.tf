@@ -27,6 +27,7 @@ variable "admin_password" {
   description = "Password of admin_username, used by the HA sync trigger. Defaults to the password baked into the STACKIT OPNsense image. Only used when ha_sync is set."
   default     = "STACKIT123!"
   sensitive   = true
+  ephemeral   = true
 }
 
 variable "aliases" {

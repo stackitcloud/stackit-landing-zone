@@ -170,7 +170,7 @@ resource "stackit_server" "firewall_backup" {
 # Both nodes are configured by the same apply, so the CARP shared secret never needs an
 # operator: it is generated here and only ever travels into the two appliances.
 resource "random_password" "carp" {
-  for_each = local.ha_firewalls
+  for_each = { for key, firewall in local.ha_firewalls : key => firewall if !contains(var.firewall_external_carp_areas, key) }
 
   length  = 24
   special = false
@@ -199,7 +199,7 @@ resource "terraform_data" "firewall_ha_backup" {
       OPNSENSE_USERNAME = var.firewall_admin_username
       LAN_VIP_CIDR      = "${local.firewall_lan_vips[each.key]}/${split("/", each.value.lan_network_range)[1]}"
       VHID              = each.value.ha.vhid
-      CARP_PASSWORD     = random_password.carp[each.key].result
+      CARP_PASSWORD     = contains(var.firewall_external_carp_areas, each.key) ? var.firewall_carp_passwords[each.key] : random_password.carp[each.key].result
       PEER_LAN_IP       = local.firewall_lan_ips[each.key]
     }
   }
@@ -223,7 +223,7 @@ resource "terraform_data" "firewall_ha_primary" {
       OPNSENSE_USERNAME = var.firewall_admin_username
       LAN_VIP_CIDR      = "${local.firewall_lan_vips[each.key]}/${split("/", each.value.lan_network_range)[1]}"
       VHID              = each.value.ha.vhid
-      CARP_PASSWORD     = random_password.carp[each.key].result
+      CARP_PASSWORD     = contains(var.firewall_external_carp_areas, each.key) ? var.firewall_carp_passwords[each.key] : random_password.carp[each.key].result
       PEER_LAN_IP       = local.firewall_backup_lan_ips[each.key]
       SYNC_TO_ENDPOINT  = "https://${local.network_area_firewall[each.key].lan_backup_ip}"
     }
