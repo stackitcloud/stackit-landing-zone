@@ -869,6 +869,115 @@ describe.skipIf(!enabled)(
       });
     });
 
+    it("binds new firewall credentials to the latest applied, federated management project", async () => {
+      const t = await fixture(true);
+      const project = randomUUID(),
+        instance = randomUUID(),
+        stateKey = randomUUID();
+      const plan = randomUUID(),
+        apply = randomUUID();
+      const crypto = new ArtifactCrypto(randomBytes(32).toString("base64"));
+      const document = {
+        version: 4,
+        lineage: randomUUID(),
+        serial: 1,
+        outputs: {
+          management_project_id: { value: project },
+        },
+        resources: [
+          {
+            module: "module.management",
+            mode: "managed",
+            type: "stackit_secretsmanager_instance",
+            name: "this",
+            instances: [
+              { attributes: { project_id: project, instance_id: instance } },
+            ],
+          },
+        ],
+      };
+      await admin!.query(
+        "UPDATE lzc.credential_profiles SET state='federation_pending',key_id=NULL WHERE id=$1",
+        [t.credentialId],
+      );
+      await admin!.query(
+        "INSERT INTO lzc.platform_states(state_key,tenant_id,owner_user_id,configuration_id,version,ciphertext,stable_aad,federated_http) VALUES($1,$2,$3,$4,1,$5,true,true)",
+        [
+          stateKey,
+          t.owner.tenantId,
+          t.owner.userId,
+          t.configurationId,
+          crypto.encrypt(
+            Buffer.from(JSON.stringify(document)),
+            t.owner.tenantId,
+            stateKey,
+            `state:${stateKey}`,
+          ),
+        ],
+      );
+      await admin!.query(
+        "INSERT INTO lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,mode,status) VALUES($1,$2,$3,$4,$5,'platform-plan','succeeded')",
+        [
+          plan,
+          t.owner.tenantId,
+          t.owner.userId,
+          t.preparationId,
+          tokenHash(randomUUID()),
+        ],
+      );
+      await admin!.query(
+        "INSERT INTO lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,mode,status,operation,plan_id,artifact_sha256,state_key,state_version,applied_state_version) VALUES($1,$2,$3,$4,$5,'platform-apply','succeeded','apply',$6,$7,$8,0,1)",
+        [
+          apply,
+          t.owner.tenantId,
+          t.owner.userId,
+          t.preparationId,
+          tokenHash(randomUUID()),
+          plan,
+          "a".repeat(64),
+          stateKey,
+        ],
+      );
+      const verifyFirewallInstance = vi.fn().mockResolvedValue(true);
+      const customerFirewall = vi.fn();
+      const profiles = new PostgresCredentialProfiles(
+        pool,
+        t.secrets,
+        undefined,
+        { checkOrganization: vi.fn(), verifyFirewallInstance },
+        { transferFirewall: vi.fn(), customerFirewall },
+        crypto,
+      );
+      const setup = (destination: string) =>
+        profiles.setupFirewall(
+          t.owner,
+          t.credentialId,
+          destination,
+          "fixture-token",
+          apply,
+        );
+      await expect(setup(randomUUID())).rejects.toMatchObject({
+        code: "firewall_destination_unverified",
+      });
+      expect(customerFirewall).not.toHaveBeenCalled();
+      await setup(instance);
+      expect(verifyFirewallInstance).toHaveBeenCalledWith(
+        t.owner.tenantId,
+        expect.objectContaining({ id: t.credentialId }),
+        project,
+        instance,
+      );
+      expect(customerFirewall).toHaveBeenCalledTimes(1);
+      await admin!.query(
+        "UPDATE lzc.platform_states SET version=2 WHERE state_key=$1",
+        [stateKey],
+      );
+      await expect(setup(instance)).rejects.toMatchObject({
+        code: "firewall_destination_unverified",
+      });
+      expect(customerFirewall).toHaveBeenCalledTimes(1);
+    });
+
     it("issues renewable assertions only to a live, claimed, federated plan", async () => {
       const test = await fixture(false, true);
       test.runner.supportsAccelerator.mockImplementation(

@@ -1,4 +1,8 @@
 export const englishMessages: Record<string, string> = {
+  "Plattform-Apply des Management-Projekts":
+    "Platform apply for the management project",
+  "Firewall-Passwort im Kundenprojekt erzeugen":
+    "Generate firewall password in customer project",
   "Der Widerruf ist noch nicht bestätigt. Prüfe Bootstrap-Projekt, Föderation und Schlüssel-ID bei STACKIT.":
     "Revocation could not be verified. Check the bootstrap project, federation and key ID in STACKIT.",
   "Schließe die Migration dieses Profils ab. Übertrage einen vorhandenen Firewall-Zugang zuerst in den Secrets Manager deines Management-Projekts.":

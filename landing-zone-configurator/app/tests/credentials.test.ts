@@ -647,3 +647,35 @@ it("copies only firewall credentials, verifies the destination and retries witho
   await expect(transfer()).rejects.toThrow();
   expect(writes).toBe(1);
 });
+
+it("generates one customer-held password and recovers a successful write after a lost response", async () => {
+  const instance = randomUUID(),
+    profile = randomUUID();
+  let copy: { username: string; password: string } | undefined;
+  const store = new VaultCredentialSecrets(
+    new VaultConnection(settings, async (url, init) => {
+      expect(String(url)).toBe(
+        `${settings.address}/v1/${instance}/data/configurator/firewalls/${session.tenantId}/${profile}`,
+      );
+      expect(new Headers(init?.headers).get("X-Vault-Token")).toBe(
+        "test-token",
+      );
+      if (init?.method === "POST") {
+        expect(copy).toBeUndefined();
+        const request = JSON.parse(String(init.body));
+        expect(request.options).toEqual({ cas: 0 });
+        expect(request.data.username).toBe("root");
+        expect(request.data.password).toMatch(/^[a-zA-Z0-9_-]{43}$/);
+        copy = request.data;
+        throw new Error("test connection interrupted");
+      }
+      return copy
+        ? Response.json({ data: { data: copy } })
+        : new Response(null, { status: 404 });
+    }),
+  );
+  const setup = () =>
+    store.customerFirewall(session, profile, instance, "test-token");
+  await expect(setup()).rejects.toThrow("test connection interrupted");
+  await expect(setup()).resolves.toBeUndefined();
+});

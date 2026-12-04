@@ -171,6 +171,7 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
     undefined,
     federation,
     federation ? vaultCredentials : undefined,
+    artifactCrypto,
   );
   catalogues = new PostgresCloudCatalogues(
     pool,
