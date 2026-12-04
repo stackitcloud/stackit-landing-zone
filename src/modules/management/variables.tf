@@ -151,3 +151,10 @@ variable "audit_logs" {
     error_message = "audit_logs.retention_days must be between 1 and 365 when s3_object_lock is enabled, since that is the STACKIT object storage maximum."
   }
 }
+
+variable "provision_static_credentials" {
+  description = "Create long-lived automation keys and storage credentials. Disable for a new project operated through workload federation."
+  type        = bool
+  default     = true
+  nullable    = false
+}

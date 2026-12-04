@@ -2,6 +2,8 @@
 
 [English](README.md) | [Deutsch](README.de.md)
 
+Bei neuen Projekten mit föderiertem Zugang verhindert `provision_static_credentials = false` die Erstellung von Service-Account-Schlüsseln und S3-Zugangsdaten. Bei bestehenden Projekten plant der Wechsel die Löschung der verwalteten Schlüssel. Prüfe deren Verwendung vor dem Apply.
+
 Öffentliche Projekte können mit `network_enabled = true` ein lokales Projektnetzwerk aktivieren.
 Corporate-Projekte behalten ihr geroutetes Netzwerk und ihre SNA-Integration. Wird die
 Option weggelassen, bleiben bestehende öffentliche Projekte ohne Netzwerk unverändert.
@@ -89,6 +91,7 @@ No modules.
 | <a name="input_owner_email"></a> [owner\_email](#input\_owner\_email) | Email address of the project owner. Required for project creation. | `string` | n/a | yes |
 | <a name="input_parent_container_id"></a> [parent\_container\_id](#input\_parent\_container\_id) | Parent container ID (folder or organization) where the project will be created. | `string` | n/a | yes |
 | <a name="input_project_name"></a> [project\_name](#input\_project\_name) | Name of the STACKIT project to create. | `string` | `null` | no |
+| <a name="input_provision_static_credentials"></a> [provision\_static\_credentials](#input\_provision\_static\_credentials) | Create long-lived automation keys and storage credentials. Disable for a new project operated through workload federation. | `bool` | `true` | no |
 | <a name="input_role_assignments"></a> [role\_assignments](#input\_role\_assignments) | List of role assignments for the project. Subject can be a user email or service account email. | <pre>list(object({<br/>    role    = string<br/>    subject = string<br/>  }))</pre> | `[]` | no |
 | <a name="input_secretsmanager_acls"></a> [secretsmanager\_acls](#input\_secretsmanager\_acls) | List of ACL rules for the Secrets Manager instance. Set to empty list for no ACLs or null to skip Secrets Manager creation. | `list(string)` | `[]` | no |
 | <a name="input_secretsmanager_enabled"></a> [secretsmanager\_enabled](#input\_secretsmanager\_enabled) | Whether to create a Secrets Manager instance in the landing zone project. | `bool` | `true` | no |

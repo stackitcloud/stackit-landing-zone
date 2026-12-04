@@ -1010,3 +1010,26 @@ run "audit_observability_empty_public_feed_fails_closed" {
   }
   expect_failures = [stackit_telemetryrouter_destination.audit_observability[0]]
 }
+
+run "federated_management_project_without_static_credentials" {
+  command = plan
+  module {
+    source = "./modules/management"
+  }
+  variables {
+    naming_pattern               = "tst-pltfm-mgmt-prod"
+    parent_container_id          = "00000000-0000-0000-0000-000000000000"
+    provision_static_credentials = false
+  }
+  assert {
+    condition = (
+      length(stackit_service_account_key.automation) == 0 &&
+      length(stackit_objectstorage_credential.this) == 0 &&
+      length(stackit_secretsmanager_user.default) == 0 &&
+      length(vault_kv_secret_v2.service_account_key_automation) == 0 &&
+      length(vault_kv_secret_v2.object_storage_credentials) == 0 &&
+      output.secretsmanager_username == null && output.secretsmanager_password == null
+    )
+    error_message = "A federated management project must not generate static credentials."
+  }
+}

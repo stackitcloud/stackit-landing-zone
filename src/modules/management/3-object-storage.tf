@@ -85,20 +85,34 @@ resource "stackit_objectstorage_credentials_group" "this" {
   ]
 }
 
+moved {
+  from = stackit_objectstorage_credential.this
+  to   = stackit_objectstorage_credential.this[0]
+}
+
 resource "stackit_objectstorage_credential" "this" {
+  count = var.provision_static_credentials ? 1 : 0
+
   project_id           = stackit_resourcemanager_project.this.project_id
   credentials_group_id = stackit_objectstorage_credentials_group.this.credentials_group_id
 }
 
+moved {
+  from = vault_kv_secret_v2.object_storage_credentials
+  to   = vault_kv_secret_v2.object_storage_credentials[0]
+}
+
 resource "vault_kv_secret_v2" "object_storage_credentials" {
+  count = var.provision_static_credentials ? 1 : 0
+
   mount               = stackit_secretsmanager_instance.this.instance_id
   name                = "object_storage_credentials_${replace(var.naming_pattern, "-", "_")}"
   cas                 = 1
   delete_all_versions = true
   data_json = jsonencode(
     {
-      ACCESS_KEY        = stackit_objectstorage_credential.this.access_key,
-      SECRET_ACCESS_KEY = stackit_objectstorage_credential.this.secret_access_key
+      ACCESS_KEY        = stackit_objectstorage_credential.this[0].access_key,
+      SECRET_ACCESS_KEY = stackit_objectstorage_credential.this[0].secret_access_key
     }
   )
 }

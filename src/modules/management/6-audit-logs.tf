@@ -120,7 +120,7 @@ resource "stackit_telemetryrouter_destination" "audit_observability" {
 }
 
 resource "stackit_telemetryrouter_destination" "audit_archive" {
-  count = var.audit_logs != null ? 1 : 0
+  count = var.provision_static_credentials && var.audit_logs != null ? 1 : 0
 
   project_id   = stackit_resourcemanager_project.this.project_id
   instance_id  = stackit_telemetryrouter_instance.audit[0].instance_id
@@ -133,8 +133,8 @@ resource "stackit_telemetryrouter_destination" "audit_archive" {
       bucket   = stackit_objectstorage_bucket.audit_logs[0].name
       endpoint = trimsuffix(stackit_objectstorage_bucket.audit_logs[0].url_path_style, "/${stackit_objectstorage_bucket.audit_logs[0].name}")
       access_key = {
-        id     = stackit_objectstorage_credential.this.access_key
-        secret = stackit_objectstorage_credential.this.secret_access_key
+        id     = stackit_objectstorage_credential.this[0].access_key
+        secret = stackit_objectstorage_credential.this[0].secret_access_key
       }
     }
   }
