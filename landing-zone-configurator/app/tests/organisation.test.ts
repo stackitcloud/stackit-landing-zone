@@ -464,7 +464,21 @@ function setup(
       throw new ApplicationError(409, "idempotency_conflict");
     }),
   };
-  const app = buildApp({ auth, organisations: service, applications });
+  const app = buildApp({
+    auth,
+    organisations: service,
+    applications,
+    ...(dispatchEnabled
+      ? {
+          backends: {
+            list: vi.fn(),
+            register: vi.fn(),
+            configuration: vi.fn(),
+            configurationForSource: vi.fn(),
+          },
+        }
+      : {}),
+  });
   apps.push(app);
   const headers = {
     cookie: `__Host-lzc-session=${"b".repeat(43)}`,
@@ -1153,6 +1167,7 @@ it("reports actual plan capabilities and protects job reads with the current ten
   });
   expect(unavailable.json()).toMatchObject({
     planJobsEnabled: false,
+    executionDelegationEnabled: false,
     execution: { planEnabled: false, applyEnabled: false },
   });
   const { app, headers, applications } = setup(true);
@@ -1163,6 +1178,7 @@ it("reports actual plan capabilities and protects job reads with the current ten
   });
   expect(enabled.json()).toMatchObject({
     planJobsEnabled: true,
+    executionDelegationEnabled: true,
     execution: { planEnabled: true, applyEnabled: false },
   });
   const id = randomUUID();

@@ -261,6 +261,7 @@ export function registerApplications(
         | "approveAppliedPlatform"
       >
     >,
+  stateBackendsAvailable: boolean,
 ) {
   const sessions = new WeakMap<FastifyRequest, Session>();
   const outputStreams = new Map<string, number>();
@@ -898,7 +899,8 @@ export function registerApplications(
       return {
         instances: await applications.listInstances(session),
         orderDecisionEnabled: Boolean(applications.decideOrder),
-        executionDelegationEnabled: Boolean(applications.configureExecution),
+        executionDelegationEnabled:
+          stateBackendsAvailable && Boolean(applications.configureExecution),
         executionLifecycleEnabled: Boolean(
           applications.executionLifecycle && applications.upgradeExecution,
         ),
