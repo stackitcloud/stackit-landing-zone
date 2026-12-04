@@ -28,8 +28,8 @@ import {
   CredentialError,
   type PostgresCredentialProfiles,
 } from "../credentials/profiles.js";
-import type { WorkloadFederation } from "../credentials/workload-federation.js";
 import type { CredentialSecrets } from "../credentials/secrets.js";
+import type { WorkloadFederation } from "../credentials/workload-federation.js";
 import { stateDocument, stateForSource } from "../deployments/backends.js";
 import {
   acceleratorCommit,

@@ -135,15 +135,13 @@ it("checks effective organization access with the federated identity", async () 
       token_type: "Bearer",
       expires_in: 300,
     });
-  request
-    .mockResolvedValueOnce(token())
-    .mockResolvedValueOnce(
-      Response.json({
-        organizationId: org,
-        name: "Test organization",
-        lifecycleState: "ACTIVE",
-      }),
-    );
+  request.mockResolvedValueOnce(token()).mockResolvedValueOnce(
+    Response.json({
+      organizationId: org,
+      name: "Test organization",
+      lifecycleState: "ACTIVE",
+    }),
+  );
   const result = await federation.checkOrganization(workspace, profile, org);
   expect(result).toMatchObject({ status: "passed", organizationId: org });
   expect(JSON.stringify(result)).not.toContain("test-only");

@@ -10,13 +10,13 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Pool } from "pg";
 import { afterEach, expect, it, vi } from "vitest";
 import { buildApp } from "../apps/api/src/app.js";
 import type { AuthServices } from "../apps/api/src/auth/routes.js";
 import type { Session } from "../apps/api/src/auth/store.js";
 import { parseServiceAccountKey } from "../apps/api/src/credentials/key.js";
 import { LocalCredentialSecrets } from "../apps/api/src/credentials/local-secrets.js";
-import { Pool } from "pg";
 import {
   MigrationGuardedSecrets,
   VaultCredentialSecrets,
