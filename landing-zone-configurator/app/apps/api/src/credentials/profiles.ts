@@ -8,7 +8,7 @@ import type { Session } from "../auth/store.js";
 import { withTenant } from "../storage/database.js";
 import { type CredentialCheck, StackitAccessCheck } from "./check.js";
 import type { ServiceAccountKey } from "./key.js";
-import type { CredentialSecrets } from "./secrets.js";
+import type { CredentialSecrets, VaultCredentialSecrets } from "./secrets.js";
 
 import type { WorkloadFederation } from "./workload-federation.js";
 
@@ -20,10 +20,11 @@ export type Profile = {
   state: "pending" | "stored" | "federation_pending";
   createdAt: Date;
   firewallAdministrationConfigured?: boolean;
+  firewallSecretInstance?: string | null;
   lastCheck?: CredentialCheck | null;
 };
 const columns =
-  'id, name, service_account AS "serviceAccount", key_id AS "keyId", state, created_at AS "createdAt", last_check AS "lastCheck", firewall_administration_configured AS "firewallAdministrationConfigured"';
+  'id, name, service_account AS "serviceAccount", key_id AS "keyId", state, created_at AS "createdAt", last_check AS "lastCheck", firewall_administration_configured AS "firewallAdministrationConfigured", firewall_secret_instance AS "firewallSecretInstance"';
 export class CredentialError extends Error {
   constructor(
     public readonly status: number,
@@ -34,6 +35,12 @@ export class CredentialError extends Error {
 }
 export interface CredentialProfiles {
   list(session: Session): Promise<Profile[]>;
+  transferFirewall?(
+    session: Session,
+    id: string,
+    instance: string,
+    token: string,
+  ): Promise<void>;
   migrateFederated?(
     session: Session,
     id: string,
@@ -69,7 +76,16 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
       WorkloadFederation,
       "checkOrganization"
     > &
-      Partial<Pick<WorkloadFederation, "verifyKeyRemoval">>,
+      Partial<
+        Pick<
+          WorkloadFederation,
+          "verifyKeyRemoval" | "verifyFirewallDestination"
+        >
+      >,
+    private readonly transferStore?: Pick<
+      VaultCredentialSecrets,
+      "transferFirewall"
+    >,
   ) {}
   async list(session: Session) {
     return withTenant(
@@ -115,6 +131,45 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
     });
     return id;
   }
+  async transferFirewall(
+    session: Session,
+    id: string,
+    instance: string,
+    token: string,
+  ) {
+    const store = this.transferStore;
+    const federation = this.federation;
+    if (!store || !federation?.verifyFirewallDestination)
+      throw new CredentialError(409, "credential_migration_required");
+    await withTenant(this.pool, session, async (c) => {
+      const profile = await this.lockProfile(c, session, id);
+      if (
+        profile.state !== "stored" ||
+        !profile.firewallAdministrationConfigured ||
+        (profile.firewallSecretInstance &&
+          profile.firewallSecretInstance !== instance)
+      )
+        throw new CredentialError(409, "credential_migration_required");
+      const { rows } = await c.query<{ bucket: string }>(
+        "SELECT bucket FROM lzc_auth.firewall_management_buckets($1)",
+        [id],
+      );
+      if (
+        !(await federation.verifyFirewallDestination!(
+          session.tenantId,
+          profile,
+          rows.map((r) => r.bucket),
+          instance,
+        ))
+      )
+        throw new CredentialError(409, "firewall_destination_unverified");
+      await store.transferFirewall(session, id, instance, token);
+      await c.query(
+        "UPDATE lzc.credential_profiles SET firewall_secret_instance=$2 WHERE id=$1",
+        [id, instance],
+      );
+    });
+  }
   async migrateFederated(session: Session, id: string, projectId: string) {
     const federation = this.federation;
     if (!federation?.verifyKeyRemoval)
@@ -126,7 +181,8 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
       if (
         profile.state !== "stored" ||
         !profile.keyId ||
-        profile.firewallAdministrationConfigured
+        (profile.firewallAdministrationConfigured &&
+          !profile.firewallSecretInstance)
       )
         throw new CredentialError(409, "credential_migration_required");
       if (

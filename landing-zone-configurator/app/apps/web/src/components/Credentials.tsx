@@ -12,14 +12,17 @@ type Profile = {
   federation?: { issuer: string; audience: string; subject: string };
   state: "pending" | "stored" | "federation_pending";
   firewallAdministrationConfigured?: boolean;
+  firewallSecretInstance?: string | null;
   lastCheck?: AccessCheck | null;
 };
 const messages: Record<string, string> = {
   ...checkMessages,
+  firewall_destination_unverified:
+    "Der Secrets Manager konnte keinem ausgerollten Management-Projekt dieses Profils zugeordnet werden. Prüfe die Instanz-ID und die Leserechte für Object Storage und Secrets Manager.",
   credential_revocation_unverified:
     "Der Widerruf ist noch nicht bestätigt. Prüfe Bootstrap-Projekt, Föderation und Schlüssel-ID bei STACKIT.",
   credential_migration_required:
-    "Dieses Profil benötigt eine Migration. Hinterlegte Firewall-Zugänge müssen separat rotiert werden.",
+    "Schließe die Migration dieses Profils ab. Übertrage einen vorhandenen Firewall-Zugang zuerst in den Secrets Manager deines Management-Projekts.",
   authentication_required: "Bitte melde dich erneut an.",
   invalid_service_account_key:
     "Die Datei muss einen gültigen STACKIT-Service-Account-Schlüssel mit privatem RSA-Schlüssel enthalten. Prüfe Format und Ablaufdatum.",
@@ -65,6 +68,7 @@ export function Credentials({
   const [firewallPassword, setFirewallPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [feedbackProfile, setFeedbackProfile] = useState<string>();
   const [notice, setNotice] = useState("");
   const file = useRef<HTMLInputElement>(null);
   const active = useRef(false);
@@ -105,9 +109,10 @@ export function Credentials({
     return () => controller.abort();
     // The component is remounted on identity/navigation changes; no key state survives.
   }, [session]);
-  async function perform(action: () => Promise<void>) {
+  async function perform(action: () => Promise<void>, profileId?: string) {
     if (active.current) return;
     active.current = true;
+    setFeedbackProfile(profileId);
     setBusy(true);
     onBusyChange?.(true);
     setError("");
@@ -420,24 +425,123 @@ export function Credentials({
                               );
                               if (
                                 response.status === 409 &&
-                                (await response.json()).verified === false
+                                (await response.clone().json()).verified ===
+                                  false
                               )
                                 throw new Error(
                                   "STACKIT hat die Föderation abgelehnt. Prüfe Aussteller, Audience und Subject beim Service Account.",
                                 );
                               await checked(response);
+                              if ((await response.json()).verified !== true)
+                                throw new Error(
+                                  "Die Föderationsprüfung konnte nicht bestätigt werden. Bitte erneut versuchen.",
+                                );
                               setNotice(
                                 profile.state === "federation_pending"
                                   ? "STACKIT hat die Föderation für dieses Profil bestätigt."
                                   : "STACKIT hat die Föderation bestätigt. Prüfe vor dem Widerruf, wo der bisherige Schlüssel noch verwendet wird.",
                               );
-                            })
+                            }, profile.id)
                           }
                         >
-                          {t("Föderation prüfen")}
+                          {t(
+                            busy && feedbackProfile === profile.id
+                              ? "Föderation wird geprüft …"
+                              : "Föderation prüfen",
+                          )}
                         </button>
+                        {feedbackProfile === profile.id && (
+                          <>
+                            <p role="status">
+                              {t(busy ? "Föderation wird geprüft …" : notice)}
+                            </p>
+                            {error && (
+                              <p className="field-error" role="alert">
+                                {t(error)}
+                              </p>
+                            )}
+                          </>
+                        )}
+                        {profile.firewallSecretInstance && (
+                          <p>
+                            {t("Firewall-Zugang im Kunden-Secrets-Manager")} ·{" "}
+                            <code>{profile.firewallSecretInstance}</code> ·{" "}
+                            <code>
+                              {`configurator/firewalls/${profile.federation.subject.split(":")[2]}/${profile.id}`}
+                            </code>
+                          </p>
+                        )}
                         {profile.state === "stored" &&
-                          !profile.firewallAdministrationConfigured && (
+                          profile.firewallAdministrationConfigured &&
+                          !profile.firewallSecretInstance && (
+                            <form
+                              onSubmit={(event) => {
+                                event.preventDefault();
+                                const form = event.currentTarget;
+                                const data = new FormData(form);
+                                const instance = String(
+                                  data.get("instance"),
+                                ).trim();
+                                const token = String(data.get("token"));
+                                form.reset();
+                                void perform(async () => {
+                                  await checked(
+                                    await fetch(
+                                      `/api/v1/credentials/${profile.id}/firewall-transfer`,
+                                      {
+                                        method: "POST",
+                                        credentials: "same-origin",
+                                        signal:
+                                          lifetime.current?.signal ?? null,
+                                        headers: {
+                                          "Content-Type": "application/json",
+                                          "X-LZC-CSRF": session.csrfToken,
+                                        },
+                                        body: JSON.stringify({
+                                          instance,
+                                          token,
+                                        }),
+                                      },
+                                    ),
+                                  );
+                                  await refresh(lifetime.current?.signal);
+                                });
+                              }}
+                            >
+                              <label>
+                                {t(
+                                  "Secrets-Manager-Instanz im Management-Projekt (EU01)",
+                                )}
+                                <input
+                                  name="instance"
+                                  required
+                                  disabled={busy}
+                                />
+                              </label>
+                              <label>
+                                {t(
+                                  "Temporäres Vault-Token mit Lese- und Schreibzugriff",
+                                )}
+                                <input
+                                  name="token"
+                                  required
+                                  type="password"
+                                  autoComplete="off"
+                                  disabled={busy}
+                                />
+                              </label>
+                              <button
+                                type="submit"
+                                className="button secondary"
+                                disabled={busy}
+                              >
+                                {t("Firewall-Zugang übertragen und prüfen")}
+                              </button>
+                            </form>
+                          )}
+                        {profile.state === "stored" &&
+                          (!profile.firewallAdministrationConfigured ||
+                            profile.firewallSecretInstance) && (
                             <>
                               <p>
                                 {t(
@@ -632,10 +736,14 @@ export function Credentials({
                 ))}
             </>
           )}
-          <p className="field-error" role="alert">
-            {t(error)}
-          </p>
-          <p role="status">{t(notice)}</p>
+          {!feedbackProfile && (
+            <>
+              <p className="field-error" role="alert">
+                {t(error)}
+              </p>
+              <p role="status">{t(notice)}</p>
+            </>
+          )}
         </>
       )}
     </section>

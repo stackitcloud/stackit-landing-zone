@@ -218,3 +218,50 @@ it("requires a matching project account and a complete key inventory to confirm 
     `https://service-account.api.stackit.cloud/v2/projects/${project}/service-accounts/dev%40sa.stackit.cloud/keys`,
   );
 });
+
+it("checks the applied management bucket and the destination instance in the same project before transfer", async () => {
+  const project = randomUUID(),
+    instance = randomUUID(),
+    tenant = randomUUID();
+  const bucket = `lzc-${project}-tfstate`;
+  const profile = { id: randomUUID(), serviceAccount: "dev@sa.stackit.cloud" };
+  const request = vi.fn<typeof fetch>();
+  const service = new WorkloadFederation(
+    workloadDiscovery(origin, JSON.stringify({ keys: [key] })),
+    privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
+    request,
+  );
+  expect(
+    await service.verifyFirewallDestination(tenant, profile, [], instance),
+  ).toBe(false);
+  expect(request).not.toHaveBeenCalled();
+  const token = () =>
+    request.mockResolvedValueOnce(
+      Response.json({
+        access_token: "test-only",
+        token_type: "bearer",
+        expires_in: 300,
+      }),
+    );
+  const verify = () =>
+    service.verifyFirewallDestination(tenant, profile, [bucket], instance);
+  token();
+  request.mockResolvedValueOnce(
+    Response.json({
+      project: randomUUID(),
+      buckets: [{ name: bucket, region: "eu01" }],
+    }),
+  );
+  expect(await verify()).toBe(false);
+  for (const id of [randomUUID(), instance]) {
+    token();
+    request.mockResolvedValueOnce(
+      Response.json({ project, buckets: [{ name: bucket, region: "eu01" }] }),
+    );
+    request.mockResolvedValueOnce(Response.json({ instances: [{ id }] }));
+    expect(await verify()).toBe(id === instance);
+    expect(request.mock.lastCall?.[0]).toBe(
+      `https://secrets-manager.api.stackit.cloud/v1/projects/${project}/instances`,
+    );
+  }
+});

@@ -803,6 +803,72 @@ describe.skipIf(!enabled)(
       });
     });
 
+    it("preserves the original firewall profile until transfer, readback and RSA key removal succeed", async () => {
+      const t = await fixture();
+      if (!admin) throw new Error("Missing test database");
+      await admin.query(
+        "UPDATE lzc.credential_profiles SET firewall_administration_configured=true WHERE id=$1",
+        [t.credentialId],
+      );
+      const instance = randomUUID();
+      const bootstrapProject = randomUUID();
+      const transferFirewall = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("destination unavailable"))
+        .mockResolvedValue(undefined);
+      const verifyKeyRemoval = vi.fn().mockResolvedValue(false);
+      const profiles = new PostgresCredentialProfiles(
+        pool,
+        t.secrets,
+        undefined,
+        {
+          checkOrganization: vi.fn(),
+          verifyFirewallDestination: vi
+            .fn()
+            .mockResolvedValueOnce(false)
+            .mockResolvedValue(true),
+          verifyKeyRemoval,
+        },
+        { transferFirewall },
+      );
+      const transfer = () =>
+        profiles.transferFirewall(
+          t.owner,
+          t.credentialId,
+          instance,
+          "fixture-token",
+        );
+      const finish = () =>
+        profiles.migrateFederated(t.owner, t.credentialId, bootstrapProject);
+      await expect(finish()).rejects.toMatchObject({
+        code: "credential_migration_required",
+      });
+      await expect(transfer()).rejects.toMatchObject({
+        code: "firewall_destination_unverified",
+      });
+      expect(transferFirewall).not.toHaveBeenCalled();
+      await expect(transfer()).rejects.toThrow("destination unavailable");
+      await expect(finish()).rejects.toMatchObject({
+        code: "credential_migration_required",
+      });
+      await transfer();
+      await expect(finish()).rejects.toMatchObject({
+        code: "credential_revocation_unverified",
+      });
+      expect(t.secrets.remove).not.toHaveBeenCalled();
+      verifyKeyRemoval.mockResolvedValue(true);
+      await finish();
+      await finish();
+      expect(t.secrets.remove).toHaveBeenCalledTimes(1);
+      expect((await profiles.list(t.owner))[0]).toMatchObject({
+        id: t.credentialId,
+        keyId: null,
+        state: "federation_pending",
+        firewallAdministrationConfigured: false,
+        firewallSecretInstance: instance,
+      });
+    });
+
     it("issues renewable assertions only to a live, claimed, federated plan", async () => {
       const test = await fixture(false, true);
       test.runner.supportsAccelerator.mockImplementation(
