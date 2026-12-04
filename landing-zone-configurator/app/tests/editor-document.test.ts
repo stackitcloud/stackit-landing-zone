@@ -113,7 +113,7 @@ it("hides inactive structured template details recursively without changing valu
 const id = "11111111-2222-4333-8444-555555555555";
 it("provides human labels for every editable feature field", () => {
   const missing = featureFieldCatalogue()
-    .filter((field) => !field.sensitive)
+    .filter((field) => field.commonEditor === "form")
     .map((field) => (field.path.split(".").at(-1) ?? "").replaceAll("[*]", ""))
     .filter((name) => !labels[name]);
   expect([...new Set(missing)]).toEqual([]);

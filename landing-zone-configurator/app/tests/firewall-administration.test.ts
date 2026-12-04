@@ -1,7 +1,10 @@
-import { spawn } from "node:child_process";
-import { createServer } from "node:http";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:https";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 
 const script = fileURLToPath(
   new URL(
@@ -10,87 +13,121 @@ const script = fileURLToPath(
   ),
 );
 
+const tlsDir = mkdtempSync(join(tmpdir(), "lzc-appliance-tls-"));
+const cert = join(tlsDir, "cert.pem");
+const key = join(tlsDir, "key.pem");
+beforeAll(() => {
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-nodes",
+      "-newkey",
+      "rsa:2048",
+      "-keyout",
+      key,
+      "-out",
+      cert,
+      "-days",
+      "1",
+      "-subj",
+      "/CN=localhost",
+      "-addext",
+      "subjectAltName=IP:127.0.0.1",
+    ],
+    { stdio: "ignore" },
+  );
+});
+afterAll(() => rmSync(tlsDir, { recursive: true, force: true }));
+
 async function appliance(
   role: "primary" | "backup",
   options: { unicast?: boolean; rejectLogin?: boolean } = {},
 ) {
   const requests: { path: string; body: unknown }[] = [];
-  const server = createServer(async (request, response) => {
-    const chunks: Buffer[] = [];
-    for await (const chunk of request) chunks.push(Buffer.from(chunk));
-    const body = Buffer.concat(chunks).toString("utf8");
-    const path = request.url ?? "";
-    if (path === "/") {
-      response.setHeader("Content-Type", "text/html");
-      response.end('<input type="hidden" name="csrf" value="fixture-csrf">');
-      return;
-    }
-    if (path === "/index.php") {
-      const form = new URLSearchParams(body);
-      const authenticated =
-        !options.rejectLogin &&
-        form.get("csrf") === "fixture-csrf" &&
-        form.get("usernamefld") === "fixture-admin" &&
-        form.get("passwordfld") === "fixture-only-private-password";
-      if (authenticated)
-        response.setHeader("Set-Cookie", "fixture-session=authorized; Path=/");
-      response.end("");
-      return;
-    }
-    if (!request.headers.cookie?.includes("fixture-session=authorized")) {
-      response.statusCode = 403;
-      response.end("");
-      return;
-    }
-    if (path === "/system_usermanager.php") {
-      response.end('X-CSRFToken", "fixture-api-csrf"');
-      return;
-    }
-    if (request.headers["x-csrftoken"] !== "fixture-api-csrf") {
-      response.statusCode = 403;
-      response.end("");
-      return;
-    }
-    requests.push({ path, body: body ? JSON.parse(body) : null });
-    response.setHeader("Content-Type", "application/json");
-    const payloads: Record<string, unknown> = {
-      "/api/interfaces/vip_settings/get_item": {
-        vip: options.unicast === false ? {} : { peer: "" },
-      },
-      "/api/interfaces/vip_settings/search_item": { rows: [] },
-      "/api/interfaces/vip_settings/add_item": { result: "saved" },
-      "/api/interfaces/vip_settings/reconfigure": { status: "ok" },
-      "/api/core/hasync/get": {
-        hasync: {
-          pfsyncinterface: "",
-          pfsyncpeerip: "",
-          pfsyncenabled: "",
-          disablepreempt: "",
-          synchronizetoip: "",
-          username: "",
-          password: "",
-          syncitems: "",
+  const server = createServer(
+    { cert: readFileSync(cert), key: readFileSync(key) },
+    async (request, response) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(Buffer.from(chunk));
+      const body = Buffer.concat(chunks).toString("utf8");
+      const path = request.url ?? "";
+      if (path === "/") {
+        response.setHeader("Content-Type", "text/html");
+        response.end('<input type="hidden" name="csrf" value="fixture-csrf">');
+        return;
+      }
+      if (path === "/index.php") {
+        const form = new URLSearchParams(body);
+        const authenticated =
+          !options.rejectLogin &&
+          form.get("csrf") === "fixture-csrf" &&
+          form.get("usernamefld") === "fixture-admin" &&
+          form.get("passwordfld") === "fixture-only-private-password";
+        if (authenticated)
+          response.setHeader(
+            "Set-Cookie",
+            "fixture-session=authorized; Path=/",
+          );
+        response.end("");
+        return;
+      }
+      if (!request.headers.cookie?.includes("fixture-session=authorized")) {
+        response.statusCode = 403;
+        response.end("");
+        return;
+      }
+      if (path === "/system_usermanager.php") {
+        response.end('X-CSRFToken", "fixture-api-csrf"');
+        return;
+      }
+      if (request.headers["x-csrftoken"] !== "fixture-api-csrf") {
+        response.statusCode = 403;
+        response.end("");
+        return;
+      }
+      requests.push({ path, body: body ? JSON.parse(body) : null });
+      response.setHeader("Content-Type", "application/json");
+      const payloads: Record<string, unknown> = {
+        "/api/interfaces/vip_settings/get_item": {
+          vip: options.unicast === false ? {} : { peer: "" },
         },
-      },
-      "/api/core/hasync/set": { result: "saved" },
-      "/api/core/hasync/reconfigure": { status: "ok" },
-      "/api/diagnostics/interface/get_vip_status": {
-        rows: [{ vhid: 1, status: role === "primary" ? "MASTER" : "BACKUP" }],
-      },
-    };
-    if (!Object.hasOwn(payloads, path)) {
-      response.statusCode = 404;
-      response.end("{}");
-      return;
-    }
-    response.end(JSON.stringify(payloads[path]));
-  });
+        "/api/interfaces/vip_settings/search_item": { rows: [] },
+        "/api/interfaces/vip_settings/add_item": { result: "saved" },
+        "/api/interfaces/vip_settings/reconfigure": { status: "ok" },
+        "/api/core/hasync/get": {
+          hasync: {
+            pfsyncinterface: "",
+            pfsyncpeerip: "",
+            pfsyncenabled: "",
+            disablepreempt: "",
+            synchronizetoip: "",
+            username: "",
+            password: "",
+            syncitems: "",
+          },
+        },
+        "/api/core/hasync/set": { result: "saved" },
+        "/api/core/hasync/reconfigure": { status: "ok" },
+        "/api/diagnostics/interface/get_vip_status": {
+          rows: [{ vhid: 1, status: role === "primary" ? "MASTER" : "BACKUP" }],
+        },
+      };
+      if (!Object.hasOwn(payloads, path)) {
+        response.statusCode = 404;
+        response.end("{}");
+        return;
+      }
+      response.end(JSON.stringify(payloads[path]));
+    },
+  );
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   if (!address || typeof address === "string")
     throw new Error("Missing local appliance address");
   return {
-    endpoint: `http://127.0.0.1:${address.port}`,
+    endpoint: `https://127.0.0.1:${address.port}`,
     requests,
     close: () =>
       new Promise<void>((resolve, reject) => {
@@ -106,6 +143,8 @@ async function configure(endpoint: string, role: "primary" | "backup") {
       const child = spawn("bash", [script, endpoint, role], {
         env: {
           ...process.env,
+          OPNSENSE_CA_FILE: cert,
+          STACKIT_USE_OIDC: "true",
           OPNSENSE_USERNAME: "fixture-admin",
           OPNSENSE_PASSWORD: "fixture-only-private-password",
           LAN_VIP_CIDR: "10.0.0.6/24",
