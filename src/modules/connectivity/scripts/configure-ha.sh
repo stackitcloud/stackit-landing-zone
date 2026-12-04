@@ -44,13 +44,7 @@ esac
 JAR="$(mktemp)"
 trap 'rm -f "$JAR"' EXIT
 
-tls_opts=(--proto '=https')
-if [[ -n "${OPNSENSE_CA_FILE:-}" ]]; then
-  tls_opts+=(--cacert "$OPNSENSE_CA_FILE")
-elif [[ "${STACKIT_USE_OIDC:-}" != "true" ]]; then
-  # Standalone installations may use the appliance's self-signed certificate.
-  tls_opts+=(--insecure)
-fi
+source "$(dirname "${BASH_SOURCE[0]}")/appliance-tls.sh"
 curl_opts=(--silent --show-error --max-time 30 "${tls_opts[@]}")
 
 # 0) Wait for the appliance, then log in (see ../../firewall-config/scripts/bootstrap-api-key.sh

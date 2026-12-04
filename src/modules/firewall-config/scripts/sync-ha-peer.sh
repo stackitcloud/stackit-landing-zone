@@ -26,13 +26,7 @@ unset OPNSENSE_PASSWORD
 JAR="$(mktemp)"
 trap 'rm -f "$JAR"' EXIT
 
-tls_opts=(--proto '=https')
-if [[ -n "${OPNSENSE_CA_FILE:-}" ]]; then
-  tls_opts+=(--cacert "$OPNSENSE_CA_FILE")
-elif [[ "${STACKIT_USE_OIDC:-}" != "true" ]]; then
-  # Standalone installations may use the appliance's self-signed certificate.
-  tls_opts+=(--insecure)
-fi
+source "$(dirname "${BASH_SOURCE[0]}")/../../connectivity/scripts/appliance-tls.sh"
 curl_opts=(--silent --show-error --max-time 30 "${tls_opts[@]}")
 
 login_page="$(curl --silent --max-time 10 "${tls_opts[@]}" -c "$JAR" "$ENDPOINT/")"

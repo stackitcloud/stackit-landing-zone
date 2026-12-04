@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Initialize an explicitly opted-in appliance without storing credentials locally."""
+import hashlib
+import http.client
 import http.cookiejar
 import json
 import os
 import re
 import ssl
 import sys
+from pathlib import Path
 import time
 import urllib.error
 import urllib.parse
@@ -34,6 +37,24 @@ class HiddenInput(HTMLParser):
                 self.field = (attrs["name"], attrs["value"])
 
 
+class PinnedHTTPS(urllib.request.HTTPSHandler):
+    def __init__(self, certificate):
+        super().__init__()
+        self.certificate = ssl.PEM_cert_to_DER_cert(Path(certificate).read_text())
+
+    def https_open(self, request):
+        expected = self.certificate
+
+        class Connection(http.client.HTTPSConnection):
+            def connect(self):
+                super().connect()
+                if self.sock.getpeercert(binary_form=True) != expected:
+                    self.close()
+                    raise InitializationError("appliance-certificate-mismatch")
+
+        return self.do_open(Connection, request, context=ssl._create_unverified_context())
+
+
 class Session:
     def __init__(self, endpoint):
         self.endpoint = endpoint
@@ -41,8 +62,19 @@ class Session:
         cafile = os.environ.get("OPNSENSE_CA_FILE")
         verify_peer = bool(cafile) or os.environ.get("STACKIT_USE_OIDC") == "true"
         context = ssl.create_default_context(cafile=cafile) if verify_peer else ssl._create_unverified_context()
+        pin_dir = os.environ.get("OPNSENSE_PIN_DIRECTORY")
+        pinned = os.environ.get("OPNSENSE_PINNED_CERT_FILE")
+        if pin_dir:
+            parsed = urllib.parse.urlsplit(endpoint)
+            if parsed.scheme != "https" or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
+                raise InitializationError("invalid-pinned-endpoint")
+            pinned = str(Path(pin_dir) / (hashlib.sha256(endpoint.encode()).hexdigest() + ".pem"))
+            if not Path(pinned).is_file():
+                raise InitializationError("missing-appliance-certificate")
+        if pinned and not pin_dir and (endpoint != os.environ.get("OPNSENSE_PINNED_ENDPOINT") or not endpoint.startswith("https://")):
+            raise InitializationError("wrong-pinned-appliance")
         self.client = urllib.request.build_opener(
-            urllib.request.HTTPSHandler(context=context),
+            *([urllib.request.ProxyHandler({}), PinnedHTTPS(pinned)] if pinned else [urllib.request.HTTPSHandler(context=context)]),
             urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
             NoRedirect(),
         )
@@ -135,7 +167,8 @@ def initialize(env):
         return
     endpoint = env.get("OPNSENSE_ENDPOINT", "").rstrip("/")
     parsed = urllib.parse.urlsplit(endpoint)
-    if (parsed.scheme != "https" and not (parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost"))) or not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
+    local_test = parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost") and env.get("STACKIT_USE_OIDC") != "true"
+    if (parsed.scheme != "https" and not local_test) or not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
         raise InitializationError("invalid-appliance-endpoint")
     username = env.get("OPNSENSE_USERNAME", "")
     password = env.get("OPNSENSE_PASSWORD", "")
@@ -182,9 +215,41 @@ def initialize(env):
     print(json.dumps({"status": "initialized" if changed else "verified", "accounts_changed": changed}))
 
 
+def verify_carp_pair(env):
+    primary = env["OPNSENSE_ENDPOINT"]
+    backup = env["OPNSENSE_BACKUP_ENDPOINT"]
+    if primary == backup or any(not endpoint.startswith("https://") for endpoint in (primary, backup)):
+        raise InitializationError("invalid-ha-pair")
+    sessions = []
+    for endpoint in (primary, backup):
+        session = authenticated(endpoint, env["OPNSENSE_USERNAME"], env["OPNSENSE_PASSWORD"])
+        if session is None:
+            raise InitializationError("appliance-authentication-failed")
+        sessions.append(session)
+    deadline = time.monotonic() + 60
+    while True:
+        roles = []
+        for session in sessions:
+            rows = json.loads(session.request("/api/diagnostics/interface/get_vip_status"))["rows"]
+            roles.append([row.get("status", "").upper() for row in rows
+                          if str(row.get("vhid")) == env["VHID"] and
+                          row.get("subnet") == env["LAN_VIP_CIDR"].split("/")[0]])
+        if roles == [["MASTER"], ["BACKUP"]]:
+            print("CARP election confirmed on both nodes")
+            return
+        if time.monotonic() >= deadline:
+            raise InitializationError("ha-election-not-confirmed")
+        time.sleep(3)
+
+
 if __name__ == "__main__":
     try:
-        initialize(os.environ)
+        if sys.argv[1:] == ["verify-carp-pair"]:
+            verify_carp_pair(os.environ)
+        elif not sys.argv[1:]:
+            initialize(os.environ)
+        else:
+            raise InitializationError("invalid-operation")
     except InitializationError as error:
         print("firewall-initialization: " + str(error), file=sys.stderr)
         sys.exit(1)
