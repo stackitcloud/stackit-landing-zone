@@ -164,3 +164,57 @@ it("checks effective organization access with the federated identity", async () 
   ).toBe("authentication_failed");
   expect(request).toHaveBeenCalledTimes(5);
 });
+
+it("requires a matching project account and a complete key inventory to confirm key removal", async () => {
+  const project = randomUUID(),
+    profile = { id: randomUUID(), serviceAccount: "dev@sa.stackit.cloud" },
+    tenant = randomUUID();
+  const request = vi.fn<typeof fetch>();
+  const service = new WorkloadFederation(
+    workloadDiscovery(origin, JSON.stringify({ keys: [key] })),
+    privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
+    request,
+  );
+  const verify = () =>
+    service.verifyKeyRemoval(tenant, profile, project, "old");
+  const token = () =>
+    request.mockResolvedValueOnce(
+      Response.json({
+        access_token: "test-only",
+        token_type: "bearer",
+        expires_in: 300,
+      }),
+    );
+  const account = () =>
+    request.mockResolvedValueOnce(
+      Response.json({
+        items: [{ projectId: project, email: profile.serviceAccount }],
+      }),
+    );
+  token();
+  account();
+  request.mockResolvedValueOnce(Response.json({ items: [{ id: "old" }] }));
+  expect(await verify()).toBe(false);
+  token();
+  account();
+  request.mockResolvedValueOnce(new Response(null, { status: 403 }));
+  await expect(verify()).rejects.toThrow();
+  token();
+  request.mockResolvedValueOnce(Response.json({ items: [] }));
+  expect(await verify()).toBe(false);
+  token();
+  account();
+  request.mockResolvedValueOnce(
+    Response.json({ items: [], next: "another-page" }),
+  );
+  await expect(verify()).rejects.toThrow();
+  token();
+  account();
+  request.mockResolvedValueOnce(
+    Response.json({ items: [{ id: "another-key" }] }),
+  );
+  expect(await verify()).toBe(true);
+  expect(request.mock.lastCall?.[0]).toBe(
+    `https://service-account.api.stackit.cloud/v2/projects/${project}/service-accounts/dev%40sa.stackit.cloud/keys`,
+  );
+});

@@ -34,6 +34,11 @@ export class CredentialError extends Error {
 }
 export interface CredentialProfiles {
   list(session: Session): Promise<Profile[]>;
+  migrateFederated?(
+    session: Session,
+    id: string,
+    projectId: string,
+  ): Promise<void>;
   createFederated?(
     session: Session,
     name: string,
@@ -60,7 +65,11 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
       StackitAccessCheck,
       "check"
     > = new StackitAccessCheck(),
-    private readonly federation?: Pick<WorkloadFederation, "checkOrganization">,
+    private readonly federation?: Pick<
+      WorkloadFederation,
+      "checkOrganization"
+    > &
+      Partial<Pick<WorkloadFederation, "verifyKeyRemoval">>,
   ) {}
   async list(session: Session) {
     return withTenant(
@@ -106,6 +115,41 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
     });
     return id;
   }
+  async migrateFederated(session: Session, id: string, projectId: string) {
+    const federation = this.federation;
+    if (!federation?.verifyKeyRemoval)
+      throw new CredentialError(409, "credential_migration_required");
+    await withTenant(this.pool, session, async (c) => {
+      const profile = await this.lockProfile(c, session, id);
+      if (profile.state === "federation_pending" && profile.keyId === null)
+        return;
+      if (
+        profile.state !== "stored" ||
+        !profile.keyId ||
+        profile.firewallAdministrationConfigured
+      )
+        throw new CredentialError(409, "credential_migration_required");
+      if (
+        !(await federation.verifyKeyRemoval!(
+          session.tenantId,
+          profile,
+          projectId,
+          profile.keyId,
+        ))
+      )
+        throw new CredentialError(409, "credential_revocation_unverified");
+      // Delete all Vault versions without reading the key. An ambiguous DB commit
+      // is retryable because the external metadata delete also accepts absence.
+      await this.secrets.remove(session, id);
+      const result = await c.query(
+        "SELECT lzc_auth.finish_federated_profile($1,$2) AS done",
+        [id, profile.keyId],
+      );
+      if (result.rows[0]?.done !== true)
+        throw new CredentialError(409, "credential_changed");
+    });
+  }
+
   async createFederated(
     session: Session,
     name: string,

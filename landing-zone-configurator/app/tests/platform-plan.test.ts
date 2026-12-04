@@ -772,6 +772,37 @@ describe.skipIf(!enabled)(
       expect(test.runner.start).not.toHaveBeenCalled();
     });
 
+    it("migrates the same profile after verified key removal and retriable Vault purge", async () => {
+      const t = await fixture();
+      const verifyKeyRemoval = vi.fn().mockResolvedValue(false);
+      const profiles = new PostgresCredentialProfiles(
+        pool,
+        t.secrets,
+        undefined,
+        { checkOrganization: vi.fn(), verifyKeyRemoval },
+      );
+      const projectId = randomUUID();
+      const migrate = () =>
+        profiles.migrateFederated(t.owner, t.credentialId, projectId);
+      await expect(migrate()).rejects.toMatchObject({
+        code: "credential_revocation_unverified",
+      });
+      expect(t.secrets.remove).not.toHaveBeenCalled();
+      verifyKeyRemoval.mockResolvedValue(true);
+      t.secrets.remove.mockRejectedValueOnce(new Error("Vault unavailable"));
+      await expect(migrate()).rejects.toThrow("Vault unavailable");
+      expect((await profiles.list(t.owner))[0]?.state).toBe("stored");
+      await migrate();
+      await migrate();
+      expect(t.secrets.get).not.toHaveBeenCalled();
+      expect(t.secrets.remove).toHaveBeenCalledTimes(2);
+      expect((await profiles.list(t.owner))[0]).toMatchObject({
+        id: t.credentialId,
+        keyId: null,
+        state: "federation_pending",
+      });
+    });
+
     it("issues renewable assertions only to a live, claimed, federated plan", async () => {
       const test = await fixture(false, true);
       test.runner.supportsAccelerator.mockImplementation(

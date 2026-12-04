@@ -19,3 +19,11 @@ Du legst für deinen Service Account fest, welchem Configurator-Aussteller er f�
 Die Föderation wird in Dev erprobt. Ein isolierter lesender OpenTofu-Plan konnte sich nach dem Widerruf seines alten Schlüssels erfolgreich authentifizieren. Für gehostete Applies, Application-Bestellungen und zeitgesteuerte Aktionen steht der Ende-zu-Ende-Test aus. Prüfe bei einer bestehenden Installation das Anmeldeverfahren deines Profils.
 
 Beim Einrichten der Vertrauensbeziehung bleiben bereits ausgestellte Schlüssel gültig. Zur Migration gehören auch separat vom Deployment erzeugte Zugangsdaten, einschließlich möglicher Kopien im OpenTofu-State und in Sicherungen.
+
+### Bestehendes Schlüsselprofil umstellen
+
+1. Öffne das bestehende Zugangsprofil und wähle **Föderation für dieses Profil einrichten**. Hinterlege Aussteller, Audience und Subject beim zugehörigen Service Account in STACKIT. Wähle **Föderation prüfen**.
+2. Prüfe anhand der angezeigten Schlüssel-ID, welche Deployments, Tools und Pipelines den Schlüssel verwenden, auch in anderen Umgebungen. Stelle diese Verbraucher um und widerrufe dann den Schlüssel bei STACKIT. [Service-Account-Schlüssel verwalten](https://docs.stackit.cloud/platform/access-and-identity/service-accounts/how-tos/manage-service-account-keys/)
+3. Trage die ID des Projekts ein, in dem der Service Account angelegt wurde. Wähle **Widerruf prüfen und gespeicherte Schlüsselkopien löschen**. Der Configurator ruft über die Föderation die Konten des Projekts und die Schlüsselliste des passenden Kontos ab. Anschließend löscht er alle Versionen des Profilschlüssels im Secrets Manager. Die Profil-ID bleibt erhalten. Erstelle für unterstützte Deployments einen neuen Plan.
+
+Bei Profilen mit Firewall-Zugangsdaten ist eine separate Rotation erforderlich. Für bestehende Deployment-States, ältere Artefakte und Sicherungen gelten eigene Aufbewahrungs- und Bereinigungsverfahren.

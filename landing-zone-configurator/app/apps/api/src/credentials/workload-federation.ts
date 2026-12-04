@@ -70,6 +70,53 @@ export class WorkloadFederation {
     );
   }
 
+  async verifyKeyRemoval(
+    workspaceId: string,
+    profile: { id: string; serviceAccount: string },
+    projectId: string,
+    oldKey: string,
+  ) {
+    const token = await this.exchange(workspaceId, profile);
+    if (!token) return false;
+    const url =
+      "https://service-account.api.stackit.cloud/v2/projects/" +
+      z.uuid().parse(projectId) +
+      "/service-accounts";
+    const read = async (path: string) => {
+      const result = await this.request(path, {
+        headers: { Authorization: `Bearer ${token}` },
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+      });
+      if (result.status !== 200) {
+        await result.body?.cancel();
+        throw new Error("Cannot verify service account inventory");
+      }
+      return result.json();
+    };
+    const accounts = z
+      .strictObject({
+        items: z.array(z.object({ email: z.string(), projectId: z.uuid() })),
+      })
+      .parse(await read(url));
+    if (
+      !accounts.items.some(
+        (account) =>
+          account.projectId === projectId &&
+          account.email === profile.serviceAccount,
+      )
+    )
+      return false;
+    const keys = z
+      .strictObject({ items: z.array(z.object({ id: z.string().min(1) })) })
+      .parse(
+        await read(
+          url + "/" + encodeURIComponent(profile.serviceAccount) + "/keys",
+        ),
+      );
+    return !keys.items.some((key) => key.id === oldKey);
+  }
+
   async exchange(
     workspaceId: string,
     profile: { id: string; serviceAccount: string },

@@ -1,4 +1,17 @@
 export const englishMessages: Record<string, string> = {
+  "Der Widerruf ist noch nicht bestätigt. Prüfe Bootstrap-Projekt, Föderation und Schlüssel-ID bei STACKIT.":
+    "Revocation could not be verified. Check the bootstrap project, federation and key ID in STACKIT.",
+  "Dieses Profil benötigt eine Migration. Hinterlegte Firewall-Zugänge müssen separat rotiert werden.":
+    "This profile requires migration. Stored firewall credentials require separate rotation.",
+  "Migration erforderlich. Dieses Schlüsselprofil ist für neue Läufe gesperrt.":
+    "Migration required. New runs cannot use this key-based profile.",
+  "Stelle zuerst alle Nutzer dieses Schlüssels um. Widerrufe anschließend diesen Schlüssel im STACKIT Portal.":
+    "Migrate all users of this key first, then revoke this key in the STACKIT Portal.",
+  "Projekt-ID des Service Accounts": "Service account project ID",
+  "Widerruf prüfen und gespeicherte Schlüsselkopien löschen":
+    "Verify revocation and purge stored key copies",
+  "Schlüsselkopien des Profils gelöscht. Das Profil verwendet jetzt Föderation.":
+    "Stored profile key copies purged. The profile now uses federation.",
   "Aussteller (iss)": "Issuer (iss)",
   "Empfänger (aud)": "Audience (aud)",
   "Identität (sub)": "Subject (sub)",

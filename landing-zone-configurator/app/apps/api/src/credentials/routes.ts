@@ -67,6 +67,26 @@ export function registerCredentials(
         errorResponseBuilder: () =>
           new CredentialError(429, "federation_check_rate_limited"),
       });
+      routes.post(
+        "/api/v1/credentials/:id/migrate",
+        { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } },
+        async (request, reply) => {
+          const session = await authenticatedSession(request, auth);
+          if (!session)
+            return reply.code(401).send({ error: "authentication_required" });
+          if (!profiles.migrateFederated)
+            throw new CredentialError(503, "federation_unavailable");
+          const { id } = z.object({ id: z.uuid() }).parse(request.params);
+          const { projectId } = z
+            .strictObject({
+              projectId: z.uuid(),
+              confirmPurge: z.literal(true),
+            })
+            .parse(request.body);
+          await profiles.migrateFederated(session, id, projectId);
+          return reply.code(204).send();
+        },
+      );
       routes.route({
         config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
         method: "POST",
