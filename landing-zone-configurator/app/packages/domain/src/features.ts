@@ -221,7 +221,7 @@ export function validatePublicInputs(values: Values): InputProblem[] {
   for (const [name, value] of Object.entries(values)) {
     const definition = acceleratorInputs.find((input) => input.name === name);
     if (!definition) issues.push({ path: name, code: "unknown-input" });
-    else if (definition.sensitive)
+    else if (inputGroup(name) === "credentials")
       issues.push({ path: name, code: "secret-requires-server-binding" });
     else issues.push(...validateInputType(value, definition.type, name));
   }
@@ -266,7 +266,7 @@ export function effectiveInput(
   name: string,
 ): JsonValue | undefined {
   const definition = inputDefinition(name);
-  if (definition.sensitive) return undefined;
+  if (inputGroup(name) === "credentials") return undefined;
   const explicit = Object.hasOwn(values, name)
     ? values[name]
     : definition.default;
@@ -293,7 +293,7 @@ export function featureFieldCatalogue(): FeatureField[] {
         sensitive: input.sensitive,
         type: typeof type === "string" ? type : type[0],
         optional,
-        commonEditor: input.sensitive
+        commonEditor: inputGroup(input.name) === "credentials"
           ? "protected-binding-pending"
           : path === "rm_folders[*].description"
             ? "not-effective"
