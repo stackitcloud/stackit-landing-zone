@@ -10,6 +10,8 @@ A workspace credential profile identifies the service account that OpenTofu uses
 | What the SaaS needs | Access to the stored private key to authenticate jobs | The workspace and profile identifiers and the service-account address. The SaaS uses its own signing key. |
 | How you withdraw access | Revoke the uploaded key in STACKIT. Check other users of that key before revoking it. | Remove the trust relationship in STACKIT to prevent new token exchanges. Previously issued access tokens can remain valid until expiry. |
 
+Platform Engineers in the same workspace can use its federated profile to plan changes to a saved configuration against the existing state. They can see the preparation and run history. Each new job records who started it and receives its own authorization. An Application Owner role alone does not grant platform deployment access.
+
 ## How a federated run gets access
 
 You configure your service account to trust the Configurator issuer for a specific workspace and profile. During an authorized run the runner receives a short-lived signed assertion. STACKIT verifies that assertion against the configured trust relationship and issues a token for the service account. Scope its permissions to the projects and operations you want the Configurator to manage. An operator who controls the trusted issuer could exercise those delegated permissions.

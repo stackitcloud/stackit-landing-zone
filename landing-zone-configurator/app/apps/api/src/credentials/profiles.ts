@@ -176,13 +176,13 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
         JOIN lzc.plan_runs r ON r.state_key=s.state_key AND r.tenant_id=s.tenant_id
         JOIN lzc.deployment_preparations p ON p.id=r.preparation_id AND p.tenant_id=r.tenant_id
         JOIN lzc.tenants t ON t.id=r.tenant_id
-        WHERE r.id=$1 AND p.credential_id=$2 AND r.tenant_id=$3 AND r.owner_user_id=$4
+        WHERE r.id=$1 AND p.credential_id=$2 AND r.tenant_id=$3
           AND r.operation='apply' AND r.status='succeeded' AND r.applied_state_version=s.version
           AND s.federated_http AND s.stable_aad AND s.ciphertext IS NOT NULL AND s.lock_run_id IS NULL
           AND t.organization_verified AND t.archived_at IS NULL
           AND t.organization_id::text=p.manifest->'organization'->>'id'
-        FOR SHARE OF s,r`,
-          [applyId, id, session.tenantId, session.userId],
+        FOR SHARE OF s`,
+          [applyId, id, session.tenantId],
         )
       ).rows[0];
       if (!state)

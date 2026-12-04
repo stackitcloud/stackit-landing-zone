@@ -46,7 +46,7 @@ export async function firewallHandoff(
       JOIN lzc.plan_credential_grants g ON g.run_id=r.id AND g.preparation_id=p.id
         AND g.tenant_id=r.tenant_id AND g.owner_user_id=r.owner_user_id AND g.operation=r.operation
       JOIN lzc.credential_profiles cred ON cred.id=p.credential_id AND cred.id=g.credential_profile_id
-        AND cred.tenant_id=r.tenant_id AND cred.owner_user_id=r.owner_user_id
+        AND cred.tenant_id=r.tenant_id
       JOIN lzc.platform_states s ON s.tenant_id=r.tenant_id AND s.state_key=r.state_key AND s.federated_http
       WHERE r.id=$1 AND r.tenant_id=$2 AND r.owner_user_id=$3 AND lzc.deployment_role()
         AND r.provider_lock_sha256=$4 AND r.state_version=s.version

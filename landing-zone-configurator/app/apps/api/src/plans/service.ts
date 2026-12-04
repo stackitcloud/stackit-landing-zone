@@ -103,7 +103,7 @@ export class Plans {
       async (client) =>
         (
           await client.query(
-            'SELECT r.id,(r.firewall_challenge IS NOT NULL AND r.firewall_envelope IS NULL AND (r.firewall_challenge->>\'expiresAt\')::bigint > extract(epoch FROM now())*1000) AS "awaitingFirewall",r.preparation_id AS "preparationId",r.status,r.summary,r.error_code AS "errorCode",r.created_at AS "createdAt",r.finished_at AS "finishedAt",r.operation,r.plan_id AS "planId",r.artifact_sha256 AS "artifactSha256",a.expires_at AS "expiresAt",b.descriptor AS "stateBackend",(s.lock_run_id IS NOT NULL OR s.pending_backend_id IS NOT NULL OR s.migration_run_id IS NOT NULL OR r.status=\'recovery_required\') AS "retryCheckpointRequired",lzc_auth.platform_run_retired(r.id) AS "retirementBlocked" FROM lzc.plan_runs r LEFT JOIN lzc.plan_artifacts a ON a.run_id=r.id LEFT JOIN lzc.platform_states s ON s.state_key=r.state_key LEFT JOIN lzc.state_backends b ON b.id=s.backend_id ORDER BY r.created_at DESC LIMIT 100',
+            'SELECT r.id,(r.owner_user_id=lzc.current_user_id() AND r.firewall_challenge IS NOT NULL AND r.firewall_envelope IS NULL AND (r.firewall_challenge->>\'expiresAt\')::bigint > extract(epoch FROM now())*1000) AS "awaitingFirewall",r.preparation_id AS "preparationId",r.status,r.summary,r.error_code AS "errorCode",r.created_at AS "createdAt",r.finished_at AS "finishedAt",r.operation,r.plan_id AS "planId",r.artifact_sha256 AS "artifactSha256",a.expires_at AS "expiresAt",b.descriptor AS "stateBackend",(s.lock_run_id IS NOT NULL OR s.pending_backend_id IS NOT NULL OR s.migration_run_id IS NOT NULL OR r.status=\'recovery_required\') AS "retryCheckpointRequired",lzc_auth.platform_run_retired(r.id) AS "retirementBlocked" FROM lzc.plan_runs r LEFT JOIN lzc.plan_artifacts a ON a.run_id=r.id LEFT JOIN lzc.platform_states s ON s.state_key=r.state_key LEFT JOIN lzc.state_backends b ON b.id=s.backend_id ORDER BY r.created_at DESC LIMIT 100',
           )
         ).rows,
     );
@@ -829,7 +829,7 @@ export class Plans {
       ticket = randomBytes(32).toString("base64url");
     await withTenant(this.pool, session, async (c) => {
       await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
-        `plans:${session.userId}`,
+        `plans:${session.tenantId}`,
       ]);
       const active = await c.query(
         `SELECT id FROM lzc.plan_runs WHERE status IN ${live} OR status='recovery_required'`,
@@ -953,7 +953,7 @@ export class Plans {
       await lockPlatformApplicationImpact(client, session.tenantId);
       await client.query(
         "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
-        [`plans:${session.userId}`],
+        [`plans:${session.tenantId}`],
       );
       const current = (
         await client.query(
@@ -1047,7 +1047,7 @@ export class Plans {
           `
         SELECT p.id,p.service_account FROM lzc.plan_runs r
         JOIN lzc.plan_credential_grants g ON g.run_id=r.id AND g.preparation_id=r.preparation_id
-        JOIN lzc.credential_profiles p ON p.id=g.credential_profile_id AND p.owner_user_id=g.owner_user_id AND p.tenant_id=g.tenant_id
+        JOIN lzc.credential_profiles p ON p.id=g.credential_profile_id AND p.tenant_id=g.tenant_id
         WHERE r.id=$1 AND r.ticket_hash=$2 AND r.input_claimed
           AND g.tenant_id=r.tenant_id AND g.owner_user_id=r.owner_user_id
           AND lzc_auth.require_legacy_credential_access(r.tenant_id)
