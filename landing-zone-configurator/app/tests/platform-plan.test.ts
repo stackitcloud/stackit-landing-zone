@@ -1078,6 +1078,50 @@ describe.skipIf(!enabled)(
       expect(test.secrets.get).not.toHaveBeenCalled();
       await expect(plans.workloadIdentity(ticket)).rejects.toBeDefined();
       expect(identity.issueAssertion).toHaveBeenCalledTimes(3);
+
+      // A second platform engineer continues the applied configuration with
+      // their own job and grant, on the same workspace state.
+      const peer = await session();
+      expect(await profiles.list(peer)).toEqual([]);
+      await migration!.query(
+        "INSERT INTO lzc.memberships(tenant_id,user_id,role,product_roles) VALUES($1,$2,'viewer',ARRAY['platform-engineer'])",
+        [test.owner.tenantId, peer.userId],
+      );
+      await new PostgresOrganisations(pool).switch(peer, test.owner.tenantId);
+      const engineer = { ...peer, tenantId: test.owner.tenantId };
+      expect((await profiles.list(engineer)).map((item) => item.id)).toEqual([
+        id,
+      ]);
+      expect(await preparations.list(engineer)).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: prepared.id })]),
+      );
+      expect(await plans.list(engineer)).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: apply.id })]),
+      );
+      const next = await preparations.create(engineer, null, {
+        source: "database",
+        configurationId: test.configurationId,
+        revision: 1,
+        credentialId: id,
+      });
+      expect(next.id).toBeTruthy();
+      const second = await plans.start(engineer, test.token, prepared.id);
+      const secondTicket = test.tickets.get(second.id)!;
+      await waitForRunnerBinding(secondTicket);
+      await plans.input(secondTicket);
+      expect(await plans.workloadIdentity(secondTicket)).toMatchObject({
+        serviceAccount: "test@sa.stackit.cloud",
+      });
+      expect(await plans.state(secondTicket, "read")).toMatchObject({
+        lineage: state.lineage,
+      });
+      await migration!.query(
+        "UPDATE lzc.memberships SET product_roles=ARRAY['application-owner'] WHERE tenant_id=$1 AND user_id=$2",
+        [engineer.tenantId, engineer.userId],
+      );
+      expect(await profiles.list(engineer)).toEqual([]);
+      expect(await plans.list(engineer)).toEqual([]);
+      await expect(plans.workloadIdentity(secondTicket)).rejects.toBeDefined();
     });
 
     it("prepares and dispatches saved initial service inputs without bypassing tenant, ticket or approval gates", async () => {

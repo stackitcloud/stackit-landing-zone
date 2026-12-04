@@ -828,7 +828,7 @@ export class Plans {
       ticket = randomBytes(32).toString("base64url");
     await withTenant(this.pool, session, async (c) => {
       await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
-        `plans:${session.userId}`,
+        `plans:${session.tenantId}`,
       ]);
       const active = await c.query(
         `SELECT id FROM lzc.plan_runs WHERE status IN ${live} OR status='recovery_required'`,
@@ -952,7 +952,7 @@ export class Plans {
       await lockPlatformApplicationImpact(client, session.tenantId);
       await client.query(
         "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
-        [`plans:${session.userId}`],
+        [`plans:${session.tenantId}`],
       );
       const current = (
         await client.query(
@@ -1030,7 +1030,7 @@ export class Plans {
           `
         SELECT p.id,p.service_account FROM lzc.plan_runs r
         JOIN lzc.plan_credential_grants g ON g.run_id=r.id AND g.preparation_id=r.preparation_id
-        JOIN lzc.credential_profiles p ON p.id=g.credential_profile_id AND p.owner_user_id=g.owner_user_id AND p.tenant_id=g.tenant_id
+        JOIN lzc.credential_profiles p ON p.id=g.credential_profile_id AND p.tenant_id=g.tenant_id
         WHERE r.id=$1 AND r.ticket_hash=$2 AND r.input_claimed
           AND g.tenant_id=r.tenant_id AND g.owner_user_id=r.owner_user_id
           AND lzc_auth.require_legacy_credential_access(r.tenant_id)
