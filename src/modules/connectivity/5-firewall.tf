@@ -229,5 +229,18 @@ resource "terraform_data" "firewall_ha_primary" {
     }
   }
 
+  provisioner "local-exec" {
+    command     = "python3 '${path.module}/scripts/initialize-admin.py' verify-carp-pair"
+    interpreter = ["/usr/bin/env", "bash", "-c"]
+    environment = {
+      OPNSENSE_ENDPOINT        = coalesce(var.firewall_admin_endpoint, "https://${local.network_area_firewall[each.key].wan_ip}")
+      OPNSENSE_BACKUP_ENDPOINT = "https://${local.network_area_firewall[each.key].wan_backup_ip}"
+      OPNSENSE_USERNAME        = var.firewall_admin_username
+      OPNSENSE_PASSWORD        = var.firewall_admin_password
+      VHID                     = each.value.ha.vhid
+      LAN_VIP_CIDR             = "${local.firewall_lan_vips[each.key]}/${split("/", each.value.lan_network_range)[1]}"
+    }
+  }
+
   depends_on = [terraform_data.firewall_ha_backup]
 }

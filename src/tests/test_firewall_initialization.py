@@ -1,7 +1,12 @@
 import importlib.util
 import io
 import json
+import os
 import pathlib
+import ssl
+import subprocess
+import tempfile
+from unittest.mock import Mock, patch
 import threading
 import unittest
 import urllib.parse
@@ -136,6 +141,49 @@ class InitializationTests(unittest.TestCase):
         with self.assertRaisesRegex(initializer.InitializationError, "existing-administrator-not-overwritten"):
             self.run_initializer()
         self.assertEqual(self.appliance.mutations, [])
+
+    def test_hosted_rejects_plaintext_before_login(self):
+        self.env["STACKIT_USE_OIDC"] = "true"
+        with self.assertRaisesRegex(initializer.InitializationError, "invalid-appliance-endpoint"):
+            self.run_initializer()
+        self.assertEqual(self.appliance.sessions, {})
+
+    def test_tls_pin_is_bound_to_the_node_before_http(self):
+        with tempfile.TemporaryDirectory() as work:
+            for node in ("primary", "backup"):
+                subprocess.run(
+                    ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                     "-subj", "/CN=OPNsense", "-keyout", f"{work}/{node}.key",
+                     "-out", f"{work}/{node}.crt"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,
+                )
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.minimum_version = ssl.TLSVersion.TLSv1_2
+            context.load_cert_chain(f"{work}/primary.crt", f"{work}/primary.key")
+            self.appliance.server.socket = context.wrap_socket(self.appliance.server.socket, server_side=True)
+            endpoint = self.appliance.endpoint.replace("http:", "https:")
+            self.env["OPNSENSE_ENDPOINT"] = endpoint
+            with patch.dict(os.environ, {"STACKIT_USE_OIDC": "true", "OPNSENSE_PINNED_ENDPOINT": endpoint,
+                                         "OPNSENSE_PINNED_CERT_FILE": f"{work}/backup.crt"}):
+                with self.assertRaisesRegex(initializer.InitializationError, "appliance-certificate-mismatch"):
+                    self.run_initializer()
+                self.assertEqual(self.appliance.sessions, {})
+                os.environ["OPNSENSE_PINNED_CERT_FILE"] = f"{work}/primary.crt"
+                self.assertEqual(self.run_initializer()["status"], "initialized")
+                self.assertEqual(self.run_initializer()["status"], "verified")
+
+    def test_pair_requires_both_election_roles_for_the_same_vip(self):
+        pair = dict(self.env, OPNSENSE_ENDPOINT="https://primary", OPNSENSE_BACKUP_ENDPOINT="https://backup",
+                    VHID="1", LAN_VIP_CIDR="10.0.0.6/24")
+        def session(role, subnet="10.0.0.6"):
+            return Mock(request=Mock(return_value=json.dumps({"rows": [{"vhid": "1", "subnet": subnet, "status": role}]})))
+        for backup in (session("MASTER"), session("BACKUP", "10.0.1.6")):
+            with patch.object(initializer, "authenticated", side_effect=[session("MASTER"), backup]), \
+                 patch.object(initializer.time, "monotonic", side_effect=[0, 61]):
+                with self.assertRaisesRegex(initializer.InitializationError, "ha-election-not-confirmed"):
+                    initializer.verify_carp_pair(pair)
+        with patch.object(initializer, "authenticated", side_effect=[session("MASTER"), session("BACKUP")]):
+            initializer.verify_carp_pair(pair)
 
     def test_wrong_bootstrap_password_makes_no_changes(self):
         self.env["OPNSENSE_BOOTSTRAP_PASSWORD"] = "incorrect"
