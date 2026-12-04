@@ -24,17 +24,30 @@ const resource = z.object({
   mode: z.literal("managed"),
 });
 
+// OpenTofu retains these count-zero data sources in partial and complete v4 states.
+const emptyLookup = z.strictObject({
+  mode: z.literal("data"),
+  type: z.enum(["stackit_network_area_region", "stackit_public_ip_ranges"]),
+  name: z.string(),
+  module: z.string(),
+  provider: z.literal('provider["registry.opentofu.org/stackitcloud/stackit"]'),
+  instances: z.tuple([]),
+});
+
 export function verifyFederatedState(value: unknown): void {
   const shape = z.object({
     version: z.literal(4),
     resources: z.array(
-      resource.extend({
-        instances: z.array(
-          z.object({
-            sensitive_attributes: z.array(z.unknown()).max(0).optional(),
-          }),
-        ),
-      }),
+      z.union([
+        emptyLookup,
+        resource.extend({
+          instances: z.array(
+            z.object({
+              sensitive_attributes: z.array(z.unknown()).max(0).optional(),
+            }),
+          ),
+        }),
+      ]),
     ),
     outputs: z.record(
       z.string(),

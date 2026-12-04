@@ -73,3 +73,27 @@ it("rejects sensitive paths and outputs including those removed by a plan", () =
     }),
   ).toThrow();
 });
+
+it.each(["stackit_public_ip_ranges", "stackit_network_area_region"])(
+  "accepts the native empty %s lookup and rejects populated or extended records",
+  (type) => {
+    const lookup = {
+      module: "module.management",
+      mode: "data",
+      type,
+      name: "audit",
+      provider: 'provider["registry.opentofu.org/stackitcloud/stackit"]',
+      instances: [],
+    };
+    const check = (row: typeof lookup | object) =>
+      verifyFederatedState({ version: 4, outputs: {}, resources: [row] });
+    expect(() => check(lookup)).not.toThrow();
+    for (const change of [
+      { instances: [{ attributes: {} }] },
+      { type: "stackit_service_account_key" },
+      { provider: "unreviewed" },
+      { extra: "unexpected" },
+    ])
+      expect(() => check({ ...lookup, ...change })).toThrow();
+  },
+);
