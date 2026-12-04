@@ -35,6 +35,7 @@ import {
   s3RunnerBackendSchema,
   serializeRunnerTfvars,
   summarizePlan,
+  verifyFederatedPlan,
 } from "@lzc/contracts";
 import {
   decodeProjectIamPlan,
@@ -299,10 +300,14 @@ export async function runWorker(
         input.firewallInfrastructure !== undefined ||
         input.firewallAdministration !== undefined ||
         input.key !== undefined ||
-        mode !== "initial-plan-only" ||
+        !["initial-plan-only", "platform-plan", "platform-apply"].includes(
+          mode,
+        ) ||
         applicationJob ||
         broker !== "platform" ||
-        input.backend !== undefined)
+        (mode === "initial-plan-only"
+          ? input.backend !== undefined
+          : object(input.backend).kind !== "federated-http"))
     )
       throw new Error("Invalid workload identity input");
     const key = identity ? undefined : object(input.key);
@@ -391,7 +396,9 @@ export async function runWorker(
           throw new Error("Application state binding mismatch");
       } else {
         if (
-          (backend.kind !== undefined && backend.kind !== "bootstrap") ||
+          (identity
+            ? backend.kind !== "federated-http"
+            : backend.kind !== undefined && backend.kind !== "bootstrap") ||
           Object.keys(backend).some(
             (name) =>
               ![
@@ -929,7 +936,7 @@ export async function runWorker(
         )
       )
         throw new Error("Recovery state present");
-      if (!s3Backend) {
+      if (!s3Backend && !identity) {
         errorCode = "state_failed";
         const prepared = object(
           await report("migration", { phase: "prepare" }),
@@ -973,6 +980,7 @@ export async function runWorker(
         await readFile(resolve(work, "plan.exit"), "utf8"),
       );
       const nativePlan = JSON.parse(planBytes.toString("utf8"));
+      if (identity) verifyFederatedPlan(nativePlan);
       const summary = summarizePlan(nativePlan, exitCode, "opentofu-1.12.6");
       if (
         applicationBinding?.applicationUpgradeId &&

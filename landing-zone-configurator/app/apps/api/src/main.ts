@@ -174,8 +174,14 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
     undefined,
     federation,
   );
-  backends = artifactCrypto ? new Backends(pool, artifactCrypto) : undefined;
-  if (process.env.LZC_APPLICATION_GOVERNANCE_ENABLED === "true") {
+  backends =
+    artifactCrypto && !federation
+      ? new Backends(pool, artifactCrypto)
+      : undefined;
+  if (
+    !federation &&
+    process.env.LZC_APPLICATION_GOVERNANCE_ENABLED === "true"
+  ) {
     if (
       !artifactCrypto ||
       !backends ||
@@ -232,7 +238,12 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
     );
     await pool.query("SELECT id FROM lzc.runner_pool_slots LIMIT 0");
   }
-  if (applicationExecutionEnabled && inspectionRoot && dropletId) {
+  if (
+    !federation &&
+    applicationExecutionEnabled &&
+    inspectionRoot &&
+    dropletId
+  ) {
     const inspection = await LocalPlanRunner.open(
       inspectionRoot,
       "/tmp/lzc-application-inspection",
@@ -270,7 +281,7 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
       federation,
     );
   }
-  if (process.env.LZC_RETIREMENTS_ENABLED === "true") {
+  if (!federation && process.env.LZC_RETIREMENTS_ENABLED === "true") {
     if (
       !executionEnabled ||
       !artifactCrypto ||
@@ -341,16 +352,16 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
     applications = new Applications(
       pool,
       credentials,
-      credentialSecrets,
+      federation ? undefined : credentialSecrets,
       backends,
       applicationRunner ? { runner: applicationRunner, origin } : undefined,
-      artifactCrypto,
+      federation ? undefined : artifactCrypto,
       artifactCrypto ? plans : undefined,
       {
         recoveryReviewsEnabled:
+          !federation &&
           process.env.LZC_APPLICATION_RECOVERY_REVIEWS_ENABLED === "true",
-        governanceEnabled:
-          process.env.LZC_APPLICATION_GOVERNANCE_ENABLED === "true",
+        governanceEnabled: Boolean(applicationGovernanceMonitor),
         lifetimeRetirementEnabled: Boolean(applicationLifetimeRetirement),
         projectPermissions: async (session, region) => {
           const snapshot = await catalogues?.automatic(session, region);

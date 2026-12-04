@@ -583,6 +583,40 @@ describe.skipIf(!enabled)(
       };
     }
 
+    it.each([true, false])(
+      "preserves the original state mode across credential changes (federated first: %s)",
+      async (federatedFirst) => {
+        const t = await fixture();
+        const capture = (federated: boolean) =>
+          withTenant(pool, t.owner, (c) =>
+            t.execution.capture(c, t.owner, {
+              ...t.manifest,
+              credential: {
+                ...t.manifest.credential,
+                keyId: federated
+                  ? `wif:${t.credentialId}`
+                  : t.manifest.credential.keyId,
+              },
+            }),
+          );
+        const original = await capture(federatedFirst);
+        await expect(capture(!federatedFirst)).rejects.toMatchObject({
+          code: "legacy_state_migration_required",
+        });
+        expect(await capture(federatedFirst)).toEqual(original);
+        if (federatedFirst) {
+          await expect(
+            withTenant(pool, t.owner, (c) =>
+              c.query(
+                "UPDATE lzc.platform_states SET runner_key_ciphertext=$2 WHERE state_key=$1",
+                [original.key, Buffer.from("fixture")],
+              ),
+            ),
+          ).rejects.toMatchObject({ code: "23514" });
+        }
+      },
+    );
+
     it("atomically binds a physical state path once across controllers and workspaces", async () => {
       const first = await session(),
         second = await session();
@@ -783,7 +817,8 @@ describe.skipIf(!enabled)(
         status: 403,
       });
       const input = await plans.input(ticket);
-      expect(input.mode).toBe("initial-plan-only");
+      expect(input.mode).toBe("platform-plan");
+      expect(input.backend?.kind).toBe("federated-http");
       expect(input.acceleratorCommit).toBe(platformUpgradeAcceleratorCommit);
       expect(input.key).toBeUndefined();
       expect(test.secrets.get).not.toHaveBeenCalled();
@@ -797,9 +832,46 @@ describe.skipIf(!enabled)(
       );
       await plans.stage(ticket, "validating");
       await plans.stage(ticket, "planning");
-      await plans.result(ticket, { status: "succeeded", summary });
+      const bytes = Buffer.from("synthetic reviewed plan");
+      const artifact = await plans.artifact(ticket, {
+        data: bytes.toString("base64"),
+        summary,
+      });
+      await plans.result(ticket, {
+        status: "succeeded",
+        summary,
+        artifactSha256: artifact.sha256,
+      });
+      const apply = await plans.apply(
+        test.owner,
+        test.token,
+        run.id,
+        test.approval(artifact.sha256),
+      );
+      const applyTicket = test.tickets.get(apply.id)!;
+      await waitForRunnerBinding(applyTicket);
+      const applyInput = await plans.input(applyTicket);
+      expect(applyInput.plan?.sha256).toBe(artifact.sha256);
+      expect(applyInput.backend?.kind).toBe("federated-http");
+      expect(applyInput.key).toBeUndefined();
+      await plans.stage(applyTicket, "validating");
+      await plans.stage(applyTicket, "applying");
+      const lock = randomUUID();
+      await plans.state(applyTicket, "lock", undefined, lock);
+      const state = {
+        version: 4,
+        lineage: randomUUID(),
+        serial: 1,
+        resources: [],
+        outputs: {},
+      };
+      await plans.state(applyTicket, "write", state, lock);
+      await plans.state(applyTicket, "unlock", undefined, lock);
+      await plans.result(applyTicket, { status: "succeeded" });
+      await expect(plans.workloadIdentity(applyTicket)).rejects.toBeDefined();
+      expect(test.secrets.get).not.toHaveBeenCalled();
       await expect(plans.workloadIdentity(ticket)).rejects.toBeDefined();
-      expect(identity.issueAssertion).toHaveBeenCalledTimes(2);
+      expect(identity.issueAssertion).toHaveBeenCalledTimes(3);
     });
 
     it("prepares and dispatches saved initial service inputs without bypassing tenant, ticket or approval gates", async () => {

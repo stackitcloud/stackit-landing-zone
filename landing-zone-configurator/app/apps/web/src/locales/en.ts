@@ -8,8 +8,8 @@ export const englishMessages: Record<string, string> = {
     "Set up federation in your STACKIT project using the values shown below.",
   "STACKIT hat die Föderation für dieses Profil bestätigt.":
     "STACKIT verified federation for this profile.",
-  "Für den ersten Plattform-Plan verfügbar, sobald STACKIT die Föderation bestätigt.":
-    "Available for the initial platform plan once STACKIT verifies federation.",
+  "Für neue Plattform-Deployments verfügbar, sobald STACKIT die Föderation bestätigt.":
+    "Available for new platform deployments once STACKIT verifies federation.",
   "Föderation für dieses Profil einrichten":
     "Set up federation for this profile",
   "Trage diese Werte beim angezeigten Service Account unter Federated identity providers ein. Für aud und sub muss der Wert genau übereinstimmen.":
@@ -17,8 +17,8 @@ export const englishMessages: Record<string, string> = {
   "Föderation prüfen": "Verify federation",
   "STACKIT hat die Föderation abgelehnt. Prüfe Aussteller, Audience und Subject beim Service Account.":
     "STACKIT rejected the federation. Check the issuer, audience and subject on the service account.",
-  "STACKIT hat die Föderation bestätigt. Bestehende Deployments nutzen weiterhin ihren bisherigen Zugang.":
-    "STACKIT verified the federation. Existing deployments still use their current credentials.",
+  "STACKIT hat die Föderation bestätigt. Prüfe vor dem Widerruf, wo der bisherige Schlüssel noch verwendet wird.":
+    "STACKIT verified federation. Check where the previous key is still in use before revoking it.",
   "Application Landing Zone": "Application Landing Zone",
   "Meine Landing Zones": "My Landing Zones",
   "Zurück zu meinen Landing Zones": "Back to My Landing Zones",

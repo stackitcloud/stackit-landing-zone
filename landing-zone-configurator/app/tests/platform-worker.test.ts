@@ -228,6 +228,10 @@ if (phase === "show") {
     console.log("Full saved plan: 1 to add, 0 to change, 0 to destroy.");
     process.exit(0);
   }
+  if (env.STACKIT_USE_OIDC === "true") {
+    console.log(JSON.stringify({format_version:"1.2",terraform_version:"1.12.6",errored:false,configuration:{},planned_values:{},resource_changes:[{mode:"managed",type:"stackit_resourcemanager_project",change:{actions:["create"],before_sensitive:false,after_sensitive:{labels:{}}}}]}));
+    process.exit(0);
+  }
   if (${JSON.stringify(behavior)} === "upgrade-risk") {
     console.log(JSON.stringify({format_version:"1.2", terraform_version:"1.12.6", complete:true, errored:false, configuration:{}, planned_values:{root_module:{}}, resource_changes:[{mode:"managed",type:"stackit_network",address:"private-address",change:{actions:["delete","create"],before:{private:"private-before"},after:{private:"private-after"}}}]}));
     process.exit(0);
@@ -1468,46 +1472,58 @@ it("executes exactly the approved saved plan, without planning, and cleans priva
   expect(await stat(calls[0]?.work as string).catch(() => null)).toBeNull();
 });
 
-it("runs a federated initial plan without creating a customer key file", async () => {
-  const test = await fixture("initial-plan-only");
-  await copyFile(
-    fileURLToPath(new URL("../../../src/.terraform.lock.hcl", import.meta.url)),
-    join(test.root, "accelerator/.terraform.lock.hcl"),
-  );
-  await writeFile(
-    join(test.root, "platform-source.json"),
-    JSON.stringify({
-      schemaVersion: 1,
-      acceleratorCommit: platformUpgradeAcceleratorCommit,
-    }),
-  );
-  test.input.acceleratorCommit = platformUpgradeAcceleratorCommit;
-  test.input.lockHash = platformProviderLock(platformUpgradeAcceleratorCommit);
-  delete test.input.key;
-  test.input.workloadIdentity = {
-    serviceAccount: "test@sa.stackit.cloud",
-    assertion: "header.payload.signature",
-  };
-  expect(await test.execute()).toBe("succeeded");
-  const calls = await test.calls();
-  expect(calls.length).toBeGreaterThan(0);
-  for (const call of calls)
-    expect(call).toMatchObject({
-      federated: true,
-      keyMode: 0o600,
-      federationModuleOverrides: Object.fromEntries(
-        [
-          "management",
-          "landing_zone",
-          "landing_zone_eu01",
-          "landing_zone_eu02",
-        ].map((name) => [name, { provision_static_credentials: false }]),
+it.each(["initial-plan-only", "platform-plan", "platform-apply"])(
+  "runs federated %s without creating a customer key file",
+  async (mode) => {
+    const test = await fixture(mode);
+    if (test.input.backend)
+      (test.input.backend as { kind: string }).kind = "federated-http";
+    await copyFile(
+      fileURLToPath(
+        new URL("../../../src/.terraform.lock.hcl", import.meta.url),
       ),
-    });
-  expect(JSON.stringify(test.reports)).not.toContain(
-    "header.payload.signature",
-  );
-});
+      join(test.root, "accelerator/.terraform.lock.hcl"),
+    );
+    await writeFile(
+      join(test.root, "platform-source.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        acceleratorCommit: platformUpgradeAcceleratorCommit,
+      }),
+    );
+    test.input.acceleratorCommit = platformUpgradeAcceleratorCommit;
+    test.input.lockHash = platformProviderLock(
+      platformUpgradeAcceleratorCommit,
+    );
+    delete test.input.key;
+    test.input.workloadIdentity = {
+      serviceAccount: "test@sa.stackit.cloud",
+      assertion: "header.payload.signature",
+    };
+    expect(await test.execute()).toBe("succeeded");
+    const calls = await test.calls();
+    expect(calls.length).toBeGreaterThan(0);
+    for (const call of calls)
+      expect(call).toMatchObject({
+        federated: true,
+        keyMode: 0o600,
+        federationModuleOverrides: Object.fromEntries(
+          [
+            "management",
+            "landing_zone",
+            "landing_zone_eu01",
+            "landing_zone_eu02",
+          ].map((name) => [name, { provision_static_credentials: false }]),
+        ),
+      });
+    expect(test.reports.some((report) => report.path === "migration")).toBe(
+      false,
+    );
+    expect(JSON.stringify(test.reports)).not.toContain(
+      "header.payload.signature",
+    );
+  },
+);
 it("rejects a mixed key and federation payload before running OpenTofu", async () => {
   const test = await fixture("initial-plan-only");
   test.input.workloadIdentity = {

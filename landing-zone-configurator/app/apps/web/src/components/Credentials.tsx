@@ -422,7 +422,7 @@ export function Credentials({
                               setNotice(
                                 profile.state === "federation_pending"
                                   ? "STACKIT hat die Föderation für dieses Profil bestätigt."
-                                  : "STACKIT hat die Föderation bestätigt. Bestehende Deployments nutzen weiterhin ihren bisherigen Zugang.",
+                                  : "STACKIT hat die Föderation bestätigt. Prüfe vor dem Widerruf, wo der bisherige Schlüssel noch verwendet wird.",
                               );
                             })
                           }
@@ -448,7 +448,7 @@ export function Credentials({
                             )
                         : profile.state === "federation_pending"
                           ? t(
-                              "Für den ersten Plattform-Plan verfügbar, sobald STACKIT die Föderation bestätigt.",
+                              "Für neue Plattform-Deployments verfügbar, sobald STACKIT die Föderation bestätigt.",
                             )
                           : t(
                               "Speicherung unvollständig · bitte löschen und neu anlegen",

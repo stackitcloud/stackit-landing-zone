@@ -3,6 +3,7 @@ import {
   planSummarySchema,
   platformProviderLock,
   s3RunnerBackendSchema,
+  verifyFederatedState,
 } from "@lzc/contracts";
 import type pg from "pg";
 import type { Session } from "../auth/store.js";
@@ -195,6 +196,10 @@ export class PlatformExecution {
     );
     if (legacy.rows[0]?.present) throw fail("legacy_state_migration_required");
     const bound = await stateForSource(client, manifest.source.configurationId);
+    const federated =
+      manifest.credential.keyId === `wif:${manifest.credential.id}`;
+    if (federated && (manifest.backend || bound?.backend_id))
+      throw fail("legacy_state_migration_required");
     let key = bound?.state_key ?? stableStateKey(session, manifest);
     if (manifest.backend) {
       await client.query(
@@ -230,13 +235,14 @@ export class PlatformExecution {
     if (manifest.backend && manifest.backend.stateIdentity !== key)
       throw fail("backend_binding_changed");
     await client.query(
-      "INSERT INTO lzc.platform_states(state_key,tenant_id,owner_user_id,configuration_id,stable_aad,backend_id) VALUES($1,$2,$3,$4,true,$5) ON CONFLICT DO NOTHING",
+      "INSERT INTO lzc.platform_states(state_key,tenant_id,owner_user_id,configuration_id,stable_aad,backend_id,federated_http) VALUES($1,$2,$3,$4,true,$5,$6) ON CONFLICT DO NOTHING",
       [
         key,
         session.tenantId,
         session.userId,
         manifest.source.configurationId,
         manifest.backend?.id ?? null,
+        federated,
       ],
     );
     const row = (
@@ -246,7 +252,8 @@ export class PlatformExecution {
       )
     ).rows[0];
     if (!row || row.lock_run_id) throw fail("state_locked");
-    if (!row.stable_aad) throw fail("legacy_state_migration_required");
+    if (!row.stable_aad || row.federated_http !== federated)
+      throw fail("legacy_state_migration_required");
     if (manifest.backend && manifest.backend.id !== row.backend_id)
       throw fail("backend_binding_changed");
     await bindStateSource(
@@ -474,6 +481,7 @@ export class PlatformExecution {
         Array.isArray(raw)
       )
         throw fail("state_failed", 400);
+      if (state.federated_http) verifyFederatedState(raw);
       const object = raw as Record<string, unknown>;
       if (
         object.version !== 4 ||
@@ -567,6 +575,8 @@ export class PlatformExecution {
       )
     ).rows[0];
     if (!state) throw fail("state_failed");
+    if (state.federated_http)
+      verifyFederatedState(JSON.parse(bytes.toString("utf8")));
     if (
       state.ciphertext &&
       stateDocument(this.bootstrap(session, state)).lineage !==
@@ -687,7 +697,7 @@ export class PlatformExecution {
         [run.state_key],
       )
     ).rows[0];
-    if (!state || state.lock_run_id || state.backend_id)
+    if (!state || state.federated_http || state.lock_run_id || state.backend_id)
       throw fail("migration_not_ready");
     const source = stateDocument(this.bootstrap(session, state));
     const hash = contentHash(source);
