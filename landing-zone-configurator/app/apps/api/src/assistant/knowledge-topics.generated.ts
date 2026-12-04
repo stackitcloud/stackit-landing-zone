@@ -951,7 +951,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/credentials/catalogues.ts",
           sha256:
-            "e3c05f90d387b95a9e9fffd88af0388cb444d786a312563ef89b92f7b7c379c8",
+            "83260171c24899c8a83ec392d461045bb167664e4ff45d709ce7fcadaf97509d",
         },
         {
           path: "src/modules/landing-zone/variables.tf",
