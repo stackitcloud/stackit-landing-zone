@@ -87,3 +87,82 @@ test("CI federation stays optional and creates exact GitHub trust conditions", a
     "repo:example/platform:ref:refs/heads/main",
   );
 });
+
+test("owner transfers firewall access before finalizing a legacy profile", async ({
+  page,
+}) => {
+  const id = "11111111-2222-4333-8444-555555555555";
+  const workspace = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+  const instance = "bbbbbbbb-1111-4333-8444-555555555555";
+  let transferred = false;
+  await page.route("**/auth/status", (r) =>
+    r.fulfill({ json: { github: true } }),
+  );
+  await page.route("**/api/v1/session", (r) =>
+    r.fulfill({
+      json: {
+        user: { id: "alice", login: "alice" },
+        csrfToken: "a".repeat(43),
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+      },
+    }),
+  );
+  await page.route("**/api/v1/credentials", (r) =>
+    r.fulfill({
+      json: {
+        registrationMode: "federation",
+        profiles: [
+          {
+            id,
+            name: "Firewall",
+            serviceAccount: "test@sa.stackit.cloud",
+            keyId: "old",
+            state: "stored",
+            firewallAdministrationConfigured: true,
+            federation: {
+              issuer: "https://example.test",
+              audience: "fixture",
+              subject: `lzc:workspace:${workspace}:profile:${id}`,
+            },
+            firewallSecretInstance: transferred ? instance : null,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(`**/api/v1/credentials/${id}/firewall-transfer`, (r) => {
+    expect(r.request().postDataJSON()).toEqual({
+      instance,
+      token: "fixture-token",
+    });
+    expect(r.request().headers()["x-lzc-csrf"]).toBe("a".repeat(43));
+    transferred = true;
+    return r.fulfill({ status: 204 });
+  });
+  await page.goto("/credentials");
+  await page
+    .getByText("Föderation für dieses Profil einrichten", { exact: true })
+    .click();
+  const finish = page.getByRole("button", {
+    name: "Widerruf prüfen und gespeicherte Schlüsselkopien löschen",
+  });
+  await expect(finish).toHaveCount(0);
+  await page
+    .getByLabel("Secrets-Manager-Instanz im Management-Projekt (EU01)")
+    .fill(instance);
+  await page
+    .getByLabel("Temporäres Vault-Token mit Lese- und Schreibzugriff")
+    .fill("fixture-token");
+  await page
+    .getByRole("button", { name: "Firewall-Zugang übertragen und prüfen" })
+    .click();
+  await expect(
+    page.getByText(`configurator/firewalls/${workspace}/${id}`, {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(finish).toBeVisible();
+  await expect(
+    page.getByLabel("Temporäres Vault-Token mit Lese- und Schreibzugriff"),
+  ).toHaveCount(0);
+});

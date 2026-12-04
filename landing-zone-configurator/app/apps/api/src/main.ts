@@ -157,9 +157,12 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
     username: required("LZC_SECRETS_USERNAME"),
     password: required("LZC_SECRETS_PASSWORD"),
   };
+  const vaultCredentials = new VaultCredentialSecrets(
+    new VaultConnection(secretConfig),
+  );
   const credentialSecrets = new MigrationGuardedSecrets(
     pool,
-    new VaultCredentialSecrets(new VaultConnection(secretConfig)),
+    vaultCredentials,
     federation !== undefined,
   );
   credentials = new PostgresCredentialProfiles(
@@ -167,6 +170,7 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
     credentialSecrets,
     undefined,
     federation,
+    federation ? vaultCredentials : undefined,
   );
   catalogues = new PostgresCloudCatalogues(
     pool,

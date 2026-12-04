@@ -1,8 +1,8 @@
 export const englishMessages: Record<string, string> = {
   "Der Widerruf ist noch nicht bestätigt. Prüfe Bootstrap-Projekt, Föderation und Schlüssel-ID bei STACKIT.":
     "Revocation could not be verified. Check the bootstrap project, federation and key ID in STACKIT.",
-  "Dieses Profil benötigt eine Migration. Hinterlegte Firewall-Zugänge müssen separat rotiert werden.":
-    "This profile requires migration. Stored firewall credentials require separate rotation.",
+  "Schließe die Migration dieses Profils ab. Übertrage einen vorhandenen Firewall-Zugang zuerst in den Secrets Manager deines Management-Projekts.":
+    "Complete migration of this profile. Transfer any existing firewall credentials to the Secrets Manager in your management project first.",
   "Migration erforderlich. Dieses Schlüsselprofil ist für neue Läufe gesperrt.":
     "Migration required. New runs cannot use this key-based profile.",
   "Stelle zuerst alle Nutzer dieses Schlüssels um. Widerrufe anschließend diesen Schlüssel im STACKIT Portal.":
@@ -27,6 +27,19 @@ export const englishMessages: Record<string, string> = {
     "Set up federation for this profile",
   "Trage diese Werte beim angezeigten Service Account unter Federated identity providers ein. Für aud und sub muss der Wert genau übereinstimmen.":
     "Under Federated identity providers for this service account, enter these values. Configure exact matches for aud and sub.",
+  "Föderation wird geprüft …": "Verifying federation …",
+  "Die Föderationsprüfung konnte nicht bestätigt werden. Bitte erneut versuchen.":
+    "Federation verification could not be confirmed. Please try again.",
+  "Firewall-Zugang im Kunden-Secrets-Manager":
+    "Firewall credentials in the customer Secrets Manager",
+  "Der Secrets Manager konnte keinem ausgerollten Management-Projekt dieses Profils zugeordnet werden. Prüfe die Instanz-ID und die Leserechte für Object Storage und Secrets Manager.":
+    "The Secrets Manager could not be matched to a deployed management project for this profile. Check the instance ID and read access to Object Storage and Secrets Manager.",
+  "Secrets-Manager-Instanz im Management-Projekt (EU01)":
+    "Secrets Manager instance in the management project (EU01)",
+  "Temporäres Vault-Token mit Lese- und Schreibzugriff":
+    "Temporary Vault token with read and write access",
+  "Firewall-Zugang übertragen und prüfen":
+    "Transfer and verify firewall credentials",
   "Föderation prüfen": "Verify federation",
   "STACKIT hat die Föderation abgelehnt. Prüfe Aussteller, Audience und Subject beim Service Account.":
     "STACKIT rejected the federation. Check the issuer, audience and subject on the service account.",

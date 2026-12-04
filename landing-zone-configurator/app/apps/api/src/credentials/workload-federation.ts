@@ -70,6 +70,66 @@ export class WorkloadFederation {
     );
   }
 
+  async verifyFirewallDestination(
+    workspaceId: string,
+    profile: { id: string; serviceAccount: string },
+    buckets: string[],
+    instance: string,
+  ) {
+    const candidates = buckets.flatMap((bucket) => {
+      const match = /-([0-9a-f-]{36})-tfstate$/.exec(bucket);
+      const project = z.uuid().safeParse(match?.[1]);
+      return project.success ? [{ project: project.data, bucket }] : [];
+    });
+    if (!candidates.length) return false;
+    const token = await this.exchange(workspaceId, profile);
+    if (!token) return false;
+    const inventory = async (url: string) => {
+      const response = await this.request(url, {
+        headers: { Authorization: `Bearer ${token}` },
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        return null;
+      }
+      return response.json();
+    };
+    for (const { project, bucket } of candidates) {
+      const storage = z
+        .object({
+          project: z.literal(project),
+          buckets: z.array(z.object({ name: z.string(), region: z.string() })),
+        })
+        .safeParse(
+          await inventory(
+            `https://object-storage.api.stackit.cloud/v2/project/${project}/regions/eu01/buckets`,
+          ),
+        );
+      if (
+        !storage.success ||
+        !storage.data.buckets.some(
+          (b) => b.name === bucket && b.region === "eu01",
+        )
+      )
+        continue;
+      const vaults = z
+        .object({ instances: z.array(z.object({ id: z.uuid() })) })
+        .safeParse(
+          await inventory(
+            `https://secrets-manager.api.stackit.cloud/v1/projects/${project}/instances`,
+          ),
+        );
+      if (
+        vaults.success &&
+        vaults.data.instances.some((v) => v.id === instance)
+      )
+        return true;
+    }
+    return false;
+  }
+
   async verifyKeyRemoval(
     workspaceId: string,
     profile: { id: string; serviceAccount: string },

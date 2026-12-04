@@ -12,7 +12,7 @@ Das Zugangsprofil eines Workspaces legt fest, mit welchem Service Account OpenTo
 
 ## So erhält ein föderierter Lauf Zugriff
 
-Du legst für deinen Service Account fest, welchem Configurator-Aussteller er für welchen Workspace und welches Profil vertraut. Bei einem autorisierten Lauf erhält der Runner einen kurzlebigen signierten Nachweis. STACKIT prüft ihn gegen die Vertrauensbeziehung und stellt ein Zugriffstoken für den Service Account aus. Beschränke seine Berechtigungen auf die Projekte und Aktionen, die der Configurator verwalten soll. Wer den vertrauenswürdigen Aussteller kontrolliert, könnte die delegierten Rechte ausüben.
+Du legst für deinen Service Account fest, welchem Configurator-Aussteller er für welchen Workspace und welches Profil vertraut. Bei einem autorisierten Lauf erhält der Runner einen kurzlebigen signierten Nachweis. STACKIT prüft ihn gegen die Vertrauensbeziehung und stellt ein Zugriffstoken für den Service Account aus. Beschränke seine Berechtigungen auf die Projekte und Aktionen, die du über den Configurator verwaltest. Wer den vertrauenswürdigen Aussteller kontrolliert, könnte die delegierten Rechte ausüben.
 
 ![Bootstrap-Projekt des Kunden, SaaS-Aussteller und Runner bei einem föderierten Lauf](architecture/workload-federation.de.svg)
 
@@ -44,4 +44,18 @@ Beim Einrichten der Vertrauensbeziehung bleiben bereits ausgestellte Schlüssel 
 2. Prüfe anhand der angezeigten Schlüssel-ID, welche Deployments, Tools und Pipelines den Schlüssel verwenden, auch in anderen Umgebungen. Stelle diese Verbraucher um und widerrufe dann den Schlüssel bei STACKIT. [Service-Account-Schlüssel verwalten](https://docs.stackit.cloud/platform/access-and-identity/service-accounts/how-tos/manage-service-account-keys/)
 3. Trage die ID des Projekts ein, in dem der Service Account angelegt wurde. Wähle **Widerruf prüfen und gespeicherte Schlüsselkopien löschen**. Der Configurator ruft über die Föderation die Konten des Projekts und die Schlüsselliste des passenden Kontos ab. Anschließend löscht er alle Versionen des Profilschlüssels im Secrets Manager. Die Profil-ID bleibt erhalten. Erstelle für unterstützte Deployments einen neuen Plan.
 
-Bei Profilen mit Firewall-Zugangsdaten ist eine separate Rotation erforderlich. Für bestehende Deployment-States, ältere Artefakte und Sicherungen gelten eigene Aufbewahrungs- und Bereinigungsverfahren.
+### Zugang zur OPNsense-Firewall
+
+Das STACKIT-Zugangsprofil und der Administrator auf der Firewall haben unterschiedliche Aufgaben. Die Föderationsprüfung testet die STACKIT-Anmeldung. Sie verändert weder das OPNsense-Konto noch sein Passwort.
+
+**Bestehendes Profil mit Firewall-Zugang migrieren (EU01)**
+
+Der Configurator prüft das Ziel anhand des erfolgreich bereitgestellten Management-Backends und des aktuellen STACKIT-Inventars. Das funktioniert in EU01 für Management-Buckets mit der Projekt-ID im Namen. Bei fehlender Zuordnung bleibt der bestehende Zugang erhalten.
+
+1. Öffne dein Zugangsprofil und prüfe die Föderation. Trage unter **Föderation für dieses Profil einrichten** die Instanz-ID des Secrets Managers deines Management-Projekts ein. Verwende ein temporäres Vault-Token, das dort lesen und schreiben darf.
+2. Wähle **Firewall-Zugang übertragen und prüfen**. Der Configurator kopiert Benutzername und Passwort unverändert an den angezeigten Secret-Pfad und liest sie zur Bestätigung zurück. Er überschreibt keinen abweichenden Eintrag. Der STACKIT-Privatschlüssel wird nicht übertragen. Das Token wird nur für diesen Aufruf verwendet.
+3. Öffne das Secret im Kundenprojekt und bestätige für dich, dass du es abrufen kannst. Schließe dann die Schlüsselumstellung wie oben beschrieben ab. Die Profil-ID bleibt erhalten. Der Abschluss löscht die Versionen des alten Profilsecrets. Für frühere States, Artefakte und Sicherungen gelten eigene Aufbewahrungsfristen.
+
+**Neue Installation und HA-Betrieb.** Der native Accelerator verwendet das Administrationspasswort zur Initialisierung neuer Appliances und bei HA auch zur Konfiguration der Knoten. Änderungen an Firewall-Regeln und NAT können eine erneute Synchronisierung mit dem zweiten Knoten auslösen. In einem neuen föderierten SaaS-Profil gibt es derzeit weder eine automatische Passwortablage im Kundenprojekt noch eine einmalige Passworteingabe für einen HA-Apply. Gib das Passwort niemals in Chat, Konfigurationsfelder oder OpenTofu-Ausgaben ein.
+
+**Vertrauensgrenze.** Für den Zugriff auf das gespeicherte Passwort gelten die Berechtigungen im Kundenprojekt wie bei anderen Kunden-Secrets. Dazu zählen auch Rechte, neue Secrets-Manager-Benutzer anzulegen oder solche Berechtigungen zu erteilen.
