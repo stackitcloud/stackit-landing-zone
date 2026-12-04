@@ -2,6 +2,8 @@
 
 [English](README.md) | [Deutsch](README.de.md)
 
+Bei neuen Projekten mit föderiertem Zugang verhindert `provision_static_credentials = false` die Erstellung von Service-Account-Schlüsseln und S3-Zugangsdaten. Bei bestehenden Projekten plant der Wechsel die Löschung der verwalteten Schlüssel. Prüfe deren Verwendung vor dem Apply.
+
 Der Audit-Speicher folgt `audit_logs`: Bei `null` entstehen weder Archiv-Bucket,
 Router, Abfrage-Backend, Tokens noch Aufbewahrungsrichtlinien. Das Ausschalten
 plant den Rückbau des bestehenden Archivs statt eines ungeschützten Ersatzes.
@@ -93,6 +95,7 @@ No modules.
 | <a name="input_owner_email"></a> [owner\_email](#input\_owner\_email) | Email address of the owner for the folders. Required for STACKIT resource manager. | `string` | n/a | yes |
 | <a name="input_parent_container_id"></a> [parent\_container\_id](#input\_parent\_container\_id) | Parent container ID (folder or organization) where the project will be created. | `string` | n/a | yes |
 | <a name="input_project_name"></a> [project\_name](#input\_project\_name) | Name of the STACKIT project to create. | `string` | `null` | no |
+| <a name="input_provision_static_credentials"></a> [provision\_static\_credentials](#input\_provision\_static\_credentials) | Create long-lived automation keys and storage credentials. Disable for a new project operated through workload federation. | `bool` | `true` | no |
 | <a name="input_role_assignments"></a> [role\_assignments](#input\_role\_assignments) | List of role assignments for the project. Subject can be a user email or service account email. | <pre>list(object({<br/>    role    = string<br/>    subject = string<br/>  }))</pre> | `[]` | no |
 
 ## Outputs

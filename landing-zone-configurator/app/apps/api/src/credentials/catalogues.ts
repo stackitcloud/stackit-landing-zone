@@ -8,6 +8,8 @@ import { parseServiceAccountKey, type ServiceAccountKey } from "./key.js";
 import { CredentialError } from "./profiles.js";
 import type { CredentialSecrets } from "./secrets.js";
 
+import type { WorkloadFederation } from "./workload-federation.js";
+
 export const catalogueRequest = z
   .object({
     profileId: z.uuid(),
@@ -306,7 +308,7 @@ export class StackitCatalogueClient {
   }
   async load(
     input: CatalogueRequest,
-    rawKey: ServiceAccountKey,
+    rawKey: ServiceAccountKey | (() => Promise<string>),
   ): Promise<CloudCatalogue> {
     const { projectId, region } = catalogueRequest.parse(input);
     return this.loadWithToken(
@@ -315,7 +317,10 @@ export class StackitCatalogueClient {
       await this.authenticate(rawKey),
     );
   }
-  private async authenticate(rawKey: ServiceAccountKey): Promise<string> {
+  private async authenticate(
+    rawKey: ServiceAccountKey | (() => Promise<string>),
+  ): Promise<string> {
+    if (typeof rawKey === "function") return rawKey();
     const key = parseServiceAccountKey(rawKey);
     const token = z
       .object({
@@ -339,7 +344,7 @@ export class StackitCatalogueClient {
   }
   async automatic(
     region: "eu01" | "eu02",
-    rawKey: ServiceAccountKey,
+    rawKey: ServiceAccountKey | (() => Promise<string>),
     organizationId: string | null,
   ): Promise<CloudCatalogue> {
     z.enum(["eu01", "eu02"]).parse(region);
@@ -591,6 +596,7 @@ export class PostgresCloudCatalogues {
     private readonly pool: pg.Pool,
     private readonly secrets: CredentialSecrets,
     private readonly cloud = new StackitCatalogueClient(),
+    private readonly federation?: Pick<WorkloadFederation, "exchange">,
   ) {}
   async pim(session: Session, region: "eu01" | "eu02") {
     await withTenant(this.pool, session, (client) =>
@@ -610,12 +616,23 @@ export class PostgresCloudCatalogues {
       async (c) =>
         (
           await c.query<{ key_id: string; service_account: string }>(
-            "SELECT key_id, service_account FROM lzc.credential_profiles WHERE id=$1 AND tenant_id=$2 AND owner_user_id=$3 AND state='stored'",
-            [parsed.profileId, session.tenantId, session.userId],
+            "SELECT key_id, service_account FROM lzc.credential_profiles WHERE id=$1 AND tenant_id=$2 AND owner_user_id=$3 AND (state='stored' OR ($4 AND state='federation_pending'))",
+            [
+              parsed.profileId,
+              session.tenantId,
+              session.userId,
+              Boolean(this.federation),
+            ],
           )
         ).rows[0],
     );
     if (!profile) throw new CredentialError(404, "credential_not_found");
+    const token = this.federatedToken(
+      session,
+      parsed.profileId,
+      profile.service_account,
+    );
+    if (token) return this.cloud.load(parsed, token);
     const secret = await this.secrets.get(session, parsed.profileId);
     if (
       secret.key.credentials.kid !== profile.key_id ||
@@ -636,12 +653,19 @@ export class PostgresCloudCatalogues {
             service_account: string;
             organization_id: string | null;
           }>(
-            "SELECT p.id,p.key_id,p.service_account,coalesce(t.organization_id,CASE WHEN p.last_check->>'status'='passed' THEN (p.last_check->>'organizationId')::uuid END) AS organization_id FROM lzc.credential_profiles p JOIN lzc.tenants t ON t.id=p.tenant_id WHERE p.tenant_id=$1 AND p.owner_user_id=$2 AND p.state='stored' ORDER BY p.created_at DESC,p.id LIMIT 1",
-            [session.tenantId, session.userId],
+            "SELECT p.id,p.key_id,p.service_account,coalesce(t.organization_id,CASE WHEN p.last_check->>'status'='passed' THEN (p.last_check->>'organizationId')::uuid END) AS organization_id FROM lzc.credential_profiles p JOIN lzc.tenants t ON t.id=p.tenant_id WHERE p.tenant_id=$1 AND p.owner_user_id=$2 AND (p.state='stored' OR ($3 AND p.state='federation_pending')) ORDER BY p.created_at DESC,p.id LIMIT 1",
+            [session.tenantId, session.userId, Boolean(this.federation)],
           )
         ).rows[0],
     );
     if (!profile) throw new CredentialError(404, "credential_not_found");
+    const token = this.federatedToken(
+      session,
+      profile.id,
+      profile.service_account,
+    );
+    if (token)
+      return this.cloud.automatic(region, token, profile.organization_id);
     const secret = await this.secrets.get(session, profile.id);
     if (
       secret.key.credentials.kid !== profile.key_id ||
@@ -649,5 +673,17 @@ export class PostgresCloudCatalogues {
     )
       throw new Error("credential_identity_mismatch");
     return this.cloud.automatic(region, secret.key, profile.organization_id);
+  }
+  private federatedToken(session: Session, id: string, serviceAccount: string) {
+    const federation = this.federation;
+    if (!federation) return undefined;
+    return async () => {
+      const token = await federation.exchange(session.tenantId, {
+        id,
+        serviceAccount,
+      });
+      if (!token) throw new CredentialError(403, "federation_access_denied");
+      return token;
+    };
   }
 }

@@ -16,6 +16,10 @@ type Profile = {
 };
 const messages: Record<string, string> = {
   ...checkMessages,
+  credential_revocation_unverified:
+    "Der Widerruf ist noch nicht bestätigt. Prüfe Bootstrap-Projekt, Föderation und Schlüssel-ID bei STACKIT.",
+  credential_migration_required:
+    "Dieses Profil benötigt eine Migration. Hinterlegte Firewall-Zugänge müssen separat rotiert werden.",
   authentication_required: "Bitte melde dich erneut an.",
   invalid_service_account_key:
     "Die Datei muss einen gültigen STACKIT-Service-Account-Schlüssel mit privatem RSA-Schlüssel enthalten. Prüfe Format und Ablaufdatum.",
@@ -50,6 +54,9 @@ export function Credentials({
   const [registrationMode, setRegistrationMode] = useState<
     "legacy" | "federation" | null
   >(null);
+  const [bootstrapProjects, setBootstrapProjects] = useState<
+    Record<string, string>
+  >({});
   const [serviceAccount, setServiceAccount] = useState("");
   const [newFederatedId, setNewFederatedId] = useState("");
   const [name, setName] = useState("");
@@ -422,13 +429,76 @@ export function Credentials({
                               setNotice(
                                 profile.state === "federation_pending"
                                   ? "STACKIT hat die Föderation für dieses Profil bestätigt."
-                                  : "STACKIT hat die Föderation bestätigt. Bestehende Deployments nutzen weiterhin ihren bisherigen Zugang.",
+                                  : "STACKIT hat die Föderation bestätigt. Prüfe vor dem Widerruf, wo der bisherige Schlüssel noch verwendet wird.",
                               );
                             })
                           }
                         >
                           {t("Föderation prüfen")}
                         </button>
+                        {profile.state === "stored" &&
+                          !profile.firewallAdministrationConfigured && (
+                            <>
+                              <p>
+                                {t(
+                                  "Stelle zuerst alle Nutzer dieses Schlüssels um. Widerrufe anschließend diesen Schlüssel im STACKIT Portal.",
+                                )}{" "}
+                                <code>{profile.keyId}</code>
+                              </p>
+                              <Field
+                                id={`bootstrap-project-${profile.id}`}
+                                label="Projekt-ID des Service Accounts"
+                                value={bootstrapProjects[profile.id] ?? ""}
+                                onChange={(value) =>
+                                  setBootstrapProjects((previous) => ({
+                                    ...previous,
+                                    [profile.id]: value,
+                                  }))
+                                }
+                              />
+                              <button
+                                type="button"
+                                className="button secondary"
+                                disabled={
+                                  busy || !bootstrapProjects[profile.id]?.trim()
+                                }
+                                onClick={() =>
+                                  void perform(async () => {
+                                    await checked(
+                                      await fetch(
+                                        `/api/v1/credentials/${profile.id}/migrate`,
+                                        {
+                                          method: "POST",
+                                          credentials: "same-origin",
+                                          signal:
+                                            lifetime.current?.signal ?? null,
+                                          headers: {
+                                            "Content-Type": "application/json",
+                                            "X-LZC-CSRF": session.csrfToken,
+                                          },
+                                          body: JSON.stringify({
+                                            projectId:
+                                              bootstrapProjects[
+                                                profile.id
+                                              ]?.trim(),
+                                            confirmPurge: true,
+                                          }),
+                                        },
+                                      ),
+                                    );
+                                    setNotice(
+                                      "Schlüsselkopien des Profils gelöscht. Das Profil verwendet jetzt Föderation.",
+                                    );
+                                    await refresh(lifetime.current?.signal);
+                                  })
+                                }
+                              >
+                                {t(
+                                  "Widerruf prüfen und gespeicherte Schlüsselkopien löschen",
+                                )}
+                              </button>
+                            </>
+                          )}
                       </details>
                     )}
                     {profile.state === "stored" &&
@@ -440,24 +510,31 @@ export function Credentials({
                         </p>
                       )}
                     <p>
-                      {profile.state === "stored"
-                        ? profile.lastCheck
-                          ? t("Sicher gespeichert · letzte Prüfung siehe unten")
-                          : t(
-                              "Sicher gespeichert · Berechtigungen noch nicht geprüft",
-                            )
-                        : profile.state === "federation_pending"
-                          ? t(
-                              "Föderiertes Profil · für Deployments noch nicht freigeschaltet",
-                            )
-                          : t(
-                              "Speicherung unvollständig · bitte löschen und neu anlegen",
-                            )}
+                      {profile.state === "stored" && profile.federation
+                        ? t(
+                            "Migration erforderlich. Dieses Schlüsselprofil ist für neue Läufe gesperrt.",
+                          )
+                        : profile.state === "stored"
+                          ? profile.lastCheck
+                            ? t(
+                                "Sicher gespeichert · letzte Prüfung siehe unten",
+                              )
+                            : t(
+                                "Sicher gespeichert · Berechtigungen noch nicht geprüft",
+                              )
+                          : profile.state === "federation_pending"
+                            ? t(
+                                "Für neue Plattform-Deployments verfügbar, sobald STACKIT die Föderation bestätigt.",
+                              )
+                            : t(
+                                "Speicherung unvollständig · bitte löschen und neu anlegen",
+                              )}
                     </p>
                     {profile.lastCheck && (
                       <CheckSummary check={profile.lastCheck} />
                     )}
-                    {profile.state === "stored" && (
+                    {(profile.state === "stored" ||
+                      profile.state === "federation_pending") && (
                       <>
                         <Field
                           id={`organization-${profile.id}`}

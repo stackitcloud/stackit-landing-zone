@@ -20,12 +20,12 @@ output "service_account_email" {
 
 output "secretsmanager_username" {
   description = "The username of the default Secrets Manager user."
-  value       = stackit_secretsmanager_user.default.username
+  value       = var.provision_static_credentials ? stackit_secretsmanager_user.default[0].username : null
 }
 
 output "secretsmanager_password" {
   description = "The password of the default Secrets Manager user."
-  value       = stackit_secretsmanager_user.default.password
+  value       = var.provision_static_credentials ? stackit_secretsmanager_user.default[0].password : null
   sensitive   = true
 }
 

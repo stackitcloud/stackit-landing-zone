@@ -29,6 +29,7 @@ import {
   type PostgresCredentialProfiles,
 } from "../credentials/profiles.js";
 import type { CredentialSecrets } from "../credentials/secrets.js";
+import type { WorkloadFederation } from "../credentials/workload-federation.js";
 import { stateDocument, stateForSource } from "../deployments/backends.js";
 import {
   acceleratorCommit,
@@ -83,6 +84,7 @@ export class Plans {
     private readonly origin: string,
     private readonly execution?: PlatformExecution,
     private readonly repositoryToken?: (session: Session) => Promise<string>,
+    private readonly federation?: Pick<WorkloadFederation, "issueAssertion">,
   ) {}
   get acceleratorCommit() {
     return this.runner.acceleratorCommit ?? acceleratorCommit;
@@ -181,6 +183,7 @@ export class Plans {
     return rows;
   }
   async checkpoint(session: Session, id: string) {
+    if (this.federation) throw invalid("legacy_state_migration_required");
     z.uuid().parse(id);
     const execution = this.execution;
     if (!execution) throw invalid("checkpoint_unavailable", 503);
@@ -337,6 +340,7 @@ export class Plans {
     return backends.current(backend, true);
   }
   async reconcile(session: Session, id: string, raw: unknown) {
+    if (this.federation) throw invalid("legacy_state_migration_required");
     z.uuid().parse(id);
     const input = z
       .union([
@@ -759,8 +763,8 @@ export class Plans {
   ) {
     const credential = (
       await client.query(
-        "SELECT key_id FROM lzc.credential_profiles WHERE id=$1 AND state='stored' FOR SHARE",
-        [manifest.credential.id],
+        "SELECT CASE WHEN state='federation_pending' AND key_id IS NULL THEN 'wif:' || id::text ELSE key_id END AS key_id FROM lzc.credential_profiles WHERE id=$1 AND state=CASE WHEN $2 THEN 'federation_pending' ELSE 'stored' END FOR SHARE",
+        [manifest.credential.id, Boolean(this.federation)],
       )
     ).rows[0];
     if (credential?.key_id !== manifest.credential.keyId)
@@ -834,12 +838,12 @@ export class Plans {
         "SELECT count(*)::int AS count FROM lzc.plan_runs WHERE created_at>now()-interval '1 day'",
       );
       if (recent.rows[0].count >= 20) throw invalid("plan_daily_limit");
-      if (!this.execution)
-        await this.requireEmptyInitialState(c, session, manifest);
-      const state = this.execution
-        ? await this.execution.capture(c, session, manifest)
+      const execution = this.execution;
+      if (!execution) await this.requireEmptyInitialState(c, session, manifest);
+      const state = execution
+        ? await execution.capture(c, session, manifest)
         : undefined;
-      if (this.execution) await this.checkCurrent(c, session, manifest);
+      if (execution) await this.checkCurrent(c, session, manifest);
       await c.query(
         "INSERT INTO lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,mode,state_key,state_version,provider_lock_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
         [
@@ -848,7 +852,7 @@ export class Plans {
           session.userId,
           preparationId,
           tokenHash(ticket),
-          this.execution ? "platform-plan" : "initial-plan-only",
+          execution ? "platform-plan" : "initial-plan-only",
           state?.key ?? null,
           state?.version ?? null,
           platformProviderLock(manifest.accelerator.commit),
@@ -1016,6 +1020,41 @@ export class Plans {
     };
     return { session, id: row.id as string };
   }
+  async workloadIdentity(ticket: string) {
+    const federation = this.federation;
+    if (!federation) throw invalid("credential_grant_unavailable", 403);
+    const { session, id } = await this.resolve(ticket);
+    return withTenant(this.pool, session, async (c) => {
+      const row = (
+        await c.query<{ id: string; service_account: string }>(
+          `
+        SELECT p.id,p.service_account FROM lzc.plan_runs r
+        JOIN lzc.plan_credential_grants g ON g.run_id=r.id AND g.preparation_id=r.preparation_id
+        JOIN lzc.credential_profiles p ON p.id=g.credential_profile_id AND p.owner_user_id=g.owner_user_id AND p.tenant_id=g.tenant_id
+        WHERE r.id=$1 AND r.ticket_hash=$2 AND r.input_claimed
+          AND g.tenant_id=r.tenant_id AND g.owner_user_id=r.owner_user_id
+          AND lzc_auth.require_legacy_credential_access(r.tenant_id)
+          AND r.operation=g.operation AND ((r.mode IN ('initial-plan-only','platform-plan') AND r.operation='plan') OR (r.mode='platform-apply' AND r.operation='apply' AND r.artifact_sha256 IS NOT NULL))
+          AND (r.mode='initial-plan-only' OR EXISTS (SELECT 1 FROM lzc.platform_states s WHERE s.state_key=r.state_key AND s.tenant_id=r.tenant_id AND s.federated_http))
+          AND r.status IN ('initializing','validating','planning','applying') AND r.expires_at>now()
+          AND g.revoked_at IS NULL AND g.consumed_at IS NOT NULL AND g.expires_at>now()
+          AND p.state='federation_pending' AND p.key_id IS NULL
+          AND g.credential_key_id=('wif:' || p.id::text) AND g.credential_version=1
+          AND lzc.deployment_role()
+        FOR SHARE OF r,g,p`,
+          [id, tokenHash(ticket)],
+        )
+      ).rows[0];
+      if (!row) throw invalid("credential_grant_unavailable", 403);
+      await c.query("SELECT lzc_auth.assert_retirement_platform_release($1)", [
+        id,
+      ]);
+      return {
+        serviceAccount: row.service_account,
+        assertion: await federation.issueAssertion(session.tenantId, row.id),
+      };
+    });
+  }
   async input(ticket: string) {
     const { session, id } = await this.resolve(ticket);
     const run = await withTenant(this.pool, session, async (c) => {
@@ -1054,16 +1093,28 @@ export class Plans {
     if (this.execution) await this.verifySource(session, manifest);
     else await this.verifyDatabaseSource(session, manifest);
     await this.verify(session, manifest);
-    const secret = await this.secrets.get(session, manifest.credential.id);
+    if (this.federation) {
+      if (
+        manifest.accelerator.commit !== platformUpgradeAcceleratorCommit ||
+        initialPlanRequiresFirewallImage(manifest.configuration) ||
+        manifest.credential.keyId !== `wif:${manifest.credential.id}` ||
+        initialPlanRequiresFirewallAdministration(manifest.configuration)
+      )
+        throw invalid("credential_migration_required");
+    }
+    const secret = this.federation
+      ? undefined
+      : await this.secrets.get(session, manifest.credential.id);
     if (
-      secret.version !== manifest.credential.secretVersion ||
-      secret.key.credentials.kid !== manifest.credential.keyId
+      secret &&
+      (secret.version !== manifest.credential.secretVersion ||
+        secret.key.credentials.kid !== manifest.credential.keyId)
     )
       throw invalid("credential_changed");
     if (
       initialPlanRequiresFirewallAdministration(manifest.configuration) &&
       (manifest.credential.firewallAdministration !== true ||
-        !secret.firewallAdministration)
+        !secret?.firewallAdministration)
     )
       throw invalid("firewall_administration_required");
     const tfvars = preparationTfvars(manifest);
@@ -1123,7 +1174,7 @@ export class Plans {
       }
       return undefined;
     });
-    let runnerKey = secret.key;
+    let runnerKey = secret?.key;
     const backend = this.execution
       ? await withTenant(this.pool, session, async (client) => {
           const state = (
@@ -1137,7 +1188,10 @@ export class Plans {
             "SELECT lzc_auth.require_legacy_credential_access($1)",
             [session.tenantId],
           );
-          runnerKey = this.execution!.runnerKey(session, state) ?? secret.key;
+          if (state.federated_http !== Boolean(this.federation))
+            throw invalid("legacy_state_migration_required");
+          if (secret)
+            runnerKey = this.execution!.runnerKey(session, state) ?? secret.key;
           if (state.backend_id) {
             if (!this.execution!.backends)
               throw invalid("backend_service_unavailable", 503);
@@ -1148,7 +1202,9 @@ export class Plans {
             );
           }
           return {
-            kind: "bootstrap" as const,
+            kind: state.federated_http
+              ? ("federated-http" as const)
+              : ("bootstrap" as const),
             address: `${this.origin}/api/runner/state`,
             lockAddress: `${this.origin}/api/runner/state/lock`,
             unlockAddress: `${this.origin}/api/runner/state/unlock`,
@@ -1186,10 +1242,13 @@ export class Plans {
         ? { firewallInfrastructure: true }
         : {}),
       ...(initialPlanRequiresFirewallAdministration(manifest.configuration) &&
-      secret.firewallAdministration
+      secret?.firewallAdministration
         ? { firewallAdministration: secret.firewallAdministration }
         : {}),
       key: runnerKey,
+      ...(this.federation
+        ? { workloadIdentity: await this.workloadIdentity(ticket) }
+        : {}),
       ...(backend ? { backend } : {}),
       ...(artifact ? { plan: artifact } : {}),
     };
@@ -1238,7 +1297,13 @@ export class Plans {
         ).rows[0];
         if (
           result.status === "succeeded" &&
-          (!state || state.lock_run_id || !state.backend_id)
+          (!state ||
+            state.lock_run_id ||
+            (state.federated_http
+              ? !this.federation ||
+                !state.ciphertext ||
+                Number(state.version) < Number(run.state_version)
+              : !state.backend_id))
         )
           throw invalid("state_failed");
         if (result.status === "succeeded") {
@@ -1375,6 +1440,7 @@ export class Plans {
     });
   }
   async migration(ticket: string, raw: unknown) {
+    if (this.federation) throw invalid("legacy_state_migration_required");
     const request = z
       .strictObject({ phase: z.enum(["prepare", "complete"]) })
       .parse(raw);
@@ -1464,6 +1530,7 @@ export class Plans {
         !state ||
         state.lock_run_id ||
         !preparation ||
+        state.federated_http !== Boolean(this.federation) ||
         String(state.version) !== String(run.applied_state_version)
       )
         throw invalid("platform_contract_unavailable");

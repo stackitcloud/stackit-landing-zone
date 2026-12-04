@@ -18,6 +18,7 @@ export type PlanRoutesServices = Pick<
   Partial<
     Pick<
       Plans,
+      | "workloadIdentity"
       | "apply"
       | "applicationImpact"
       | "acknowledgeApplicationImpact"
@@ -279,6 +280,12 @@ export function registerPlans(
     routes.post("/api/runner/input", async (request) =>
       plans.input(ticket(request.headers.authorization)),
     );
+    if (plans.workloadIdentity)
+      routes.post("/api/runner/workload-identity", async (request, reply) => {
+        z.strictObject({}).parse(request.body);
+        reply.header("Cache-Control", "no-store");
+        return plans.workloadIdentity!(ticket(request.headers.authorization));
+      });
     routes.post("/api/runner/stage", async (request, reply) => {
       const { stage } = z
         .object({ stage: z.string() })

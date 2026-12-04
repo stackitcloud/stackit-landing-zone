@@ -1,6 +1,7 @@
 import { createPrivateKey, createPublicKey, randomUUID } from "node:crypto";
 import { SignJWT } from "jose";
 import { z } from "zod";
+import { StackitAccessCheck } from "./check.js";
 import type { workloadDiscovery } from "./workload-discovery.js";
 
 const audience = "sts.accounts.stackit.cloud";
@@ -55,6 +56,71 @@ export class WorkloadFederation {
     workspaceId: string,
     profile: { id: string; serviceAccount: string },
   ) {
+    return (await this.exchange(workspaceId, profile)) !== null;
+  }
+
+  checkOrganization(
+    workspaceId: string,
+    profile: { id: string; serviceAccount: string },
+    organizationId: string,
+  ) {
+    return new StackitAccessCheck(this.request).checkOrganization(
+      organizationId,
+      () => this.exchange(workspaceId, profile),
+    );
+  }
+
+  async verifyKeyRemoval(
+    workspaceId: string,
+    profile: { id: string; serviceAccount: string },
+    projectId: string,
+    oldKey: string,
+  ) {
+    const token = await this.exchange(workspaceId, profile);
+    if (!token) return false;
+    const url =
+      "https://service-account.api.stackit.cloud/v2/projects/" +
+      z.uuid().parse(projectId) +
+      "/service-accounts";
+    const read = async (path: string) => {
+      const result = await this.request(path, {
+        headers: { Authorization: `Bearer ${token}` },
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+      });
+      if (result.status !== 200) {
+        await result.body?.cancel();
+        throw new Error("Cannot verify service account inventory");
+      }
+      return result.json();
+    };
+    const accounts = z
+      .strictObject({
+        items: z.array(z.object({ email: z.string(), projectId: z.uuid() })),
+      })
+      .parse(await read(url));
+    if (
+      !accounts.items.some(
+        (account) =>
+          account.projectId === projectId &&
+          account.email === profile.serviceAccount,
+      )
+    )
+      return false;
+    const keys = z
+      .strictObject({ items: z.array(z.object({ id: z.string().min(1) })) })
+      .parse(
+        await read(
+          url + "/" + encodeURIComponent(profile.serviceAccount) + "/keys",
+        ),
+      );
+    return !keys.items.some((key) => key.id === oldKey);
+  }
+
+  async exchange(
+    workspaceId: string,
+    profile: { id: string; serviceAccount: string },
+  ) {
     const assertion = await this.issueAssertion(workspaceId, profile.id);
     const response = await this.request(exchangeUrl, {
       method: "POST",
@@ -70,17 +136,17 @@ export class WorkloadFederation {
     });
     if (!response.ok) {
       await response.body?.cancel();
-      if ([400, 401, 403].includes(response.status)) return false;
+      if ([400, 401, 403].includes(response.status)) return null;
       throw new Error("Workload token service unavailable");
     }
     const token = z
       .object({
-        access_token: z.string().min(1),
+        access_token: z.string().min(1).max(32768),
         token_type: z.string().regex(/^bearer$/i),
         expires_in: z.number().int().positive(),
       })
       .safeParse(await response.json());
     if (!token.success) throw new Error("Invalid workload token response");
-    return true;
+    return token.data.access_token;
   }
 }

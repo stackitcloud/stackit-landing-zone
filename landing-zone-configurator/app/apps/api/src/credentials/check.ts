@@ -32,18 +32,13 @@ export class StackitAccessCheck {
     input: ServiceAccountKey,
     organizationId: string,
   ): Promise<CredentialCheck> {
-    const result = {
-      organizationId: z.uuid().parse(organizationId),
-      organizationName: null,
-      checkedAt: new Date().toISOString(),
-    };
-    let key: ServiceAccountKey;
-    try {
-      key = parseServiceAccountKey(input);
-    } catch {
-      return { ...result, status: "failed", code: "invalid_stored_key" };
-    }
-    try {
+    return this.checkOrganization(organizationId, async () => {
+      let key: ServiceAccountKey;
+      try {
+        key = parseServiceAccountKey(input);
+      } catch {
+        throw new CheckError("invalid_stored_key");
+      }
       // Only fixed, validated public STACKIT destinations; redirects are forbidden.
       const endpoint =
         key.credentials.tokenEndpoint ?? endpoints[key.credentials.aud];
@@ -72,12 +67,28 @@ export class StackitAccessCheck {
             .refine((value) => value.toLowerCase() === "bearer"),
         })
         .parse(await response.json());
+      return token.access_token;
+    });
+  }
+
+  async checkOrganization(
+    organizationId: string,
+    getToken: () => Promise<string | null>,
+  ): Promise<CredentialCheck> {
+    const result = {
+      organizationId: z.uuid().parse(organizationId),
+      organizationName: null,
+      checkedAt: new Date().toISOString(),
+    };
+    try {
+      const token = await getToken();
+      if (!token) throw new CheckError("authentication_failed");
       const organization = await this.request(
         `https://resource-manager.api.stackit.cloud/v2/organizations/${result.organizationId}`,
         {
           redirect: "error",
           signal: AbortSignal.timeout(15000),
-          headers: { Authorization: `Bearer ${token.access_token}` },
+          headers: { Authorization: `Bearer ${token}` },
         },
       );
       if (!organization.ok)

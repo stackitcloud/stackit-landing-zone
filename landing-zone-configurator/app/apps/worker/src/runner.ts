@@ -9,6 +9,7 @@ import {
   open,
   readdir,
   readFile,
+  rename,
   rm,
   stat,
   writeFile,
@@ -28,11 +29,13 @@ import {
   platformFirewallImage,
   platformProviderLock,
   platformRunnerSourceSchema,
+  platformUpgradeAcceleratorCommit,
   type S3RunnerBackend,
   s3BackendConfiguration,
   s3RunnerBackendSchema,
   serializeRunnerTfvars,
   summarizePlan,
+  verifyFederatedPlan,
 } from "@lzc/contracts";
 import {
   decodeProjectIamPlan,
@@ -144,6 +147,9 @@ async function boundedFile(path: string, limit: number): Promise<Buffer> {
 export async function runWorker(
   options: WorkerOptions,
 ): Promise<"succeeded" | "failed"> {
+  let workloadTimer: ReturnType<typeof setTimeout> | undefined;
+  let workloadRefresh: Promise<void> | undefined;
+  let workloadClosed = false;
   let work: string | undefined;
   let workContainer: string | undefined;
   let pluginTemp: string | undefined;
@@ -274,7 +280,38 @@ export async function runWorker(
       digest(input.tfvars) !== input.tfvarsSha256
     )
       throw new Error("Runner input mismatch");
-    const key = object(input.key);
+    const identitySchema = z.strictObject({
+      serviceAccount: z
+        .email()
+        .max(254)
+        .regex(/@sa\.stackit\.cloud$/),
+      assertion: z
+        .string()
+        .max(16384)
+        .regex(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/),
+    });
+    const identity =
+      input.workloadIdentity === undefined
+        ? undefined
+        : identitySchema.parse(input.workloadIdentity);
+    if (
+      identity &&
+      (expectedCommit !== platformUpgradeAcceleratorCommit ||
+        input.firewallInfrastructure !== undefined ||
+        input.firewallAdministration !== undefined ||
+        input.key !== undefined ||
+        !["initial-plan-only", "platform-plan", "platform-apply"].includes(
+          mode,
+        ) ||
+        applicationJob ||
+        broker !== "platform" ||
+        (mode === "initial-plan-only"
+          ? input.backend !== undefined
+          : object(input.backend).kind !== "federated-http"))
+    )
+      throw new Error("Invalid workload identity input");
+    const key = identity ? undefined : object(input.key);
+    const assertions = new Set<string>();
     if (
       input.firewallInfrastructure !== undefined &&
       input.firewallInfrastructure !== true
@@ -359,7 +396,9 @@ export async function runWorker(
           throw new Error("Application state binding mismatch");
       } else {
         if (
-          (backend.kind !== undefined && backend.kind !== "bootstrap") ||
+          (identity
+            ? backend.kind !== "federated-http"
+            : backend.kind !== undefined && backend.kind !== "bootstrap") ||
           Object.keys(backend).some(
             (name) =>
               ![
@@ -465,6 +504,27 @@ export async function runWorker(
         input.firewallInfrastructure === true ||
         path !== resolve(packageSource, "firewall-image.qcow2"),
     });
+    if (identity) {
+      // Scope the module arguments to this verified job's private source copy.
+      const modules = [
+        "management",
+        "landing_zone",
+        "landing_zone_eu01",
+        "landing_zone_eu02",
+      ];
+      await writeFile(
+        resolve(work, "lzc_federation_override.tf.json"),
+        JSON.stringify({
+          module: Object.fromEntries(
+            modules.map((name) => [
+              name,
+              { provision_static_credentials: false },
+            ]),
+          ),
+        }),
+        { flag: "wx", mode: 0o600 },
+      );
+    }
     await startupPhase("source materialized");
     async function configureS3(backend: S3RunnerBackend) {
       await rm(resolve(work as string, "backend.tf"), { force: true });
@@ -498,9 +558,41 @@ export async function runWorker(
       await writeFile(resolve(work, "landing-zone.tfvars"), input.tfvars, {
         mode: 0o600,
       });
-    await writeFile(resolve(work, "credential.json"), JSON.stringify(key), {
-      mode: 0o600,
-    });
+    if (identity) {
+      const file = resolve(work, "workload.jwt");
+      assertions.add(identity.assertion);
+      await writeFile(file, identity.assertion, { mode: 0o600, flag: "wx" });
+      const refresh = async () => {
+        const next = identitySchema.parse(
+          await report("workload-identity", {}),
+        );
+        if (next.serviceAccount !== identity.serviceAccount)
+          throw new Error("Workload identity changed");
+        assertions.add(next.assertion);
+        await writeFile(file + ".next", next.assertion, {
+          mode: 0o600,
+          flag: "wx",
+        });
+        await rename(file + ".next", file);
+      };
+      const schedule = () => {
+        if (workloadClosed || Date.now() >= deadline) return;
+        workloadTimer = setTimeout(() => {
+          workloadRefresh = refresh()
+            .catch(async () => {
+              await rm(file, { force: true });
+            })
+            .finally(schedule);
+        }, 60000);
+        workloadTimer.unref();
+      };
+      schedule();
+    } else {
+      await writeFile(resolve(work, "credential.json"), JSON.stringify(key), {
+        mode: 0o600,
+        flag: "wx",
+      });
+    }
     if (options.local)
       await writeFile(
         resolve(work, "runner.tfrc"),
@@ -546,7 +638,15 @@ export async function runWorker(
       TF_IN_AUTOMATION: "true",
       TF_INPUT: "0",
       TF_CLI_CONFIG_FILE: resolve(work, "runner.tfrc"),
-      STACKIT_SERVICE_ACCOUNT_KEY_PATH: resolve(work, "credential.json"),
+      ...(identity
+        ? {
+            STACKIT_USE_OIDC: "true",
+            STACKIT_SERVICE_ACCOUNT_EMAIL: identity.serviceAccount,
+            STACKIT_FEDERATED_TOKEN_FILE: resolve(work, "workload.jwt"),
+          }
+        : {
+            STACKIT_SERVICE_ACCOUNT_KEY_PATH: resolve(work, "credential.json"),
+          }),
       LZC_PROVIDER_MIRROR: resolve(root, "providers"),
       ...backendEnv,
       ...(firewallAdministration
@@ -562,6 +662,7 @@ export async function runWorker(
       try {
         const values: unknown[] = [
           key,
+          ...assertions,
           options.ticket,
           env.AWS_ACCESS_KEY_ID,
           env.AWS_SECRET_ACCESS_KEY,
@@ -835,7 +936,7 @@ export async function runWorker(
         )
       )
         throw new Error("Recovery state present");
-      if (!s3Backend) {
+      if (!s3Backend && !identity) {
         errorCode = "state_failed";
         const prepared = object(
           await report("migration", { phase: "prepare" }),
@@ -879,6 +980,7 @@ export async function runWorker(
         await readFile(resolve(work, "plan.exit"), "utf8"),
       );
       const nativePlan = JSON.parse(planBytes.toString("utf8"));
+      if (identity) verifyFederatedPlan(nativePlan);
       const summary = summarizePlan(nativePlan, exitCode, "opentofu-1.12.6");
       if (
         applicationBinding?.applicationUpgradeId &&
@@ -1009,6 +1111,9 @@ export async function runWorker(
     );
     return "failed";
   } finally {
+    workloadClosed = true;
+    clearTimeout(workloadTimer);
+    await workloadRefresh;
     if (
       options.local &&
       options.workRoot &&

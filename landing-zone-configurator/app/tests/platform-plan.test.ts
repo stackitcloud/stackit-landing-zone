@@ -583,6 +583,40 @@ describe.skipIf(!enabled)(
       };
     }
 
+    it.each([true, false])(
+      "preserves the original state mode across credential changes (federated first: %s)",
+      async (federatedFirst) => {
+        const t = await fixture();
+        const capture = (federated: boolean) =>
+          withTenant(pool, t.owner, (c) =>
+            t.execution.capture(c, t.owner, {
+              ...t.manifest,
+              credential: {
+                ...t.manifest.credential,
+                keyId: federated
+                  ? `wif:${t.credentialId}`
+                  : t.manifest.credential.keyId,
+              },
+            }),
+          );
+        const original = await capture(federatedFirst);
+        await expect(capture(!federatedFirst)).rejects.toMatchObject({
+          code: "legacy_state_migration_required",
+        });
+        expect(await capture(federatedFirst)).toEqual(original);
+        if (federatedFirst) {
+          await expect(
+            withTenant(pool, t.owner, (c) =>
+              c.query(
+                "UPDATE lzc.platform_states SET runner_key_ciphertext=$2 WHERE state_key=$1",
+                [original.key, Buffer.from("fixture")],
+              ),
+            ),
+          ).rejects.toMatchObject({ code: "23514" });
+        }
+      },
+    );
+
     it("atomically binds a physical state path once across controllers and workspaces", async () => {
       const first = await session(),
         second = await session();
@@ -738,6 +772,139 @@ describe.skipIf(!enabled)(
       expect(test.runner.start).not.toHaveBeenCalled();
     });
 
+    it("migrates the same profile after verified key removal and retriable Vault purge", async () => {
+      const t = await fixture();
+      const verifyKeyRemoval = vi.fn().mockResolvedValue(false);
+      const profiles = new PostgresCredentialProfiles(
+        pool,
+        t.secrets,
+        undefined,
+        { checkOrganization: vi.fn(), verifyKeyRemoval },
+      );
+      const projectId = randomUUID();
+      const migrate = () =>
+        profiles.migrateFederated(t.owner, t.credentialId, projectId);
+      await expect(migrate()).rejects.toMatchObject({
+        code: "credential_revocation_unverified",
+      });
+      expect(t.secrets.remove).not.toHaveBeenCalled();
+      verifyKeyRemoval.mockResolvedValue(true);
+      t.secrets.remove.mockRejectedValueOnce(new Error("Vault unavailable"));
+      await expect(migrate()).rejects.toThrow("Vault unavailable");
+      expect((await profiles.list(t.owner))[0]?.state).toBe("stored");
+      await migrate();
+      await migrate();
+      expect(t.secrets.get).not.toHaveBeenCalled();
+      expect(t.secrets.remove).toHaveBeenCalledTimes(2);
+      expect((await profiles.list(t.owner))[0]).toMatchObject({
+        id: t.credentialId,
+        keyId: null,
+        state: "federation_pending",
+      });
+    });
+
+    it("issues renewable assertions only to a live, claimed, federated plan", async () => {
+      const test = await fixture(false, true);
+      test.runner.supportsAccelerator.mockImplementation(
+        (commit) => commit === platformUpgradeAcceleratorCommit,
+      );
+      const check = (await test.profiles.verifyForPreparation()).check;
+      const identity = {
+        issueAssertion: vi.fn(async () => "header.payload.signature"),
+      };
+      const profiles = new PostgresCredentialProfiles(
+        pool,
+        test.secrets,
+        undefined,
+        { checkOrganization: vi.fn(async () => check) },
+      );
+      const id = await profiles.createFederated(
+        test.owner,
+        "Federated",
+        "test@sa.stackit.cloud",
+      );
+      const preparations = new Preparations(pool, test.repositories, profiles);
+      const prepared = await preparations.create(test.owner, null, {
+        source: "database",
+        configurationId: test.configurationId,
+        revision: 1,
+        credentialId: id,
+      });
+      const plans = new Plans(
+        pool,
+        profiles,
+        test.secrets,
+        test.repositories,
+        test.runner,
+        "https://configurator.example",
+        test.execution,
+        undefined,
+        identity,
+      );
+      const run = await plans.start(test.owner, test.token, prepared.id);
+      const ticket = test.tickets.get(run.id)!;
+      await waitForRunnerBinding(ticket);
+      await expect(plans.workloadIdentity(ticket)).rejects.toMatchObject({
+        status: 403,
+      });
+      const input = await plans.input(ticket);
+      expect(input.mode).toBe("platform-plan");
+      expect(input.backend?.kind).toBe("federated-http");
+      expect(input.acceleratorCommit).toBe(platformUpgradeAcceleratorCommit);
+      expect(input.key).toBeUndefined();
+      expect(test.secrets.get).not.toHaveBeenCalled();
+      expect(await plans.workloadIdentity(ticket)).toEqual({
+        serviceAccount: "test@sa.stackit.cloud",
+        assertion: "header.payload.signature",
+      });
+      expect(identity.issueAssertion).toHaveBeenLastCalledWith(
+        test.owner.tenantId,
+        id,
+      );
+      await plans.stage(ticket, "validating");
+      await plans.stage(ticket, "planning");
+      const bytes = Buffer.from("synthetic reviewed plan");
+      const artifact = await plans.artifact(ticket, {
+        data: bytes.toString("base64"),
+        summary,
+      });
+      await plans.result(ticket, {
+        status: "succeeded",
+        summary,
+        artifactSha256: artifact.sha256,
+      });
+      const apply = await plans.apply(
+        test.owner,
+        test.token,
+        run.id,
+        test.approval(artifact.sha256),
+      );
+      const applyTicket = test.tickets.get(apply.id)!;
+      await waitForRunnerBinding(applyTicket);
+      const applyInput = await plans.input(applyTicket);
+      expect(applyInput.plan?.sha256).toBe(artifact.sha256);
+      expect(applyInput.backend?.kind).toBe("federated-http");
+      expect(applyInput.key).toBeUndefined();
+      await plans.stage(applyTicket, "validating");
+      await plans.stage(applyTicket, "applying");
+      const lock = randomUUID();
+      await plans.state(applyTicket, "lock", undefined, lock);
+      const state = {
+        version: 4,
+        lineage: randomUUID(),
+        serial: 1,
+        resources: [],
+        outputs: {},
+      };
+      await plans.state(applyTicket, "write", state, lock);
+      await plans.state(applyTicket, "unlock", undefined, lock);
+      await plans.result(applyTicket, { status: "succeeded" });
+      await expect(plans.workloadIdentity(applyTicket)).rejects.toBeDefined();
+      expect(test.secrets.get).not.toHaveBeenCalled();
+      await expect(plans.workloadIdentity(ticket)).rejects.toBeDefined();
+      expect(identity.issueAssertion).toHaveBeenCalledTimes(3);
+    });
+
     it("prepares and dispatches saved initial service inputs without bypassing tenant, ticket or approval gates", async () => {
       const test = await fixture(false, true);
       const preparations = new Preparations(
@@ -767,7 +934,7 @@ describe.skipIf(!enabled)(
       expect(input.tfvarsSha256).toBe(test.manifest.tfvarsSha256);
       expect(input.mode).toBe("platform-plan");
       expect(input.plan).toBeUndefined();
-      expect(input.key.credentials.kid).toBe(test.manifest.credential.keyId);
+      expect(input.key?.credentials.kid).toBe(test.manifest.credential.keyId);
       await expect(test.plans.input(ticket)).rejects.toMatchObject({
         code: "invalid_runner_ticket",
       });

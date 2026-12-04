@@ -276,3 +276,14 @@ run "explicit_legacy_bucket_compatibility" {
     error_message = "Explicit legacy mode must preserve existing workload bucket names."
   }
 }
+
+run "federated_application_project_without_static_credentials" {
+  command = plan
+  variables {
+    provision_static_credentials = false
+  }
+  assert {
+    condition     = length(stackit_service_account_key.automation) == 0 && length(stackit_objectstorage_credential.this) == 0
+    error_message = "A federated application project must not generate private keys or S3 credentials."
+  }
+}

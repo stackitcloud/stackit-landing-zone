@@ -7,6 +7,13 @@ resource "stackit_resourcemanager_project" "this" {
   name                = var.project_name != null ? var.project_name : var.naming_pattern
   owner_email         = var.owner_email
   labels              = length(var.labels) > 0 ? var.labels : null # provider bug: empty map becomes null after apply
+
+  lifecycle {
+    precondition {
+      condition     = var.provision_static_credentials || (var.audit_logs == null && var.observability == null)
+      error_message = "This configuration requests a service that issues static credentials. Disable the service to provision a credential-free project."
+    }
+  }
 }
 
 resource "stackit_authorization_project_role_assignment" "this" {

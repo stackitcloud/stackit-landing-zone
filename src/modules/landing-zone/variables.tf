@@ -149,3 +149,10 @@ variable "git" {
     error_message = "Enabled Git requires a valid Git flavor and a non-empty list of valid source CIDRs."
   }
 }
+
+variable "provision_static_credentials" {
+  description = "Create long-lived automation keys and storage credentials. Disable for a new project operated through workload federation."
+  type        = bool
+  default     = true
+  nullable    = false
+}

@@ -17,6 +17,11 @@ resource "stackit_resourcemanager_project" "this" {
   labels              = local.labels
 
   lifecycle {
+    precondition {
+      condition     = var.provision_static_credentials || (!var.observability.enabled)
+      error_message = "This configuration requests a service that issues static credentials. Disable the service to provision a credential-free project."
+    }
+
     ignore_changes = [
       labels
     ]

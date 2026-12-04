@@ -739,27 +739,27 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/modules/management/variables.tf",
           sha256:
-            "18dfe8a96a86a7a7f000cca741d8b52211437dba7e326ccb3871489afda5006a",
+            "c6a4222d838e1d9c91a4669746b00964d30e60e61582af3dbbc8b448354e0fd5",
         },
         {
           path: "src/modules/management/1-project.tf",
           sha256:
-            "06b018417f0b10b5e7a48cc2f1709bf817b3cef38b5030d211737838fec5176c",
+            "b6b9f96857fb4ce30b4d6ac43f9e6e9d2d2df385088ed2dfd72a37b06632049f",
         },
         {
           path: "src/modules/management/2-secrets-manager.tf",
           sha256:
-            "5b6726907ccf710537d65e44da7326e984e8175b2c69e36b1eae74f7ee74ebc8",
+            "c63230940d2ea9cfbc14bfcf0cec34ee62dab242b5b9dbdcd3172df1cab9e51a",
         },
         {
           path: "src/modules/management/3-object-storage.tf",
           sha256:
-            "6a3f95b77be1f3bbf82e9dcaeb608bd9b61d20f1a42585ebe573353c13fcc07e",
+            "a60187f910537c6c6fddd2ee03aa681793d691abb7a990667052e2b32e39b0f6",
         },
         {
           path: "src/modules/management/4-service-account.tf",
           sha256:
-            "06b94bd9d34475c55db7e0f807a309658ae2b3ae06200c7166f7c2d7ff764703",
+            "7f538f8c22a478eec1b9f54b9d60d56040c1ba5e7eff50a791b9d32f1f46b600",
         },
         {
           path: "landing-zone-configurator/docs/common-feature-model.md",
@@ -774,7 +774,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/deployments/preparations.ts",
           sha256:
-            "854e3398993f8c98140e47d1e218725e8a6fc1eec0ffdb3ce2752c862d448e41",
+            "b296d9907f8312f26f64c2bb8c478be1757096fe04570d6dd50bcf7e9a8deffc",
         },
         {
           path: "landing-zone-configurator/app/packages/domain/src/initial-plan.ts",
@@ -930,7 +930,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/modules/management/variables.tf",
           sha256:
-            "18dfe8a96a86a7a7f000cca741d8b52211437dba7e326ccb3871489afda5006a",
+            "c6a4222d838e1d9c91a4669746b00964d30e60e61582af3dbbc8b448354e0fd5",
         },
         {
           path: "src/modules/management/5-observability.tf",
@@ -945,12 +945,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/credentials/catalogues.ts",
           sha256:
-            "a26f751b978161bfbb0609d42357c0365a4c3c5aaa623ea29d757c96a4e166ac",
+            "e3c05f90d387b95a9e9fffd88af0388cb444d786a312563ef89b92f7b7c379c8",
         },
         {
           path: "src/modules/landing-zone/variables.tf",
           sha256:
-            "f8c0c2456c3ced8022e25563aa5e5e0cae0ec2ecc6a09d947743090d645bc0b9",
+            "bfc5ed4b5cd45d33a0fc785c780aafe399b105f16a55a99c7ab24d3883037407",
         },
         {
           path: "src/modules/platform-kubernetes/variables.tf",
@@ -1124,12 +1124,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/modules/management/variables.tf",
           sha256:
-            "18dfe8a96a86a7a7f000cca741d8b52211437dba7e326ccb3871489afda5006a",
+            "c6a4222d838e1d9c91a4669746b00964d30e60e61582af3dbbc8b448354e0fd5",
         },
         {
           path: "src/modules/management/6-audit-logs.tf",
           sha256:
-            "e806f62c43ee451b16a38ae3ffa642d31410706f8120cb2808eb749834e9a054",
+            "3e23c61882cd06ef709f00f9262a80622afa959881228d6735bf303033691fae",
         },
         {
           path: "src/audit-coverage.tf",
@@ -1154,7 +1154,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/modules/management/3-object-storage.tf",
           sha256:
-            "6a3f95b77be1f3bbf82e9dcaeb608bd9b61d20f1a42585ebe573353c13fcc07e",
+            "a60187f910537c6c6fddd2ee03aa681793d691abb7a990667052e2b32e39b0f6",
         },
         {
           path: "landing-zone-configurator/app/packages/contracts/src/recovery/catalogue.ts",
@@ -1169,7 +1169,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/modules/management/outputs.tf",
           sha256:
-            "087b4a259eb819a11c9d7614c5100e1b020326fe7e155893190bebe9a7f0027c",
+            "823dc527b0f11390ae9c95e7fffd5f428b87a600094dbbcdd14b355fd5b0372b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
@@ -1328,12 +1328,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/modules/management/variables.tf",
           sha256:
-            "18dfe8a96a86a7a7f000cca741d8b52211437dba7e326ccb3871489afda5006a",
+            "c6a4222d838e1d9c91a4669746b00964d30e60e61582af3dbbc8b448354e0fd5",
         },
         {
           path: "src/modules/management/4-service-account.tf",
           sha256:
-            "06b94bd9d34475c55db7e0f807a309658ae2b3ae06200c7166f7c2d7ff764703",
+            "7f538f8c22a478eec1b9f54b9d60d56040c1ba5e7eff50a791b9d32f1f46b600",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
@@ -2993,7 +2993,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/modules/landing-zone/variables.tf",
           sha256:
-            "f8c0c2456c3ced8022e25563aa5e5e0cae0ec2ecc6a09d947743090d645bc0b9",
+            "bfc5ed4b5cd45d33a0fc785c780aafe399b105f16a55a99c7ab24d3883037407",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/application-permission-dialogue.ts",

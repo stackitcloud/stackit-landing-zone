@@ -26,6 +26,7 @@ import {
   platformFirewallImage,
   platformProviderLock,
   platformRunnerSourceSchema,
+  platformUpgradeAcceleratorCommit,
 } from "@lzc/contracts";
 import { applicationSourcePayloadSha256 } from "@lzc/contracts/recovery";
 import {
@@ -157,8 +158,10 @@ const http = Boolean(env.TF_HTTP_ADDRESS);
 const s3 = env.LZC_BACKEND_KIND === "s3";
 const backend = s3 ? JSON.parse(fs.readFileSync("backend.tf.json", "utf8")) : null;
 fs.appendFileSync(${JSON.stringify(callsPath)}, JSON.stringify({args, work: process.cwd(), http, s3, backend,
+  federationModuleOverrides: fs.existsSync("lzc_federation_override.tf.json") ? JSON.parse(fs.readFileSync("lzc_federation_override.tf.json","utf8")).module : null,
   tfvarsSha256: fs.existsSync("landing-zone.tfvars") ? crypto.createHash("sha256").update(fs.readFileSync("landing-zone.tfvars")).digest("hex") : null,
-  keyMode: fs.statSync(env.STACKIT_SERVICE_ACCOUNT_KEY_PATH).mode & 0o777,
+  keyMode: fs.statSync(env.STACKIT_SERVICE_ACCOUNT_KEY_PATH || env.STACKIT_FEDERATED_TOKEN_FILE).mode & 0o777,
+  federated: env.STACKIT_USE_OIDC === "true" && env.STACKIT_SERVICE_ACCOUNT_EMAIL === "test@sa.stackit.cloud" && !env.STACKIT_SERVICE_ACCOUNT_KEY_PATH && !fs.existsSync("credential.json") && fs.readFileSync(env.STACKIT_FEDERATED_TOKEN_FILE,"utf8")==="header.payload.signature",
   keyInWork: env.STACKIT_SERVICE_ACCOUNT_KEY_PATH === require("node:path").join(process.cwd(), "credential.json"),
   rootMarker: fs.readFileSync("root-marker", "utf8"),
   firewallImageBytes: fs.existsSync("firewall-image.qcow2") ? fs.statSync("firewall-image.qcow2").size : 0,
@@ -223,6 +226,10 @@ if (phase === "plan") {
 if (phase === "show") {
   if (!args.includes("-json")) {
     console.log("Full saved plan: 1 to add, 0 to change, 0 to destroy.");
+    process.exit(0);
+  }
+  if (env.STACKIT_USE_OIDC === "true") {
+    console.log(JSON.stringify({format_version:"1.2",terraform_version:"1.12.6",errored:false,configuration:{},planned_values:{},resource_changes:[{mode:"managed",type:"stackit_resourcemanager_project",change:{actions:["create"],before_sensitive:false,after_sensitive:{labels:{}}}}]}));
     process.exit(0);
   }
   if (${JSON.stringify(behavior)} === "upgrade-risk") {
@@ -1463,6 +1470,68 @@ it("executes exactly the approved saved plan, without planning, and cleans priva
     ]),
   ).not.toContain(secret);
   expect(await stat(calls[0]?.work as string).catch(() => null)).toBeNull();
+});
+
+it.each(["initial-plan-only", "platform-plan", "platform-apply"])(
+  "runs federated %s without creating a customer key file",
+  async (mode) => {
+    const test = await fixture(mode);
+    if (test.input.backend)
+      (test.input.backend as { kind: string }).kind = "federated-http";
+    await copyFile(
+      fileURLToPath(
+        new URL("../../../src/.terraform.lock.hcl", import.meta.url),
+      ),
+      join(test.root, "accelerator/.terraform.lock.hcl"),
+    );
+    await writeFile(
+      join(test.root, "platform-source.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        acceleratorCommit: platformUpgradeAcceleratorCommit,
+      }),
+    );
+    test.input.acceleratorCommit = platformUpgradeAcceleratorCommit;
+    test.input.lockHash = platformProviderLock(
+      platformUpgradeAcceleratorCommit,
+    );
+    delete test.input.key;
+    test.input.workloadIdentity = {
+      serviceAccount: "test@sa.stackit.cloud",
+      assertion: "header.payload.signature",
+    };
+    expect(await test.execute()).toBe("succeeded");
+    const calls = await test.calls();
+    expect(calls.length).toBeGreaterThan(0);
+    for (const call of calls)
+      expect(call).toMatchObject({
+        federated: true,
+        keyMode: 0o600,
+        federationModuleOverrides: Object.fromEntries(
+          [
+            "management",
+            "landing_zone",
+            "landing_zone_eu01",
+            "landing_zone_eu02",
+          ].map((name) => [name, { provision_static_credentials: false }]),
+        ),
+      });
+    expect(test.reports.some((report) => report.path === "migration")).toBe(
+      false,
+    );
+    expect(JSON.stringify(test.reports)).not.toContain(
+      "header.payload.signature",
+    );
+  },
+);
+it("rejects a mixed key and federation payload before running OpenTofu", async () => {
+  const test = await fixture("initial-plan-only");
+  test.input.workloadIdentity = {
+    serviceAccount: "test@sa.stackit.cloud",
+    assertion: "header.payload.signature",
+  };
+  expect(await test.execute()).toBe("failed");
+  expect(await test.calls()).toHaveLength(0);
 });
 
 it.each(["initial-plan-only", undefined])(

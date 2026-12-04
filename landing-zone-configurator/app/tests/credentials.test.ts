@@ -10,13 +10,17 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Pool } from "pg";
 import { afterEach, expect, it, vi } from "vitest";
 import { buildApp } from "../apps/api/src/app.js";
 import type { AuthServices } from "../apps/api/src/auth/routes.js";
 import type { Session } from "../apps/api/src/auth/store.js";
 import { parseServiceAccountKey } from "../apps/api/src/credentials/key.js";
 import { LocalCredentialSecrets } from "../apps/api/src/credentials/local-secrets.js";
-import { VaultCredentialSecrets } from "../apps/api/src/credentials/secrets.js";
+import {
+  MigrationGuardedSecrets,
+  VaultCredentialSecrets,
+} from "../apps/api/src/credentials/secrets.js";
 import { VaultConnection } from "../apps/api/src/storage/vault.js";
 
 const privateKey = generateKeyPairSync("rsa", { modulusLength: 2048 })
@@ -557,5 +561,26 @@ it("checks every secret identity field and exposes only a validated key with its
       await expect(store.get(session, id)).rejects.toThrow();
     else expect(await store.get(session, id)).toEqual({ key, version: 2 });
     expect(request.mock.calls[2]?.[0]).toContain("revoke-self");
+  }
+});
+
+it("disables legacy Vault reads and uploads in federation-only mode while permitting purge", async () => {
+  const pool = new Pool();
+  const store = { get: vi.fn(), put: vi.fn(), remove: vi.fn() };
+  const secrets = new MigrationGuardedSecrets(pool, store, true);
+  try {
+    const id = randomUUID();
+    await expect(secrets.get(session, id)).rejects.toThrow(
+      "Legacy credential access disabled",
+    );
+    await expect(
+      secrets.put(session, id, parseServiceAccountKey(key)),
+    ).rejects.toThrow("Legacy credential access disabled");
+    expect(store.get).not.toHaveBeenCalled();
+    expect(store.put).not.toHaveBeenCalled();
+    await secrets.remove(session, id);
+    expect(store.remove).toHaveBeenCalledWith(session, id);
+  } finally {
+    await pool.end();
   }
 });

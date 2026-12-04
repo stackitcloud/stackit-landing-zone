@@ -37,7 +37,14 @@ resource "stackit_objectstorage_credentials_group" "this" {
   ]
 }
 
+moved {
+  from = stackit_objectstorage_credential.this
+  to   = stackit_objectstorage_credential.this[0]
+}
+
 resource "stackit_objectstorage_credential" "this" {
+  count = var.provision_static_credentials ? 1 : 0
+
   project_id           = stackit_resourcemanager_project.this.project_id
   credentials_group_id = stackit_objectstorage_credentials_group.this.credentials_group_id
 }

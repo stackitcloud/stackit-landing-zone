@@ -118,3 +118,103 @@ it("refuses an unpublished signing key", () => {
       ),
   ).toThrow("must match");
 });
+
+it("checks effective organization access with the federated identity", async () => {
+  const org = randomUUID();
+  const workspace = randomUUID();
+  const profile = { id: randomUUID(), serviceAccount: "test@sa.stackit.cloud" };
+  const request = vi.fn<typeof fetch>();
+  const federation = new WorkloadFederation(
+    workloadDiscovery(origin, JSON.stringify({ keys: [key] })),
+    privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
+    request,
+  );
+  const token = () =>
+    Response.json({
+      access_token: "test-only",
+      token_type: "Bearer",
+      expires_in: 300,
+    });
+  request.mockResolvedValueOnce(token()).mockResolvedValueOnce(
+    Response.json({
+      organizationId: org,
+      name: "Test organization",
+      lifecycleState: "ACTIVE",
+    }),
+  );
+  const result = await federation.checkOrganization(workspace, profile, org);
+  expect(result).toMatchObject({ status: "passed", organizationId: org });
+  expect(JSON.stringify(result)).not.toContain("test-only");
+  expect(request.mock.calls[1]).toEqual([
+    "https://resource-manager.api.stackit.cloud/v2/organizations/" + org,
+    expect.objectContaining({
+      redirect: "error",
+      headers: { Authorization: "Bearer test-only" },
+    }),
+  ]);
+  request
+    .mockResolvedValueOnce(token())
+    .mockResolvedValueOnce(new Response(null, { status: 403 }));
+  expect(
+    (await federation.checkOrganization(workspace, profile, org)).code,
+  ).toBe("organization_access_denied");
+  request.mockResolvedValueOnce(new Response(null, { status: 401 }));
+  expect(
+    (await federation.checkOrganization(workspace, profile, org)).code,
+  ).toBe("authentication_failed");
+  expect(request).toHaveBeenCalledTimes(5);
+});
+
+it("requires a matching project account and a complete key inventory to confirm key removal", async () => {
+  const project = randomUUID(),
+    profile = { id: randomUUID(), serviceAccount: "dev@sa.stackit.cloud" },
+    tenant = randomUUID();
+  const request = vi.fn<typeof fetch>();
+  const service = new WorkloadFederation(
+    workloadDiscovery(origin, JSON.stringify({ keys: [key] })),
+    privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
+    request,
+  );
+  const verify = () =>
+    service.verifyKeyRemoval(tenant, profile, project, "old");
+  const token = () =>
+    request.mockResolvedValueOnce(
+      Response.json({
+        access_token: "test-only",
+        token_type: "bearer",
+        expires_in: 300,
+      }),
+    );
+  const account = () =>
+    request.mockResolvedValueOnce(
+      Response.json({
+        items: [{ projectId: project, email: profile.serviceAccount }],
+      }),
+    );
+  token();
+  account();
+  request.mockResolvedValueOnce(Response.json({ items: [{ id: "old" }] }));
+  expect(await verify()).toBe(false);
+  token();
+  account();
+  request.mockResolvedValueOnce(new Response(null, { status: 403 }));
+  await expect(verify()).rejects.toThrow();
+  token();
+  request.mockResolvedValueOnce(Response.json({ items: [] }));
+  expect(await verify()).toBe(false);
+  token();
+  account();
+  request.mockResolvedValueOnce(
+    Response.json({ items: [], next: "another-page" }),
+  );
+  await expect(verify()).rejects.toThrow();
+  token();
+  account();
+  request.mockResolvedValueOnce(
+    Response.json({ items: [{ id: "another-key" }] }),
+  );
+  expect(await verify()).toBe(true);
+  expect(request.mock.lastCall?.[0]).toBe(
+    `https://service-account.api.stackit.cloud/v2/projects/${project}/service-accounts/dev%40sa.stackit.cloud/keys`,
+  );
+});

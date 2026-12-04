@@ -74,8 +74,10 @@ export function PlanDialog({
   async function loadProfiles(preferred?: string) {
     const body = await api("/api/v1/credentials");
     if (lifetime.current?.signal.aborted) return;
-    const stored = body.profiles.filter(
-      (p: Profile) => p.state === "stored",
+    const stored = body.profiles.filter((p: Profile) =>
+      body.registrationMode === "federation"
+        ? p.state === "federation_pending"
+        : p.state === "stored",
     ) as Profile[];
     setProfiles(stored);
     setProfilesLoaded(true);

@@ -109,6 +109,7 @@ export function preparationTfvars(
   if (
     [
       platformUpgradeAcceleratorCommit,
+      "a15aa0e94d4e0dba5e1ac1075b063240bbaafb41",
       "0158273593f9c99ec7bc34b46b85facf3e1f7f21",
       "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
       "6398834bf20a4f24ea81c1f7dd0627025b4a81ce",
@@ -204,12 +205,14 @@ export function preparationManifest(
       "apply-not-approved",
     ],
   };
-  if (input.platformUpgrade) {
+  const federated = checked.keyId === `wif:${input.credentialId}`;
+  if (input.platformUpgrade || federated) {
     if (
-      input.platformUpgrade.confirm !== true ||
-      input.platformUpgrade.acceleratorCommit !==
-        platformUpgradeAcceleratorCommit ||
-      !tenantId
+      !tenantId ||
+      (input.platformUpgrade &&
+        (input.platformUpgrade.confirm !== true ||
+          input.platformUpgrade.acceleratorCommit !==
+            platformUpgradeAcceleratorCommit))
     )
       throw new CredentialError(409, "platform_upgrade_unavailable");
     manifest.accelerator.commit = platformUpgradeAcceleratorCommit;
@@ -258,7 +261,7 @@ export class Preparations {
     // Check role/ownership before GitHub or Secret access.
     await withTenant(this.pool, session, async (c) => {
       const result = await c.query(
-        "SELECT p.id FROM lzc.credential_profiles p WHERE p.id=$1 AND p.state='stored' AND lzc.deployment_role()",
+        "SELECT p.id FROM lzc.credential_profiles p WHERE p.id=$1 AND p.state IN ('stored','federation_pending') AND lzc.deployment_role()",
         [input.credentialId],
       );
       if (!result.rows.length)
@@ -336,7 +339,7 @@ export class Preparations {
         throw new CredentialError(409, "preparation_limit_reached");
       // Recheck after external requests; deletion/revocation must not create a live binding.
       const profile = await c.query(
-        "SELECT key_id AS \"keyId\" FROM lzc.credential_profiles WHERE id=$1 AND state='stored' FOR UPDATE",
+        "SELECT CASE WHEN state='federation_pending' THEN 'wif:' || id::text ELSE key_id END AS \"keyId\" FROM lzc.credential_profiles WHERE id=$1 AND state IN ('stored','federation_pending') FOR UPDATE",
         [input.credentialId],
       );
       if (profile.rows[0]?.keyId !== checked.keyId)
@@ -369,6 +372,7 @@ export class Preparations {
           // explicit reconciliation. Never make a fresh/empty bootstrap here.
           const compatibleSources = [
             platformUpgradeAcceleratorCommit,
+            "a15aa0e94d4e0dba5e1ac1075b063240bbaafb41",
             "0158273593f9c99ec7bc34b46b85facf3e1f7f21",
             "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
             "6398834bf20a4f24ea81c1f7dd0627025b4a81ce",
