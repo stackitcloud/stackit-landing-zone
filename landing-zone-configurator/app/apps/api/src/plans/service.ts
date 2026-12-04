@@ -54,6 +54,7 @@ import {
   type PlatformExecution,
   sha256,
 } from "./execution.js";
+import { firewallHandoff } from "./firewall-handoff.js";
 
 const live = executionLive;
 
@@ -1019,6 +1020,22 @@ export class Plans {
       expiresAt: new Date(),
     };
     return { session, id: row.id as string };
+  }
+  async runnerFirewallHandoff(
+    ticket: string,
+    action: { kind: "publish"; value: unknown } | { kind: "claim" },
+  ) {
+    if (!this.federation) throw invalid("firewall_job_unavailable", 409);
+    const { session, id } = await this.resolve(ticket);
+    return firewallHandoff(this.pool, session, id, action);
+  }
+  async ownerFirewallHandoff(
+    session: Session,
+    id: string,
+    action: { kind: "inspect" } | { kind: "submit"; value: unknown },
+  ) {
+    if (!this.federation) throw invalid("firewall_job_unavailable", 409);
+    return firewallHandoff(this.pool, session, id, action);
   }
   async workloadIdentity(ticket: string) {
     const federation = this.federation;
