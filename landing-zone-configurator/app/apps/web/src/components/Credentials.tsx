@@ -462,14 +462,12 @@ export function Credentials({
                             )}
                           </>
                         )}
-                        {profile.firewallSecretInstance && (
+                        {session.tenant && profile.firewallSecretInstance && (
                           <p>
                             {t("Firewall-Zugang im Kunden-Secrets-Manager")} ·{" "}
                             <code>{profile.firewallSecretInstance}</code> ·{" "}
                             <code>
-                              configurator/firewalls/
-                              {profile.federation.subject.split(":")[2]}/
-                              {profile.id}
+                              {`configurator/firewalls/${session.tenant.id}/${profile.id}`}
                             </code>
                           </p>
                         )}
