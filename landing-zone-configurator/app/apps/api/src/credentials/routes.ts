@@ -95,6 +95,34 @@ export function registerCredentials(
         },
       );
       routes.post(
+        "/api/v1/credentials/:id/firewall-setup",
+        {
+          bodyLimit: 8192,
+          config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
+        },
+        async (request, reply) => {
+          const session = await authenticatedSession(request, auth);
+          if (!session)
+            return reply.code(401).send({ error: "authentication_required" });
+          const { id } = z.strictObject({ id: z.uuid() }).parse(request.params);
+          const { instance, token, applyId } = z
+            .strictObject({
+              instance: z.uuid(),
+              token: z
+                .string()
+                .min(1)
+                .max(4096)
+                .regex(/^[!-~]+$/),
+              applyId: z.uuid(),
+            })
+            .parse(request.body);
+          if (!profiles.setupFirewall)
+            throw new CredentialError(503, "federation_unavailable");
+          await profiles.setupFirewall(session, id, instance, token, applyId);
+          return reply.code(204).send();
+        },
+      );
+      routes.post(
         "/api/v1/credentials/:id/migrate",
         { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } },
         async (request, reply) => {

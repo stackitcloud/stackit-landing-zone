@@ -5,6 +5,8 @@ import {
 } from "@lzc/contracts";
 import type pg from "pg";
 import type { Session } from "../auth/store.js";
+import { stateDocument } from "../deployments/backends.js";
+import type { ArtifactCrypto } from "../plans/crypto.js";
 import { withTenant } from "../storage/database.js";
 import { type CredentialCheck, StackitAccessCheck } from "./check.js";
 import type { ServiceAccountKey } from "./key.js";
@@ -35,6 +37,13 @@ export class CredentialError extends Error {
 }
 export interface CredentialProfiles {
   list(session: Session): Promise<Profile[]>;
+  setupFirewall?(
+    session: Session,
+    id: string,
+    instance: string,
+    token: string,
+    applyId: string,
+  ): Promise<void>;
   transferFirewall?(
     session: Session,
     id: string,
@@ -79,13 +88,17 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
       Partial<
         Pick<
           WorkloadFederation,
-          "verifyKeyRemoval" | "verifyFirewallDestination"
+          | "verifyKeyRemoval"
+          | "verifyFirewallDestination"
+          | "verifyFirewallInstance"
         >
       >,
     private readonly transferStore?: Pick<
       VaultCredentialSecrets,
       "transferFirewall"
-    >,
+    > &
+      Partial<Pick<VaultCredentialSecrets, "customerFirewall">>,
+    private readonly stateCrypto?: ArtifactCrypto,
   ) {}
   async list(session: Session) {
     return withTenant(
@@ -131,6 +144,97 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
     });
     return id;
   }
+  async setupFirewall(
+    session: Session,
+    id: string,
+    instance: string,
+    token: string,
+    applyId: string,
+  ) {
+    const store = this.transferStore;
+    const federation = this.federation;
+    const crypto = this.stateCrypto;
+    if (
+      !store?.customerFirewall ||
+      !federation?.verifyFirewallInstance ||
+      !crypto
+    )
+      throw new CredentialError(409, "firewall_destination_unverified");
+    await withTenant(this.pool, session, async (c) => {
+      const profile = await this.lockProfile(c, session, id);
+      if (
+        profile.state !== "federation_pending" ||
+        profile.keyId !== null ||
+        (profile.firewallSecretInstance &&
+          profile.firewallSecretInstance !== instance)
+      )
+        throw new CredentialError(409, "credential_changed");
+      const state = (
+        await c.query<{ state_key: string; ciphertext: Buffer }>(
+          `
+        SELECT s.state_key,s.ciphertext FROM lzc.platform_states s
+        JOIN lzc.plan_runs r ON r.state_key=s.state_key AND r.tenant_id=s.tenant_id
+        JOIN lzc.deployment_preparations p ON p.id=r.preparation_id AND p.tenant_id=r.tenant_id
+        JOIN lzc.tenants t ON t.id=r.tenant_id
+        WHERE r.id=$1 AND p.credential_id=$2 AND r.tenant_id=$3 AND r.owner_user_id=$4
+          AND r.operation='apply' AND r.status='succeeded' AND r.applied_state_version=s.version
+          AND s.federated_http AND s.stable_aad AND s.ciphertext IS NOT NULL AND s.lock_run_id IS NULL
+          AND t.organization_verified AND t.archived_at IS NULL
+          AND t.organization_id::text=p.manifest->'organization'->>'id'
+        FOR SHARE OF s,r`,
+          [applyId, id, session.tenantId, session.userId],
+        )
+      ).rows[0];
+      if (!state)
+        throw new CredentialError(409, "firewall_destination_unverified");
+      const bytes = crypto.decrypt(
+        state.ciphertext,
+        session.tenantId,
+        state.state_key,
+        `state:${state.state_key}`,
+      );
+      let project: unknown;
+      try {
+        const document = stateDocument(bytes);
+        const instances = document.resources
+          .filter(
+            (r) =>
+              r.mode === "managed" &&
+              r.module === "module.management" &&
+              r.type === "stackit_secretsmanager_instance" &&
+              r.name === "this",
+          )
+          .flatMap((r) => r.instances ?? []);
+        const match =
+          instances.length === 1 && !instances[0]?.deposed
+            ? instances[0]?.attributes
+            : undefined;
+        if (
+          match?.instance_id === instance &&
+          match?.project_id === document.outputs?.management_project_id?.value
+        )
+          project = match?.project_id;
+      } finally {
+        bytes.fill(0);
+      }
+      if (
+        typeof project !== "string" ||
+        !(await federation.verifyFirewallInstance!(
+          session.tenantId,
+          profile,
+          project,
+          instance,
+        ))
+      )
+        throw new CredentialError(409, "firewall_destination_unverified");
+      await store.customerFirewall!(session, id, instance, token);
+      await c.query(
+        "UPDATE lzc.credential_profiles SET firewall_secret_instance=$2 WHERE id=$1",
+        [id, instance],
+      );
+    });
+  }
+
   async transferFirewall(
     session: Session,
     id: string,
