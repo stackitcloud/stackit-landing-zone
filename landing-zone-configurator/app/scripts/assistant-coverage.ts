@@ -45,6 +45,8 @@ const inputScenarios: Record<string, string[]> = {
   platform_kubernetes_kube_config_override: ["A09", "A16"],
   vpn_pre_shared_keys: ["A07", "A16"],
   firewall_admin_password: ["A13", "A16"],
+  firewall_carp_passwords: ["A13", "A16"],
+  firewall_external_carp_areas: ["A13", "A16"],
   firewall_api_credentials: ["A13", "A16"],
 };
 
@@ -61,11 +63,12 @@ export function buildAssistantCoverage() {
       throw new Error("Assistant field has no reviewed scenario assignment");
     return {
       ...field,
-      assistantMode: field.sensitive
-        ? "requirements-only-no-values"
-        : field.commonEditor === "not-effective"
-          ? "explain-rejection-no-proposal"
-          : "analyze-question-propose-validated-diff",
+      assistantMode:
+        field.group === "credentials"
+          ? "requirements-only-no-values"
+          : field.commonEditor === "not-effective"
+            ? "explain-rejection-no-proposal"
+            : "analyze-question-propose-validated-diff",
       scenarios: inputScenarios[input],
       qualification: "not-qualified",
     };

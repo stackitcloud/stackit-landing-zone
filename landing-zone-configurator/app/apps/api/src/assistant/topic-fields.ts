@@ -10,6 +10,8 @@ export const assistantTopicFields: Record<
       "platform_kubernetes_kube_config_override",
       "vpn_pre_shared_keys",
       "firewall_admin_password",
+      "firewall_carp_passwords",
+      "firewall_external_carp_areas",
       "firewall_bootstrap_password",
       "firewall_api_credentials",
     ],

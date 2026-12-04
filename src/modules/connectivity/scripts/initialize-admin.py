@@ -38,8 +38,11 @@ class Session:
     def __init__(self, endpoint):
         self.endpoint = endpoint
         self.token = None
+        cafile = os.environ.get("OPNSENSE_CA_FILE")
+        verify_peer = bool(cafile) or os.environ.get("STACKIT_USE_OIDC") == "true"
+        context = ssl.create_default_context(cafile=cafile) if verify_peer else ssl._create_unverified_context()
         self.client = urllib.request.build_opener(
-            urllib.request.HTTPSHandler(context=ssl._create_unverified_context()),
+            urllib.request.HTTPSHandler(context=context),
             urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
             NoRedirect(),
         )

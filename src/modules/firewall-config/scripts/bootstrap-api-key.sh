@@ -26,16 +26,24 @@ set -euo pipefail
 ENDPOINT="${1:?usage: bootstrap-api-key.sh <https://host> [username]}"
 USERNAME="${2:-root}"
 PASSWORD="${OPNSENSE_PASSWORD:?set OPNSENSE_PASSWORD}"
+unset OPNSENSE_PASSWORD
 
 JAR="$(mktemp)"
 trap 'rm -f "$JAR"' EXIT
 
-curl_opts=(--silent --show-error --max-time 30 --insecure)
+tls_opts=(--proto '=https')
+if [[ -n "${OPNSENSE_CA_FILE:-}" ]]; then
+  tls_opts+=(--cacert "$OPNSENSE_CA_FILE")
+elif [[ "${STACKIT_USE_OIDC:-}" != "true" ]]; then
+  # Standalone installations may use the appliance's self-signed certificate.
+  tls_opts+=(--insecure)
+fi
+curl_opts=(--silent --show-error --max-time 30 "${tls_opts[@]}")
 
 # 0) Wait for the appliance. Terraform starts this the moment the VM resource exists,
 #    but OPNsense needs a few minutes to boot before the web server answers.
 deadline=$((SECONDS + 600))
-until login_page="$(curl --silent --max-time 10 --insecure -c "$JAR" "$ENDPOINT/")" \
+until login_page="$(curl --silent --max-time 10 "${tls_opts[@]}" -c "$JAR" "$ENDPOINT/")" \
   && grep -q '<input type="hidden"' <<<"$login_page"; do
   if ((SECONDS >= deadline)); then
     echo "appliance at $ENDPOINT did not serve a login page within 10 minutes" >&2
@@ -50,10 +58,10 @@ csrf_name="$(sed -E 's/.*name="([^"]+)" value=.*/\1/' <<<"$hidden")"
 csrf_value="$(sed -E 's/.*value="([^"]+)"$/\1/' <<<"$hidden")"
 
 # 2) Authenticate and keep the session cookie.
-curl "${curl_opts[@]}" -b "$JAR" -c "$JAR" -o /dev/null \
+printf '%s' "$PASSWORD" | curl "${curl_opts[@]}" -b "$JAR" -c "$JAR" -o /dev/null \
   --data-urlencode "$csrf_name=$csrf_value" \
   --data-urlencode "usernamefld=$USERNAME" \
-  --data-urlencode "passwordfld=$PASSWORD" \
+  --data-urlencode 'passwordfld@-' \
   --data-urlencode "login=1" \
   "$ENDPOINT/index.php"
 
@@ -91,7 +99,7 @@ key="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("key",""))' <
 secret="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("secret",""))' <<<"$response")"
 
 if [[ -z "$key" || -z "$secret" ]]; then
-  echo "API key creation failed: $response" >&2
+  echo "API key creation failed" >&2
   exit 1
 fi
 

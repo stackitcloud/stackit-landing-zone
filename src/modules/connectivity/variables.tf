@@ -104,6 +104,21 @@ variable "firewall_admin_password" {
   description = "Desired administrator password for new firewall VMs; also used for HA settings. Null skips initialization. Existing VMs are not reset by changing this value."
   default     = "STACKIT123!"
   sensitive   = true
+  ephemeral   = true
+}
+
+variable "firewall_external_carp_areas" {
+  type        = set(string)
+  default     = []
+  description = "HA area keys whose CARP secret is provided at apply time. Before switching an existing pair, preserve its current secret."
+}
+
+variable "firewall_carp_passwords" {
+  type        = map(string)
+  default     = {}
+  sensitive   = true
+  ephemeral   = true
+  description = "Runtime-only CARP secrets for the selected HA areas. Both nodes use the same value."
 }
 
 variable "firewall_bootstrap_username" {
@@ -117,6 +132,7 @@ variable "firewall_bootstrap_password" {
   description = "Image administrator password used only while creating a new appliance. Not used to rotate established appliances."
   default     = "STACKIT123!"
   sensitive   = true
+  ephemeral   = true
 }
 
 variable "labels" {

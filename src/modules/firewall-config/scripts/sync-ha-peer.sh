@@ -21,23 +21,33 @@ set -euo pipefail
 ENDPOINT="${1:?usage: sync-ha-peer.sh <https://host>}"
 USERNAME="${OPNSENSE_USERNAME:-root}"
 PASSWORD="${OPNSENSE_PASSWORD:?set OPNSENSE_PASSWORD}"
+unset OPNSENSE_PASSWORD
 
 JAR="$(mktemp)"
 trap 'rm -f "$JAR"' EXIT
 
-curl_opts=(--silent --show-error --max-time 30 --insecure)
+tls_opts=(--proto '=https')
+if [[ -n "${OPNSENSE_CA_FILE:-}" ]]; then
+  tls_opts+=(--cacert "$OPNSENSE_CA_FILE")
+elif [[ "${STACKIT_USE_OIDC:-}" != "true" ]]; then
+  # Standalone installations may use the appliance's self-signed certificate.
+  tls_opts+=(--insecure)
+fi
+curl_opts=(--silent --show-error --max-time 30 "${tls_opts[@]}")
 
-login_page="$(curl --silent --max-time 10 --insecure -c "$JAR" "$ENDPOINT/")"
+login_page="$(curl --silent --max-time 10 "${tls_opts[@]}" -c "$JAR" "$ENDPOINT/")"
 hidden="$(grep -oE '<input type="hidden" name="[^"]+" value="[^"]+"' <<<"$login_page" | head -1)"
 csrf_name="$(sed -E 's/.*name="([^"]+)" value=.*/\1/' <<<"$hidden")"
 csrf_value="$(sed -E 's/.*value="([^"]+)"$/\1/' <<<"$hidden")"
 
-curl "${curl_opts[@]}" -b "$JAR" -c "$JAR" -o /dev/null \
+# curl reads the password verbatim on stdin; it never appears in its argument list.
+printf '%s' "$PASSWORD" | curl "${curl_opts[@]}" -b "$JAR" -c "$JAR" -o /dev/null \
   --data-urlencode "$csrf_name=$csrf_value" \
   --data-urlencode "usernamefld=$USERNAME" \
-  --data-urlencode "passwordfld=$PASSWORD" \
+  --data-urlencode 'passwordfld@-' \
   --data-urlencode "login=1" \
   "$ENDPOINT/index.php"
+unset PASSWORD
 
 token="$(curl "${curl_opts[@]}" -b "$JAR" -c "$JAR" "$ENDPOINT/system_usermanager.php" \
   | grep -oE 'X-CSRFToken", "[^"]+"' | head -1 | sed -E 's/.*, "([^"]+)"/\1/')"
@@ -48,14 +58,14 @@ if [[ -z "$token" ]]; then
 fi
 
 # The call restarts every service on the peer, so give it more headroom than usual.
-response="$(curl --silent --show-error --max-time 180 --insecure -b "$JAR" -c "$JAR" \
+response="$(curl --silent --show-error --max-time 180 "${tls_opts[@]}" -b "$JAR" -c "$JAR" \
   -X POST -H 'Content-Type: application/json' -H "X-CSRFToken: $token" -d '{}' \
   "$ENDPOINT/api/core/hasync_status/restart_all")"
 
 status="$(jq -r '.status // empty' <<<"$response" 2>/dev/null || true)"
 if [[ "$status" != "ok" ]]; then
-  echo "FATAL: HA config sync failed: $response" >&2
+  echo "FATAL: HA config sync failed" >&2
   exit 1
 fi
 
-echo "HA peer synchronized: $response"
+echo "HA synchronization request succeeded"

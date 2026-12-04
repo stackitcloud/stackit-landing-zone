@@ -14,6 +14,8 @@ export const assistantKnowledgeTopics = {
         "platform_kubernetes_kube_config_override",
         "vpn_pre_shared_keys",
         "firewall_admin_password",
+        "firewall_carp_passwords",
+        "firewall_external_carp_areas",
         "firewall_api_credentials",
         "firewall_bootstrap_username",
         "firewall_bootstrap_password",
@@ -33,7 +35,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "78181893e1049bf39abfd4da5cb9b13f59832f8e1086b7e13b6735bd794d6d68",
+            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
         },
         {
           path: "src/providers.tf",
@@ -172,6 +174,10 @@ export const assistantKnowledgeTopics = {
         "vpn_pre_shared_keys[*].tunnel1",
         "vpn_pre_shared_keys[*].tunnel2",
         "firewall_admin_password",
+        "firewall_external_carp_areas",
+        "firewall_external_carp_areas[*]",
+        "firewall_carp_passwords",
+        "firewall_carp_passwords[*]",
         "firewall_bootstrap_password",
         "firewall_api_credentials",
         "firewall_api_credentials.api_key",
@@ -197,7 +203,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/modules/connectivity/variables.tf",
           sha256:
-            "66038ac51f0d9d8cd66b05cde7e6ae9ab48937a3ffd8d686d69df81b8aec67ad",
+            "0bd989b948988de800a1769440711c692d34b2388758d93d140d619f52972b04",
         },
         {
           path: "src/modules/connectivity/1-network-area.tf",
@@ -207,7 +213,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "78181893e1049bf39abfd4da5cb9b13f59832f8e1086b7e13b6735bd794d6d68",
+            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
         },
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-validation.ts",
@@ -404,7 +410,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "78181893e1049bf39abfd4da5cb9b13f59832f8e1086b7e13b6735bd794d6d68",
+            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
         },
         {
           path: "src/providers.tf",
@@ -414,7 +420,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/main.tf",
           sha256:
-            "d516767ee5f77cf2d6e50c4308e77a8a93fecda6afccb7119bf6c2e085bc85a5",
+            "8b2c5774221dd8328fc3f13b6e9ad7cfd526840a38d1d11562eff995357cf0dc",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
@@ -579,7 +585,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/main.tf",
           sha256:
-            "d516767ee5f77cf2d6e50c4308e77a8a93fecda6afccb7119bf6c2e085bc85a5",
+            "8b2c5774221dd8328fc3f13b6e9ad7cfd526840a38d1d11562eff995357cf0dc",
         },
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-validation.ts",
@@ -734,7 +740,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/main.tf",
           sha256:
-            "d516767ee5f77cf2d6e50c4308e77a8a93fecda6afccb7119bf6c2e085bc85a5",
+            "8b2c5774221dd8328fc3f13b6e9ad7cfd526840a38d1d11562eff995357cf0dc",
         },
         {
           path: "src/modules/management/variables.tf",
@@ -925,7 +931,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "78181893e1049bf39abfd4da5cb9b13f59832f8e1086b7e13b6735bd794d6d68",
+            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
         },
         {
           path: "src/modules/management/variables.tf",
@@ -1114,12 +1120,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "78181893e1049bf39abfd4da5cb9b13f59832f8e1086b7e13b6735bd794d6d68",
+            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
         },
         {
           path: "src/main.tf",
           sha256:
-            "d516767ee5f77cf2d6e50c4308e77a8a93fecda6afccb7119bf6c2e085bc85a5",
+            "8b2c5774221dd8328fc3f13b6e9ad7cfd526840a38d1d11562eff995357cf0dc",
         },
         {
           path: "src/modules/management/variables.tf",
@@ -1318,12 +1324,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "78181893e1049bf39abfd4da5cb9b13f59832f8e1086b7e13b6735bd794d6d68",
+            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
         },
         {
           path: "src/main.tf",
           sha256:
-            "d516767ee5f77cf2d6e50c4308e77a8a93fecda6afccb7119bf6c2e085bc85a5",
+            "8b2c5774221dd8328fc3f13b6e9ad7cfd526840a38d1d11562eff995357cf0dc",
         },
         {
           path: "src/modules/management/variables.tf",
@@ -1479,7 +1485,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/modules/connectivity/variables.tf",
           sha256:
-            "66038ac51f0d9d8cd66b05cde7e6ae9ab48937a3ffd8d686d69df81b8aec67ad",
+            "0bd989b948988de800a1769440711c692d34b2388758d93d140d619f52972b04",
         },
         {
           path: "src/modules/connectivity/6-dns-zones.tf",
@@ -1499,7 +1505,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/main.tf",
           sha256:
-            "d516767ee5f77cf2d6e50c4308e77a8a93fecda6afccb7119bf6c2e085bc85a5",
+            "8b2c5774221dd8328fc3f13b6e9ad7cfd526840a38d1d11562eff995357cf0dc",
         },
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-validation.ts",
@@ -1665,12 +1671,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/modules/connectivity/variables.tf",
           sha256:
-            "66038ac51f0d9d8cd66b05cde7e6ae9ab48937a3ffd8d686d69df81b8aec67ad",
+            "0bd989b948988de800a1769440711c692d34b2388758d93d140d619f52972b04",
         },
         {
           path: "src/modules/connectivity/5-firewall.tf",
           sha256:
-            "592d2334621db1878119ebb82ae4728e8b6456c5c62bf35488e874bed3e014b3",
+            "c9b646fa06428568343f9667ce51622a3b0f96ede91880b38eae22a05ef7a34b",
         },
         {
           path: "src/modules/connectivity/3-external-network.tf",
@@ -1690,12 +1696,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/modules/firewall-config/variables.tf",
           sha256:
-            "91ddcfba3028268a01e939f36dd8a8f35758a6229da78f28f9b02a57cca3c803",
+            "a97603928b8edcd0364fbb21d971974cc984e81ac37b54c00400f78df4b8da1e",
         },
         {
           path: "src/main.tf",
           sha256:
-            "d516767ee5f77cf2d6e50c4308e77a8a93fecda6afccb7119bf6c2e085bc85a5",
+            "8b2c5774221dd8328fc3f13b6e9ad7cfd526840a38d1d11562eff995357cf0dc",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
@@ -1885,17 +1891,17 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "78181893e1049bf39abfd4da5cb9b13f59832f8e1086b7e13b6735bd794d6d68",
+            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
         },
         {
           path: "src/main.tf",
           sha256:
-            "d516767ee5f77cf2d6e50c4308e77a8a93fecda6afccb7119bf6c2e085bc85a5",
+            "8b2c5774221dd8328fc3f13b6e9ad7cfd526840a38d1d11562eff995357cf0dc",
         },
         {
           path: "src/modules/connectivity/variables.tf",
           sha256:
-            "66038ac51f0d9d8cd66b05cde7e6ae9ab48937a3ffd8d686d69df81b8aec67ad",
+            "0bd989b948988de800a1769440711c692d34b2388758d93d140d619f52972b04",
         },
         {
           path: "src/modules/connectivity/7-vpn.tf",
@@ -2167,17 +2173,17 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "78181893e1049bf39abfd4da5cb9b13f59832f8e1086b7e13b6735bd794d6d68",
+            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
         },
         {
           path: "src/modules/firewall-config/variables.tf",
           sha256:
-            "91ddcfba3028268a01e939f36dd8a8f35758a6229da78f28f9b02a57cca3c803",
+            "a97603928b8edcd0364fbb21d971974cc984e81ac37b54c00400f78df4b8da1e",
         },
         {
           path: "src/main.tf",
           sha256:
-            "d516767ee5f77cf2d6e50c4308e77a8a93fecda6afccb7119bf6c2e085bc85a5",
+            "8b2c5774221dd8328fc3f13b6e9ad7cfd526840a38d1d11562eff995357cf0dc",
         },
         {
           path: "src/providers.tf",
@@ -2387,6 +2393,8 @@ export const assistantKnowledgeTopics = {
       inputs: [
         "firewall_admin_username",
         "firewall_admin_password",
+        "firewall_carp_passwords",
+        "firewall_external_carp_areas",
         "firewall_api_credentials",
         "firewall_bootstrap",
         "firewall_api_secret_version",
@@ -2398,7 +2406,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "78181893e1049bf39abfd4da5cb9b13f59832f8e1086b7e13b6735bd794d6d68",
+            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
         },
         {
           path: "src/_firewall-bootstrap.tf",
@@ -2418,7 +2426,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/modules/connectivity/5-firewall.tf",
           sha256:
-            "592d2334621db1878119ebb82ae4728e8b6456c5c62bf35488e874bed3e014b3",
+            "c9b646fa06428568343f9667ce51622a3b0f96ede91880b38eae22a05ef7a34b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
@@ -2559,7 +2567,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "78181893e1049bf39abfd4da5cb9b13f59832f8e1086b7e13b6735bd794d6d68",
+            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
         },
         {
           path: "src/modules/devops/variables.tf",
@@ -2569,7 +2577,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/main.tf",
           sha256:
-            "d516767ee5f77cf2d6e50c4308e77a8a93fecda6afccb7119bf6c2e085bc85a5",
+            "8b2c5774221dd8328fc3f13b6e9ad7cfd526840a38d1d11562eff995357cf0dc",
         },
         {
           path: "src/providers.tf",
@@ -2756,7 +2764,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "78181893e1049bf39abfd4da5cb9b13f59832f8e1086b7e13b6735bd794d6d68",
+            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
         },
         {
           path: "src/modules/platform-kubernetes/variables.tf",
@@ -2771,7 +2779,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/main.tf",
           sha256:
-            "d516767ee5f77cf2d6e50c4308e77a8a93fecda6afccb7119bf6c2e085bc85a5",
+            "8b2c5774221dd8328fc3f13b6e9ad7cfd526840a38d1d11562eff995357cf0dc",
         },
         {
           path: "src/providers.tf",
@@ -2988,7 +2996,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "78181893e1049bf39abfd4da5cb9b13f59832f8e1086b7e13b6735bd794d6d68",
+            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
         },
         {
           path: "src/modules/landing-zone/variables.tf",
@@ -3219,7 +3227,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "78181893e1049bf39abfd4da5cb9b13f59832f8e1086b7e13b6735bd794d6d68",
+            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
         },
         {
           path: "src/modules/sandboxes/variables.tf",
@@ -3229,7 +3237,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/main.tf",
           sha256:
-            "d516767ee5f77cf2d6e50c4308e77a8a93fecda6afccb7119bf6c2e085bc85a5",
+            "8b2c5774221dd8328fc3f13b6e9ad7cfd526840a38d1d11562eff995357cf0dc",
         },
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-document.ts",
@@ -3377,7 +3385,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "78181893e1049bf39abfd4da5cb9b13f59832f8e1086b7e13b6735bd794d6d68",
+            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
         },
         {
           path: "src/_landing-zone-kubernetes.tf",
