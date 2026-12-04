@@ -1676,7 +1676,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/modules/connectivity/5-firewall.tf",
           sha256:
-            "f86ee60c1b4e61e161eea44c128c064dd2ae1a4970bbb2bad150f58edbf19909",
+            "ecd9083ed79a379f510692d82ba56780674614fae844aa2176edeec6af570f30",
         },
         {
           path: "src/modules/connectivity/3-external-network.tf",
@@ -1691,7 +1691,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/modules/firewall-config/5-ha-sync.tf",
           sha256:
-            "0cf264ea4e1bbc487d65e6ee31ef9fd3ad75f758087239e5bc071ba38df3e39f",
+            "1bd9c32c477249923a069f3425f6f3e4be3ab2d0d27d9d54d1dd0f3c0cc3bc29",
         },
         {
           path: "src/modules/firewall-config/variables.tf",
@@ -2193,7 +2193,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/_firewall-bootstrap.tf",
           sha256:
-            "f86dfcdee4ed87209e4576fd0ae7e74849edb619f7e59c6c5a4319acb1514829",
+            "9f4ed76a392431c5ffc7d431aa12d3ade4646d0ad9a0c0690f0dee87db0999ea",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
@@ -2411,7 +2411,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/_firewall-bootstrap.tf",
           sha256:
-            "f86dfcdee4ed87209e4576fd0ae7e74849edb619f7e59c6c5a4319acb1514829",
+            "9f4ed76a392431c5ffc7d431aa12d3ade4646d0ad9a0c0690f0dee87db0999ea",
         },
         {
           path: "src/providers.tf",
@@ -2426,7 +2426,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/modules/connectivity/5-firewall.tf",
           sha256:
-            "f86ee60c1b4e61e161eea44c128c064dd2ae1a4970bbb2bad150f58edbf19909",
+            "ecd9083ed79a379f510692d82ba56780674614fae844aa2176edeec6af570f30",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
