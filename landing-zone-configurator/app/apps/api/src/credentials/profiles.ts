@@ -11,8 +11,8 @@ import { withTenant } from "../storage/database.js";
 import { type CredentialCheck, StackitAccessCheck } from "./check.js";
 import type { ServiceAccountKey } from "./key.js";
 import type {
-  CustomerVaultAccess,
   CredentialSecrets,
+  CustomerVaultAccess,
   VaultCredentialSecrets,
 } from "./secrets.js";
 
