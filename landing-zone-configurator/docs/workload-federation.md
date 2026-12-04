@@ -44,4 +44,18 @@ Adding a trust relationship leaves previously issued keys valid. Migration also 
 2. Check which deployments, tools and pipelines use the displayed key ID, including other environments. Switch each consumer before revoking that key in STACKIT. [Manage service account keys](https://docs.stackit.cloud/platform/access-and-identity/service-accounts/how-tos/manage-service-account-keys/)
 3. Enter the ID of the project that owns the service account. Select **Verify revocation and purge stored key copies**. The Configurator uses federation to list the accounts in that project and the keys of the matching account. It then deletes all versions of that profile’s key from Secrets Manager. The profile keeps its ID. Create a fresh plan for supported deployments.
 
-Profiles containing firewall credentials require separate rotation. Existing deployment state, historical artifacts and backups have a separate lifecycle. Purging a profile does not erase those copies.
+### OPNsense firewall access
+
+The STACKIT access profile and the firewall administrator serve different purposes. Federation verification tests the STACKIT login. It does not change the OPNsense account or its password.
+
+**Migrate an existing profile with firewall credentials (EU01)**
+
+The Configurator verifies the destination against the successfully deployed management backend and the current STACKIT inventory. This check supports management buckets in EU01 with the project ID in the bucket name. If the destination cannot be verified, the existing credentials are retained.
+
+1. Open your access profile and verify federation. In the federation setup, enter the Secrets Manager instance ID of your management project. Use a temporary Vault token with read and write access to that instance.
+2. Select **Transfer and verify firewall credentials**. The Configurator copies the existing username and password to the indicated secret path and reads them back for verification. A conflicting entry stops the transfer. The STACKIT private key stays out of the transfer. The token is used only for this request.
+3. Open the secret in your project to confirm that you can retrieve it. Then complete key migration as described above. The profile keeps its ID. Completion purges the versions of the old profile secret. Historical state, artifacts and backups follow their own retention periods.
+
+**New installation and HA operations.** The native Accelerator uses the administrator password to initialize new appliances and to configure HA nodes. Firewall rule and NAT changes can trigger another synchronization with the peer. New federated SaaS profiles currently provide neither automatic password storage in the customer project nor a one-time password prompt for an HA apply. Keep passwords out of chat, configuration fields and OpenTofu output.
+
+**Trust boundary.** Access to the stored password follows the same customer-project permissions as other customer secrets. These include the ability to create Secrets Manager users or grant that permission.

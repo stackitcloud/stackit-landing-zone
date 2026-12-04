@@ -97,6 +97,66 @@ export class VaultCredentialSecrets implements CredentialSecrets {
       };
     });
   }
+  async transferFirewall(
+    session: Session,
+    id: string,
+    instance: string,
+    token: string,
+  ) {
+    if (instance === this.vault.config.instance)
+      throw new Error("Customer destination required");
+    const path = this.path(session, id);
+    const firewall = await this.vault.authorized(async (headers) => {
+      const response = await this.vault.call(path, { headers });
+      if (!response.ok)
+        throw new Error("Legacy firewall credential unavailable");
+      const record = z
+        .object({
+          data: z.object({
+            data: z.object({
+              tenantId: z.literal(session.tenantId),
+              userId: z.literal(session.userId),
+              profileId: z.literal(id),
+              kind: z.literal("stackit-service-account"),
+              firewallAdministration: firewallAdministrationSchema,
+            }),
+          }),
+        })
+        .parse(await response.json());
+      return record.data.data.firewallAdministration;
+    });
+    const destination = `${z.uuid().parse(instance)}/data/configurator/firewalls/${session.tenantId}/${id}`;
+    const headers = {
+      "X-Vault-Token": token,
+      "Content-Type": "application/json",
+    };
+    const read = async () => {
+      const response = await this.vault.call(destination, { headers });
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error("Customer secret verification failed");
+      return firewallAdministrationSchema.parse(
+        (await response.json()).data.data,
+      );
+    };
+    let copy = await read();
+    if (!copy) {
+      // A retry after an ambiguous write reads the same fixed destination.
+      const response = await this.vault.call(destination, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ options: { cas: 0 }, data: firewall }),
+      });
+      if (!response.ok) throw new Error("Customer secret creation failed");
+      await response.body?.cancel();
+      copy = await read();
+    }
+    if (
+      !copy ||
+      copy.username !== firewall.username ||
+      copy.password !== firewall.password
+    )
+      throw new Error("Customer secret does not match");
+  }
   async remove(session: Session, id: string) {
     const path = this.path(session, id, true);
     await this.vault.authorized(async (headers) => {
