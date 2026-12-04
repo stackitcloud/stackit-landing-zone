@@ -1,5 +1,5 @@
-import { createFirewallJobChallenge } from "@lzc/contracts/firewall-job";
 import { platformUpgradeAcceleratorCommit } from "@lzc/contracts";
+import { createFirewallJobChallenge } from "@lzc/contracts/firewall-job";
 import { createEditorConfiguration, editCommonInput } from "@lzc/domain";
 import { expect, type Page, test } from "./fixtures";
 

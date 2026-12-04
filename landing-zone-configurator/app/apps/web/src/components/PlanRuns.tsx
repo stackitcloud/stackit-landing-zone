@@ -674,8 +674,8 @@ function PlanReview({
   }, [deadline]);
   const destructive = Boolean(
     run.summary?.destructive ||
-    (run.summary?.resources.delete ?? 0) > 0 ||
-    (run.summary?.resources.replace ?? 0) > 0,
+      (run.summary?.resources.delete ?? 0) > 0 ||
+      (run.summary?.resources.replace ?? 0) > 0,
   );
   const allowed =
     run.applyAllowed === true &&
@@ -685,9 +685,9 @@ function PlanReview({
     !blocked &&
     Boolean(
       organization &&
-      preparation?.credentialId &&
-      run.summary &&
-      /^[a-fA-F0-9]{64}$/.test(run.artifactSha256 ?? ""),
+        preparation?.credentialId &&
+        run.summary &&
+        /^[a-fA-F0-9]{64}$/.test(run.artifactSha256 ?? ""),
     );
   return (
     <section aria-label={t("Plan prüfen und freigeben")}>
@@ -1515,8 +1515,7 @@ export function PlanRuns({
     <section className="plan-runs" aria-label={t("Bereitstellungsstatus")}>
       <div className="deployment-progress">
         <span>
-          {t("Plan:")}{" "}
-          {(() => {
+          {t("Plan:")} {(() => {
             const run = scopedRuns.find((item) => item.operation !== "apply");
             return t(
               run
@@ -1530,8 +1529,7 @@ export function PlanRuns({
           })()}
         </span>
         <span>
-          {t("Apply:")}{" "}
-          {(() => {
+          {t("Apply:")} {(() => {
             const run = scopedRuns.find((item) => item.operation === "apply");
             return t(
               run

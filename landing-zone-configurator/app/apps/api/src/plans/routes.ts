@@ -1,3 +1,4 @@
+import rateLimit from "@fastify/rate-limit";
 import { platformApplySchema } from "@lzc/contracts";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -103,8 +104,17 @@ export function registerPlans(
             .send({ error: "invalid_request_origin_or_csrf" });
       });
       if (plans.ownerFirewallHandoff) {
+        await user.register(rateLimit, {
+          global: false,
+          hook: "preHandler",
+          keyGenerator: async (request) =>
+            (await authenticatedSession(request, auth))?.userId ?? request.ip,
+          errorResponseBuilder: () =>
+            new CredentialError(429, "firewall_handoff_rate_limited"),
+        });
         user.get(
           "/api/v1/plans/:id/firewall-handoff",
+          { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
           async (request, reply) => {
             const session = await authenticatedSession(request, auth);
             if (!session) return reply.code(401).send();
@@ -119,6 +129,10 @@ export function registerPlans(
         );
         user.post(
           "/api/v1/plans/:id/firewall-handoff",
+          {
+            bodyLimit: 17000,
+            config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
+          },
           async (request, reply) => {
             const session = await authenticatedSession(request, auth);
             if (!session) return reply.code(401).send();

@@ -1,12 +1,12 @@
-import {
-  createFirewallJobChallenge,
-  sealFirewallJobCredentials,
-} from "@lzc/contracts/firewall-job";
 import { spawnSync } from "node:child_process";
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { platformUpgradeAcceleratorCommit } from "@lzc/contracts";
+import {
+  createFirewallJobChallenge,
+  sealFirewallJobCredentials,
+} from "@lzc/contracts/firewall-job";
 import {
   type ConfigurationRecord,
   catalogue,
