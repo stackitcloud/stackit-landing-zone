@@ -4,6 +4,7 @@ import {
   sealFirewallJobCredentials,
 } from "@lzc/contracts/firewall-job";
 import { expect, it, vi } from "vitest";
+import { receiveFirewallJobCredentials } from "../apps/worker/src/firewall-handoff.js";
 
 it("delivers the password to one runner, bound to the workspace, operation and plan", async () => {
   const binding = {
@@ -78,4 +79,30 @@ it("rejects a response after expiry, including one sealed before the deadline", 
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("stops a waiting worker on cancellation and rejects a late response", async () => {
+  const binding = {
+    workspace: randomUUID(),
+    profile: randomUUID(),
+    run: randomUUID(),
+    operation: "apply" as const,
+    digest: "c".repeat(64),
+  };
+  const cancel = new AbortController();
+  const calls: string[] = [];
+  await expect(
+    receiveFirewallJobCredentials(
+      async (path) => {
+        calls.push(path);
+        if (path === "firewall-challenge") return {};
+        cancel.abort();
+        return { sealed: "late-response" };
+      },
+      binding,
+      Date.now() + 60_000,
+      cancel.signal,
+    ),
+  ).rejects.toMatchObject({ name: "AbortError" });
+  expect(calls).toEqual(["firewall-challenge", "firewall-claim"]);
 });

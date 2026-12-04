@@ -4,7 +4,7 @@ import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { platformUpgradeAcceleratorCommit } from "@lzc/contracts";
 import {
-  createFirewallJobChallenge,
+  firewallJobChallengeSchema,
   sealFirewallJobCredentials,
 } from "@lzc/contracts/firewall-job";
 import {
@@ -53,6 +53,7 @@ import { RunnerPool } from "../apps/api/src/plans/runner-pool.js";
 import { Plans } from "../apps/api/src/plans/service.js";
 import { withTenant } from "../apps/api/src/storage/database.js";
 import { migrate } from "../apps/api/src/storage/migrations.js";
+import { receiveFirewallJobCredentials } from "../apps/worker/src/firewall-handoff.js";
 import { inWorkspace } from "../integration/fixture-workspace.js";
 
 const enabled = process.env.LZC_PLAN_DATABASE_TEST === "true";
@@ -1084,41 +1085,60 @@ describe.skipIf(!enabled)(
         operation: "plan" as const,
         digest: input.tfvarsSha256,
       };
-      const job = await createFirewallJobChallenge(
+      const credentials = { username: "root", password: randomUUID() };
+      let polls = 0;
+      const received = await receiveFirewallJobCredentials(
+        async (path, body) => {
+          if (path === "firewall-challenge") {
+            const publish = () =>
+              plans.runnerFirewallHandoff(workerTicket, {
+                kind: "publish",
+                value: body,
+              });
+            await publish();
+            await expect(publish()).rejects.toMatchObject({
+              code: "firewall_job_unavailable",
+            });
+            return {};
+          }
+          expect(path).toBe("firewall-claim");
+          if (++polls === 2) {
+            await expect(
+              plans.ownerFirewallHandoff(firewall.owner, runId, {
+                kind: "inspect",
+              }),
+            ).rejects.toMatchObject({ code: "firewall_job_unavailable" });
+            const response = await plans.ownerFirewallHandoff(
+              test.owner,
+              runId,
+              { kind: "inspect" },
+            );
+            const challenge = firewallJobChallengeSchema.parse(
+              response.challenge,
+            );
+            const sealed = await sealFirewallJobCredentials(
+              challenge,
+              binding,
+              credentials,
+            );
+            const submit = () =>
+              plans.ownerFirewallHandoff(test.owner, runId, {
+                kind: "submit",
+                value: sealed,
+              });
+            await submit();
+            await expect(submit()).rejects.toMatchObject({
+              code: "firewall_job_unavailable",
+            });
+          }
+          return plans.runnerFirewallHandoff(workerTicket, { kind: "claim" });
+        },
         binding,
         Date.now() + 60_000,
+        AbortSignal.timeout(60_000),
       );
-      const publish = () =>
-        plans.runnerFirewallHandoff(workerTicket, {
-          kind: "publish",
-          value: job.challenge,
-        });
-      await publish();
-      await expect(publish()).rejects.toMatchObject({
-        code: "firewall_job_unavailable",
-      });
-      await expect(
-        plans.ownerFirewallHandoff(firewall.owner, runId, { kind: "inspect" }),
-      ).rejects.toMatchObject({ code: "firewall_job_unavailable" });
-      const credentials = { username: "root", password: randomUUID() };
-      const sealed = await sealFirewallJobCredentials(
-        job.challenge,
-        binding,
-        credentials,
-      );
-      const submit = () =>
-        plans.ownerFirewallHandoff(test.owner, runId, {
-          kind: "submit",
-          value: sealed,
-        });
-      await submit();
-      await expect(submit()).rejects.toMatchObject({
-        code: "firewall_job_unavailable",
-      });
-      const reply = await plans.runnerFirewallHandoff(workerTicket, {
-        kind: "claim",
-      });
-      expect(await job.open(String(reply.sealed))).toEqual(credentials);
+      expect(received).toEqual(credentials);
+      expect(polls).toBe(2);
       await expect(
         plans.runnerFirewallHandoff(workerTicket, { kind: "claim" }),
       ).rejects.toMatchObject({ code: "firewall_job_unavailable" });
