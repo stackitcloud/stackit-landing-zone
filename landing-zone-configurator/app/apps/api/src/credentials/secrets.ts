@@ -3,8 +3,10 @@ import type pg from "pg";
 import { z } from "zod";
 import type { Session } from "../auth/store.js";
 import { withTenant } from "../storage/database.js";
-import type { VaultConnection } from "../storage/vault.js";
+import type { VaultConnection, VaultUserpass } from "../storage/vault.js";
 import { parseServiceAccountKey, type ServiceAccountKey } from "./key.js";
+
+export type CustomerVaultAccess = string | VaultUserpass;
 
 export interface CredentialSecrets {
   get(
@@ -102,7 +104,7 @@ export class VaultCredentialSecrets implements CredentialSecrets {
     session: Session,
     id: string,
     instance: string,
-    token: string,
+    access: CustomerVaultAccess,
   ) {
     if (instance === this.vault.config.instance)
       throw new Error("Customer destination required");
@@ -126,54 +128,59 @@ export class VaultCredentialSecrets implements CredentialSecrets {
         .parse(await response.json());
       return record.data.data.firewallAdministration;
     });
-    await this.customerFirewall(session, id, instance, token, firewall);
+    await this.customerFirewall(session, id, instance, access, firewall);
   }
 
   async customerFirewall(
     session: Session,
     id: string,
     instance: string,
-    token: string,
+    access: CustomerVaultAccess,
     firewall?: FirewallAdministration,
   ) {
     if (instance === this.vault.config.instance)
       throw new Error("Customer destination required");
     const destination = `${z.uuid().parse(instance)}/data/configurator/firewalls/${session.tenantId}/${id}`;
-    const headers = {
-      "X-Vault-Token": token,
-      "Content-Type": "application/json",
-    };
-    const read = async () => {
-      const response = await this.vault.call(destination, { headers });
-      if (response.status === 404) return null;
-      if (!response.ok) throw new Error("Customer secret verification failed");
-      return firewallAdministrationSchema.parse(
-        (await response.json()).data.data,
-      );
-    };
-    let copy = await read();
-    const desired = firewall ??
-      copy ?? {
-        username: "root",
-        password: randomBytes(32).toString("base64url"),
+    const copyAndVerify = async (headers: Record<string, string>) => {
+      const read = async () => {
+        const response = await this.vault.call(destination, { headers });
+        if (response.status === 404) return null;
+        if (!response.ok)
+          throw new Error("Customer secret verification failed");
+        return firewallAdministrationSchema.parse(
+          (await response.json()).data.data,
+        );
       };
-    if (!copy) {
-      // A retry after an ambiguous write reads the same fixed destination.
-      const response = await this.vault.call(destination, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ options: { cas: 0 }, data: desired }),
+      let copy = await read();
+      const desired = firewall ??
+        copy ?? {
+          username: "root",
+          password: randomBytes(32).toString("base64url"),
+        };
+      if (!copy) {
+        // A retry after an ambiguous write reads the same fixed destination.
+        const response = await this.vault.call(destination, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ options: { cas: 0 }, data: desired }),
+        });
+        if (!response.ok) throw new Error("Customer secret creation failed");
+        await response.body?.cancel();
+        copy = await read();
+      }
+      if (
+        !copy ||
+        copy.username !== desired.username ||
+        copy.password !== desired.password
+      )
+        throw new Error("Customer secret does not match");
+    };
+    if (typeof access === "string")
+      return copyAndVerify({
+        "X-Vault-Token": access,
+        "Content-Type": "application/json",
       });
-      if (!response.ok) throw new Error("Customer secret creation failed");
-      await response.body?.cancel();
-      copy = await read();
-    }
-    if (
-      !copy ||
-      copy.username !== desired.username ||
-      copy.password !== desired.password
-    )
-      throw new Error("Customer secret does not match");
+    return this.vault.authorized(copyAndVerify, access);
   }
   async remove(session: Session, id: string) {
     const path = this.path(session, id, true);

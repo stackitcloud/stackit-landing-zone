@@ -133,7 +133,7 @@ test("owner transfers firewall access before finalizing a legacy profile", async
   await page.route(`**/api/v1/credentials/${id}/firewall-transfer`, (r) => {
     expect(r.request().postDataJSON()).toEqual({
       instance,
-      token: "fixture-token",
+      userpass: { username: "test-user", password: "fixture-password" },
     });
     expect(r.request().headers()["x-lzc-csrf"]).toBe("a".repeat(43));
     transferred = true;
@@ -150,9 +150,8 @@ test("owner transfers firewall access before finalizing a legacy profile", async
   await page
     .getByLabel("Secrets-Manager-Instanz im Management-Projekt (EU01)")
     .fill(instance);
-  await page
-    .getByLabel("Temporäres Vault-Token mit Lese- und Schreibzugriff")
-    .fill("fixture-token");
+  await page.getByLabel("Secrets-Manager-Benutzername").fill("test-user");
+  await page.getByLabel("Secrets-Manager-Passwort").fill("fixture-password");
   await page
     .getByRole("button", { name: "Firewall-Zugang übertragen und prüfen" })
     .click();

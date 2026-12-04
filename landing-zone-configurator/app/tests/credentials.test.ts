@@ -585,68 +585,92 @@ it("disables legacy Vault reads and uploads in federation-only mode while permit
   }
 });
 
-it("copies only firewall credentials, verifies the destination and retries without overwriting", async () => {
-  const instance = randomUUID();
-  const id = randomUUID();
-  const administration = {
-    username: "fixture-admin",
-    password: "fixture & only",
-  };
-  let destination: unknown;
-  let writes = 0;
-  let sourceOwner = session.userId;
-  const request = vi.fn<typeof fetch>(async (url, init) => {
-    const path = new URL(String(url)).pathname;
-    if (path.includes("auth/userpass"))
-      return Response.json({ auth: { client_token: "source-token" } });
-    if (path.endsWith("auth/token/revoke-self"))
-      return new Response(null, { status: 204 });
-    const token = new Headers(init?.headers).get("X-Vault-Token");
-    if (path.includes(settings.instance)) {
-      expect(token).toBe("source-token");
-      return Response.json({
-        data: {
+it.each(["userpass", "token"])(
+  "copies and verifies firewall credentials with %s and retries without overwriting",
+  async (mode) => {
+    const instance = randomUUID();
+    const id = randomUUID();
+    const administration = {
+      username: "fixture-admin",
+      password: "fixture & only",
+    };
+    let destination: unknown;
+    let writes = 0;
+    const customerLogin = {
+      username: "customer-user",
+      password: "example temporary password",
+    };
+    const revoked: string[] = [];
+    let sourceOwner = session.userId;
+    const request = vi.fn<typeof fetch>(async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      if (path.endsWith("/auth/userpass/login/customer-user")) {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          password: customerLogin.password,
+        });
+        return Response.json({ auth: { client_token: "customer-token" } });
+      }
+      if (path.includes("auth/userpass"))
+        return Response.json({ auth: { client_token: "source-token" } });
+      if (path.endsWith("auth/token/revoke-self")) {
+        revoked.push(new Headers(init?.headers).get("X-Vault-Token")!);
+        return new Response(null, { status: 204 });
+      }
+      const token = new Headers(init?.headers).get("X-Vault-Token");
+      if (path.includes(settings.instance)) {
+        expect(token).toBe("source-token");
+        return Response.json({
           data: {
-            tenantId: session.tenantId,
-            userId: sourceOwner,
-            profileId: id,
-            kind: "stackit-service-account",
-            key,
-            firewallAdministration: administration,
+            data: {
+              tenantId: session.tenantId,
+              userId: sourceOwner,
+              profileId: id,
+              kind: "stackit-service-account",
+              key,
+              firewallAdministration: administration,
+            },
           },
-        },
-      });
-    }
-    expect(token).toBe("customer-token");
-    expect(path).toBe(
-      `/v1/${instance}/data/configurator/firewalls/${session.tenantId}/${id}`,
+        });
+      }
+      expect(token).toBe("customer-token");
+      expect(path).toBe(
+        `/v1/${instance}/data/configurator/firewalls/${session.tenantId}/${id}`,
+      );
+      if (init?.method === "POST") {
+        expect(JSON.parse(String(init.body))).toEqual({
+          options: { cas: 0 },
+          data: administration,
+        });
+        writes++;
+        destination = administration;
+        return new Response(null, { status: 204 });
+      }
+      return destination
+        ? Response.json({ data: { data: destination } })
+        : new Response(null, { status: 404 });
+    });
+    const store = new VaultCredentialSecrets(
+      new VaultConnection(settings, request),
     );
-    if (init?.method === "POST") {
-      expect(JSON.parse(String(init.body))).toEqual({
-        options: { cas: 0 },
-        data: administration,
-      });
-      writes++;
-      destination = administration;
-      return new Response(null, { status: 204 });
-    }
-    return destination
-      ? Response.json({ data: { data: destination } })
-      : new Response(null, { status: 404 });
-  });
-  const store = new VaultCredentialSecrets(
-    new VaultConnection(settings, request),
-  );
-  const transfer = () =>
-    store.transferFirewall(session, id, instance, "customer-token");
-  await transfer();
-  await transfer();
-  destination = { ...administration, password: "different" };
-  await expect(transfer()).rejects.toThrow();
-  sourceOwner = randomUUID();
-  await expect(transfer()).rejects.toThrow();
-  expect(writes).toBe(1);
-});
+    const transfer = () =>
+      store.transferFirewall(
+        session,
+        id,
+        instance,
+        mode === "userpass" ? customerLogin : "customer-token",
+      );
+    await transfer();
+    await transfer();
+    destination = { ...administration, password: "different" };
+    await expect(transfer()).rejects.toThrow();
+    sourceOwner = randomUUID();
+    await expect(transfer()).rejects.toThrow();
+    expect(writes).toBe(1);
+    expect(revoked.filter((token) => token === "customer-token")).toHaveLength(
+      mode === "userpass" ? 3 : 0,
+    );
+  },
+);
 
 it("generates one customer-held password and recovers a successful write after a lost response", async () => {
   const instance = randomUUID(),

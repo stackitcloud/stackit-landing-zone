@@ -40,6 +40,13 @@ export const englishMessages: Record<string, string> = {
     "The Secrets Manager could not be matched to a deployed management project for this profile. Check the instance ID and read access to Object Storage and Secrets Manager.",
   "Secrets-Manager-Instanz im Management-Projekt (EU01)":
     "Secrets Manager instance in the management project (EU01)",
+  "Anmeldung am Secrets Manager": "Secrets Manager sign-in",
+  "Benutzername und Passwort": "Username and password",
+  "Vorhandenes Vault-Token": "Existing Vault token",
+  "Secrets-Manager-Benutzername": "Secrets Manager username",
+  "Secrets-Manager-Passwort": "Secrets Manager password",
+  "Verwende einen Benutzer dieser Instanz mit Lese- und Schreibzugriff. Der Configurator verwendet das Passwort nur für diese Anmeldung.":
+    "Use a user with read and write access to this instance. The Configurator uses the password only for this sign-in.",
   "Temporäres Vault-Token mit Lese- und Schreibzugriff":
     "Temporary Vault token with read and write access",
   "Firewall-Zugang übertragen und prüfen":
