@@ -3,7 +3,7 @@ import {
   sealFirewallJobCredentials,
 } from "@lzc/contracts/firewall-job";
 import { useEffect, useRef, useState } from "react";
-import { currentLanguage } from "../i18n";
+import { t } from "../i18n";
 import type { Session } from "./Account";
 
 export function FirewallJobAccess({
@@ -24,15 +24,8 @@ export function FirewallJobAccess({
     "ready",
   );
   useEffect(() => () => request.current?.abort(), []);
-  const de = currentLanguage() === "de";
   if (status === "sent")
-    return (
-      <p role="status">
-        {de
-          ? "Zugang für diesen Lauf übermittelt."
-          : "Credentials submitted for this run."}
-      </p>
-    );
+    return <p role="status">{t("Zugang für diesen Lauf übermittelt.")}</p>;
   return (
     <form
       onSubmit={async (event) => {
@@ -88,28 +81,22 @@ export function FirewallJobAccess({
       }}
     >
       <fieldset disabled={status === "sending"}>
-        <legend>
-          {de
-            ? "Firewall-Zugang für diesen Lauf"
-            : "Firewall credentials for this run"}
-        </legend>
+        <legend>{t("Firewall-Zugang für diesen Lauf")}</legend>
         <label>
-          {de ? "OPNsense-Benutzername" : "OPNsense username"}
+          {t("OPNsense-Benutzername")}
           <input name="username" required autoComplete="off" />
         </label>
         <label>
-          {de ? "OPNsense-Passwort" : "OPNsense password"}
+          {t("OPNsense-Passwort")}
           <input name="password" type="password" required autoComplete="off" />
         </label>
-        <button type="submit">
-          {de ? "Für diesen Lauf freigeben" : "Authorize for this run"}
-        </button>
+        <button type="submit">{t("Für diesen Lauf freigeben")}</button>
       </fieldset>
       {status === "failed" && (
         <p role="alert">
-          {de
-            ? "Prüfe den Auftragsstatus und wiederhole die Freigabe, falls der Lauf noch wartet."
-            : "Check the job status and retry authorization if the run is still waiting."}
+          {t(
+            "Prüfe den Auftragsstatus und wiederhole die Freigabe, falls der Lauf noch wartet.",
+          )}
         </p>
       )}
     </form>
