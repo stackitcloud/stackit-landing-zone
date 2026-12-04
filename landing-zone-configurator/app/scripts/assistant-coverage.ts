@@ -63,11 +63,12 @@ export function buildAssistantCoverage() {
       throw new Error("Assistant field has no reviewed scenario assignment");
     return {
       ...field,
-      assistantMode: field.group === "credentials"
-        ? "requirements-only-no-values"
-        : field.commonEditor === "not-effective"
-          ? "explain-rejection-no-proposal"
-          : "analyze-question-propose-validated-diff",
+      assistantMode:
+        field.group === "credentials"
+          ? "requirements-only-no-values"
+          : field.commonEditor === "not-effective"
+            ? "explain-rejection-no-proposal"
+            : "analyze-question-propose-validated-diff",
       scenarios: inputScenarios[input],
       qualification: "not-qualified",
     };

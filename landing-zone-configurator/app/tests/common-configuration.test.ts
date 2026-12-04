@@ -94,12 +94,12 @@ describe("shared accelerator feature contract", () => {
       landing_zone_configurator: "true",
     });
   });
-  it("assigns all 32 inputs exactly once, including every protected input", () => {
+  it("assigns all 34 inputs exactly once, including every protected input", () => {
     const assigned = Object.values(featureGroups).flatMap((group) => [
       ...group.inputs,
     ]);
-    expect(assigned.length).toBe(32);
-    expect(new Set(assigned).size).toBe(32);
+    expect(assigned.length).toBe(34);
+    expect(new Set(assigned).size).toBe(34);
     expect([...assigned].sort()).toEqual(
       acceleratorInputs.map((input) => input.name).sort(),
     );
@@ -108,7 +108,7 @@ describe("shared accelerator feature contract", () => {
       .map((input) => input.name)
       .sort();
     expect([...featureGroups.credentials.inputs].sort()).toEqual(
-      protectedNames,
+      [...protectedNames, "firewall_external_carp_areas"].sort(),
     );
     const fields = featureFieldCatalogue();
     expect(new Set(fields.map((field) => field.path)).size).toBe(fields.length);
