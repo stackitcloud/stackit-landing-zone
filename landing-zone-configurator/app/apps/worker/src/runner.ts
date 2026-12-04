@@ -8,6 +8,7 @@ import {
   mkdtemp,
   open,
   readdir,
+  rename,
   readFile,
   rm,
   stat,
@@ -144,6 +145,9 @@ async function boundedFile(path: string, limit: number): Promise<Buffer> {
 export async function runWorker(
   options: WorkerOptions,
 ): Promise<"succeeded" | "failed"> {
+  let workloadTimer: ReturnType<typeof setTimeout> | undefined;
+  let workloadRefresh: Promise<void> | undefined;
+  let workloadClosed = false;
   let work: string | undefined;
   let workContainer: string | undefined;
   let pluginTemp: string | undefined;
@@ -274,7 +278,31 @@ export async function runWorker(
       digest(input.tfvars) !== input.tfvarsSha256
     )
       throw new Error("Runner input mismatch");
-    const key = object(input.key);
+    const identitySchema = z.strictObject({
+      serviceAccount: z
+        .email()
+        .max(254)
+        .regex(/@sa\.stackit\.cloud$/),
+      assertion: z
+        .string()
+        .max(16384)
+        .regex(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/),
+    });
+    const identity =
+      input.workloadIdentity === undefined
+        ? undefined
+        : identitySchema.parse(input.workloadIdentity);
+    if (
+      identity &&
+      (input.key !== undefined ||
+        mode !== "initial-plan-only" ||
+        applicationJob ||
+        broker !== "platform" ||
+        input.backend !== undefined)
+    )
+      throw new Error("Invalid workload identity input");
+    const key = identity ? undefined : object(input.key);
+    const assertions = new Set<string>();
     if (
       input.firewallInfrastructure !== undefined &&
       input.firewallInfrastructure !== true
@@ -498,9 +526,41 @@ export async function runWorker(
       await writeFile(resolve(work, "landing-zone.tfvars"), input.tfvars, {
         mode: 0o600,
       });
-    await writeFile(resolve(work, "credential.json"), JSON.stringify(key), {
-      mode: 0o600,
-    });
+    if (identity) {
+      const file = resolve(work, "workload.jwt");
+      assertions.add(identity.assertion);
+      await writeFile(file, identity.assertion, { mode: 0o600, flag: "wx" });
+      const refresh = async () => {
+        const next = identitySchema.parse(
+          await report("workload-identity", {}),
+        );
+        if (next.serviceAccount !== identity.serviceAccount)
+          throw new Error("Workload identity changed");
+        assertions.add(next.assertion);
+        await writeFile(file + ".next", next.assertion, {
+          mode: 0o600,
+          flag: "wx",
+        });
+        await rename(file + ".next", file);
+      };
+      const schedule = () => {
+        if (workloadClosed || Date.now() >= deadline) return;
+        workloadTimer = setTimeout(() => {
+          workloadRefresh = refresh()
+            .catch(async () => {
+              await rm(file, { force: true });
+            })
+            .finally(schedule);
+        }, 60000);
+        workloadTimer.unref();
+      };
+      schedule();
+    } else {
+      await writeFile(resolve(work, "credential.json"), JSON.stringify(key), {
+        mode: 0o600,
+        flag: "wx",
+      });
+    }
     if (options.local)
       await writeFile(
         resolve(work, "runner.tfrc"),
@@ -546,7 +606,15 @@ export async function runWorker(
       TF_IN_AUTOMATION: "true",
       TF_INPUT: "0",
       TF_CLI_CONFIG_FILE: resolve(work, "runner.tfrc"),
-      STACKIT_SERVICE_ACCOUNT_KEY_PATH: resolve(work, "credential.json"),
+      ...(identity
+        ? {
+            STACKIT_USE_OIDC: "true",
+            STACKIT_SERVICE_ACCOUNT_EMAIL: identity.serviceAccount,
+            STACKIT_FEDERATED_TOKEN_FILE: resolve(work, "workload.jwt"),
+          }
+        : {
+            STACKIT_SERVICE_ACCOUNT_KEY_PATH: resolve(work, "credential.json"),
+          }),
       LZC_PROVIDER_MIRROR: resolve(root, "providers"),
       ...backendEnv,
       ...(firewallAdministration
@@ -562,6 +630,7 @@ export async function runWorker(
       try {
         const values: unknown[] = [
           key,
+          ...assertions,
           options.ticket,
           env.AWS_ACCESS_KEY_ID,
           env.AWS_SECRET_ACCESS_KEY,
@@ -1009,6 +1078,9 @@ export async function runWorker(
     );
     return "failed";
   } finally {
+    workloadClosed = true;
+    clearTimeout(workloadTimer);
+    await workloadRefresh;
     if (
       options.local &&
       options.workRoot &&

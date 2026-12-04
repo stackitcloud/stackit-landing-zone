@@ -774,7 +774,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/deployments/preparations.ts",
           sha256:
-            "854e3398993f8c98140e47d1e218725e8a6fc1eec0ffdb3ce2752c862d448e41",
+            "1499a98517e840b24174f7006a0a3e32921a10a7b25c3d17733d7e87ba6b7548",
         },
         {
           path: "landing-zone-configurator/app/packages/domain/src/initial-plan.ts",
@@ -945,7 +945,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/credentials/catalogues.ts",
           sha256:
-            "a26f751b978161bfbb0609d42357c0365a4c3c5aaa623ea29d757c96a4e166ac",
+            "e3c05f90d387b95a9e9fffd88af0388cb444d786a312563ef89b92f7b7c379c8",
         },
         {
           path: "src/modules/landing-zone/variables.tf",

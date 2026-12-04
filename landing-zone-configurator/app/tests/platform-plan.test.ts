@@ -738,6 +738,66 @@ describe.skipIf(!enabled)(
       expect(test.runner.start).not.toHaveBeenCalled();
     });
 
+    it("issues renewable assertions only to a live, claimed, federated plan", async () => {
+      const test = await fixture(false, true);
+      const check = (await test.profiles.verifyForPreparation()).check;
+      const identity = {
+        issueAssertion: vi.fn(async () => "header.payload.signature"),
+      };
+      const profiles = new PostgresCredentialProfiles(
+        pool,
+        test.secrets,
+        undefined,
+        { checkOrganization: vi.fn(async () => check) },
+      );
+      const id = await profiles.createFederated(
+        test.owner,
+        "Federated",
+        "test@sa.stackit.cloud",
+      );
+      const preparations = new Preparations(pool, test.repositories, profiles);
+      const prepared = await preparations.create(test.owner, null, {
+        source: "database",
+        configurationId: test.configurationId,
+        revision: 1,
+        credentialId: id,
+      });
+      const plans = new Plans(
+        pool,
+        profiles,
+        test.secrets,
+        test.repositories,
+        test.runner,
+        "https://configurator.example",
+        test.execution,
+        undefined,
+        identity,
+      );
+      const run = await plans.start(test.owner, test.token, prepared.id);
+      const ticket = test.tickets.get(run.id)!;
+      await waitForRunnerBinding(ticket);
+      await expect(plans.workloadIdentity(ticket)).rejects.toMatchObject({
+        status: 403,
+      });
+      const input = await plans.input(ticket);
+      expect(input.mode).toBe("initial-plan-only");
+      expect(input.key).toBeUndefined();
+      expect(test.secrets.get).not.toHaveBeenCalled();
+      expect(await plans.workloadIdentity(ticket)).toEqual({
+        serviceAccount: "test@sa.stackit.cloud",
+        assertion: "header.payload.signature",
+      });
+      expect(identity.issueAssertion).toHaveBeenLastCalledWith(
+        test.owner.tenantId,
+        id,
+      );
+      await plans.stage(ticket, "validating");
+      await plans.stage(ticket, "planning");
+      await plans.result(ticket, { status: "succeeded", summary });
+      await expect(plans.workloadIdentity(ticket)).rejects.toBeDefined();
+      expect(identity.issueAssertion).toHaveBeenCalledTimes(2);
+    });
+
     it("prepares and dispatches saved initial service inputs without bypassing tenant, ticket or approval gates", async () => {
       const test = await fixture(false, true);
       const preparations = new Preparations(
@@ -767,7 +827,7 @@ describe.skipIf(!enabled)(
       expect(input.tfvarsSha256).toBe(test.manifest.tfvarsSha256);
       expect(input.mode).toBe("platform-plan");
       expect(input.plan).toBeUndefined();
-      expect(input.key.credentials.kid).toBe(test.manifest.credential.keyId);
+      expect(input.key?.credentials.kid).toBe(test.manifest.credential.keyId);
       await expect(test.plans.input(ticket)).rejects.toMatchObject({
         code: "invalid_runner_ticket",
       });

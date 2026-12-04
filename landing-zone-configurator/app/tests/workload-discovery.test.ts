@@ -118,3 +118,51 @@ it("refuses an unpublished signing key", () => {
       ),
   ).toThrow("must match");
 });
+
+it("checks effective organization access with the federated identity", async () => {
+  const org = randomUUID();
+  const workspace = randomUUID();
+  const profile = { id: randomUUID(), serviceAccount: "test@sa.stackit.cloud" };
+  const request = vi.fn<typeof fetch>();
+  const federation = new WorkloadFederation(
+    workloadDiscovery(origin, JSON.stringify({ keys: [key] })),
+    privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
+    request,
+  );
+  const token = () =>
+    Response.json({
+      access_token: "test-only",
+      token_type: "Bearer",
+      expires_in: 300,
+    });
+  request
+    .mockResolvedValueOnce(token())
+    .mockResolvedValueOnce(
+      Response.json({
+        organizationId: org,
+        name: "Test organization",
+        lifecycleState: "ACTIVE",
+      }),
+    );
+  const result = await federation.checkOrganization(workspace, profile, org);
+  expect(result).toMatchObject({ status: "passed", organizationId: org });
+  expect(JSON.stringify(result)).not.toContain("test-only");
+  expect(request.mock.calls[1]).toEqual([
+    "https://resource-manager.api.stackit.cloud/v2/organizations/" + org,
+    expect.objectContaining({
+      redirect: "error",
+      headers: { Authorization: "Bearer test-only" },
+    }),
+  ]);
+  request
+    .mockResolvedValueOnce(token())
+    .mockResolvedValueOnce(new Response(null, { status: 403 }));
+  expect(
+    (await federation.checkOrganization(workspace, profile, org)).code,
+  ).toBe("organization_access_denied");
+  request.mockResolvedValueOnce(new Response(null, { status: 401 }));
+  expect(
+    (await federation.checkOrganization(workspace, profile, org)).code,
+  ).toBe("authentication_failed");
+  expect(request).toHaveBeenCalledTimes(5);
+});

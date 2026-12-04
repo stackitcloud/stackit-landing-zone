@@ -109,6 +109,22 @@ if (
   throw new Error(
     "Execution requires authentication and plan runner configuration",
   );
+const discovery = !process.env.LZC_WORKLOAD_PUBLIC_JWKS
+  ? undefined
+  : workloadDiscovery(
+      process.env.LZC_PUBLIC_ORIGIN ?? "",
+      process.env.LZC_WORKLOAD_PUBLIC_JWKS,
+    );
+if (process.env.LZC_WORKLOAD_SIGNING_PEM && !discovery)
+  throw new Error("Workload signer requires published keys");
+const federation =
+  discovery && process.env.LZC_WORKLOAD_SIGNING_PEM
+    ? new WorkloadFederation(discovery, process.env.LZC_WORKLOAD_SIGNING_PEM)
+    : undefined;
+
+if (process.env.LZC_WORKLOAD_FEDERATION_REQUIRED === "true" && !federation)
+  throw new Error("Required workload federation is unavailable");
+
 if (process.env.LZC_AUTH_ENABLED === "true") {
   const required = (key: string) => {
     const value = process.env[key];
@@ -144,9 +160,20 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
   const credentialSecrets = new MigrationGuardedSecrets(
     pool,
     new VaultCredentialSecrets(new VaultConnection(secretConfig)),
+    federation !== undefined,
   );
-  credentials = new PostgresCredentialProfiles(pool, credentialSecrets);
-  catalogues = new PostgresCloudCatalogues(pool, credentialSecrets);
+  credentials = new PostgresCredentialProfiles(
+    pool,
+    credentialSecrets,
+    undefined,
+    federation,
+  );
+  catalogues = new PostgresCloudCatalogues(
+    pool,
+    credentialSecrets,
+    undefined,
+    federation,
+  );
   backends = artifactCrypto ? new Backends(pool, artifactCrypto) : undefined;
   if (process.env.LZC_APPLICATION_GOVERNANCE_ENABLED === "true") {
     if (
@@ -240,6 +267,7 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
         ? new PlatformExecution(artifactCrypto, backends)
         : undefined,
       (session) => new SecretsManagerTokenStore(secretConfig).get(session),
+      federation,
     );
   }
   if (process.env.LZC_RETIREMENTS_ENABLED === "true") {
@@ -397,28 +425,9 @@ const delivery =
         Math.ceil(3600 / mailConfig.ratePerHour),
       )
     : undefined;
-const discovery = !process.env.LZC_WORKLOAD_PUBLIC_JWKS
-  ? undefined
-  : workloadDiscovery(
-      process.env.LZC_PUBLIC_ORIGIN ?? "",
-      process.env.LZC_WORKLOAD_PUBLIC_JWKS,
-    );
-if (process.env.LZC_WORKLOAD_SIGNING_PEM !== undefined && !discovery)
-  throw new Error("Workload signer requires published keys");
 const app = buildApp({
-  ...(discovery
-    ? {
-        workloadDiscovery: discovery,
-        ...(process.env.LZC_WORKLOAD_SIGNING_PEM !== undefined
-          ? {
-              workloadFederation: new WorkloadFederation(
-                discovery,
-                process.env.LZC_WORKLOAD_SIGNING_PEM,
-              ),
-            }
-          : {}),
-      }
-    : {}),
+  ...(discovery ? { workloadDiscovery: discovery } : {}),
+  ...(federation ? { workloadFederation: federation } : {}),
   ...(pool &&
   artifactCrypto &&
   backends &&

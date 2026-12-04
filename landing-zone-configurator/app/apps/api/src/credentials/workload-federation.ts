@@ -1,6 +1,7 @@
 import { createPrivateKey, createPublicKey, randomUUID } from "node:crypto";
 import { SignJWT } from "jose";
 import { z } from "zod";
+import { StackitAccessCheck } from "./check.js";
 import type { workloadDiscovery } from "./workload-discovery.js";
 
 const audience = "sts.accounts.stackit.cloud";
@@ -55,6 +56,24 @@ export class WorkloadFederation {
     workspaceId: string,
     profile: { id: string; serviceAccount: string },
   ) {
+    return (await this.exchange(workspaceId, profile)) !== null;
+  }
+
+  checkOrganization(
+    workspaceId: string,
+    profile: { id: string; serviceAccount: string },
+    organizationId: string,
+  ) {
+    return new StackitAccessCheck(this.request).checkOrganization(
+      organizationId,
+      () => this.exchange(workspaceId, profile),
+    );
+  }
+
+  async exchange(
+    workspaceId: string,
+    profile: { id: string; serviceAccount: string },
+  ) {
     const assertion = await this.issueAssertion(workspaceId, profile.id);
     const response = await this.request(exchangeUrl, {
       method: "POST",
@@ -70,17 +89,17 @@ export class WorkloadFederation {
     });
     if (!response.ok) {
       await response.body?.cancel();
-      if ([400, 401, 403].includes(response.status)) return false;
+      if ([400, 401, 403].includes(response.status)) return null;
       throw new Error("Workload token service unavailable");
     }
     const token = z
       .object({
-        access_token: z.string().min(1),
+        access_token: z.string().min(1).max(32768),
         token_type: z.string().regex(/^bearer$/i),
         expires_in: z.number().int().positive(),
       })
       .safeParse(await response.json());
     if (!token.success) throw new Error("Invalid workload token response");
-    return true;
+    return token.data.access_token;
   }
 }

@@ -396,6 +396,8 @@ jobs:
         env:
           LZC_RELEASE_REVISION: ${{ steps.source.outputs.release_revision }}
           LZC_WORKLOAD_PUBLIC_JWKS: ${{ vars.LZC_WORKLOAD_PUBLIC_JWKS }}
+          LZC_WORKLOAD_FEDERATION_REQUIRED: ${{ vars.LZC_WORKLOAD_FEDERATION_REQUIRED }}
+          LZC_WORKLOAD_SIGNING_PEM: ${{ secrets.LZC_WORKLOAD_SIGNING_PEM }}
           LZC_AUTH_ENABLED: ${{ vars.LZC_AUTH_ENABLED }}
           LZC_ASSISTANT_ENABLED: ${{ vars.LZC_ASSISTANT_ENABLED }}
           LZC_STACKIT_DEVICE_ENABLED: ${{ vars.LZC_STACKIT_DEVICE_ENABLED }}

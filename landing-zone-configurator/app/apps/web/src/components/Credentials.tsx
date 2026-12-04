@@ -448,7 +448,7 @@ export function Credentials({
                             )
                         : profile.state === "federation_pending"
                           ? t(
-                              "Föderiertes Profil · für Deployments noch nicht freigeschaltet",
+                              "Für den ersten Plattform-Plan verfügbar, sobald STACKIT die Föderation bestätigt.",
                             )
                           : t(
                               "Speicherung unvollständig · bitte löschen und neu anlegen",
@@ -457,7 +457,8 @@ export function Credentials({
                     {profile.lastCheck && (
                       <CheckSummary check={profile.lastCheck} />
                     )}
-                    {profile.state === "stored" && (
+                    {(profile.state === "stored" ||
+                      profile.state === "federation_pending") && (
                       <>
                         <Field
                           id={`organization-${profile.id}`}

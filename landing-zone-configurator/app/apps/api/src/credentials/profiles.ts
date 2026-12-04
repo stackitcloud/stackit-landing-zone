@@ -10,6 +10,8 @@ import { type CredentialCheck, StackitAccessCheck } from "./check.js";
 import type { ServiceAccountKey } from "./key.js";
 import type { CredentialSecrets } from "./secrets.js";
 
+import type { WorkloadFederation } from "./workload-federation.js";
+
 export type Profile = {
   id: string;
   name: string;
@@ -58,6 +60,7 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
       StackitAccessCheck,
       "check"
     > = new StackitAccessCheck(),
+    private readonly federation?: Pick<WorkloadFederation, "checkOrganization">,
   ) {}
   async list(session: Session) {
     return withTenant(
@@ -151,7 +154,42 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
     return id;
   }
   async check(session: Session, id: string, organizationId: string) {
-    return (await this.verifyForPreparation(session, id, organizationId)).check;
+    if (!this.federation)
+      return (await this.verifyForPreparation(session, id, organizationId))
+        .check;
+    const federation = this.federation;
+    return withTenant(this.pool, session, async (c) => {
+      const profile = await this.lockProfile(c, session, id);
+      const check = await federation.checkOrganization(
+        session.tenantId,
+        profile,
+        organizationId,
+      );
+      await c.query(
+        "UPDATE lzc.credential_profiles SET last_check=$2::jsonb WHERE id=$1",
+        [id, JSON.stringify(check)],
+      );
+      return check;
+    });
+  }
+  private async lockProfile(
+    c: pg.PoolClient,
+    session: Pick<Session, "tenantId" | "userId">,
+    id: string,
+  ) {
+    const role = await c.query(
+      "SELECT (t.kind='personal' AND m.role IN ('admin','deployer')) OR (t.kind='organisation' AND 'platform-engineer'=ANY(m.product_roles)) AS allowed FROM lzc.memberships m JOIN lzc.tenants t ON t.id=m.tenant_id WHERE m.tenant_id=$1 AND m.user_id=$2",
+      [session.tenantId, session.userId],
+    );
+    if (role.rows[0]?.allowed !== true)
+      throw new CredentialError(403, "credential_role_required");
+    const row = await c.query<Profile>(
+      `SELECT ${columns} FROM lzc.credential_profiles WHERE id=$1 FOR UPDATE`,
+      [id],
+    );
+    const profile = row.rows[0];
+    if (!profile) throw new CredentialError(404, "credential_not_found");
+    return profile;
   }
   async verifyForPreparation(
     session: Pick<Session, "tenantId" | "userId">,
@@ -164,18 +202,17 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
     firewallAdministrationConfigured?: boolean;
   }> {
     return withTenant(this.pool, session, async (c) => {
-      const role = await c.query(
-        "SELECT (t.kind='personal' AND m.role IN ('admin','deployer')) OR (t.kind='organisation' AND 'platform-engineer'=ANY(m.product_roles)) AS allowed FROM lzc.memberships m JOIN lzc.tenants t ON t.id=m.tenant_id WHERE m.tenant_id=$1 AND m.user_id=$2",
-        [session.tenantId, session.userId],
-      );
-      if (role.rows[0]?.allowed !== true)
-        throw new CredentialError(403, "credential_role_required");
-      const row = await c.query<Profile>(
-        `SELECT ${columns} FROM lzc.credential_profiles WHERE id=$1 FOR UPDATE`,
-        [id],
-      );
-      const profile = row.rows[0];
-      if (!profile) throw new CredentialError(404, "credential_not_found");
+      const profile = await this.lockProfile(c, session, id);
+      if (this.federation) {
+        if (profile.keyId !== null || profile.state !== "federation_pending")
+          throw new CredentialError(409, "credential_migration_required");
+        const check = await this.federation.checkOrganization(
+          session.tenantId,
+          profile,
+          organizationId,
+        );
+        return { check, version: 1, keyId: "wif:" + profile.id };
+      }
       if (profile.state !== "stored" || profile.keyId === null)
         throw new CredentialError(409, "credential_not_stored");
       let check: CredentialCheck;

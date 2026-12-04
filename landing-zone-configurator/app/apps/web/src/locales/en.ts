@@ -8,8 +8,8 @@ export const englishMessages: Record<string, string> = {
     "Set up federation in your STACKIT project using the values shown below.",
   "STACKIT hat die Föderation für dieses Profil bestätigt.":
     "STACKIT verified federation for this profile.",
-  "Föderiertes Profil · für Deployments noch nicht freigeschaltet":
-    "Federated profile · pending deployment activation",
+  "Für den ersten Plattform-Plan verfügbar, sobald STACKIT die Föderation bestätigt.":
+    "Available for the initial platform plan once STACKIT verifies federation.",
   "Föderation für dieses Profil einrichten":
     "Set up federation for this profile",
   "Trage diese Werte beim angezeigten Service Account unter Federated identity providers ein. Für aud und sub muss der Wert genau übereinstimmen.":

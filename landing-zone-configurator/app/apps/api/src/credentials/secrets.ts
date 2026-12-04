@@ -122,6 +122,7 @@ export class MigrationGuardedSecrets implements CredentialSecrets {
   constructor(
     private readonly pool: pg.Pool,
     private readonly store: CredentialSecrets,
+    private readonly federationOnly = false,
   ) {}
 
   private async allowed<T>(
@@ -129,6 +130,8 @@ export class MigrationGuardedSecrets implements CredentialSecrets {
     existing: pg.PoolClient | undefined,
     operation: () => Promise<T>,
   ) {
+    if (this.federationOnly)
+      throw new Error("Legacy credential access disabled");
     const run = async (client: pg.PoolClient) => {
       await client.query(
         "SELECT lzc_auth.require_legacy_credential_access($1)",

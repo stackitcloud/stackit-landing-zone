@@ -12,6 +12,16 @@ FROM lzc.credential_profiles
 GROUP BY tenant_id, state
 ORDER BY tenant_id, state;
 
+-- Compare this column across the Dev and Prod inventories before revocation.
+-- Same service account with different key IDs yields different fingerprints.
+-- Deliberately omit emails, profile names, and key material from the report.
+SELECT tenant_id, id AS profile_id,
+       encode(sha256(convert_to(jsonb_build_array(service_account, key_id)::text,
+                                'UTF8')), 'hex') AS legacy_key_fingerprint
+FROM lzc.credential_profiles
+WHERE key_id IS NOT NULL
+ORDER BY legacy_key_fingerprint, tenant_id, id;
+
 SELECT tenant_id, count(*) FILTER (WHERE runner_key_ciphertext IS NOT NULL) AS stored_runner_keys,
        count(*) FILTER (WHERE ciphertext IS NOT NULL) AS hosted_platform_states,
        count(*) FILTER (WHERE backend_id IS NOT NULL) AS remote_platform_states,

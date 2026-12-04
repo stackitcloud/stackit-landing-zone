@@ -28,6 +28,7 @@ import {
   CredentialError,
   type PostgresCredentialProfiles,
 } from "../credentials/profiles.js";
+import type { WorkloadFederation } from "../credentials/workload-federation.js";
 import type { CredentialSecrets } from "../credentials/secrets.js";
 import { stateDocument, stateForSource } from "../deployments/backends.js";
 import {
@@ -83,6 +84,7 @@ export class Plans {
     private readonly origin: string,
     private readonly execution?: PlatformExecution,
     private readonly repositoryToken?: (session: Session) => Promise<string>,
+    private readonly federation?: Pick<WorkloadFederation, "issueAssertion">,
   ) {}
   get acceleratorCommit() {
     return this.runner.acceleratorCommit ?? acceleratorCommit;
@@ -834,12 +836,12 @@ export class Plans {
         "SELECT count(*)::int AS count FROM lzc.plan_runs WHERE created_at>now()-interval '1 day'",
       );
       if (recent.rows[0].count >= 20) throw invalid("plan_daily_limit");
-      if (!this.execution)
-        await this.requireEmptyInitialState(c, session, manifest);
-      const state = this.execution
-        ? await this.execution.capture(c, session, manifest)
+      const execution = this.federation ? undefined : this.execution;
+      if (!execution) await this.requireEmptyInitialState(c, session, manifest);
+      const state = execution
+        ? await execution.capture(c, session, manifest)
         : undefined;
-      if (this.execution) await this.checkCurrent(c, session, manifest);
+      if (execution) await this.checkCurrent(c, session, manifest);
       await c.query(
         "INSERT INTO lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,mode,state_key,state_version,provider_lock_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
         [
@@ -848,7 +850,7 @@ export class Plans {
           session.userId,
           preparationId,
           tokenHash(ticket),
-          this.execution ? "platform-plan" : "initial-plan-only",
+          execution ? "platform-plan" : "initial-plan-only",
           state?.key ?? null,
           state?.version ?? null,
           platformProviderLock(manifest.accelerator.commit),
@@ -1016,6 +1018,40 @@ export class Plans {
     };
     return { session, id: row.id as string };
   }
+  async workloadIdentity(ticket: string) {
+    const federation = this.federation;
+    if (!federation) throw invalid("credential_grant_unavailable", 403);
+    const { session, id } = await this.resolve(ticket);
+    return withTenant(this.pool, session, async (c) => {
+      const row = (
+        await c.query<{ id: string; service_account: string }>(
+          `
+        SELECT p.id,p.service_account FROM lzc.plan_runs r
+        JOIN lzc.plan_credential_grants g ON g.run_id=r.id AND g.preparation_id=r.preparation_id
+        JOIN lzc.credential_profiles p ON p.id=g.credential_profile_id AND p.owner_user_id=g.owner_user_id AND p.tenant_id=g.tenant_id
+        WHERE r.id=$1 AND r.ticket_hash=$2 AND r.input_claimed
+          AND g.tenant_id=r.tenant_id AND g.owner_user_id=r.owner_user_id
+          AND lzc_auth.require_legacy_credential_access(r.tenant_id)
+          AND r.mode='initial-plan-only' AND r.operation='plan' AND g.operation='plan'
+          AND r.status IN ('initializing','validating','planning') AND r.expires_at>now()
+          AND g.revoked_at IS NULL AND g.consumed_at IS NOT NULL AND g.expires_at>now()
+          AND p.state='federation_pending' AND p.key_id IS NULL
+          AND g.credential_key_id=('wif:' || p.id::text) AND g.credential_version=1
+          AND lzc.deployment_role()
+        FOR SHARE OF r,g,p`,
+          [id, tokenHash(ticket)],
+        )
+      ).rows[0];
+      if (!row) throw invalid("credential_grant_unavailable", 403);
+      await c.query("SELECT lzc_auth.assert_retirement_platform_release($1)", [
+        id,
+      ]);
+      return {
+        serviceAccount: row.service_account,
+        assertion: await federation.issueAssertion(session.tenantId, row.id),
+      };
+    });
+  }
   async input(ticket: string) {
     const { session, id } = await this.resolve(ticket);
     const run = await withTenant(this.pool, session, async (c) => {
@@ -1054,6 +1090,36 @@ export class Plans {
     if (this.execution) await this.verifySource(session, manifest);
     else await this.verifyDatabaseSource(session, manifest);
     await this.verify(session, manifest);
+    if (this.federation) {
+      if (
+        run.mode !== "initial-plan-only" ||
+        run.operation !== "plan" ||
+        initialPlanRequiresFirewallAdministration(manifest.configuration)
+      )
+        throw invalid("credential_migration_required");
+      await withTenant(this.pool, session, (c) =>
+        this.requireEmptyInitialState(c, session, manifest),
+      );
+      const tfvars = preparationTfvars(manifest);
+      if (sha256(tfvars) !== manifest.tfvarsSha256)
+        throw invalid("input_invalid");
+      return {
+        id,
+        mode: run.mode,
+        acceleratorCommit: manifest.accelerator.commit,
+        lockHash: platformProviderLock(manifest.accelerator.commit),
+        tfvars,
+        tfvarsSha256: manifest.tfvarsSha256,
+        key: undefined,
+        backend: undefined,
+        plan: undefined,
+        firewallAdministration: undefined,
+        workloadIdentity: await this.workloadIdentity(ticket),
+        ...(initialPlanRequiresFirewallImage(manifest.configuration)
+          ? { firewallInfrastructure: true }
+          : {}),
+      };
+    }
     const secret = await this.secrets.get(session, manifest.credential.id);
     if (
       secret.version !== manifest.credential.secretVersion ||
