@@ -1,5 +1,7 @@
 # So authentifiziert sich der Configurator bei STACKIT
 
+[English](workload-federation.md) | [Deutsch](workload-federation.de.md)
+
 Das Zugangsprofil eines Workspaces legt fest, mit welchem Service Account OpenTofu in deiner STACKIT-Organisation arbeitet. Wie der Configurator Zugriff erhält, hängt vom Anmeldeverfahren und der jeweiligen Installation ab.
 
 | | Profil mit Schlüsseldatei | Föderiertes Profil |
@@ -13,6 +15,22 @@ Das Zugangsprofil eines Workspaces legt fest, mit welchem Service Account OpenTo
 Du legst für deinen Service Account fest, welchem Configurator-Aussteller er für welchen Workspace und welches Profil vertraut. Bei einem autorisierten Lauf erhält der Runner einen kurzlebigen signierten Nachweis. STACKIT prüft ihn gegen die Vertrauensbeziehung und stellt ein Zugriffstoken für den Service Account aus. Beschränke seine Berechtigungen auf die Projekte und Aktionen, die der Configurator verwalten soll. Wer den vertrauenswürdigen Aussteller kontrolliert, könnte die delegierten Rechte ausüben.
 
 ![Bootstrap-Projekt des Kunden, SaaS-Aussteller und Runner bei einem föderierten Lauf](architecture/workload-federation.de.svg)
+
+## Wo die Daten bei einem föderierten Plattformlauf liegen
+
+| Komponente | Daten und Speicherdauer | Schutz und Zugriff |
+| --- | --- | --- |
+| Bootstrap-Projekt des Kunden | Service Account, IAM-Rollen und Vertrauensregel bleiben bestehen, bis du sie änderst. Die Regel enthält Aussteller, Audience und das Subject des Profils im Workspace. | Die Kunden-IAM regelt, wer Vertrauen oder Rollen ändern darf. Für die Registrierung eines föderierten Profils genügt die Adresse des Service Accounts. Du lädst keinen privaten Kundenschlüssel hoch. |
+| Weboberfläche und öffentliche Endpunkte des Ausstellers | Die Oberfläche zeigt Profildaten und die Werte zum Einrichten der Vertrauensregel. Über Discovery und JWKS veröffentlicht der Aussteller seine Metadaten und die öffentlichen Signaturprüfschlüssel. | Mit diesen öffentlichen Werten lassen sich Signaturen prüfen. Die API signiert Nachweise auf dem Server. |
+| PostgreSQL-Datenbank des Configurators | Profilnamen, Service-Account-Adressen, Workspace- und Profil-IDs, gespeicherte Konfigurationen, Konfigurationsstände der Vorbereitung, Laufstatus, Zeitstempel, Planzusammenfassungen und Prüfsummen liegen als reguläre Datenbankfelder vor. Aus Workspace- und Profil-ID bildet die API das Subject der Vertrauensregel. | Die API prüft Workspace-Berechtigungen. PostgreSQL beschränkt den Zugriff auf Zeilenebene. Eine Datenbankrolle mit Leserecht auf die betreffenden Zeilen kann diese Felder lesen. Passwörter, private Schlüssel und Tokens gehören deshalb nicht in Konfigurationseingaben. |
+| PostgreSQL-Datenbank des Configurators, Ausführungsdaten | Der gespeicherte Binärplan, die gespeicherte OpenTofu-Ausgabe, der State im föderierten HTTP-Backend und eine gegebenenfalls angenommene Wiederherstellungskopie liegen verschlüsselt vor. | Die API verwendet AES-256-GCM mit einem frischen Zufallswert und bindet jeden Schreibvorgang kryptografisch an seinen Kontext. Zum Entschlüsseln braucht man zusätzlich zu den Datenbankfeldern den Artefaktschlüssel. Die API kann die Daten für berechtigte Vorgänge entschlüsseln. |
+| Deployment-Pipeline und API-App in Cloud Foundry | Der SaaS-Dienst hat einen eigenen Signaturschlüssel und einen separaten Schlüssel für die Verschlüsselung der Ausführungsdaten. Das Deployment übernimmt beide aus geschützten GitHub-Environment-Secrets in die Laufzeitumgebung der API-App. Während des Deployments entstehen auch temporäre Variablendateien mit beschränkten Dateirechten. | Wer die Laufzeit-Secrets der API lesen oder ihren Code ändern kann, gehört zum Kreis der privilegierten Betreiber. Mit dem Signaturschlüssel lassen sich delegierte Kundenrechte nutzen. Wer Artefaktschlüssel und verschlüsselte Daten besitzt, kann die Daten entschlüsseln. |
+| Isolierter OpenTofu-Runner | Während eines Jobs liest der Provider einen signierten Nachweis aus einer privaten Datei und tauscht ihn gegen ein STACKIT-Zugriffstoken. Der Nachweis gilt zwei Minuten und kann während des Jobs erneuert werden. Der Runner verarbeitet auch Konfigurationseingaben und Plandateien lokal. | Der Runner-Prozess kann die Arbeitsdateien lesen. Die Dateirechte schützen den Zugriff, die Dateiinhalte sind dabei nicht durch die Anwendung verschlüsselt. Nach Abschluss räumt der Runner das Arbeitsverzeichnis auf. Scheitert auch die Übertragung der Wiederherstellungskopie, bleibt die lokale State-Datei zur Wiederherstellung im Dateisystem des Runners. |
+| STACKIT-Tokendienst und Configurator-API | STACKIT prüft den Nachweis und stellt ein zeitlich begrenztes Zugriffstoken aus. Auch die API tauscht für Vertrauens- und Berechtigungsprüfungen Nachweise ein und verwendet das erhaltene Token im Arbeitsspeicher. | Das Zugangsprofil benötigt kein dauerhaft gespeichertes STACKIT-Zugriffstoken. Entfernst du die Vertrauensregel, sind weitere Token-Austausche gesperrt. |
+
+**Secrets Manager und Object Storage.** Bei einem neuen föderierten Profil wird keine Kunden-Schlüsseldatei im Secrets Manager abgelegt. Für den föderierten Plattformlauf nimmt der Configurator den State über sein HTTP-Backend entgegen und speichert ihn in PostgreSQL. Ein früher verwendetes S3-Backend, alte Secrets und bereits angelegte Sicherungen müssen bei der Migration separat berücksichtigt werden.
+
+**Was Projektzugriff bedeutet.** Wer das Ressourceninventar des STACKIT-Projekts einsehen darf, erhält dadurch allein keinen Zugriff auf die Datenbank oder die Laufzeitumgebung der API. Prüfe getrennt, wer Datenbankzeilen lesen, Cloud-Foundry-Laufzeit-Secrets einsehen, API-Code deployen oder die Release-Umgebung administrieren darf. Eine Datenträgerverschlüsselung schützt das Speichermedium. Berechtigte Datenbankleser können reguläre Felder weiterhin lesen. Der Configurator verschlüsselt Ausführungsdaten auf Anwendungsebene. Profil- und Konfigurationsdaten bleiben für privilegierte Datenbankleser lesbar. Die Signatur- und Entschlüsselungsschlüssel liegen in der Verantwortung des SaaS-Betreibers.
 
 ## Verfügbarkeit und bestehende Profile
 
