@@ -34,8 +34,8 @@ export function platformProviderLock(revision: string) {
     : "a52433c424472d6e618caa3a94579bbcd19b60b759d053cf0d5caf9ac6872888";
 }
 export const platformFirewallImage = {
-  url: "https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.1-amd64-21-05-2026.qcow2",
-  sha256: "5d0fb1cb4375eb258859cafc688f1e5e6f830f54f8d86b9e8bb815611bae1068",
+  url: "https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.10p2-amd64-20261204.qcow2",
+  sha256: "f6578edce5d25748b0163b49c406e5edd05f8c1e24ba9af65fe27a93319e803f",
 } as const;
 export const platformRunnerSourceSchema = z.strictObject({
   schemaVersion: z.literal(1),
