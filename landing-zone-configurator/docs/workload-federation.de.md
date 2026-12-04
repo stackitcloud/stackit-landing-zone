@@ -10,6 +10,8 @@ Das Zugangsprofil eines Workspaces legt fest, mit welchem Service Account OpenTo
 | Was der SaaS-Dienst benötigt | Zugriff auf den hinterlegten privaten Schlüssel, um Aufträge zu authentifizieren | Die Kennungen von Workspace und Profil sowie die Adresse des Service Accounts. Der SaaS-Dienst verwendet seinen eigenen Signaturschlüssel. |
 | Wie du den Zugang entziehst | Widerrufe den hochgeladenen Schlüssel bei STACKIT. Prüfe vorher, wer diesen Schlüssel ebenfalls verwendet. | Entferne die Vertrauensbeziehung bei STACKIT, um die Ausgabe neuer Tokens zu verhindern. Bereits ausgegebene Zugriffstokens können bis zu ihrem Ablauf gültig bleiben. |
 
+Platform Engineers desselben Workspaces können mit dessen föderiertem Profil Änderungen an einer gespeicherten Konfiguration gegen den bestehenden State planen. Sie sehen die Vorbereitungen und den Verlauf der Läufe. Jeder neue Auftrag erhält eine eigene Autorisierung und hält fest, wer ihn gestartet hat. Die Rolle Application Owner allein gewährt keinen Zugriff auf Plattform-Deployments.
+
 ## So erhält ein föderierter Lauf Zugriff
 
 Du legst für deinen Service Account fest, welchem Configurator-Aussteller er für welchen Workspace und welches Profil vertraut. Bei einem autorisierten Lauf erhält der Runner einen kurzlebigen signierten Nachweis. STACKIT prüft ihn gegen die Vertrauensbeziehung und stellt ein Zugriffstoken für den Service Account aus. Beschränke seine Berechtigungen auf die Projekte und Aktionen, die du über den Configurator verwaltest. Wer den vertrauenswürdigen Aussteller kontrolliert, könnte die delegierten Rechte ausüben.

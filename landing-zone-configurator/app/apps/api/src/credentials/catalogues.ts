@@ -609,14 +609,14 @@ export class PostgresCloudCatalogues {
   }
   async load(session: Session, input: CatalogueRequest) {
     const parsed = catalogueRequest.parse(input);
-    // Explicit owner/tenant filters in addition to RLS: never borrow a colleague's access.
+    // Only keyless federation is shared across platform engineers.
     const profile = await withTenant(
       this.pool,
       session,
       async (c) =>
         (
           await c.query<{ key_id: string; service_account: string }>(
-            "SELECT key_id, service_account FROM lzc.credential_profiles WHERE id=$1 AND tenant_id=$2 AND owner_user_id=$3 AND (state='stored' OR ($4 AND state='federation_pending'))",
+            "SELECT key_id, service_account FROM lzc.credential_profiles WHERE id=$1 AND tenant_id=$2 AND ((owner_user_id=$3 AND state='stored') OR ($4 AND key_id IS NULL AND state='federation_pending'))",
             [
               parsed.profileId,
               session.tenantId,
@@ -653,7 +653,7 @@ export class PostgresCloudCatalogues {
             service_account: string;
             organization_id: string | null;
           }>(
-            "SELECT p.id,p.key_id,p.service_account,coalesce(t.organization_id,CASE WHEN p.last_check->>'status'='passed' THEN (p.last_check->>'organizationId')::uuid END) AS organization_id FROM lzc.credential_profiles p JOIN lzc.tenants t ON t.id=p.tenant_id WHERE p.tenant_id=$1 AND p.owner_user_id=$2 AND (p.state='stored' OR ($3 AND p.state='federation_pending')) ORDER BY p.created_at DESC,p.id LIMIT 1",
+            "SELECT p.id,p.key_id,p.service_account,coalesce(t.organization_id,CASE WHEN p.last_check->>'status'='passed' THEN (p.last_check->>'organizationId')::uuid END) AS organization_id FROM lzc.credential_profiles p JOIN lzc.tenants t ON t.id=p.tenant_id WHERE p.tenant_id=$1 AND ((p.owner_user_id=$2 AND p.state='stored') OR ($3 AND p.key_id IS NULL AND p.state='federation_pending')) ORDER BY p.created_at DESC,p.id LIMIT 1",
             [session.tenantId, session.userId, Boolean(this.federation)],
           )
         ).rows[0],
