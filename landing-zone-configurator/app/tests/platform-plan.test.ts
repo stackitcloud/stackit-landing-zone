@@ -1,3 +1,7 @@
+import {
+  createFirewallJobChallenge,
+  sealFirewallJobCredentials,
+} from "@lzc/contracts/firewall-job";
 import { spawnSync } from "node:child_process";
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
@@ -40,6 +44,7 @@ import {
 import { PostgresOrganisations } from "../apps/api/src/organisation/service.js";
 import { ArtifactCrypto } from "../apps/api/src/plans/crypto.js";
 import {
+  manifestBinding,
   PlatformExecution,
   sha256,
   stableStateKey,
@@ -976,6 +981,147 @@ describe.skipIf(!enabled)(
         code: "firewall_destination_unverified",
       });
       expect(customerFirewall).toHaveBeenCalledTimes(1);
+    });
+
+    it("restricts firewall handoffs to one live owner, manifest and runner", async () => {
+      const test = await fixture(false, true);
+      test.runner.supportsAccelerator.mockImplementation(
+        (commit) => commit === platformUpgradeAcceleratorCommit,
+      );
+      const check = (await test.profiles.verifyForPreparation()).check;
+      const identity = {
+        issueAssertion: vi.fn(async () => "header.payload.signature"),
+      };
+      const profiles = new PostgresCredentialProfiles(
+        pool,
+        test.secrets,
+        undefined,
+        { checkOrganization: vi.fn(async () => check) },
+      );
+      const id = await profiles.createFederated(
+        test.owner,
+        "Federated",
+        "test@sa.stackit.cloud",
+      );
+      const preparations = new Preparations(pool, test.repositories, profiles);
+      const prepared = await preparations.create(test.owner, null, {
+        source: "database",
+        configurationId: test.configurationId,
+        revision: 1,
+        credentialId: id,
+      });
+      const plans = new Plans(
+        pool,
+        profiles,
+        test.secrets,
+        test.repositories,
+        test.runner,
+        "https://configurator.example",
+        test.execution,
+        undefined,
+        identity,
+      );
+      const run = await plans.start(test.owner, test.token, prepared.id);
+      const ticket = test.tickets.get(run.id)!;
+      await waitForRunnerBinding(ticket);
+      await expect(plans.workloadIdentity(ticket)).rejects.toMatchObject({
+        status: 403,
+      });
+      const input = await plans.input(ticket);
+
+      // Exercise the broker independently of the hosted provisioning gate.
+      const firewall = await fixture(false, true, true);
+      const manifest = (
+        await admin!.query(
+          "SELECT manifest FROM lzc.deployment_preparations WHERE id=$1",
+          [prepared.id],
+        )
+      ).rows[0].manifest;
+      manifest.configuration = firewall.manifest.configuration;
+      await admin!.query(
+        "UPDATE lzc.deployment_preparations SET manifest=$2 WHERE id=$1",
+        [prepared.id, manifest],
+      );
+      await admin!.query(
+        "UPDATE lzc.credential_profiles SET firewall_secret_instance=$2 WHERE id=$1",
+        [id, randomUUID()],
+      );
+      await expect(
+        plans.runnerFirewallHandoff(ticket, { kind: "publish", value: {} }),
+      ).rejects.toMatchObject({ code: "firewall_job_unavailable" });
+      const runId = randomUUID();
+      const workerTicket = randomBytes(32).toString("base64url");
+      await admin!.query(
+        "UPDATE lzc.plan_runs SET status='failed' WHERE id=$1",
+        [run.id],
+      );
+      await admin!.query(
+        "INSERT INTO lzc.runner_cleanup_receipts(app_id,runner_id,kind) SELECT runner_app_id,id,'plan' FROM lzc.plan_runs WHERE id=$1",
+        [run.id],
+      );
+      await admin!.query(
+        `INSERT INTO lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,mode,state_key,state_version,provider_lock_sha256,input_claimed,status)
+        SELECT $2,tenant_id,owner_user_id,preparation_id,$3,mode,state_key,state_version,provider_lock_sha256,false,'starting' FROM lzc.plan_runs WHERE id=$1`,
+        [run.id, runId, tokenHash(workerTicket)],
+      );
+      await admin!.query(
+        `INSERT INTO lzc.plan_credential_grants(run_id,tenant_id,owner_user_id,preparation_id,organization_id,credential_profile_id,credential_version,credential_key_id,binding_sha256,operation,expires_at,consumed_at)
+        SELECT $2,tenant_id,owner_user_id,preparation_id,organization_id,credential_profile_id,credential_version,credential_key_id,$3,operation,expires_at,NULL FROM lzc.plan_credential_grants WHERE run_id=$1`,
+        [run.id, runId, manifestBinding(manifest)],
+      );
+      await admin!.query(
+        "UPDATE lzc.plan_runs SET status='initializing',input_claimed=true WHERE id=$1",
+        [runId],
+      );
+      await admin!.query(
+        "UPDATE lzc.plan_credential_grants SET consumed_at=now() WHERE run_id=$1",
+        [runId],
+      );
+      const binding = {
+        workspace: test.owner.tenantId,
+        profile: id,
+        run: runId,
+        operation: "plan" as const,
+        digest: input.tfvarsSha256,
+      };
+      const job = await createFirewallJobChallenge(
+        binding,
+        Date.now() + 60_000,
+      );
+      const publish = () =>
+        plans.runnerFirewallHandoff(workerTicket, {
+          kind: "publish",
+          value: job.challenge,
+        });
+      await publish();
+      await expect(publish()).rejects.toMatchObject({
+        code: "firewall_job_unavailable",
+      });
+      await expect(
+        plans.ownerFirewallHandoff(firewall.owner, runId, { kind: "inspect" }),
+      ).rejects.toMatchObject({ code: "firewall_job_unavailable" });
+      const credentials = { username: "root", password: randomUUID() };
+      const sealed = await sealFirewallJobCredentials(
+        job.challenge,
+        binding,
+        credentials,
+      );
+      const submit = () =>
+        plans.ownerFirewallHandoff(test.owner, runId, {
+          kind: "submit",
+          value: sealed,
+        });
+      await submit();
+      await expect(submit()).rejects.toMatchObject({
+        code: "firewall_job_unavailable",
+      });
+      const reply = await plans.runnerFirewallHandoff(workerTicket, {
+        kind: "claim",
+      });
+      expect(await job.open(String(reply.sealed))).toEqual(credentials);
+      await expect(
+        plans.runnerFirewallHandoff(workerTicket, { kind: "claim" }),
+      ).rejects.toMatchObject({ code: "firewall_job_unavailable" });
     });
 
     it("issues renewable assertions only to a live, claimed, federated plan", async () => {

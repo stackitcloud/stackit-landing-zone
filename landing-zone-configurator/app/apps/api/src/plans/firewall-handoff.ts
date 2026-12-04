@@ -14,6 +14,8 @@ import type { Session } from "../auth/store.js";
 import { CredentialError } from "../credentials/profiles.js";
 import { withTenant } from "../storage/database.js";
 
+import { manifestBinding } from "./execution.js";
+
 const unavailable = () => new CredentialError(409, "firewall_job_unavailable");
 const envelopeSchema = z
   .string()
@@ -38,7 +40,7 @@ export async function firewallHandoff(
       await client.query(
         `
       SELECT r.operation,r.artifact_sha256,r.expires_at,r.firewall_challenge,r.firewall_envelope,
-        p.manifest,g.credential_profile_id,least(r.expires_at,g.expires_at) AS deadline
+        p.manifest,g.binding_sha256,g.credential_profile_id,least(r.expires_at,g.expires_at) AS deadline
       FROM lzc.plan_runs r
       JOIN lzc.deployment_preparations p ON p.tenant_id=r.tenant_id AND p.id=r.preparation_id
       JOIN lzc.plan_credential_grants g ON g.run_id=r.id AND g.preparation_id=p.id
@@ -65,6 +67,7 @@ export async function firewallHandoff(
     ).rows[0];
     if (
       !row ||
+      row.binding_sha256 !== manifestBinding(row.manifest) ||
       row.manifest.accelerator.commit !== platformUpgradeAcceleratorCommit ||
       !initialPlanRequiresFirewallImage(
         readConfigurationRecord(row.manifest.configuration),
