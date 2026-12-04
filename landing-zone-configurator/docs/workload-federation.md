@@ -1,5 +1,7 @@
 # How the Configurator authenticates to STACKIT
 
+[English](workload-federation.md) | [Deutsch](workload-federation.de.md)
+
 A workspace credential profile identifies the service account that OpenTofu uses in your STACKIT organization. How the Configurator gets access depends on the authentication method and deployment.
 
 | | Key-based profile | Federated profile |
@@ -13,6 +15,22 @@ A workspace credential profile identifies the service account that OpenTofu uses
 You configure your service account to trust the Configurator issuer for a specific workspace and profile. During an authorized run the runner receives a short-lived signed assertion. STACKIT verifies that assertion against the configured trust relationship and issues a token for the service account. Scope its permissions to the projects and operations you want the Configurator to manage. An operator who controls the trusted issuer could exercise those delegated permissions.
 
 ![Customer bootstrap project, SaaS issuer and runner during a federated run](architecture/workload-federation.svg)
+
+## Where data is stored during a federated platform run
+
+| Component | Data and lifetime | Protection and access |
+| --- | --- | --- |
+| Customer bootstrap project | The service account, its IAM roles and its trust rule persist until you change them. The rule identifies the Configurator issuer, audience and workspace-specific profile subject. | Customer IAM controls who can change the rule or roles. Registering a federated profile requires only the service-account address. No customer private key is uploaded. |
+| Web UI and public issuer endpoints | The UI displays profile information and the values needed to register trust. The discovery and JWKS endpoints publish the issuer metadata and public signature verification keys. | These public values allow signature verification. The API signs assertions on the server. |
+| Configurator PostgreSQL database | Profile names, service-account addresses, workspace and profile IDs, saved configuration documents, preparation snapshots, run status, timestamps, plan summaries and checksums are stored as ordinary database fields. The API derives the trust subject from the workspace and profile IDs. | The API enforces workspace permissions and uses database row-level security. A database role that can read the underlying rows can read these fields. Keep passwords, private keys and tokens out of configuration inputs. |
+| Configurator PostgreSQL database, execution artifacts | The saved binary plan, persisted OpenTofu output, federated HTTP-backend state and any accepted recovery copy are stored as ciphertext. | The API uses AES-256-GCM with a fresh nonce and authenticated context for each write. Reading these columns alone does not reveal the payload. The API can decrypt it for authorized operations. |
+| Deployment pipeline and Cloud Foundry API app | The SaaS has its own issuer signing key and a separate artifact-encryption key. The deployment supplies them from protected GitHub environment secrets to the API app’s runtime environment. Deployment also uses temporary, permission-restricted variable files. | A principal who can inspect the API app’s runtime secrets or change its code is inside the trust boundary. Access to the signing key enables the exercise of delegated customer permissions. Access to the artifact key and stored ciphertext enables decryption. |
+| Isolated OpenTofu runner | During a job the provider reads a short-lived signed assertion from a private file and exchanges it for a STACKIT access token. The assertion is valid for two minutes and can be renewed during the job. The runner also processes configuration inputs and plan files locally. | The working files are readable by the runner account. File permissions do not encrypt their contents. The runner cleans its working directory on completion. If a failed state upload cannot be recovered, it retains the emergency state file in the runner filesystem for recovery. |
+| STACKIT token service and Configurator API | STACKIT validates the assertion and issues a token with an expiry. The API also exchanges assertions for trust and access checks and uses the returned token in memory. | The Configurator does not use a stored STACKIT access token as the profile credential. Removing trust prevents further exchanges. |
+
+**Secrets Manager and Object Storage.** Registering a new federated profile does not create a customer key file in Secrets Manager. For a federated platform run, the Configurator receives state through its HTTP backend and stores it in PostgreSQL. Migration must account separately for any previous S3 backend, legacy secrets and existing backups.
+
+**What project access means.** The ability to view the STACKIT project inventory alone does not grant database or API runtime access. Check separately who can read database rows, inspect Cloud Foundry runtime secrets, deploy API code or administer the release environment. Storage-volume encryption protects the underlying medium. It does not conceal readable fields from an authorized database reader. The Configurator currently provides application-level encryption for execution artifacts. Profile and configuration metadata remain readable to a privileged database reader, and the SaaS operator controls the signing and decryption keys.
 
 ## Availability and existing profiles
 
