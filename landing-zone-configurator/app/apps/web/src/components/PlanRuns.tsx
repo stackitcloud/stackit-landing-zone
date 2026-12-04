@@ -11,12 +11,14 @@ import { currentLanguage, t } from "../i18n";
 import type { DeploymentStep } from "../navigation";
 import { readPlanOutput } from "../plan-output";
 import type { Session } from "./Account";
+import { FirewallJobAccess } from "./FirewallJobAccess";
 import { OutputConsole } from "./OutputConsole";
 import { PlatformApplicationImpact } from "./PlatformApplicationImpact";
 
 type Run = {
   id: string;
   preparationId: string;
+  awaitingFirewall?: boolean;
   status: string;
   summary: PlanSummary | null;
   errorCode: string | null;
@@ -183,6 +185,7 @@ type Preparation = {
   name: string;
   credentialId: string | null;
   manifest: {
+    tfvarsSha256?: string;
     organization: { id: string; name: string };
     source?: {
       configurationId?: string;
@@ -671,8 +674,8 @@ function PlanReview({
   }, [deadline]);
   const destructive = Boolean(
     run.summary?.destructive ||
-      (run.summary?.resources.delete ?? 0) > 0 ||
-      (run.summary?.resources.replace ?? 0) > 0,
+    (run.summary?.resources.delete ?? 0) > 0 ||
+    (run.summary?.resources.replace ?? 0) > 0,
   );
   const allowed =
     run.applyAllowed === true &&
@@ -682,9 +685,9 @@ function PlanReview({
     !blocked &&
     Boolean(
       organization &&
-        preparation?.credentialId &&
-        run.summary &&
-        /^[a-fA-F0-9]{64}$/.test(run.artifactSha256 ?? ""),
+      preparation?.credentialId &&
+      run.summary &&
+      /^[a-fA-F0-9]{64}$/.test(run.artifactSha256 ?? ""),
     );
   return (
     <section aria-label={t("Plan prüfen und freigeben")}>
@@ -1187,6 +1190,41 @@ export function PlanRuns({
                   currentLanguage() === "de" ? "de-DE" : "en-GB",
                 )}
               </p>
+              {run.awaitingFirewall &&
+                run.status === "initializing" &&
+                !readOnly &&
+                (() => {
+                  const preparation = preparations.find(
+                    (item) => item.id === run.preparationId,
+                  );
+                  const digest =
+                    run.operation === "apply"
+                      ? run.artifactSha256
+                      : preparation?.manifest.tfvarsSha256;
+                  if (
+                    !preparation?.credentialId ||
+                    !run.operation ||
+                    !digest ||
+                    !session.tenant
+                  )
+                    return null;
+                  return (
+                    <FirewallJobAccess
+                      key={[
+                        session.tenant.id,
+                        session.user.id,
+                        run.id,
+                        digest,
+                        preparation.credentialId,
+                      ].join(":")}
+                      session={session}
+                      run={run.id}
+                      operation={run.operation}
+                      digest={digest}
+                      profile={preparation.credentialId}
+                    />
+                  );
+                })()}
               {run.operation === "apply" && (
                 <p
                   className={
@@ -1477,7 +1515,8 @@ export function PlanRuns({
     <section className="plan-runs" aria-label={t("Bereitstellungsstatus")}>
       <div className="deployment-progress">
         <span>
-          {t("Plan:")} {(() => {
+          {t("Plan:")}{" "}
+          {(() => {
             const run = scopedRuns.find((item) => item.operation !== "apply");
             return t(
               run
@@ -1491,7 +1530,8 @@ export function PlanRuns({
           })()}
         </span>
         <span>
-          {t("Apply:")} {(() => {
+          {t("Apply:")}{" "}
+          {(() => {
             const run = scopedRuns.find((item) => item.operation === "apply");
             return t(
               run
