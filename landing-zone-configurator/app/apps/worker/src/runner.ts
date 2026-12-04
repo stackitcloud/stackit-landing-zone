@@ -29,6 +29,7 @@ import {
   platformFirewallImage,
   platformProviderLock,
   platformRunnerSourceSchema,
+  platformUpgradeAcceleratorCommit,
   type S3RunnerBackend,
   s3BackendConfiguration,
   s3RunnerBackendSchema,
@@ -294,7 +295,10 @@ export async function runWorker(
         : identitySchema.parse(input.workloadIdentity);
     if (
       identity &&
-      (input.key !== undefined ||
+      (expectedCommit !== platformUpgradeAcceleratorCommit ||
+        input.firewallInfrastructure !== undefined ||
+        input.firewallAdministration !== undefined ||
+        input.key !== undefined ||
         mode !== "initial-plan-only" ||
         applicationJob ||
         broker !== "platform" ||
@@ -493,6 +497,27 @@ export async function runWorker(
         input.firewallInfrastructure === true ||
         path !== resolve(packageSource, "firewall-image.qcow2"),
     });
+    if (identity) {
+      // Scope the module arguments to this verified job's private source copy.
+      const modules = [
+        "management",
+        "landing_zone",
+        "landing_zone_eu01",
+        "landing_zone_eu02",
+      ];
+      await writeFile(
+        resolve(work, "lzc_federation_override.tf.json"),
+        JSON.stringify({
+          module: Object.fromEntries(
+            modules.map((name) => [
+              name,
+              { provision_static_credentials: false },
+            ]),
+          ),
+        }),
+        { flag: "wx", mode: 0o600 },
+      );
+    }
     await startupPhase("source materialized");
     async function configureS3(backend: S3RunnerBackend) {
       await rm(resolve(work as string, "backend.tf"), { force: true });

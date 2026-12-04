@@ -1092,6 +1092,8 @@ export class Plans {
     await this.verify(session, manifest);
     if (this.federation) {
       if (
+        manifest.accelerator.commit !== platformUpgradeAcceleratorCommit ||
+        initialPlanRequiresFirewallImage(manifest.configuration) ||
         run.mode !== "initial-plan-only" ||
         run.operation !== "plan" ||
         initialPlanRequiresFirewallAdministration(manifest.configuration)
@@ -1114,10 +1116,8 @@ export class Plans {
         backend: undefined,
         plan: undefined,
         firewallAdministration: undefined,
+        firewallInfrastructure: undefined,
         workloadIdentity: await this.workloadIdentity(ticket),
-        ...(initialPlanRequiresFirewallImage(manifest.configuration)
-          ? { firewallInfrastructure: true }
-          : {}),
       };
     }
     const secret = await this.secrets.get(session, manifest.credential.id);

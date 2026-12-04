@@ -1,7 +1,21 @@
-# Workload Identity Federation · Nachweis auf Dev
+# So authentifiziert sich der Configurator bei STACKIT
 
-Am 3. Dezember 2026 hat ein isolierter Dev-Service-Account einen signierten Nachweis des Configurator-Dev-Ausstellers gegen ein STACKIT-Zugriffstoken getauscht. Ein lesender OpenTofu-Plan konnte damit über den STACKIT-Provider sein eigenes Projekt abrufen. STACKIT lehnte Nachweise für einen anderen Workspace und ein anderes Zugangsprofil ab. Nach dem Widerruf konnte der alte RSA-Schlüssel kein neues Token mehr anfordern. Derselbe föderierte Plan lief weiterhin erfolgreich. Die temporäre Projekt-Leseberechtigung wurde anschließend entfernt. Der Test verwendete einen Signaturschlüssel außerhalb der gehosteten Anwendung.
+Das Zugangsprofil eines Workspaces legt fest, mit welchem Service Account OpenTofu in deiner STACKIT-Organisation arbeitet. Wie der Configurator Zugriff erhält, hängt vom Anmeldeverfahren und der jeweiligen Installation ab.
 
-![Zielarchitektur mit Speicherorten und Datenfluss beim föderierten Zugang](architecture/workload-federation.de.svg)
+| | Profil mit Schlüsseldatei | Föderiertes Profil |
+| --- | --- | --- |
+| Was du bereitstellst | Eine JSON-Datei des Service Accounts mit privatem RSA-Schlüssel | Die E-Mail-Adresse des Service Accounts und eine Vertrauensbeziehung in deinem Bootstrap-Projekt |
+| Was der SaaS-Dienst benötigt | Zugriff auf den hinterlegten privaten Schlüssel, um Aufträge zu authentifizieren | Die Kennungen von Workspace und Profil sowie die Adresse des Service Accounts. Der SaaS-Dienst verwendet seinen eigenen Signaturschlüssel. |
+| Wie du den Zugang entziehst | Widerrufe den hochgeladenen Schlüssel bei STACKIT. Prüfe vorher, wer diesen Schlüssel ebenfalls verwendet. | Entferne die Vertrauensbeziehung bei STACKIT, um die Ausgabe neuer Tokens zu verhindern. Bereits ausgegebene Zugriffstokens können bis zu ihrem Ablauf gültig bleiben. |
 
-Die Grafik zeigt den vorgesehenen Ablauf im SaaS-Betrieb. Für die Produktionsmigration, gehostete Plan- und Apply-Läufe, zeitgesteuerte Aufträge und bestehende Zugangsdaten in State und Sicherungen stehen die Nachweise noch aus. Mit Föderation entfällt die Hinterlegung eines Kunden-RSA-Schlüssels. Wer den SaaS-Aussteller kontrolliert, kann weiterhin die vom Kunden delegierten Rechte nutzen.
+## So erhält ein föderierter Lauf Zugriff
+
+Du legst für deinen Service Account fest, welchem Configurator-Aussteller er für welchen Workspace und welches Profil vertraut. Bei einem autorisierten Lauf erhält der Runner einen kurzlebigen signierten Nachweis. STACKIT prüft ihn gegen die Vertrauensbeziehung und stellt ein Zugriffstoken für den Service Account aus. Beschränke seine Berechtigungen auf die Projekte und Aktionen, die der Configurator verwalten soll. Wer den vertrauenswürdigen Aussteller kontrolliert, könnte die delegierten Rechte ausüben.
+
+![Bootstrap-Projekt des Kunden, SaaS-Aussteller und Runner bei einem föderierten Lauf](architecture/workload-federation.de.svg)
+
+## Verfügbarkeit und bestehende Profile
+
+Die Föderation wird in Dev erprobt. Ein isolierter lesender OpenTofu-Plan konnte sich nach dem Widerruf seines alten Schlüssels erfolgreich authentifizieren. Für gehostete Applies, Application-Bestellungen und zeitgesteuerte Aktionen steht der Ende-zu-Ende-Test aus. Prüfe bei einer bestehenden Installation das Anmeldeverfahren deines Profils.
+
+Beim Einrichten der Vertrauensbeziehung bleiben bereits ausgestellte Schlüssel gültig. Zur Migration gehören auch separat vom Deployment erzeugte Zugangsdaten, einschließlich möglicher Kopien im OpenTofu-State und in Sicherungen.

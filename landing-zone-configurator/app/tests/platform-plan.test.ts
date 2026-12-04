@@ -740,6 +740,9 @@ describe.skipIf(!enabled)(
 
     it("issues renewable assertions only to a live, claimed, federated plan", async () => {
       const test = await fixture(false, true);
+      test.runner.supportsAccelerator.mockImplementation(
+        (commit) => commit === platformUpgradeAcceleratorCommit,
+      );
       const check = (await test.profiles.verifyForPreparation()).check;
       const identity = {
         issueAssertion: vi.fn(async () => "header.payload.signature"),
@@ -781,6 +784,7 @@ describe.skipIf(!enabled)(
       });
       const input = await plans.input(ticket);
       expect(input.mode).toBe("initial-plan-only");
+      expect(input.acceleratorCommit).toBe(platformUpgradeAcceleratorCommit);
       expect(input.key).toBeUndefined();
       expect(test.secrets.get).not.toHaveBeenCalled();
       expect(await plans.workloadIdentity(ticket)).toEqual({
