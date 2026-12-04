@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import type pg from "pg";
 import { z } from "zod";
 import type { Session } from "../auth/store.js";
@@ -125,6 +126,18 @@ export class VaultCredentialSecrets implements CredentialSecrets {
         .parse(await response.json());
       return record.data.data.firewallAdministration;
     });
+    await this.customerFirewall(session, id, instance, token, firewall);
+  }
+
+  async customerFirewall(
+    session: Session,
+    id: string,
+    instance: string,
+    token: string,
+    firewall?: FirewallAdministration,
+  ) {
+    if (instance === this.vault.config.instance)
+      throw new Error("Customer destination required");
     const destination = `${z.uuid().parse(instance)}/data/configurator/firewalls/${session.tenantId}/${id}`;
     const headers = {
       "X-Vault-Token": token,
@@ -139,12 +152,17 @@ export class VaultCredentialSecrets implements CredentialSecrets {
       );
     };
     let copy = await read();
+    const desired = firewall ??
+      copy ?? {
+        username: "root",
+        password: randomBytes(32).toString("base64url"),
+      };
     if (!copy) {
       // A retry after an ambiguous write reads the same fixed destination.
       const response = await this.vault.call(destination, {
         method: "POST",
         headers,
-        body: JSON.stringify({ options: { cas: 0 }, data: firewall }),
+        body: JSON.stringify({ options: { cas: 0 }, data: desired }),
       });
       if (!response.ok) throw new Error("Customer secret creation failed");
       await response.body?.cancel();
@@ -152,8 +170,8 @@ export class VaultCredentialSecrets implements CredentialSecrets {
     }
     if (
       !copy ||
-      copy.username !== firewall.username ||
-      copy.password !== firewall.password
+      copy.username !== desired.username ||
+      copy.password !== desired.password
     )
       throw new Error("Customer secret does not match");
   }

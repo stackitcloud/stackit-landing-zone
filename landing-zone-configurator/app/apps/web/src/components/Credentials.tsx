@@ -471,8 +471,9 @@ export function Credentials({
                             </code>
                           </p>
                         )}
-                        {profile.state === "stored" &&
-                          profile.firewallAdministrationConfigured &&
+                        {((profile.state === "stored" &&
+                          profile.firewallAdministrationConfigured) ||
+                          profile.state === "federation_pending") &&
                           !profile.firewallSecretInstance && (
                             <form
                               onSubmit={(event) => {
@@ -483,11 +484,16 @@ export function Credentials({
                                   data.get("instance"),
                                 ).trim();
                                 const token = String(data.get("token"));
+                                const applyId = String(
+                                  data.get("applyId") ?? "",
+                                ).trim();
+                                const setup =
+                                  profile.state === "federation_pending";
                                 form.reset();
                                 void perform(async () => {
                                   await checked(
                                     await fetch(
-                                      `/api/v1/credentials/${profile.id}/firewall-transfer`,
+                                      `/api/v1/credentials/${profile.id}/${setup ? "firewall-setup" : "firewall-transfer"}`,
                                       {
                                         method: "POST",
                                         credentials: "same-origin",
@@ -500,6 +506,7 @@ export function Credentials({
                                         body: JSON.stringify({
                                           instance,
                                           token,
+                                          ...(setup ? { applyId } : {}),
                                         }),
                                       },
                                     ),
@@ -508,6 +515,16 @@ export function Credentials({
                                 });
                               }}
                             >
+                              {profile.state === "federation_pending" && (
+                                <label>
+                                  {t("Plattform-Apply des Management-Projekts")}
+                                  <input
+                                    name="applyId"
+                                    required
+                                    disabled={busy}
+                                  />
+                                </label>
+                              )}
                               <label>
                                 {t(
                                   "Secrets-Manager-Instanz im Management-Projekt (EU01)",
@@ -535,7 +552,11 @@ export function Credentials({
                                 className="button secondary"
                                 disabled={busy}
                               >
-                                {t("Firewall-Zugang übertragen und prüfen")}
+                                {t(
+                                  profile.state === "stored"
+                                    ? "Firewall-Zugang übertragen und prüfen"
+                                    : "Firewall-Passwort im Kundenprojekt erzeugen",
+                                )}
                               </button>
                             </form>
                           )}

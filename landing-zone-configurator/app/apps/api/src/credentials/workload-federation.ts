@@ -70,6 +70,35 @@ export class WorkloadFederation {
     );
   }
 
+  async verifyFirewallInstance(
+    workspaceId: string,
+    profile: { id: string; serviceAccount: string },
+    project: string,
+    instance: string,
+  ) {
+    const token = await this.exchange(workspaceId, profile);
+    if (!token) return false;
+    const response = await this.request(
+      `https://secrets-manager.api.stackit.cloud/v1/projects/${z.uuid().parse(project)}/instances`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+      },
+    );
+    if (!response.ok) {
+      await response.body?.cancel();
+      return false;
+    }
+    const inventory = z
+      .object({ instances: z.array(z.object({ id: z.uuid() })) })
+      .safeParse(await response.json());
+    return (
+      inventory.success &&
+      inventory.data.instances.some((v) => v.id === instance)
+    );
+  }
+
   async verifyFirewallDestination(
     workspaceId: string,
     profile: { id: string; serviceAccount: string },
