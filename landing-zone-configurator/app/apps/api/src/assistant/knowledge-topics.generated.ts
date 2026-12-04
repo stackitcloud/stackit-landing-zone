@@ -1676,7 +1676,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/modules/connectivity/5-firewall.tf",
           sha256:
-            "c9b646fa06428568343f9667ce51622a3b0f96ede91880b38eae22a05ef7a34b",
+            "f86ee60c1b4e61e161eea44c128c064dd2ae1a4970bbb2bad150f58edbf19909",
         },
         {
           path: "src/modules/connectivity/3-external-network.tf",
@@ -2426,7 +2426,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/modules/connectivity/5-firewall.tf",
           sha256:
-            "c9b646fa06428568343f9667ce51622a3b0f96ede91880b38eae22a05ef7a34b",
+            "f86ee60c1b4e61e161eea44c128c064dd2ae1a4970bbb2bad150f58edbf19909",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",

@@ -158,6 +158,7 @@ class InitializationTests(unittest.TestCase):
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,
                 )
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.minimum_version = ssl.TLSVersion.TLSv1_2
             context.load_cert_chain(f"{work}/primary.crt", f"{work}/primary.key")
             self.appliance.server.socket = context.wrap_socket(self.appliance.server.socket, server_side=True)
             endpoint = self.appliance.endpoint.replace("http:", "https:")
