@@ -10,7 +10,11 @@ import type { ArtifactCrypto } from "../plans/crypto.js";
 import { withTenant } from "../storage/database.js";
 import { type CredentialCheck, StackitAccessCheck } from "./check.js";
 import type { ServiceAccountKey } from "./key.js";
-import type { CredentialSecrets, VaultCredentialSecrets } from "./secrets.js";
+import type {
+  CustomerVaultAccess,
+  CredentialSecrets,
+  VaultCredentialSecrets,
+} from "./secrets.js";
 
 import type { WorkloadFederation } from "./workload-federation.js";
 
@@ -41,14 +45,14 @@ export interface CredentialProfiles {
     session: Session,
     id: string,
     instance: string,
-    token: string,
+    access: CustomerVaultAccess,
     applyId: string,
   ): Promise<void>;
   transferFirewall?(
     session: Session,
     id: string,
     instance: string,
-    token: string,
+    access: CustomerVaultAccess,
   ): Promise<void>;
   migrateFederated?(
     session: Session,
@@ -148,7 +152,7 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
     session: Session,
     id: string,
     instance: string,
-    token: string,
+    access: CustomerVaultAccess,
     applyId: string,
   ) {
     const store = this.transferStore;
@@ -227,7 +231,7 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
         ))
       )
         throw new CredentialError(409, "firewall_destination_unverified");
-      await store.customerFirewall!(session, id, instance, token);
+      await store.customerFirewall!(session, id, instance, access);
       await c.query(
         "UPDATE lzc.credential_profiles SET firewall_secret_instance=$2 WHERE id=$1",
         [id, instance],
@@ -239,7 +243,7 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
     session: Session,
     id: string,
     instance: string,
-    token: string,
+    access: CustomerVaultAccess,
   ) {
     const store = this.transferStore;
     const federation = this.federation;
@@ -267,7 +271,7 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
         ))
       )
         throw new CredentialError(409, "firewall_destination_unverified");
-      await store.transferFirewall(session, id, instance, token);
+      await store.transferFirewall(session, id, instance, access);
       await c.query(
         "UPDATE lzc.credential_profiles SET firewall_secret_instance=$2 WHERE id=$1",
         [id, instance],

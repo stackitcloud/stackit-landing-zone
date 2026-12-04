@@ -10,6 +10,26 @@ import { parseServiceAccountKey } from "./key.js";
 import { CredentialError, type CredentialProfiles } from "./profiles.js";
 import type { WorkloadFederation } from "./workload-federation.js";
 
+const customerVaultToken = z
+  .string()
+  .min(1)
+  .max(4096)
+  .regex(/^[!-~]+$/);
+const customerVaultUserpass = z.strictObject({
+  username: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+  password: z.string().min(1).max(4096),
+});
+const destination = z.strictObject({ instance: z.uuid() });
+const setup = destination.extend({ applyId: z.uuid() });
+const transferBody = z.union([
+  destination.extend({ token: customerVaultToken }),
+  destination.extend({ userpass: customerVaultUserpass }),
+]);
+const setupBody = z.union([
+  setup.extend({ token: customerVaultToken }),
+  setup.extend({ userpass: customerVaultUserpass }),
+]);
+
 export function registerCredentials(
   app: FastifyInstance,
   auth: AuthServices,
@@ -78,19 +98,11 @@ export function registerCredentials(
           if (!session)
             return reply.code(401).send({ error: "authentication_required" });
           const { id } = z.object({ id: z.uuid() }).parse(request.params);
-          const { instance, token } = z
-            .strictObject({
-              instance: z.uuid(),
-              token: z
-                .string()
-                .min(1)
-                .max(4096)
-                .regex(/^[!-~]+$/),
-            })
-            .parse(request.body);
+          const body = transferBody.parse(request.body);
+          const access = "token" in body ? body.token : body.userpass;
           if (!profiles.transferFirewall)
             throw new CredentialError(503, "federation_unavailable");
-          await profiles.transferFirewall(session, id, instance, token);
+          await profiles.transferFirewall(session, id, body.instance, access);
           return reply.code(204).send();
         },
       );
@@ -105,20 +117,17 @@ export function registerCredentials(
           if (!session)
             return reply.code(401).send({ error: "authentication_required" });
           const { id } = z.strictObject({ id: z.uuid() }).parse(request.params);
-          const { instance, token, applyId } = z
-            .strictObject({
-              instance: z.uuid(),
-              token: z
-                .string()
-                .min(1)
-                .max(4096)
-                .regex(/^[!-~]+$/),
-              applyId: z.uuid(),
-            })
-            .parse(request.body);
+          const body = setupBody.parse(request.body);
+          const access = "token" in body ? body.token : body.userpass;
           if (!profiles.setupFirewall)
             throw new CredentialError(503, "federation_unavailable");
-          await profiles.setupFirewall(session, id, instance, token, applyId);
+          await profiles.setupFirewall(
+            session,
+            id,
+            body.instance,
+            access,
+            body.applyId,
+          );
           return reply.code(204).send();
         },
       );

@@ -66,6 +66,9 @@ export function Credentials({
   const [firewallAdministration, setFirewallAdministration] = useState(false);
   const [firewallUsername, setFirewallUsername] = useState("");
   const [firewallPassword, setFirewallPassword] = useState("");
+  const [tokenProfiles, setTokenProfiles] = useState<Record<string, boolean>>(
+    {},
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [feedbackProfile, setFeedbackProfile] = useState<string>();
@@ -483,7 +486,18 @@ export function Credentials({
                                 const instance = String(
                                   data.get("instance"),
                                 ).trim();
-                                const token = String(data.get("token"));
+                                const access = tokenProfiles[profile.id]
+                                  ? { token: String(data.get("token")) }
+                                  : {
+                                      userpass: {
+                                        username: String(
+                                          data.get("smUsername"),
+                                        ).trim(),
+                                        password: String(
+                                          data.get("smPassword"),
+                                        ),
+                                      },
+                                    };
                                 const applyId = String(
                                   data.get("applyId") ?? "",
                                 ).trim();
@@ -505,7 +519,7 @@ export function Credentials({
                                         },
                                         body: JSON.stringify({
                                           instance,
-                                          token,
+                                          ...access,
                                           ...(setup ? { applyId } : {}),
                                         }),
                                       },
@@ -536,17 +550,71 @@ export function Credentials({
                                 />
                               </label>
                               <label>
-                                {t(
-                                  "Temporäres Vault-Token mit Lese- und Schreibzugriff",
-                                )}
-                                <input
-                                  name="token"
-                                  required
-                                  type="password"
-                                  autoComplete="off"
+                                {t("Anmeldung am Secrets Manager")}
+                                <select
+                                  value={
+                                    tokenProfiles[profile.id]
+                                      ? "token"
+                                      : "userpass"
+                                  }
                                   disabled={busy}
-                                />
+                                  onChange={(event) =>
+                                    setTokenProfiles({
+                                      ...tokenProfiles,
+                                      [profile.id]:
+                                        event.target.value === "token",
+                                    })
+                                  }
+                                >
+                                  <option value="userpass">
+                                    {t("Benutzername und Passwort")}
+                                  </option>
+                                  <option value="token">
+                                    {t("Vorhandenes Vault-Token")}
+                                  </option>
+                                </select>
                               </label>
+                              {tokenProfiles[profile.id] ? (
+                                <label>
+                                  {t(
+                                    "Temporäres Vault-Token mit Lese- und Schreibzugriff",
+                                  )}
+                                  <input
+                                    name="token"
+                                    required
+                                    type="password"
+                                    autoComplete="off"
+                                    disabled={busy}
+                                  />
+                                </label>
+                              ) : (
+                                <>
+                                  <label>
+                                    {t("Secrets-Manager-Benutzername")}
+                                    <input
+                                      name="smUsername"
+                                      required
+                                      autoComplete="off"
+                                      disabled={busy}
+                                    />
+                                  </label>
+                                  <label>
+                                    {t("Secrets-Manager-Passwort")}
+                                    <input
+                                      type="password"
+                                      name="smPassword"
+                                      required
+                                      autoComplete="off"
+                                      disabled={busy}
+                                    />
+                                  </label>
+                                  <p>
+                                    {t(
+                                      "Verwende einen Benutzer dieser Instanz mit Lese- und Schreibzugriff. Der Configurator verwendet das Passwort nur für diese Anmeldung.",
+                                    )}
+                                  </p>
+                                </>
+                              )}
                               <button
                                 type="submit"
                                 className="button secondary"
