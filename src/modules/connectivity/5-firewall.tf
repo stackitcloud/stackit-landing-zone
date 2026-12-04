@@ -191,10 +191,11 @@ resource "terraform_data" "firewall_ha_backup" {
   ]
 
   provisioner "local-exec" {
-    command     = "bash '${path.module}/scripts/configure-ha.sh' 'https://${local.network_area_firewall[each.key].wan_backup_ip}' backup"
+    command     = "bash '${path.module}/scripts/configure-ha.sh' \"$OPNSENSE_ENDPOINT\" backup"
     interpreter = ["/usr/bin/env", "bash", "-c"]
 
     environment = {
+      OPNSENSE_ENDPOINT = "https://${local.network_area_firewall[each.key].wan_backup_ip}"
       OPNSENSE_PASSWORD = var.firewall_admin_password
       OPNSENSE_USERNAME = var.firewall_admin_username
       LAN_VIP_CIDR      = "${local.firewall_lan_vips[each.key]}/${split("/", each.value.lan_network_range)[1]}"
@@ -215,10 +216,11 @@ resource "terraform_data" "firewall_ha_primary" {
   ]
 
   provisioner "local-exec" {
-    command     = "bash '${path.module}/scripts/configure-ha.sh' '${coalesce(var.firewall_admin_endpoint, "https://${local.network_area_firewall[each.key].wan_ip}")}' primary"
+    command     = "bash '${path.module}/scripts/configure-ha.sh' \"$OPNSENSE_ENDPOINT\" primary"
     interpreter = ["/usr/bin/env", "bash", "-c"]
 
     environment = {
+      OPNSENSE_ENDPOINT = coalesce(var.firewall_admin_endpoint, "https://${local.network_area_firewall[each.key].wan_ip}")
       OPNSENSE_PASSWORD = var.firewall_admin_password
       OPNSENSE_USERNAME = var.firewall_admin_username
       LAN_VIP_CIDR      = "${local.firewall_lan_vips[each.key]}/${split("/", each.value.lan_network_range)[1]}"

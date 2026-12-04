@@ -19,10 +19,11 @@ resource "terraform_data" "ha_sync" {
   ]
 
   provisioner "local-exec" {
-    command     = "bash '${path.module}/scripts/sync-ha-peer.sh' '${var.endpoint}'"
+    command     = "bash '${path.module}/scripts/sync-ha-peer.sh' \"$OPNSENSE_ENDPOINT\""
     interpreter = ["/usr/bin/env", "bash", "-c"]
 
     environment = {
+      OPNSENSE_ENDPOINT = var.endpoint
       OPNSENSE_USERNAME = var.admin_username
       OPNSENSE_PASSWORD = var.admin_password
     }
