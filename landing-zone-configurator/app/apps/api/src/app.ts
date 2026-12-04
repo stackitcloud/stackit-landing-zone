@@ -268,7 +268,12 @@ export function buildApp(
           : undefined,
       );
     if (options.applications)
-      registerApplications(app, options.auth, options.applications);
+      registerApplications(
+        app,
+        options.auth,
+        options.applications,
+        Boolean(options.backends),
+      );
     if (options.invitations)
       registerInvitations(app, options.auth, options.invitations);
     if (options.organisations)
