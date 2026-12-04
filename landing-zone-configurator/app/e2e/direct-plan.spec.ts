@@ -1,4 +1,5 @@
 import { platformUpgradeAcceleratorCommit } from "@lzc/contracts";
+import { createFirewallJobChallenge } from "@lzc/contracts/firewall-job";
 import { createEditorConfiguration, editCommonInput } from "@lzc/domain";
 import { expect, type Page, test } from "./fixtures";
 
@@ -13,6 +14,7 @@ async function setup(
   page: Page,
   options: {
     credentials?: boolean;
+    firewall?: boolean;
     failedApply?: boolean;
     locked?: boolean;
   } = {},
@@ -47,6 +49,7 @@ async function setup(
     credentialId,
     createdAt: new Date().toISOString(),
     manifest: {
+      tfvarsSha256: "a".repeat(64),
       source: { kind: "database", configurationId: configId, revision },
       organization: { id: orgId, name: "Test organization" },
       accelerator: { commit: platformUpgradeAcceleratorCommit },
@@ -161,10 +164,11 @@ async function setup(
       mutations.push({ path: "plan", body });
       runs = [
         {
-          id: crypto.randomUUID(),
+          id: options.firewall ? runId : crypto.randomUUID(),
           preparationId: prepId,
           operation: "plan",
-          status: "failed",
+          status: options.firewall ? "initializing" : "failed",
+          awaitingFirewall: options.firewall,
           createdAt: new Date().toISOString(),
           errorCode: "plan_failed",
         },
@@ -447,4 +451,43 @@ test("Apply retry keeps a locked State blocked without technical confirmation in
   ).toBeHidden();
   expect(reconciled).toBe(false);
   expect(state.mutations).toEqual([]);
+});
+
+test("encrypts the owner's firewall credentials for the selected runner before submission", async ({
+  page,
+}) => {
+  await setup(page, { firewall: true });
+  await page.route("**/api/v1/plans/*/output*", (route) =>
+    route.fulfill({ json: { text: "", truncated: false, kind: "live" } }),
+  );
+  const binding = {
+    workspace: tenantId,
+    profile: credentialId,
+    run: runId,
+    operation: "plan" as const,
+    digest: "a".repeat(64),
+  };
+  const job = await createFirewallJobChallenge(binding, Date.now() + 120_000);
+  const credentials = { username: "fixture", password: crypto.randomUUID() };
+  let received = false;
+  await page.route("**/api/v1/plans/*/firewall-handoff", async (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: { challenge: job.challenge, submitted: false },
+      });
+    const request = route.request();
+    expect(request.postData()).not.toContain(credentials.password);
+    expect(await job.open(request.postDataJSON().sealed)).toEqual(credentials);
+    received = true;
+    return route.fulfill({ json: {} });
+  });
+  await openSavedPlan(page);
+  await confirmAndStart(page);
+  await page.getByLabel("OPNsense-Benutzername").fill(credentials.username);
+  await page.getByLabel("OPNsense-Passwort").fill(credentials.password);
+  await page.getByRole("button", { name: "Für diesen Lauf freigeben" }).click();
+  await expect(
+    page.getByText("Zugang für diesen Lauf übermittelt."),
+  ).toBeVisible();
+  expect(received).toBe(true);
 });

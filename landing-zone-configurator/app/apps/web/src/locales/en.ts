@@ -1,4 +1,9 @@
 export const englishMessages: Record<string, string> = {
+  "Prüfe den Auftragsstatus und wiederhole die Freigabe, falls der Lauf noch wartet.":
+    "Check the job status and retry authorization if the run is still waiting.",
+  "Für diesen Lauf freigeben": "Authorize for this run",
+  "Firewall-Zugang für diesen Lauf": "Firewall credentials for this run",
+  "Zugang für diesen Lauf übermittelt.": "Credentials submitted for this run.",
   "Plattform-Apply des Management-Projekts":
     "Platform apply for the management project",
   "Firewall-Passwort im Kundenprojekt erzeugen":

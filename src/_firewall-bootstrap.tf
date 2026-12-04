@@ -52,11 +52,13 @@ resource "terraform_data" "firewall_api_bootstrap" {
   ]
 
   provisioner "local-exec" {
-    command     = "'${path.module}/modules/firewall-config/scripts/bootstrap-api-key.sh' '${local.firewall_endpoint}' '${var.firewall_admin_username}'"
+    command     = "'${path.module}/modules/firewall-config/scripts/bootstrap-api-key.sh' \"$OPNSENSE_ENDPOINT\" \"$OPNSENSE_USERNAME\""
     interpreter = ["/usr/bin/env", "bash", "-c"]
 
     environment = {
       OPNSENSE_PASSWORD = var.firewall_admin_password
+      OPNSENSE_ENDPOINT = local.firewall_endpoint
+      OPNSENSE_USERNAME = var.firewall_admin_username
       OUTPUT_FILE       = "${path.root}/.firewall-api-credentials.json"
     }
   }

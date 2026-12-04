@@ -1,3 +1,4 @@
+import rateLimit from "@fastify/rate-limit";
 import { platformApplySchema } from "@lzc/contracts";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -27,6 +28,8 @@ export type PlanRoutesServices = Pick<
       | "outputs"
       | "output"
       | "waitForOutput"
+      | "runnerFirewallHandoff"
+      | "ownerFirewallHandoff"
       | "recordOutput"
       | "migration"
       | "recovery"
@@ -100,6 +103,53 @@ export function registerPlans(
             .code(403)
             .send({ error: "invalid_request_origin_or_csrf" });
       });
+      if (plans.ownerFirewallHandoff) {
+        await user.register(rateLimit, {
+          global: false,
+          hook: "preHandler",
+          keyGenerator: async (request) =>
+            (await authenticatedSession(request, auth))?.userId ?? request.ip,
+          errorResponseBuilder: () =>
+            new CredentialError(429, "firewall_handoff_rate_limited"),
+        });
+        user.get(
+          "/api/v1/plans/:id/firewall-handoff",
+          { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
+          async (request, reply) => {
+            const session = await authenticatedSession(request, auth);
+            if (!session) return reply.code(401).send();
+            const { id } = z
+              .strictObject({ id: z.uuid() })
+              .parse(request.params);
+            reply.header("Cache-Control", "private, no-store");
+            return plans.ownerFirewallHandoff!(session, id, {
+              kind: "inspect",
+            });
+          },
+        );
+        user.post(
+          "/api/v1/plans/:id/firewall-handoff",
+          {
+            bodyLimit: 17000,
+            config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
+          },
+          async (request, reply) => {
+            const session = await authenticatedSession(request, auth);
+            if (!session) return reply.code(401).send();
+            const { id } = z
+              .strictObject({ id: z.uuid() })
+              .parse(request.params);
+            const { sealed } = z
+              .strictObject({ sealed: z.string().max(16384) })
+              .parse(request.body);
+            reply.header("Cache-Control", "no-store");
+            return plans.ownerFirewallHandoff!(session, id, {
+              kind: "submit",
+              value: sealed,
+            });
+          },
+        );
+      }
       user.get("/api/v1/plans", async (request, reply) => {
         const session = await authenticatedSession(request, auth);
         if (!session) return reply.code(401).send();
@@ -277,6 +327,23 @@ export function registerPlans(
         throw new CredentialError(401, "invalid_runner_ticket");
       return authorization.slice(7);
     };
+    if (plans.runnerFirewallHandoff) {
+      routes.post("/api/runner/firewall-challenge", async (request, reply) => {
+        reply.header("Cache-Control", "no-store");
+        return plans.runnerFirewallHandoff!(
+          ticket(request.headers.authorization),
+          { kind: "publish", value: request.body },
+        );
+      });
+      routes.post("/api/runner/firewall-claim", async (request, reply) => {
+        z.strictObject({}).parse(request.body);
+        reply.header("Cache-Control", "no-store");
+        return plans.runnerFirewallHandoff!(
+          ticket(request.headers.authorization),
+          { kind: "claim" },
+        );
+      });
+    }
     routes.post("/api/runner/input", async (request) =>
       plans.input(ticket(request.headers.authorization)),
     );

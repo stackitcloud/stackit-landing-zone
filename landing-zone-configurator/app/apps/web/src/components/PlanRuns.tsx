@@ -11,12 +11,14 @@ import { currentLanguage, t } from "../i18n";
 import type { DeploymentStep } from "../navigation";
 import { readPlanOutput } from "../plan-output";
 import type { Session } from "./Account";
+import { FirewallJobAccess } from "./FirewallJobAccess";
 import { OutputConsole } from "./OutputConsole";
 import { PlatformApplicationImpact } from "./PlatformApplicationImpact";
 
 type Run = {
   id: string;
   preparationId: string;
+  awaitingFirewall?: boolean;
   status: string;
   summary: PlanSummary | null;
   errorCode: string | null;
@@ -183,6 +185,7 @@ type Preparation = {
   name: string;
   credentialId: string | null;
   manifest: {
+    tfvarsSha256?: string;
     organization: { id: string; name: string };
     source?: {
       configurationId?: string;
@@ -1187,6 +1190,41 @@ export function PlanRuns({
                   currentLanguage() === "de" ? "de-DE" : "en-GB",
                 )}
               </p>
+              {run.awaitingFirewall &&
+                run.status === "initializing" &&
+                !readOnly &&
+                (() => {
+                  const preparation = preparations.find(
+                    (item) => item.id === run.preparationId,
+                  );
+                  const digest =
+                    run.operation === "apply"
+                      ? run.artifactSha256
+                      : preparation?.manifest.tfvarsSha256;
+                  if (
+                    !preparation?.credentialId ||
+                    !run.operation ||
+                    !digest ||
+                    !session.tenant
+                  )
+                    return null;
+                  return (
+                    <FirewallJobAccess
+                      key={[
+                        session.tenant.id,
+                        session.user.id,
+                        run.id,
+                        digest,
+                        preparation.credentialId,
+                      ].join(":")}
+                      session={session}
+                      run={run.id}
+                      operation={run.operation}
+                      digest={digest}
+                      profile={preparation.credentialId}
+                    />
+                  );
+                })()}
               {run.operation === "apply" && (
                 <p
                   className={

@@ -54,6 +54,7 @@ import {
   type PlatformExecution,
   sha256,
 } from "./execution.js";
+import { firewallHandoff } from "./firewall-handoff.js";
 
 const live = executionLive;
 
@@ -102,7 +103,7 @@ export class Plans {
       async (client) =>
         (
           await client.query(
-            'SELECT r.id,r.preparation_id AS "preparationId",r.status,r.summary,r.error_code AS "errorCode",r.created_at AS "createdAt",r.finished_at AS "finishedAt",r.operation,r.plan_id AS "planId",r.artifact_sha256 AS "artifactSha256",a.expires_at AS "expiresAt",b.descriptor AS "stateBackend",(s.lock_run_id IS NOT NULL OR s.pending_backend_id IS NOT NULL OR s.migration_run_id IS NOT NULL OR r.status=\'recovery_required\') AS "retryCheckpointRequired",lzc_auth.platform_run_retired(r.id) AS "retirementBlocked" FROM lzc.plan_runs r LEFT JOIN lzc.plan_artifacts a ON a.run_id=r.id LEFT JOIN lzc.platform_states s ON s.state_key=r.state_key LEFT JOIN lzc.state_backends b ON b.id=s.backend_id ORDER BY r.created_at DESC LIMIT 100',
+            'SELECT r.id,(r.owner_user_id=lzc.current_user_id() AND r.firewall_challenge IS NOT NULL AND r.firewall_envelope IS NULL AND (r.firewall_challenge->>\'expiresAt\')::bigint > extract(epoch FROM now())*1000) AS "awaitingFirewall",r.preparation_id AS "preparationId",r.status,r.summary,r.error_code AS "errorCode",r.created_at AS "createdAt",r.finished_at AS "finishedAt",r.operation,r.plan_id AS "planId",r.artifact_sha256 AS "artifactSha256",a.expires_at AS "expiresAt",b.descriptor AS "stateBackend",(s.lock_run_id IS NOT NULL OR s.pending_backend_id IS NOT NULL OR s.migration_run_id IS NOT NULL OR r.status=\'recovery_required\') AS "retryCheckpointRequired",lzc_auth.platform_run_retired(r.id) AS "retirementBlocked" FROM lzc.plan_runs r LEFT JOIN lzc.plan_artifacts a ON a.run_id=r.id LEFT JOIN lzc.platform_states s ON s.state_key=r.state_key LEFT JOIN lzc.state_backends b ON b.id=s.backend_id ORDER BY r.created_at DESC LIMIT 100',
           )
         ).rows,
     );
@@ -1019,6 +1020,22 @@ export class Plans {
       expiresAt: new Date(),
     };
     return { session, id: row.id as string };
+  }
+  async runnerFirewallHandoff(
+    ticket: string,
+    action: { kind: "publish"; value: unknown } | { kind: "claim" },
+  ) {
+    if (!this.federation) throw invalid("firewall_job_unavailable", 409);
+    const { session, id } = await this.resolve(ticket);
+    return firewallHandoff(this.pool, session, id, action);
+  }
+  async ownerFirewallHandoff(
+    session: Session,
+    id: string,
+    action: { kind: "inspect" } | { kind: "submit"; value: unknown },
+  ) {
+    if (!this.federation) throw invalid("firewall_job_unavailable", 409);
+    return firewallHandoff(this.pool, session, id, action);
   }
   async workloadIdentity(ticket: string) {
     const federation = this.federation;
