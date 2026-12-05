@@ -35,3 +35,14 @@ export async function exchangeWorkloadAssertion(
   if (!token.success) throw new Error("Invalid workload token response");
   return token.data.access_token;
 }
+
+export const workerWorkloadIdentitySchema = z.strictObject({
+  serviceAccount: z
+    .email()
+    .max(254)
+    .regex(/@sa\.stackit\.cloud$/),
+  assertion: z
+    .string()
+    .max(16384)
+    .regex(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/),
+});

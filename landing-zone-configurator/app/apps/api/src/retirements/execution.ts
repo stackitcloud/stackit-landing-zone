@@ -48,6 +48,7 @@ const sha = (value: Buffer) => createHash("sha256").update(value).digest("hex");
 const json = z.record(z.string(), z.json());
 const templateSchema = retirementWorkerInputSchema.omit({
   key: true,
+  workloadIdentity: true,
   backend: true,
   plan: true,
 });

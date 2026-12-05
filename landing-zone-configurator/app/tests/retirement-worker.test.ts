@@ -127,6 +127,7 @@ async function fixture(
     failure?: "folder-conflict" | "state-write";
     ackRecovery?: boolean;
     hosted?: boolean;
+    authentication?: "federated" | "mixed" | "wrong-account";
     recoveryAcknowledgedAfter?: number;
     normalizedState?: boolean;
     changedBackend?: boolean;
@@ -226,6 +227,11 @@ async function fixture(
   const script = `#!${process.execPath}
 const fs=require("node:fs"),path=require("node:path");
 const cmd=process.argv[2];const before=${JSON.stringify(options.normalizedState ? { ...before, check_results: null } : before)},after=${JSON.stringify(options.normalizedState ? { ...after, check_results: null } : after)},plan=${JSON.stringify(plan)};
+if(cmd!=="version" && ${JSON.stringify(options.authentication === "federated")}) {
+ if(fs.existsSync("credential.json") || process.env.STACKIT_SERVICE_ACCOUNT_KEY_PATH ||
+   process.env.STACKIT_USE_OIDC!=="true" || process.env.STACKIT_SERVICE_ACCOUNT_EMAIL!==${JSON.stringify(key.credentials.iss)} ||
+   fs.readFileSync(process.env.STACKIT_FEDERATED_TOKEN_FILE,"utf8")!=="header.payload.signature") process.exit(91);
+}
 if(cmd==="version")console.log(JSON.stringify({terraform_version:"1.12.6"}));
 else if(cmd==="state")console.log(JSON.stringify(fs.existsSync("fixture-applied")?after:before,null,2));
 else if(cmd==="plan"){
@@ -268,7 +274,20 @@ else if(cmd==="apply"){
     beforeStateSha256: retirementStateSha256(before),
     protectedServiceAccount: key.credentials.iss,
     protectedProjectIds: ["44444444-4444-4444-8444-444444444444"],
-    key,
+    ...(options.authentication
+      ? {
+          workloadIdentity: {
+            serviceAccount:
+              options.authentication === "wrong-account"
+                ? "another@sa.stackit.cloud"
+                : key.credentials.iss,
+            assertion: "header.payload.signature",
+          },
+        }
+      : {}),
+    ...(!options.authentication || options.authentication === "mixed"
+      ? { key }
+      : {}),
     backend: {
       address: `${origin}/api/retirement-runner/state`,
       lockAddress: `${origin}/api/retirement-runner/state/lock`,
@@ -567,3 +586,20 @@ it("reports a known unchanged State and never starts OpenTofu Apply after bucket
   });
   expect(f.reports.some((r) => r.path === "recovery")).toBe(false);
 });
+
+it.each(["plan", "apply"] as const)(
+  "runs a federated retirement %s using only the private assertion file",
+  async (operation) => {
+    const f = await fixture({ authentication: "federated", operation });
+    expect(await f.run()).toBe("succeeded");
+    expect(JSON.stringify(f.reports)).not.toContain("header.payload.signature");
+  },
+);
+it.each(["wrong-account", "mixed"] as const)(
+  "rejects %s retirement credentials before OpenTofu starts",
+  async (authentication) => {
+    const f = await fixture({ authentication });
+    expect(await f.run()).toBe("failed");
+    expect(f.reports.some((r) => r.path === "stage")).toBe(false);
+  },
+);

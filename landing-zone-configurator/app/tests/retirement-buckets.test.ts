@@ -31,6 +31,7 @@ const bucket = {
 };
 function fixture(
   settings: {
+    exchange?: () => Promise<string | null>;
     wireUrl?: string;
     lostCreateReply?: boolean;
     activationFailures?: number;
@@ -73,6 +74,11 @@ function fixture(
         `https://object-storage.api.stackit.cloud/v2/project/${project}/regions/eu01/`,
       ),
     ).toBe(true);
+    expect(new Headers(init.headers).get("authorization")).toBe(
+      settings.exchange
+        ? "Bearer FEDERATED_TEST"
+        : "Bearer OAUTH_SECRET_SENTINEL",
+    );
     if (method === "POST" && target.endsWith("/credentials-group"))
       return Response.json({
         project,
@@ -216,7 +222,7 @@ function fixture(
   const run = () =>
     emptyRetirementBuckets({
       buckets: [bucket],
-      key,
+      ...(settings.exchange ? { exchange: settings.exchange } : { key }),
       jobId: randomUUID(),
       deadline: Date.now() + 60000,
       request: request as typeof fetch,
@@ -513,4 +519,24 @@ it("rechecks execution approval after preflight and performs no content writes i
   expect(f.beforeDelete).toHaveBeenCalledOnce();
   expect(f.writes()).toHaveLength(0);
   expect(f.api.filter((c) => c.method === "DELETE")).toHaveLength(2);
+});
+
+it("uses federated authorization for temporary storage access and cleanup", async () => {
+  const f = fixture({ exchange: async () => "FEDERATED_TEST" });
+  await f.run();
+  expect(f.api.some((call) => call.url.endsWith("/token"))).toBe(false);
+  expect(
+    f.api.some(
+      (call) =>
+        call.method === "DELETE" && call.url.includes("/credentials-group/"),
+    ),
+  ).toBe(true);
+});
+
+it("makes no storage calls when workload authorization is refused", async () => {
+  const f = fixture({ exchange: async () => null });
+  await expect(f.run()).rejects.toThrow(
+    "retirement_bucket_cleanup_access_failed",
+  );
+  expect(f.api).toHaveLength(0);
 });
