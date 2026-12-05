@@ -702,6 +702,10 @@ it.each([false, true])(
         "UPDATE lzc.tenants SET credential_migration_hold=true WHERE id=$1",
         [owner.tenantId],
       );
+      await admin.query(
+        "UPDATE lzc.application_expiry_authorities SET status='needs-attention',error_code='authority-changed' WHERE instance_id=$1",
+        [f.instance],
+      );
       vi.spyOn(cloud, "stateProject").mockImplementation(
         async (_org, projectId) => ({ projectId, name: "Customer management" }),
       );
@@ -788,6 +792,14 @@ it.each([false, true])(
         )
       ).rows[0];
       if (federated) {
+        expect(
+          (
+            await admin.query(
+              "SELECT count(*)::int AS n FROM lzc.application_expiry_migration_retries WHERE authority_id=$1",
+              [authority.id],
+            )
+          ).rows[0].n,
+        ).toBe(1);
         await new RetirementAutomation(runtime, execution, true).tick();
         await vi.waitFor(() => expect(tickets.size).toBe(1));
         const issued = [...tickets][0];
