@@ -4,7 +4,13 @@ import {
   randomBytes,
   randomUUID,
 } from "node:crypto";
+import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import {
+  type GetObjectCommand,
+  PutObjectCommand,
+  type S3Client,
+} from "@aws-sdk/client-s3";
 import {
   retirementInventory,
   retirementPlanProjection,
@@ -24,6 +30,7 @@ import { ArtifactCrypto } from "../apps/api/src/plans/crypto.js";
 import { withRetirementActor } from "../apps/api/src/retirements/authority.js";
 import { RetirementAutomation } from "../apps/api/src/retirements/automation.js";
 import { RetirementCapture } from "../apps/api/src/retirements/capture.js";
+import { ApplicationRetirementCustody } from "../apps/api/src/retirements/customer-state.js";
 import { RetirementExecution } from "../apps/api/src/retirements/execution.js";
 import { RetirementPreparation } from "../apps/api/src/retirements/preparation.js";
 import { Retirements } from "../apps/api/src/retirements/service.js";
@@ -446,7 +453,7 @@ async function lifetimeFixture() {
   const descriptor = {
     endpoint: "https://object.storage.eu01.onstackit.cloud",
     region: "eu01",
-    bucket: "expiry-test-state",
+    bucket: `test-${randomUUID()}-tfstate`,
     key: `applications/${owner.tenantId}/${f.instance}/terraform.tfstate`,
     useLockfile: true,
   };
@@ -494,247 +501,483 @@ async function lifetimeFixture() {
   return { f, profile, backend, delegation, project, descriptor };
 }
 
-it("hands one expired application to the native retirement engine without a browser session or its parent folders", async () => {
-  const { f, profile, backend, descriptor, project } = await lifetimeFixture();
-  const crypto = new ArtifactCrypto(randomBytes(32).toString("base64")),
-    control = randomUUID();
-  const org = (
-    await admin.query("SELECT organization_id FROM lzc.tenants WHERE id=$1", [
-      owner.tenantId,
-    ])
-  ).rows[0].organization_id;
-  const key = parseServiceAccountKey({
-    projectId: control,
-    credentials: {
-      kid: "expiry-key",
-      iss: "expiry@sa.stackit.cloud",
-      sub: randomUUID(),
-      aud: "https://accounts.stackit.cloud",
-      privateKey: generateKeyPairSync("rsa", { modulusLength: 2048 })
-        .privateKey.export({ type: "pkcs8", format: "pem" })
-        .toString(),
-    },
-  });
-  const document = Buffer.from(
-    JSON.stringify({
-      version: 4,
-      lineage: randomUUID(),
-      serial: 1,
-      resources: [
-        {
-          module: "module.application",
-          mode: "managed",
-          type: "stackit_resourcemanager_project",
-          name: "this",
-          provider: 'provider["registry.opentofu.org/stackitcloud/stackit"]',
-          instances: [
-            {
-              attributes: {
-                id: "expiry-project",
-                project_id: project,
-                parent_container_id: f.folder,
-              },
-            },
-          ],
-        },
-      ],
-    }),
-  );
-  const plan = randomUUID(),
-    apply = randomUUID();
-  await imported(async () => {
-    await admin.query(
-      "UPDATE lzc.state_backends SET credentials_ciphertext=$2 WHERE id=$1",
-      [
-        backend,
-        crypto.encrypt(
-          Buffer.from(
-            JSON.stringify({
-              accessKeyId: "fixture-access",
-              secretAccessKey: "fixture-secret",
-            }),
-          ),
-          owner.tenantId,
-          backend,
-          `backend:${backend}`,
-        ),
-      ],
-    );
-    await admin.query(
-      "UPDATE lzc.application_execution_delegations SET backend_credentials_hash=(SELECT md5(encode(credentials_ciphertext,'hex')) FROM lzc.state_backends WHERE id=$2) WHERE platform_revision=$1",
-      [f.revision, backend],
-    );
-    for (const [id, operation, parent] of [
-      [plan, "plan", null],
-      [apply, "apply", plan],
-    ] as const) {
-      await admin.query(
-        "INSERT INTO lzc.application_jobs(id,tenant_id,instance_id,owner_user_id,issuer_session_id,idempotency_key,operation,inputs,binding_sha256,expires_at,plan_id,artifact_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()+interval '1 hour',$10,$11)",
-        [
-          id,
-          owner.tenantId,
-          f.instance,
-          owner.userId,
-          owner.id,
-          randomUUID(),
-          operation,
+it.each([false, true])(
+  "hands one expired application to the native retirement engine without a browser session (federated=%s)",
+  async (federated) => {
+    const { f, profile, backend, descriptor, project } =
+      await lifetimeFixture();
+    const crypto = new ArtifactCrypto(randomBytes(32).toString("base64")),
+      control = randomUUID();
+    const org = (
+      await admin.query("SELECT organization_id FROM lzc.tenants WHERE id=$1", [
+        owner.tenantId,
+      ])
+    ).rows[0].organization_id;
+    const key = parseServiceAccountKey({
+      projectId: control,
+      credentials: {
+        kid: "expiry-key",
+        iss: "expiry@sa.stackit.cloud",
+        sub: randomUUID(),
+        aud: "https://accounts.stackit.cloud",
+        privateKey: generateKeyPairSync("rsa", { modulusLength: 2048 })
+          .privateKey.export({ type: "pkcs8", format: "pem" })
+          .toString(),
+      },
+    });
+    const document = Buffer.from(
+      JSON.stringify({
+        version: 4,
+        lineage: randomUUID(),
+        serial: 1,
+        resources: [
           {
-            acceleratorRevision: "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
-            variables: {
-              application: { name: "Expiry test", target_key: "public" },
-              platform_contract: {
-                targets: { public: { folder_id: f.folder } },
+            module: "module.application",
+            mode: "managed",
+            type: "stackit_resourcemanager_project",
+            name: "this",
+            provider: 'provider["registry.opentofu.org/stackitcloud/stackit"]',
+            instances: [
+              {
+                attributes: {
+                  id: "expiry-project",
+                  project_id: project,
+                  parent_container_id: f.folder,
+                },
               },
-            },
+            ],
           },
-          "a".repeat(64),
-          parent,
-          parent ? "b".repeat(64) : null,
+        ],
+      }),
+    );
+    const plan = randomUUID(),
+      apply = randomUUID();
+    await imported(async () => {
+      await admin.query(
+        "UPDATE lzc.state_backends SET credentials_ciphertext=$2 WHERE id=$1",
+        [
+          backend,
+          crypto.encrypt(
+            Buffer.from(
+              JSON.stringify({
+                accessKeyId: "fixture-access",
+                secretAccessKey: "fixture-secret",
+              }),
+            ),
+            owner.tenantId,
+            backend,
+            `backend:${backend}`,
+          ),
         ],
       );
-    }
-    await admin.query(
-      "INSERT INTO lzc.application_dispatches(job_id,tenant_id,instance_id,owner_user_id,approved_by,approval_session_id,status,finished_at) VALUES($1,$2,$3,$4,$4,$5,'succeeded',now())",
-      [apply, owner.tenantId, f.instance, owner.userId, owner.id],
-    );
-    await admin.query(
-      "INSERT INTO lzc.application_job_backends(job_id,tenant_id,owner_user_id,approved_by,approval_session_id,backend_id,descriptor,expires_at) VALUES($1,$2,$3,$3,$4,$5,$6,now()+interval '1 hour')",
-      [apply, owner.tenantId, owner.userId, owner.id, backend, descriptor],
-    );
-  });
-  const backends = new Backends(runtime, crypto, async (bound, path) => {
-    expect(bound.descriptor).toEqual(descriptor);
-    expect([descriptor.key, descriptor.key + ".tflock"]).toContain(path);
-    return path.endsWith(".tflock")
-      ? null
-      : { bytes: document, identity: "expiry-state-v1" };
-  });
-  const profiles = {
-    verifyForPreparation: async () => ({
-      check: {
-        status: "passed" as const,
-        organizationId: org,
-        organizationName: "Fixture",
-        checkedAt: new Date().toISOString(),
-        code: "organization_readable" as const,
+      await admin.query(
+        "UPDATE lzc.application_execution_delegations SET backend_credentials_hash=(SELECT md5(encode(credentials_ciphertext,'hex')) FROM lzc.state_backends WHERE id=$2) WHERE platform_revision=$1",
+        [f.revision, backend],
+      );
+      for (const [id, operation, parent] of [
+        [plan, "plan", null],
+        [apply, "apply", plan],
+      ] as const) {
+        await admin.query(
+          "INSERT INTO lzc.application_jobs(id,tenant_id,instance_id,owner_user_id,issuer_session_id,idempotency_key,operation,inputs,binding_sha256,expires_at,plan_id,artifact_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()+interval '1 hour',$10,$11)",
+          [
+            id,
+            owner.tenantId,
+            f.instance,
+            owner.userId,
+            owner.id,
+            randomUUID(),
+            operation,
+            {
+              acceleratorRevision: "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
+              variables: {
+                application: { name: "Expiry test", target_key: "public" },
+                platform_contract: {
+                  targets: { public: { folder_id: f.folder } },
+                },
+              },
+            },
+            "a".repeat(64),
+            parent,
+            parent ? "b".repeat(64) : null,
+          ],
+        );
+      }
+      await admin.query(
+        "INSERT INTO lzc.application_dispatches(job_id,tenant_id,instance_id,owner_user_id,approved_by,approval_session_id,status,finished_at) VALUES($1,$2,$3,$4,$4,$5,'succeeded',now())",
+        [apply, owner.tenantId, f.instance, owner.userId, owner.id],
+      );
+      await admin.query(
+        "INSERT INTO lzc.application_job_backends(job_id,tenant_id,owner_user_id,approved_by,approval_session_id,backend_id,descriptor,expires_at) VALUES($1,$2,$3,$3,$4,$5,$6,now()+interval '1 hour')",
+        [apply, owner.tenantId, owner.userId, owner.id, backend, descriptor],
+      );
+    });
+    const backends = new Backends(runtime, crypto, async (bound, path) => {
+      expect(bound.descriptor).toEqual(descriptor);
+      expect([descriptor.key, descriptor.key + ".tflock"]).toContain(path);
+      return path.endsWith(".tflock")
+        ? null
+        : { bytes: document, identity: "expiry-state-v1" };
+    });
+    const identity = {
+      profileId: profile,
+      serviceAccount: key.credentials.iss,
+      exchange: async () => "synthetic-token",
+    };
+    const profiles = {
+      retirementIdentity: async () => identity,
+      verifyForPreparation: async () => ({
+        check: {
+          status: "passed" as const,
+          organizationId: org,
+          organizationName: "Fixture",
+          checkedAt: new Date().toISOString(),
+          code: "organization_readable" as const,
+        },
+        version: 1,
+        keyId: federated ? "wif:" + profile : key.credentials.kid,
+      }),
+    };
+    const secrets = {
+      get: async () => {
+        if (federated) throw Error("Unexpected legacy credential lookup");
+        return { key, version: 1 };
       },
-      version: 1,
-      keyId: key.credentials.kid,
-    }),
-  };
-  const secrets = {
-    get: async () => ({ key, version: 1 }),
-    put: async () => {},
-    remove: async () => {},
-  };
-  const cloud = new StackitRetirementCloud(async () => {
-    throw Error("Unmocked cloud call");
-  });
-  vi.spyOn(cloud, "homeProject").mockResolvedValue({
-    projectId: control,
-    name: "Independent control",
-  });
-  vi.spyOn(cloud, "control").mockResolvedValue({
-    organizationId: org,
-    cleanupProjectId: control,
-    controlProjectIds: [control],
-    controlProjectProof: "operator-deployment-binding",
-    cleanupSubject: key.credentials.sub,
-    cleanupKeyId: key.credentials.kid,
-    checkedAt: new Date().toISOString(),
-  });
-  const targets = vi.spyOn(cloud, "targets").mockResolvedValue({
-    organizationId: org,
-    projectIds: [project],
-    folderIds: [],
-    checkedAt: new Date().toISOString(),
-  });
-  const folderChildren = vi.spyOn(cloud, "folderChildren");
-  const runner = {
-    retirementEnabled: true,
-    supportsRetirement: () => true,
-    supportsArtifact: () => true,
-    preview: async () => ({}),
-    isStopped: async () => true,
-  } as unknown as PlanRunner;
-  const preparation = new RetirementPreparation(
-    runtime,
-    crypto,
-    backends,
-    profiles,
-    secrets,
-    cloud,
-    [control],
-    runner,
-    runner,
-  );
-  const execution = new RetirementExecution(
-    runtime,
-    crypto,
-    profiles,
-    secrets,
-    cloud,
-    [control],
-    runner,
-    "http://localhost:3000",
-    true,
-  );
-  expect(
-    await new ApplicationLifetimeRetirement(
-      runtime,
-      preparation,
-      execution,
-    ).tick(),
-  ).toBe(true);
-  const authority = (
-    await admin.query(
-      "SELECT * FROM lzc.application_expiry_authorities WHERE instance_id=$1",
-      [f.instance],
-    )
-  ).rows[0];
-  expect(authority).toMatchObject({ status: "handed-off", lease_hash: null });
-  expect(targets).toHaveBeenCalledWith(
-    {
+      put: async () => {},
+      remove: async () => {},
+    };
+    const cloud = new StackitRetirementCloud(async () => {
+      throw Error("Unmocked cloud call");
+    });
+    vi.spyOn(cloud, "homeProject").mockResolvedValue({
+      projectId: control,
+      name: "Independent control",
+    });
+    vi.spyOn(cloud, "control").mockResolvedValue({
+      organizationId: org,
+      cleanupProjectId: control,
+      controlProjectIds: [control],
+      controlProjectProof: "operator-deployment-binding",
+      cleanupSubject: key.credentials.sub,
+      cleanupKeyId: key.credentials.kid,
+      checkedAt: new Date().toISOString(),
+    });
+    const targets = vi.spyOn(cloud, "targets").mockResolvedValue({
       organizationId: org,
       projectIds: [project],
       folderIds: [],
-      retainedParents: { [project]: f.folder },
-    },
-    key,
-  );
-  expect(folderChildren).not.toHaveBeenCalled();
-  const automation = (
-    await admin.query("SELECT * FROM lzc.retirement_automations WHERE id=$1", [
-      authority.automation_id,
-    ])
-  ).rows[0];
-  expect(automation.snapshot.scopes).toHaveLength(1);
-  expect(automation.snapshot.scopes[0]).toMatchObject({
-    instanceId: f.instance,
-    phases: [{ phase: "remove_application" }],
-  });
-  expect(
-    (
+      checkedAt: new Date().toISOString(),
+    });
+    const folderChildren = vi.spyOn(cloud, "folderChildren");
+    const tickets = new Map<string, string>();
+    let native: unknown;
+    const pack = randomUUID();
+    const runner: PlanRunner = {
+      start: async (id, ticket, _origin, record) => {
+        await record(randomUUID(), pack);
+        tickets.set(id, ticket);
+      },
+      remove: async () => {},
+      retirementEnabled: true,
+      supportsRetirement: () => true,
+      supportsArtifact: () => true,
+      preview: async () => native,
+      isStopped: async () => true,
+    };
+    let custody: ApplicationRetirementCustody | undefined;
+    if (federated) {
+      await imported(() =>
+        admin
+          .query(
+            "UPDATE lzc.application_platform_contracts SET credential_profile_id=$2,credential_key_id='expiry-key' WHERE revision=$1",
+            [f.revision, profile],
+          )
+          .then(() => undefined),
+      );
+      await withTenant(runtime, owner, (c) =>
+        c.query("SELECT lzc_auth.switch_profile_to_federation($1,$2)", [
+          profile,
+          "expiry-key",
+        ]),
+      );
       await admin.query(
-        "SELECT count(*)::int n FROM lzc.retirement_scopes WHERE retirement_id=$1",
-        [authority.retirement_id],
-      )
-    ).rows[0].n,
-  ).toBe(0);
-  await expect(
-    admin.query("SELECT lzc_auth.assert_application_governance($1)", [apply]),
-  ).rejects.toMatchObject({
-    message: "application_lifetime_retirement_started",
-  });
-  await imported(() =>
-    admin
-      .query(
-        "UPDATE lzc.application_expiry_authorities SET status='paused' WHERE id=$1",
-        [authority.id],
-      )
-      .then(() => undefined),
-  );
-});
+        "UPDATE lzc.tenants SET credential_migration_hold=true WHERE id=$1",
+        [owner.tenantId],
+      );
+      await admin.query(
+        "UPDATE lzc.application_expiry_authorities SET status='needs-attention',error_code='authority-changed' WHERE instance_id=$1",
+        [f.instance],
+      );
+      vi.spyOn(cloud, "stateProject").mockImplementation(
+        async (_org, projectId) => ({ projectId, name: "Customer management" }),
+      );
+      const objects = new Map([[descriptor.key, document]]);
+      const client = {
+        send: async (cmd: GetObjectCommand | PutObjectCommand) => {
+          const k = cmd.input.Key!;
+          if (cmd instanceof PutObjectCommand) {
+            objects.set(k, Buffer.from(cmd.input.Body as Buffer));
+            return {};
+          }
+          const bytes = objects.get(k);
+          if (!bytes) throw Object.assign(Error(), { name: "NoSuchKey" });
+          return { Body: Readable.from([bytes]), ContentLength: bytes.length };
+        },
+      } as unknown as Pick<S3Client, "send">;
+      custody = new ApplicationRetirementCustody(
+        runtime,
+        crypto,
+        profiles,
+        cloud,
+        [control],
+        async (_bucket, _id, _exchange, run) => run(client),
+      );
+    }
+    try {
+      const preparation = new RetirementPreparation(
+        runtime,
+        crypto,
+        backends,
+        profiles,
+        secrets,
+        cloud,
+        [control],
+        runner,
+        runner,
+        custody,
+      );
+      const execution = new RetirementExecution(
+        runtime,
+        crypto,
+        profiles,
+        secrets,
+        cloud,
+        [control],
+        runner,
+        "http://localhost:3000",
+        true,
+        async () => "synthetic.assertion.signature",
+        custody,
+      );
+      expect(
+        await new ApplicationLifetimeRetirement(
+          runtime,
+          preparation,
+          execution,
+          federated,
+        ).tick(),
+      ).toBe(true);
+      const authority = (
+        await admin.query(
+          "SELECT * FROM lzc.application_expiry_authorities WHERE instance_id=$1",
+          [f.instance],
+        )
+      ).rows[0];
+      expect(authority).toMatchObject({
+        status: "handed-off",
+        lease_hash: null,
+      });
+      expect(targets).toHaveBeenCalledWith(
+        {
+          organizationId: org,
+          projectIds: [project],
+          folderIds: [],
+          retainedParents: { [project]: f.folder },
+        },
+        federated ? identity : key,
+      );
+      expect(folderChildren).not.toHaveBeenCalled();
+      const automation = (
+        await admin.query(
+          "SELECT * FROM lzc.retirement_automations WHERE id=$1",
+          [authority.automation_id],
+        )
+      ).rows[0];
+      if (federated) {
+        expect(
+          (
+            await admin.query(
+              "SELECT count(*)::int AS n FROM lzc.application_expiry_migration_retries WHERE authority_id=$1",
+              [authority.id],
+            )
+          ).rows[0].n,
+        ).toBe(1);
+        await new RetirementAutomation(runtime, execution, true).tick();
+        await vi.waitFor(() => expect(tickets.size).toBe(1));
+        const issued = [...tickets][0];
+        if (!issued) throw Error("Runner ticket was not issued");
+        const [jobId, ticket] = issued;
+        await expect(execution.workloadIdentity(ticket)).rejects.toThrow();
+        const claimed = await execution.input(ticket);
+        expect(claimed.workloadIdentity?.serviceAccount).toBe(
+          identity.serviceAccount,
+        );
+        expect(claimed.key).toBeUndefined();
+        await expect(execution.workloadIdentity(ticket)).resolves.toEqual(
+          claimed.workloadIdentity,
+        );
+        await expect(execution.input(ticket)).rejects.toThrow();
+        await execution.output(ticket, {
+          text: "synthetic progress",
+          truncated: false,
+        });
+        const stored = (
+          await admin.query(
+            "SELECT output_text,output_ciphertext FROM lzc.retirement_jobs WHERE id=$1",
+            [jobId],
+          )
+        ).rows[0];
+        expect(stored.output_text).toBe("");
+        expect(() =>
+          crypto.decrypt(
+            stored.output_ciphertext,
+            owner.tenantId,
+            jobId,
+            "retirement-output",
+          ),
+        ).toThrow();
+        await expect(
+          execution.jobOutput(owner, authority.retirement_id, jobId),
+        ).resolves.toMatchObject({ text: "synthetic progress" });
+        const before = JSON.parse(document.toString());
+        native = {
+          format_version: "1.0",
+          complete: true,
+          errored: false,
+          resource_changes: claimed.before.resources.map((r) => ({
+            address: r.address,
+            mode: "managed",
+            type: r.type,
+            change: {
+              actions: ["delete"],
+              before: { ...r.selectors, project_id: r.id },
+            },
+          })),
+        };
+        const verified = verifyRetirementPlan(
+          native,
+          claimed.before,
+          claimed.baseline,
+          claimed.phase,
+        );
+        const artifact = Buffer.from("synthetic application retirement plan");
+        await execution.stage(ticket, "validating");
+        await execution.stage(ticket, "planning");
+        await execution.artifact(ticket, {
+          data: artifact.toString("base64"),
+          sha256: createHash("sha256").update(artifact).digest("hex"),
+          projection: retirementPlanProjection(native),
+          planSha256: verified.planSha256,
+        });
+        await execution.result(ticket, { status: "succeeded" });
+        const tick = async () => {
+          await admin.query(
+            "UPDATE lzc.retirement_automations SET next_attempt_at=clock_timestamp() WHERE id=$1",
+            [authority.automation_id],
+          );
+          await new RetirementAutomation(runtime, execution, true).tick();
+        };
+        await tick();
+        await vi.waitFor(() => expect(tickets.size).toBe(2));
+        const applyTicket = [...tickets.values()][1];
+        if (!applyTicket) throw Error("Apply ticket was not issued");
+        const applyInput = await execution.input(applyTicket);
+        expect(applyInput.plan?.data).toEqual(artifact.toString("base64"));
+        await execution.stage(applyTicket, "validating");
+        await execution.stage(applyTicket, "applying");
+        const after = { ...before, serial: before.serial + 1, resources: [] };
+        await execution.state(
+          applyTicket,
+          "lock",
+          undefined,
+          "expiry-test-lock",
+        );
+        await execution.state(applyTicket, "write", after, "expiry-test-lock");
+        await execution.state(
+          applyTicket,
+          "unlock",
+          undefined,
+          "expiry-test-lock",
+        );
+        const removed = verifyRetirementApply(
+          applyInput.before,
+          retirementInventory(after, { includePrivate: true }),
+          verified.deletes,
+          true,
+        ).removed;
+        await execution.result(applyTicket, {
+          status: "succeeded",
+          stateSha256: retirementStateSha256(after),
+          removed,
+          completedDeletes: removed.map((r) => r.address),
+        });
+        vi.spyOn(cloud, "projectDeletion").mockResolvedValue({
+          organizationId: org,
+          projectId: project,
+          parentFolderId: f.folder,
+          lifecycleState: "DELETED",
+          proofKind: "project-marker",
+          checkedAt: new Date().toISOString(),
+        });
+        await tick();
+        expect(
+          (
+            await admin.query(
+              "SELECT status FROM lzc.application_expiry_authorities WHERE id=$1",
+              [authority.id],
+            )
+          ).rows[0].status,
+        ).toBe("completed");
+        expect(
+          (
+            await admin.query(
+              "SELECT project_id FROM lzc.application_project_deletion_receipts WHERE authority_id=$1",
+              [authority.id],
+            )
+          ).rows[0]?.project_id,
+        ).toBe(project);
+      }
+      expect(automation.snapshot.scopes).toHaveLength(1);
+      expect(automation.snapshot.scopes[0]).toMatchObject({
+        instanceId: f.instance,
+        phases: [{ phase: "remove_application" }],
+      });
+      expect(
+        (
+          await admin.query(
+            "SELECT count(*)::int n FROM lzc.retirement_scopes WHERE retirement_id=$1",
+            [authority.retirement_id],
+          )
+        ).rows[0].n,
+      ).toBe(0);
+      await expect(
+        admin.query("SELECT lzc_auth.assert_application_governance($1)", [
+          apply,
+        ]),
+      ).rejects.toMatchObject({
+        message: "application_lifetime_retirement_started",
+      });
+      await imported(() =>
+        admin
+          .query(
+            "UPDATE lzc.application_expiry_authorities SET status='paused' WHERE id=$1",
+            [authority.id],
+          )
+          .then(() => undefined),
+      );
+    } finally {
+      await admin.query(
+        "UPDATE lzc.retirement_automations SET status='revoked' WHERE id IN (SELECT automation_id FROM lzc.application_expiry_authorities WHERE instance_id=$1)",
+        [f.instance],
+      );
+      if (federated)
+        await admin.query(
+          "UPDATE lzc.tenants SET credential_migration_hold=false WHERE id=$1",
+          [owner.tenantId],
+        );
+    }
+  },
+);
 
 it("binds lifetime retirement to one project and cancels an uncommitted handoff on extension", async () => {
   const { f, profile, project } = await lifetimeFixture();

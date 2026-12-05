@@ -168,8 +168,20 @@ export const readS3: BackendReader = async (backend, key) => {
     maxAttempts: 2,
   });
   try {
+    return await readBackendObject(client, parsed.descriptor.bucket, key);
+  } finally {
+    client.destroy();
+  }
+};
+
+export async function readBackendObject(
+  client: Pick<S3Client, "send">,
+  bucket: string,
+  key: string,
+): Promise<RemoteState> {
+  try {
     const response = await client.send(
-      new GetObjectCommand({ Bucket: parsed.descriptor.bucket, Key: key }),
+      new GetObjectCommand({ Bucket: bucket, Key: key }),
       { abortSignal: AbortSignal.timeout(15000) },
     );
     if (!response.Body || (response.ContentLength ?? 0) > 16 * 1024 * 1024)
@@ -195,10 +207,8 @@ export const readS3: BackendReader = async (backend, key) => {
     if ((error as { name?: string }).name === "NoSuchKey") return null;
     if (error instanceof CredentialError) throw error;
     throw new CredentialError(503, "backend_read_failed");
-  } finally {
-    client.destroy();
   }
-};
+}
 
 export async function stateForSource(
   client: pg.PoolClient,

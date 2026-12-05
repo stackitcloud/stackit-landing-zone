@@ -60,6 +60,7 @@ export class RetirementAutomation {
       | "apply"
       | "inspect"
     >,
+    private readonly federated = false,
   ) {}
 
   async review(session: Session, id: string) {
@@ -150,7 +151,9 @@ export class RetirementAutomation {
     const lease = tokenHash(randomBytes(32).toString("base64url"));
     const raw = (
       await this.pool.query(
-        "SELECT lzc_auth.retirement_automation_claim($1) AS value",
+        this.federated
+          ? "SELECT lzc_auth.federated_retirement_automation_claim($1) AS value"
+          : "SELECT lzc_auth.retirement_automation_claim($1) AS value",
         [lease],
       )
     ).rows[0].value;

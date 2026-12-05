@@ -35,6 +35,12 @@ export const retirementPrepareSchema = z.strictObject({
   confirmStateHandoff: z.literal(true),
   confirmCleanupPermissionsSurvive: z.literal(true),
 });
+
+import type {
+  ApplicationRetirementCustody,
+  CustomerStateAccess,
+} from "./customer-state.js";
+
 const contextSchema = z.object({
   retirementId: z.uuid(),
   generation: z.number().int().positive(),
@@ -88,6 +94,7 @@ export class RetirementPreparation {
       "retirementEnabled" | "supportsRetirement"
     >,
     private readonly applicationRunner?: PlanRunner,
+    private readonly custody?: ApplicationRetirementCustody,
   ) {
     z.array(z.uuid()).min(1).max(32).parse(controlProjectIds);
     if (
@@ -199,6 +206,17 @@ export class RetirementPreparation {
     const input = retirementPrepareSchema.parse(raw);
     z.uuid().parse(id);
     await this.stopped(session, id, input.generation);
+    const customer = await this.custody?.open(session, id, undefined, true);
+    const crypto = customer?.crypto ?? this.crypto;
+    return this.prepareWithState(session, id, input, crypto, customer);
+  }
+  private async prepareWithState(
+    session: RetirementActor,
+    id: string,
+    input: z.infer<typeof retirementPrepareSchema>,
+    crypto: ArtifactCrypto,
+    customer?: CustomerStateAccess,
+  ) {
     const context = await withRetirementActor(
       this.pool,
       session,
@@ -218,7 +236,7 @@ export class RetirementPreparation {
       throw new CredentialError(409, "retirement_writers_unresolved");
     const capture = new RetirementCapture(
       this.pool,
-      this.crypto,
+      crypto,
       this.backends,
       async (binding) => {
         if (!this.cloud.verifyApplicationAuditBinding)
@@ -233,6 +251,7 @@ export class RetirementPreparation {
         );
         await this.cloud.verifyApplicationAuditBinding(binding, identity);
       },
+      customer,
     );
     if (!context.scopes.length)
       await capture.capture(session, id, input.generation);
@@ -252,7 +271,7 @@ export class RetirementPreparation {
       throw new CredentialError(409, "retirement_inventory_incomplete");
     const opened = rows.map((row) => {
       const aad = `retirement:${id}:${row.generation}:${row.scope_key}`;
-      const state = this.crypto.decrypt(
+      const state = crypto.decrypt(
         row.state_ciphertext,
         session.tenantId,
         id,
@@ -262,7 +281,7 @@ export class RetirementPreparation {
         throw new CredentialError(409, "retirement_inventory_changed");
       const inventory = retirementInventorySchema.parse(
         JSON.parse(
-          this.crypto
+          crypto
             .decrypt(
               row.inventory_ciphertext,
               session.tenantId,
@@ -285,7 +304,7 @@ export class RetirementPreparation {
         .record(z.string(), z.unknown())
         .parse(
           JSON.parse(
-            this.crypto
+            crypto
               .decrypt(
                 row.source_ciphertext,
                 session.tenantId,
@@ -457,7 +476,7 @@ export class RetirementPreparation {
       : context.scopes.flatMap((scope) =>
           retirementInventory(
             JSON.parse(
-              this.crypto
+              crypto
                 .decrypt(
                   Buffer.from(scope.stateCiphertext, "base64"),
                   session.tenantId,
@@ -497,7 +516,7 @@ export class RetirementPreparation {
               : retirementPrivateTargets(scope.inventory).length
                 ? "private_workloads"
                 : "remove_projects",
-            stateCiphertext: this.crypto
+            stateCiphertext: crypto
               .encrypt(
                 scope.state,
                 session.tenantId,
@@ -510,7 +529,7 @@ export class RetirementPreparation {
             ),
           };
         });
-    const witness = this.crypto.encrypt(
+    const witness = crypto.encrypt(
       Buffer.from(
         JSON.stringify({
           control,

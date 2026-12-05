@@ -216,6 +216,49 @@ export class StackitRetirementCloud {
     )
       throw new RetirementCloudError("retirement_foreign_child");
   }
+  private async verifiedProject(
+    get: (path: string) => Promise<unknown>,
+    organizationId: string,
+    id: string,
+  ) {
+    const home = project
+      .extend({ name: z.string().min(1).max(256).nullish() })
+      .parse(await get(`/v2/projects/${id}`));
+    if (home.projectId !== id || home.lifecycleState !== "ACTIVE")
+      throw new RetirementCloudError("retirement_cleanup_identity_unverified");
+    let ancestor = home.parent;
+    const seen = new Set<string>();
+    for (let depth = 0; depth < 64; depth++) {
+      if (ancestor.type === "ORGANIZATION") {
+        if (ancestor.id !== organizationId) break;
+        return { projectId: id, name: home.name ?? id };
+      }
+      if (ancestor.type !== "FOLDER" || seen.has(ancestor.id)) break;
+      seen.add(ancestor.id);
+      const parentFolder = folder.parse(
+        await get(`/v2/folders/${ancestor.id}`),
+      );
+      if (
+        parentFolder.folderId !== ancestor.id ||
+        parentFolder.containerId !== ancestor.containerId
+      )
+        break;
+      ancestor = parentFolder.parent;
+    }
+    throw new RetirementCloudError("retirement_cleanup_identity_unverified");
+  }
+  async stateProject(
+    organizationId: string,
+    projectId: string,
+    identity: FederatedRetirementIdentity,
+  ) {
+    const get = await this.authenticated(identity, Date.now() + 60000);
+    return this.verifiedProject(
+      get,
+      uuid.parse(organizationId),
+      uuid.parse(projectId),
+    );
+  }
   async homeProject(
     input: { organizationId: string; projectIdHint?: string },
     raw: RetirementIdentity,
@@ -241,35 +284,8 @@ export class StackitRetirementCloud {
         );
       return matches.length === 1;
     };
-    const verified = async (id: string) => {
-      const home = project
-        .extend({ name: z.string().min(1).max(256).nullish() })
-        .parse(await get(`/v2/projects/${id}`));
-      if (home.projectId !== id || home.lifecycleState !== "ACTIVE")
-        throw new RetirementCloudError(
-          "retirement_cleanup_identity_unverified",
-        );
-      let ancestor = home.parent;
-      const seen = new Set<string>();
-      for (let depth = 0; depth < 64; depth++) {
-        if (ancestor.type === "ORGANIZATION") {
-          if (ancestor.id !== organizationId) break;
-          return { projectId: id, name: home.name ?? id };
-        }
-        if (ancestor.type !== "FOLDER" || seen.has(ancestor.id)) break;
-        seen.add(ancestor.id);
-        const parentFolder = folder.parse(
-          await get(`/v2/folders/${ancestor.id}`),
-        );
-        if (
-          parentFolder.folderId !== ancestor.id ||
-          parentFolder.containerId !== ancestor.containerId
-        )
-          break;
-        ancestor = parentFolder.parent;
-      }
-      throw new RetirementCloudError("retirement_cleanup_identity_unverified");
-    };
+    const verified = (id: string) =>
+      this.verifiedProject(get, organizationId, id);
     const hints = [
       ...new Set(
         [

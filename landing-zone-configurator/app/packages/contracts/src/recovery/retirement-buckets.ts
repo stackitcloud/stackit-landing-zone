@@ -370,9 +370,11 @@ async function bucketKeyToken(
   return token.access_token;
 }
 
-/** Apply-only cleanup. Temporary one-hour credentials are independent of the native State's old credentials. */
-export async function emptyRetirementBuckets(options: BucketCleanupOptions) {
-  if (!options.buckets.length) return;
+type BucketSession = { bucket: RetirementBucket; client: Store };
+async function withTemporaryBucketAccess<T>(
+  options: BucketCleanupOptions,
+  run: (sessions: BucketSession[]) => Promise<T>,
+): Promise<T> {
   z.uuid().parse(options.jobId);
   const request = options.request ?? fetch;
   if (options.exchange && options.key !== undefined)
@@ -394,7 +396,8 @@ export async function emptyRetirementBuckets(options: BucketCleanupOptions) {
     bucket: RetirementBucket;
   }[] = [];
   let cleanupFailed = false;
-  let failure: Error | undefined;
+  let outcome: { value: T } | { error: unknown };
+
   z.array(
     z.strictObject({
       projectId: z.uuid(),
@@ -406,13 +409,7 @@ export async function emptyRetirementBuckets(options: BucketCleanupOptions) {
     .max(64)
     .parse(options.buckets);
   try {
-    let totalEntries = 0;
-    const prepared: {
-      bucket: RetirementBucket;
-      client: Store;
-      data: Awaited<ReturnType<typeof inventory>>;
-    }[] = [];
-    // Prepare and inspect every target before deleting any contents.
+    const opened: BucketSession[] = [];
     for (const bucket of options.buckets) {
       const base = `https://object-storage.api.stackit.cloud/v2/project/${bucket.projectId}/regions/${bucket.region}`;
       z.object({
@@ -510,79 +507,11 @@ export async function emptyRetirementBuckets(options: BucketCleanupOptions) {
         `Bucket ${bucket.name}: preparing cleanup access.\n`,
       );
       await waitForAccess(client, bucket, options.deadline);
-      const data = await inventory(client, bucket, options.deadline);
-      totalEntries += data.objects.length + data.uploads.length;
-      if (totalEntries > maximum)
-        throw fail("retirement_bucket_cleanup_incomplete");
-      // Version markers are deleted too, but only actual versions can carry retention.
-      // Retention errors are deliberately not bypassed, including governance mode.
-      await checkRetention(
-        client,
-        bucket,
-        data.retainedObjects,
-        options.deadline,
-      );
-      await options.progress?.(
-        `Bucket ${bucket.name}: ${data.objects.length} versions/markers, ${data.uploads.length} multipart uploads.\n`,
-      );
-      prepared.push({ bucket, client, data });
+      opened.push({ bucket, client });
     }
-    await options.beforeDelete?.();
-    for (const { bucket, client, data } of prepared) {
-      for (const item of data.uploads)
-        await client.send(
-          new AbortMultipartUploadCommand({
-            Bucket: bucket.name,
-            Key: item.Key,
-            UploadId: item.UploadId,
-          }),
-          { abortSignal: signal(options.deadline) },
-        );
-      for (let offset = 0; offset < data.objects.length; offset += 1000) {
-        const result = await client.send(
-          new DeleteObjectsCommand({
-            ChecksumAlgorithm: "MD5",
-            Bucket: bucket.name,
-            Delete: {
-              Objects: data.objects.slice(offset, offset + 1000),
-              Quiet: false,
-            },
-          }),
-          { abortSignal: signal(options.deadline) },
-        );
-        if (
-          result.Errors?.length ||
-          result.Deleted?.length !==
-            data.objects.slice(offset, offset + 1000).length
-        )
-          throw fail("retirement_bucket_cleanup_incomplete");
-        await options.progress?.(
-          `Bucket ${bucket.name}: ${Math.min(offset + 1000, data.objects.length)}/${data.objects.length} versions/markers removed.\n`,
-        );
-      }
-      const remaining = await inventory(client, bucket, options.deadline);
-      const current = await client.send(
-        new ListObjectsV2Command({ Bucket: bucket.name, MaxKeys: 1 }),
-        { abortSignal: signal(options.deadline) },
-      );
-      if (
-        current.Name !== bucket.name ||
-        current.Contents?.length ||
-        current.IsTruncated !== false ||
-        remaining.objects.length ||
-        remaining.uploads.length
-      )
-        throw fail("retirement_bucket_cleanup_incomplete");
-      await options.progress?.(
-        `Bucket ${bucket.name}: empty; ready for OpenTofu deletion.\n`,
-      );
-    }
+    outcome = { value: await run(opened) };
   } catch (error) {
-    failure = bucketCleanupErrors.includes(
-      (error as Error).message as (typeof bucketCleanupErrors)[number],
-    )
-      ? fail((error as Error).message as (typeof bucketCleanupErrors)[number])
-      : fail("retirement_bucket_cleanup_unavailable");
+    outcome = { error };
   } finally {
     const cleanupDeadline = Date.now() + 60_000;
     for (const session of sessions.reverse()) {
@@ -631,5 +560,113 @@ export async function emptyRetirementBuckets(options: BucketCleanupOptions) {
     }
   }
   if (cleanupFailed) throw fail("retirement_bucket_cleanup_credentials_failed");
-  if (failure) throw failure;
+  if ("error" in outcome) throw outcome.error;
+  return outcome.value;
+}
+
+/** Acquire temporary access to an existing customer bucket for one operation.
+ * The caller supplies the authorized project and bucket, never an S3 endpoint.
+ * Only the bucket name and client are handed to the callback. */
+export async function withFederatedStateBucket<T>(
+  bucket: RetirementBucket,
+  jobId: string,
+  exchange: () => Promise<string | null>,
+  run: (client: Pick<S3Client, "send">) => Promise<T>,
+) {
+  return withTemporaryBucketAccess(
+    { buckets: [bucket], jobId, exchange, deadline: Date.now() + 60000 },
+    async ([session]) => {
+      if (!session) throw fail("retirement_bucket_cleanup_access_failed");
+      return run(session.client);
+    },
+  );
+}
+/** Apply-only cleanup. Temporary one-hour credentials are independent of the native State's old credentials. */
+export async function emptyRetirementBuckets(options: BucketCleanupOptions) {
+  if (!options.buckets.length) return;
+  try {
+    await withTemporaryBucketAccess(options, async (sessions) => {
+      let totalEntries = 0;
+      const prepared: {
+        bucket: RetirementBucket;
+        client: Store;
+        data: Awaited<ReturnType<typeof inventory>>;
+      }[] = [];
+      // Prepare and inspect every target before deleting any contents.
+      for (const { bucket, client } of sessions) {
+        const data = await inventory(client, bucket, options.deadline);
+        totalEntries += data.objects.length + data.uploads.length;
+        if (totalEntries > maximum)
+          throw fail("retirement_bucket_cleanup_incomplete");
+        // Version markers are deleted too, but only actual versions can carry retention.
+        // Retention errors are deliberately not bypassed, including governance mode.
+        await checkRetention(
+          client,
+          bucket,
+          data.retainedObjects,
+          options.deadline,
+        );
+        await options.progress?.(
+          `Bucket ${bucket.name}: ${data.objects.length} versions/markers, ${data.uploads.length} multipart uploads.\n`,
+        );
+        prepared.push({ bucket, client, data });
+      }
+      await options.beforeDelete?.();
+      for (const { bucket, client, data } of prepared) {
+        for (const item of data.uploads)
+          await client.send(
+            new AbortMultipartUploadCommand({
+              Bucket: bucket.name,
+              Key: item.Key,
+              UploadId: item.UploadId,
+            }),
+            { abortSignal: signal(options.deadline) },
+          );
+        for (let offset = 0; offset < data.objects.length; offset += 1000) {
+          const result = await client.send(
+            new DeleteObjectsCommand({
+              ChecksumAlgorithm: "MD5",
+              Bucket: bucket.name,
+              Delete: {
+                Objects: data.objects.slice(offset, offset + 1000),
+                Quiet: false,
+              },
+            }),
+            { abortSignal: signal(options.deadline) },
+          );
+          if (
+            result.Errors?.length ||
+            result.Deleted?.length !==
+              data.objects.slice(offset, offset + 1000).length
+          )
+            throw fail("retirement_bucket_cleanup_incomplete");
+          await options.progress?.(
+            `Bucket ${bucket.name}: ${Math.min(offset + 1000, data.objects.length)}/${data.objects.length} versions/markers removed.\n`,
+          );
+        }
+        const remaining = await inventory(client, bucket, options.deadline);
+        const current = await client.send(
+          new ListObjectsV2Command({ Bucket: bucket.name, MaxKeys: 1 }),
+          { abortSignal: signal(options.deadline) },
+        );
+        if (
+          current.Name !== bucket.name ||
+          current.Contents?.length ||
+          current.IsTruncated !== false ||
+          remaining.objects.length ||
+          remaining.uploads.length
+        )
+          throw fail("retirement_bucket_cleanup_incomplete");
+        await options.progress?.(
+          `Bucket ${bucket.name}: empty; ready for OpenTofu deletion.\n`,
+        );
+      }
+    });
+  } catch (error) {
+    throw bucketCleanupErrors.includes(
+      (error as Error).message as (typeof bucketCleanupErrors)[number],
+    )
+      ? error
+      : fail("retirement_bucket_cleanup_unavailable");
+  }
 }

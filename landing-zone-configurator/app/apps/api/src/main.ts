@@ -47,6 +47,7 @@ import { RunnerCleanup } from "./plans/runner-cleanup.js";
 import { RunnerPool, runnerPoolSize } from "./plans/runner-pool.js";
 import { Plans } from "./plans/service.js";
 import { RetirementAutomation } from "./retirements/automation.js";
+import { ApplicationRetirementCustody } from "./retirements/customer-state.js";
 import { RetirementExecution } from "./retirements/execution.js";
 import { RetirementPreparation } from "./retirements/preparation.js";
 import { Retirements } from "./retirements/service.js";
@@ -243,12 +244,7 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
     );
     await pool.query("SELECT id FROM lzc.runner_pool_slots LIMIT 0");
   }
-  if (
-    !federation &&
-    applicationExecutionEnabled &&
-    inspectionRoot &&
-    dropletId
-  ) {
+  if (applicationExecutionEnabled && inspectionRoot && dropletId) {
     const inspection = await LocalPlanRunner.open(
       inspectionRoot,
       "/tmp/lzc-application-inspection",
@@ -286,11 +282,14 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
       federation,
     );
   }
-  if (!federation && process.env.LZC_RETIREMENTS_ENABLED === "true") {
+  if (
+    process.env.LZC_RETIREMENTS_ENABLED === "true" &&
+    (!federation ||
+      process.env.LZC_APPLICATION_LIFETIME_RETIREMENT_ENABLED === "true")
+  ) {
     if (
       !executionEnabled ||
       !artifactCrypto ||
-      !backends ||
       !platformInspection ||
       !dropletId ||
       !applicationRunner
@@ -309,16 +308,26 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
       ...(runnerPool ? { warm: runnerPool } : {}),
     });
     const cloud = new StackitRetirementCloud();
+    const custody = federation
+      ? new ApplicationRetirementCustody(
+          pool,
+          artifactCrypto,
+          credentials,
+          cloud,
+          controlProjectIds,
+        )
+      : undefined;
     retirementPreparation = new RetirementPreparation(
       pool,
       artifactCrypto,
-      backends,
+      backends ?? new Backends(pool, artifactCrypto),
       credentials,
       credentialSecrets,
       cloud,
       controlProjectIds,
       retirementRunner,
       applicationRunner,
+      custody,
     );
     retirementExecution = new RetirementExecution(
       pool,
@@ -330,10 +339,16 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
       retirementRunner,
       origin,
       process.env.LZC_APPLICATION_LIFETIME_RETIREMENT_ENABLED === "true",
+      federation?.issueAssertion.bind(federation),
+      custody,
     );
-    retirementAutomation = new RetirementAutomation(pool, retirementExecution);
+    retirementAutomation = new RetirementAutomation(
+      pool,
+      retirementExecution,
+      Boolean(custody),
+    );
     if (process.env.LZC_APPLICATION_LIFETIME_RETIREMENT_ENABLED === "true") {
-      if (!applicationGovernanceMonitor)
+      if (!applicationGovernanceMonitor && !custody)
         throw new Error(
           "Application lifetime retirement requires application governance",
         );
@@ -341,6 +356,7 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
         pool,
         retirementPreparation,
         retirementExecution,
+        Boolean(custody),
       );
     }
   }
@@ -359,7 +375,9 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
       credentials,
       federation ? undefined : credentialSecrets,
       backends,
-      applicationRunner ? { runner: applicationRunner, origin } : undefined,
+      !federation && applicationRunner
+        ? { runner: applicationRunner, origin }
+        : undefined,
       federation ? undefined : artifactCrypto,
       artifactCrypto ? plans : undefined,
       {
@@ -443,6 +461,7 @@ const delivery =
     : undefined;
 const app = buildApp({
   ...(discovery ? { workloadDiscovery: discovery } : {}),
+  ...(retirementExecution ? { retirementExecution } : {}),
   ...(federation ? { workloadFederation: federation } : {}),
   ...(pool &&
   artifactCrypto &&
@@ -454,7 +473,6 @@ const app = buildApp({
           pool,
           new RetirementStartSource(pool, artifactCrypto, backends),
         ),
-        ...(retirementExecution ? { retirementExecution } : {}),
         ...(retirementAutomation ? { retirementAutomation } : {}),
         ...(retirementPreparation ? { retirementPreparation } : {}),
       }
@@ -498,7 +516,10 @@ const app = buildApp({
     : {}),
   ...(catalogues ? { catalogues } : {}),
   ...(applications ? { applications } : {}),
-  ...(applications && applicationRunner && applicationRunnerPackageId
+  ...(!federation &&
+  applications &&
+  applicationRunner &&
+  applicationRunnerPackageId
     ? {
         applicationRunner: {
           applications,
