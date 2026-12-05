@@ -368,6 +368,36 @@ it("project IAM discovery verifies the exact target and never queries inherited 
   ).rejects.toThrow("cloud-project-mismatch");
 });
 
+it("checks federated IAM against the same project and stops on a denied token exchange", async () => {
+  const instanceId = "22222222-2222-4222-8222-222222222222";
+  const scope = {
+    projectId,
+    instanceId,
+    templateId: "template",
+    folderId: "folder",
+  };
+  const { cloud, calls } = fixture((url, value) => {
+    if (url.includes("resource-manager"))
+      value.labels = {
+        application_instance: instanceId,
+        lzc_instance: instanceId,
+        application_template: "template",
+        managed_by: "landing-zone-configurator",
+      };
+  });
+  await expect(cloud.projectIam(scope, async () => null)).rejects.toThrow();
+  expect(calls).toHaveLength(0);
+  const observed = await cloud.projectIam(scope, async () => "token");
+  expect(observed.members).toEqual([{ role: "owner", subject: ownerEmail }]);
+  expect(calls).toHaveLength(2);
+  expect(
+    calls.every((c) => c.init.method === "GET" && c.init.redirect === "error"),
+  ).toBe(true);
+  await expect(
+    cloud.projectIam({ ...scope, folderId: "foreign" }, async () => "token"),
+  ).rejects.toThrow("cloud-project-mismatch");
+});
+
 it("reads every router token metadata page and drops unrelated tokens and secret fields", async () => {
   const instanceId = "22222222-2222-4222-8222-222222222222";
   const tokenId = "33333333-3333-4333-8333-333333333333";

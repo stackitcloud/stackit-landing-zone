@@ -72,7 +72,7 @@ const scope = z.object({
 export async function readDirectIam(
   variables: unknown,
   state: Buffer,
-  key: unknown,
+  key: Record<string, unknown> | (() => Promise<string | null>) | undefined,
   cloud = new StackitRecoveryCloud(),
 ) {
   const v = scope.parse(variables);
@@ -94,7 +94,7 @@ export async function readDirectIam(
       templateId: v.application.template_id,
       folderId: target.folder_id,
     },
-    parseServiceAccountKey(key),
+    typeof key === "function" ? key : parseServiceAccountKey(key),
   );
 }
 export async function writeIamConfiguration(

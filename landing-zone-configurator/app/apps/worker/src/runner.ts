@@ -40,6 +40,7 @@ import {
 import {
   decodeProjectIamPlan,
   encodeProjectIamPlan,
+  exchangeWorkloadAssertion,
   type ProjectIamMigration,
   readApplicationExecutionManifest,
 } from "@lzc/contracts/recovery";
@@ -890,6 +891,14 @@ export async function runWorker(
     await startupPhase("providers and backend initialized");
     // Migration inputs are derived from the bound State and the exact project's
     // direct IAM API. No IAM or State mutation takes place before saved-plan Apply.
+    const assertionFile = resolve(work, "workload.jwt");
+    const iamAuthority = identity
+      ? async () =>
+          exchangeWorkloadAssertion(
+            identity.serviceAccount,
+            await readFile(assertionFile, "utf8"),
+          )
+      : key;
     if (applicationJob) {
       iamStage = "discovery";
       errorCode = "state_failed";
@@ -897,7 +906,7 @@ export async function runWorker(
       if (!applying) {
         const state = await pullIamState(root, work, env, deadline);
         if (state) {
-          const members = await readDirectIam(variables, state, key);
+          const members = await readDirectIam(variables, state, iamAuthority);
           iamMigration = prepareProjectIamMigration({
             variables,
             state,
@@ -911,7 +920,7 @@ export async function runWorker(
         if (applying && iamMigration.phase === "cleanup") {
           const state = await pullIamState(root, work, env, deadline);
           if (!state) throw new Error("iam-state-unavailable");
-          const members = await readDirectIam(variables, state, key);
+          const members = await readDirectIam(variables, state, iamAuthority);
           if (
             !members.members.some(
               (b) =>
@@ -960,7 +969,7 @@ export async function runWorker(
         if (!state) throw new Error("iam-state-unavailable");
         verifyIamCompletion(
           iamMigration,
-          await readDirectIam(applicationVariables, state, key),
+          await readDirectIam(applicationVariables, state, iamAuthority),
         );
       }
       iamStage = undefined;

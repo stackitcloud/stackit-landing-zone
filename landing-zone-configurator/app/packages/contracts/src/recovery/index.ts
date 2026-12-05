@@ -12,3 +12,4 @@ export * from "./retirement-buckets.js";
 export * from "./retirement-cloud.js";
 export * from "./retirement-source.js";
 export * from "./service-account.js";
+export * from "./workload-token.js";

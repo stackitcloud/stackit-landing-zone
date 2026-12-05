@@ -124,7 +124,7 @@ export class StackitRecoveryCloud {
       folderId: string;
       templateId: string;
     },
-    rawKey: ServiceAccountKey,
+    authority: ServiceAccountKey | (() => Promise<string | null>),
   ) {
     z.object({
       projectId: uuid,
@@ -133,13 +133,17 @@ export class StackitRecoveryCloud {
       templateId: text,
     }).parse(input);
     const deadline = Date.now() + 30_000;
-    const token = await this.token(rawKey, deadline);
+    const token =
+      typeof authority === "function"
+        ? await authority()
+        : (await this.token(authority, deadline)).access_token;
+    if (!token) throw new Error("cloud-inventory-incomplete");
     const get = (url: string) =>
       this.json(
         url,
         {
           method: "GET",
-          headers: { Authorization: `Bearer ${token.access_token}` },
+          headers: { Authorization: `Bearer ${token}` },
         },
         deadline,
       );
