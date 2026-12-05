@@ -148,7 +148,7 @@ cd stackit-landing-zone/src
 Wenn Sie die Variante Hub-Spoke + Firewall bereitstellen, laden Sie das OPNsense-Image in das Verzeichnis `src/` herunter:
 
 ```bash
-curl -o firewall-image.qcow2 https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.1-amd64-21-05-2026.qcow2
+curl -o firewall-image.qcow2 https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.10p2-amd64-20261204.qcow2
 ```
 
 <a id="3-authenticate-with-stackit"></a>

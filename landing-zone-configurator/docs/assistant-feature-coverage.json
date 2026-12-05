@@ -5,7 +5,7 @@
   "sourceDigests": {
     "packages/domain/src/features.ts": "65f954f78d7dc75c9d2b99320517d9f4234bc1431d17044adaca34bb94c5bc5c",
     "packages/domain/src/accelerator-inputs.json": "7275fa2fbe296746bed4bbdf76eed5e5bb74e827782e0d35291fc2f15abcc3c7",
-    "packages/domain/src/catalogue.json": "0c9fc73cbfff4eb0ea2e9956165646e409fbff107cbf9ca1eb3b78a25dca2059",
+    "packages/domain/src/catalogue.json": "bf972f87b1fe26ed3583742276ef0386d4d6666206dca5a4427487a311759574",
     "packages/domain/src/project-templates.ts": "445c31cbc02a1d60fcb161c408e0e24919b40b9cf1878c3dd65ce55b7101d5ee",
     "packages/domain/src/template-parameters.ts": "7fcf163c6fbb766a0d40cdc7fa0a6832071b094365fca5eed586368b17dddfcb",
     "packages/domain/src/common-validation.ts": "fa801f254244eaf9124d7d406aeac95321f55b8d3c1750e9738a37f2d2d8291c",

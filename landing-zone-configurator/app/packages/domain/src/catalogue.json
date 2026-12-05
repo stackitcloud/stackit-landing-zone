@@ -61,7 +61,7 @@
     {
       "id": "hub-and-spoke-firewall",
       "source": "src/config/hub-and-spoke-firewall.tfvars",
-      "sha256": "79352e9384ddf09a38c6742a3be08c4030d57b047daafd62c883361cb3bf91f5",
+      "sha256": "290f97f0c08788228b286a0dbe2209f16d0c4afb07b69a0dde1b9b80fd41ab59",
       "values": {
         "company_code": "exc",
         "company_name": "Example Corp",
@@ -74,7 +74,7 @@
           "firewall": {
             "flavor": "c1.2",
             "lan_network_range": "10.0.2.0/28",
-            "name": "opnsense-26.1",
+            "name": "opnsense",
             "wan_network_range": "10.0.2.16/28",
             "zone": "eu01-m"
           },

@@ -2,8 +2,8 @@
 #
 # Pushes the primary's configuration to the HA peer and restarts the peer's services:
 # POST /api/core/hasync_status/restart_all, which runs `system ha exec exec_sync` under
-# the hood (verified against the stable/26.1 HasyncStatusController source). This is the
-# API twin of the GUI's "Synchronize and reconfigure all" button.
+# the hood (verified against the stable/26.1 and stable/26.7 HasyncStatusController
+# source). This is the API twin of the GUI's "Synchronize and reconfigure all" button.
 #
 # Needed because OPNsense's XMLRPC config sync only fires on GUI saves. Configuration
 # written through the REST API (i.e. everything OpenTofu does) is never replicated on

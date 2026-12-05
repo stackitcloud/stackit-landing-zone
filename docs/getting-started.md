@@ -134,7 +134,7 @@ cd stackit-landing-zone/src
 If you are deploying the Hub-Spoke + Firewall flavour, download the OPNsense image into the `src/` directory:
 
 ```bash
-curl -o firewall-image.qcow2 https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.1-amd64-21-05-2026.qcow2
+curl -o firewall-image.qcow2 https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.10p2-amd64-20261204.qcow2
 ```
 
 For a new firewall, set the desired administrator login **before the first
