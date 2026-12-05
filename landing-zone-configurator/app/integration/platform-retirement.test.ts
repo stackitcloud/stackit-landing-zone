@@ -457,7 +457,13 @@ async function lifetimeFixture() {
     );
     await admin.query(
       "INSERT INTO lzc.state_backends(id,tenant_id,descriptor,identity_sha256,credentials_ciphertext) VALUES($1,$2,$3,$4,$5)",
-      [backend, owner.tenantId, descriptor, backendIdentity, Buffer.alloc(29)],
+      [
+        backend,
+        owner.tenantId,
+        { ...descriptor, key: "terraform.tfstate" },
+        backendIdentity,
+        Buffer.alloc(29),
+      ],
     );
     await admin.query(
       "INSERT INTO lzc.application_execution_delegations(id,tenant_id,platform_revision,delegated_by,credential_profile_id,credential_version,credential_key_id,backend_id,backend_identity,backend_credentials_hash) VALUES($1,$2,$3,$4,$5,1,'expiry-key',$6,$7,md5(encode($8::bytea,'hex')))",
@@ -596,11 +602,13 @@ it("hands one expired application to the native retirement engine without a brow
       [apply, owner.tenantId, owner.userId, owner.id, backend, descriptor],
     );
   });
-  const backends = new Backends(runtime, crypto, async (_backend, path) =>
-    path.endsWith(".tflock")
+  const backends = new Backends(runtime, crypto, async (bound, path) => {
+    expect(bound.descriptor).toEqual(descriptor);
+    expect([descriptor.key, descriptor.key + ".tflock"]).toContain(path);
+    return path.endsWith(".tflock")
       ? null
-      : { bytes: document, identity: "expiry-state-v1" },
-  );
+      : { bytes: document, identity: "expiry-state-v1" };
+  });
   const profiles = {
     verifyForPreparation: async () => ({
       check: {

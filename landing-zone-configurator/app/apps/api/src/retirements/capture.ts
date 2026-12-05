@@ -89,11 +89,32 @@ export class RetirementCapture {
     let totalBytes = 0;
     for (const scope of scopes) {
       const backendId = scope.backendId;
-      const backend = backendId
+      const registered = backendId
         ? await withRetirementActor(this.pool, session, (client) =>
             this.backends.runner(client, session, backendId),
           )
         : undefined;
+      // Application jobs bind their own object key when they use the platform's
+      // registered bucket. Reconstruct the binding from the trusted scope first.
+      const applicationKey = scope.instanceId
+        ? `applications/${session.tenantId}/${scope.instanceId}/terraform.tfstate`
+        : undefined;
+      if (
+        applicationKey &&
+        (scope.scopeKey !== applicationKey || !registered || !scope.descriptor)
+      )
+        throw new CredentialError(409, "retirement_backend_changed");
+      const backend =
+        registered && applicationKey
+          ? {
+              ...registered,
+              descriptor: {
+                ...registered.descriptor,
+                key: applicationKey,
+                useLockfile: true as const,
+              },
+            }
+          : registered;
       if (
         backend &&
         scope.descriptor !== undefined &&
