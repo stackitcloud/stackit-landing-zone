@@ -134,11 +134,16 @@ cd stackit-landing-zone/src
 If you are deploying the Hub-Spoke + Firewall flavour, download the OPNsense image into the `src/` directory:
 
 ```bash
-curl -o firewall-image.qcow2 https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.10p2-amd64-20261204.qcow2
+curl --fail --show-error --location --proto '=https' --proto-redir '=https' \
+  --output firewall-image.qcow2.part https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.10p2-amd64-20261204.qcow2 &&
+  echo 'f6578edce5d25748b0163b49c406e5edd05f8c1e24ba9af65fe27a93319e803f  firewall-image.qcow2.part' | sha256sum --check --strict &&
+  mv firewall-image.qcow2.part firewall-image.qcow2
 ```
 
+The module uploads this file when it creates the STACKIT image resource. Both HA nodes use that image ID for their boot volumes. Replacing the file at the same path leaves the registered image and running firewalls at their existing versions. A peer added later also uses the registered image ID. Schedule firmware upgrades separately. Back up both configurations, upgrade the backup node, verify traffic after failover, then upgrade the primary. Forcing replacement of the shared image can replace both boot volumes and servers. [OPNsense HA upgrade procedure](https://docs.opnsense.org/manual/how-tos/carp.html)
+
 For a new firewall, set the desired administrator login **before the first
-Apply**. Keep the password outside committed tfvars:
+Apply**. Choose a unique password. With the shipped defaults the target password already matches the shared image password and initialization can succeed without changing it. Keep the password outside committed tfvars:
 
 ```bash
 export TF_VAR_firewall_admin_username=root
