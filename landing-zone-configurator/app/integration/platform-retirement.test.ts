@@ -502,12 +502,14 @@ async function lifetimeFixture() {
 }
 
 it.each([
-  [false, false],
-  [true, true],
-  [true, false],
+  [false, false, false],
+  [true, true, false],
+  [true, false, false],
+  [true, false, true],
+  [true, false, true, true],
 ])(
-  "hands one expired application to the native retirement engine without a browser session (federated=%s, workspace hold=%s)",
-  async (federated, held) => {
+  "hands one expired application to the native retirement engine without a browser session (federated=%s, workspace hold=%s, failed apply=%s)",
+  async (federated, held, failedApply, legacyFailure = false) => {
     const { f, profile, backend, descriptor, project } =
       await lifetimeFixture();
     const crypto = new ArtifactCrypto(randomBytes(32).toString("base64")),
@@ -889,6 +891,43 @@ it.each([
         expect(applyInput.plan?.data).toEqual(artifact.toString("base64"));
         await execution.stage(applyTicket, "validating");
         await execution.stage(applyTicket, "applying");
+        if (failedApply) {
+          await execution.result(applyTicket, {
+            status: "failed",
+            errorCode: "retirement_native_apply_failed",
+            stateSha256: retirementStateSha256(before),
+            removed: [],
+            completedDeletes: [],
+          });
+          if (legacyFailure) {
+            await admin.query(
+              "UPDATE lzc.retirement_automations SET status='failed',error_code='retirement_automation_review_required' WHERE id=$1",
+              [authority.automation_id],
+            );
+            await admin.query(
+              "SELECT lzc_auth.resume_failed_expiry_inspections()",
+            );
+            await admin.query(
+              "SELECT lzc_auth.resume_failed_expiry_inspections()",
+            );
+          }
+          await tick();
+          const settled = await admin.query(
+            `SELECT j.status,j.stopped_at,a.error_code,e.status AS expiry
+             FROM lzc.retirement_automations a JOIN lzc.retirement_jobs j ON j.id=a.current_job_id
+             JOIN lzc.application_expiry_authorities e ON e.automation_id=a.id WHERE a.id=$1`,
+            [authority.automation_id],
+          );
+          expect(settled.rows[0]).toMatchObject({
+            status: "failed",
+            stopped_at: expect.any(Date),
+            error_code: "retirement_native_apply_failed",
+            expiry: "needs-attention",
+          });
+          await tick();
+          expect(tickets.size).toBe(2);
+          return;
+        }
         const after = { ...before, serial: before.serial + 1, resources: [] };
         await execution.state(
           applyTicket,
