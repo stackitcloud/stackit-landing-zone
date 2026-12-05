@@ -17,6 +17,7 @@ const claimSchema = z.object({
   operatorId: z.uuid(),
   instanceId: z.uuid(),
   projectId: z.uuid(),
+  existingCustody: z.boolean().default(false),
   revision: z.number().int().nonnegative(),
   credentialProfileId: z.uuid(),
 });
@@ -48,12 +49,13 @@ export class ApplicationLifetimeRetirement {
       applicationExpiryLease: lease,
     };
     try {
-      await this.preparation.prepare(actor, claim.retirementId, {
-        generation: 1,
-        credentialProfileId: claim.credentialProfileId,
-        confirmStateHandoff: true,
-        confirmCleanupPermissionsSurvive: true,
-      });
+      if (!claim.existingCustody)
+        await this.preparation.prepare(actor, claim.retirementId, {
+          generation: 1,
+          credentialProfileId: claim.credentialProfileId,
+          confirmStateHandoff: true,
+          confirmCleanupPermissionsSurvive: true,
+        });
       const snapshot = await this.execution.automationSnapshot(
         actor,
         claim.retirementId,

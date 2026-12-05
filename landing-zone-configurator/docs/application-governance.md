@@ -44,7 +44,7 @@ The scheduler waits for confirmed writers to finish. Revoked roles, changed cred
 
 A later parent-platform retirement retains the known deleted project identity for its folder purge checks and does not start a second State owner for the already completed Application retirement.
 
-After a Configurator restart, the scheduler picks up overdue projects while their authorization is valid. If preparation stopped before state handoff or a retirement job was created, a Platform Engineer can open **Budget and lifetime** and select **Retry retirement preparation**. The retry keeps the original project, deadline and retirement ID and rechecks authorization. The view indicates when the instance has no active lifetime retirement worker.
+After a restart the scheduler picks up overdue projects while their authorization is valid. Platform Engineers can choose **Budget and lifetime → Plan retirement again** to repeat preparation. After a partially failed federated Apply, this action becomes available once the runner has stopped and the saved partial state has been verified. Resolve the cause shown in the OpenTofu output first. The Configurator rechecks authorization and creates a fresh plan for the remaining resources in the same project. The view indicates when the instance has no active lifetime retirement worker.
 
 The preparation checks the exact state object bound to the application order. An active writer or state lock delays preparation. Changed scope or missing permissions require review. The lifetime view shows the recorded reason when available.
 
