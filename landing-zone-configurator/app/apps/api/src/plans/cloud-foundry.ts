@@ -481,7 +481,7 @@ export class CloudFoundryPlanRunner implements PlanRunner {
     guid(appId);
     guid(sourceDropletId);
     const call = await this.authorized();
-    let observed;
+    let observed: unknown;
     try {
       observed = await call(`apps/${appId}`);
     } catch (error) {
