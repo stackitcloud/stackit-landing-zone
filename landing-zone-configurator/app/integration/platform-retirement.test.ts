@@ -501,9 +501,13 @@ async function lifetimeFixture() {
   return { f, profile, backend, delegation, project, descriptor };
 }
 
-it.each([false, true])(
-  "hands one expired application to the native retirement engine without a browser session (federated=%s)",
-  async (federated) => {
+it.each([
+  [false, false],
+  [true, true],
+  [true, false],
+])(
+  "hands one expired application to the native retirement engine without a browser session (federated=%s, workspace hold=%s)",
+  async (federated, held) => {
     const { f, profile, backend, descriptor, project } =
       await lifetimeFixture();
     const crypto = new ArtifactCrypto(randomBytes(32).toString("base64")),
@@ -701,8 +705,8 @@ it.each([false, true])(
         ]),
       );
       await admin.query(
-        "UPDATE lzc.tenants SET credential_migration_hold=true WHERE id=$1",
-        [owner.tenantId],
+        "UPDATE lzc.tenants SET credential_migration_hold=$2 WHERE id=$1",
+        [owner.tenantId, held],
       );
       await admin.query(
         "UPDATE lzc.application_expiry_authorities SET status='needs-attention',error_code='authority-changed' WHERE instance_id=$1",
