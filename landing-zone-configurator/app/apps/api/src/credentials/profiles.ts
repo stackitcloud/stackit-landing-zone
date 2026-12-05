@@ -3,6 +3,7 @@ import {
   type FirewallAdministration,
   firewallAdministrationSchema,
 } from "@lzc/contracts";
+import type { FederatedRetirementIdentity } from "@lzc/contracts/recovery";
 import type pg from "pg";
 import type { Session } from "../auth/store.js";
 import { stateDocument } from "../deployments/backends.js";
@@ -15,8 +16,6 @@ import type {
   CustomerVaultAccess,
   VaultCredentialSecrets,
 } from "./secrets.js";
-
-import type { FederatedRetirementIdentity } from "@lzc/contracts/recovery";
 import type { WorkloadFederation } from "./workload-federation.js";
 
 export type Profile = {
