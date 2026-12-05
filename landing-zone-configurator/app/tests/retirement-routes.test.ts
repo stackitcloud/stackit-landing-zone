@@ -13,6 +13,7 @@ function fixture(
     import("../apps/api/src/retirements/preparation.js").RetirementPreparation,
     "prepare" | "homeProject"
   >,
+  executionOnly = false,
 ) {
   const session: Session = {
     id: randomUUID(),
@@ -45,7 +46,7 @@ function fixture(
   };
   const app = buildApp({
     auth,
-    retirements,
+    retirements: executionOnly ? undefined : retirements,
     ...(execution ? { retirementExecution: execution } : {}),
     ...(preparation ? { retirementPreparation: preparation } : {}),
   });
@@ -362,6 +363,46 @@ it("separates cookie-authorized review from one-job runner and HTTP-State capabi
         })
       ).statusCode,
     ).toBe(401);
+  } finally {
+    await f.app.close();
+  }
+});
+
+it("serves workspace-authenticated execution evidence without enabling manual retirement in execution-only mode", async () => {
+  const execution = {
+    jobOutput: vi.fn(async () => ({ text: "test output", truncated: false })),
+  } as unknown as RetirementExecutionRoutes;
+  const f = fixture(execution, undefined, true);
+  const id = randomUUID(),
+    job = randomUUID();
+  const url = `/api/v1/retirements/${id}/jobs/${job}/output`;
+  try {
+    expect((await f.app.inject(url)).statusCode).toBe(401);
+    expect(
+      (
+        await f.app.inject({
+          url,
+          headers: { ...f.headers, "x-lzc-tenant": randomUUID() },
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect((await f.app.inject({ url, headers: f.headers })).statusCode).toBe(
+      200,
+    );
+    expect(execution.jobOutput).toHaveBeenCalledExactlyOnceWith(
+      f.session,
+      id,
+      job,
+    );
+    expect(
+      (
+        await f.app.inject({
+          method: "POST",
+          url: `/api/v1/retirements/${id}/plans`,
+          headers: f.headers,
+        })
+      ).statusCode,
+    ).toBe(404);
   } finally {
     await f.app.close();
   }

@@ -38,7 +38,9 @@ export type RetirementExecutionRoutes = Pick<
 export function registerRetirements(
   app: FastifyInstance,
   auth: AuthServices,
-  retirements: Pick<Retirements, "list" | "start" | "change" | "candidates">,
+  retirements:
+    | Pick<Retirements, "list" | "start" | "change" | "candidates">
+    | undefined,
   execution?: RetirementExecutionRoutes,
   preparation?: Pick<RetirementPreparation, "prepare" | "homeProject">,
   automation?: Pick<RetirementAutomation, "review" | "approve" | "revoke">,
@@ -91,52 +93,9 @@ export function registerRetirements(
         z
           .object({ id: z.uuid(), jobId: z.uuid().optional() })
           .parse(request.params);
-      if (automation) {
-        routes.get("/api/v1/retirements/:id/automation", (request) =>
-          automation.review(sessions.get(request)!, params(request).id),
-        );
-        routes.post(
-          "/api/v1/retirements/:id/automation",
-          { bodyLimit: 4096 },
-          (request) =>
-            automation.approve(
-              sessions.get(request)!,
-              params(request).id,
-              request.body,
-            ),
-        );
-        routes.post(
-          "/api/v1/retirements/:id/automation/revoke",
-          { bodyLimit: 4096 },
-          (request) =>
-            automation.revoke(sessions.get(request)!, params(request).id),
-        );
-      }
       routes.get("/api/v1/retirements/:id/execution", async (request) =>
         execution.review(sessions.get(request)!, params(request).id),
       );
-      if (preparation)
-        routes.post(
-          "/api/v1/retirements/:id/credential-project",
-          { bodyLimit: 4096 },
-          async (request) =>
-            preparation.homeProject(
-              sessions.get(request)!,
-              params(request).id,
-              request.body,
-            ),
-        );
-      if (preparation)
-        routes.post(
-          "/api/v1/retirements/:id/prepare",
-          { bodyLimit: 4096 },
-          async (request) =>
-            preparation.prepare(
-              sessions.get(request)!,
-              params(request).id,
-              request.body,
-            ),
-        );
       routes.get(
         "/api/v1/retirements/:id/jobs/:jobId/output",
         async (request, reply) => {
@@ -181,6 +140,50 @@ export function registerRetirements(
           return reply;
         },
       );
+      if (!retirements) return;
+      if (automation) {
+        routes.get("/api/v1/retirements/:id/automation", (request) =>
+          automation.review(sessions.get(request)!, params(request).id),
+        );
+        routes.post(
+          "/api/v1/retirements/:id/automation",
+          { bodyLimit: 4096 },
+          (request) =>
+            automation.approve(
+              sessions.get(request)!,
+              params(request).id,
+              request.body,
+            ),
+        );
+        routes.post(
+          "/api/v1/retirements/:id/automation/revoke",
+          { bodyLimit: 4096 },
+          (request) =>
+            automation.revoke(sessions.get(request)!, params(request).id),
+        );
+      }
+      if (preparation)
+        routes.post(
+          "/api/v1/retirements/:id/credential-project",
+          { bodyLimit: 4096 },
+          async (request) =>
+            preparation.homeProject(
+              sessions.get(request)!,
+              params(request).id,
+              request.body,
+            ),
+        );
+      if (preparation)
+        routes.post(
+          "/api/v1/retirements/:id/prepare",
+          { bodyLimit: 4096 },
+          async (request) =>
+            preparation.prepare(
+              sessions.get(request)!,
+              params(request).id,
+              request.body,
+            ),
+        );
       routes.get(
         "/api/v1/retirements/:id/jobs/:jobId/recovery",
         async (request) => {
@@ -256,6 +259,7 @@ export function registerRetirements(
         },
       );
     }
+    if (!retirements) return;
     routes.get("/api/v1/retirements/candidates", async (request, reply) => {
       const session = sessions.get(request);
       if (!session) return reply.code(401).send();
