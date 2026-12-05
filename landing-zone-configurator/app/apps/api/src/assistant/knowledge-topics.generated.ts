@@ -1155,7 +1155,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/application/variables.tf",
           sha256:
-            "57eb91adbbd03adca952aeefdb7c3a05a607cd8627cffd52b0fd9dbaef3fb53c",
+            "fd9de9609219d529767c8d11e65da201f58a42dde321625443a1d086e0aec71a",
         },
         {
           path: "src/modules/management/3-object-storage.tf",

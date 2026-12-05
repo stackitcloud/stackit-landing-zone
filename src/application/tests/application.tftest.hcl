@@ -105,6 +105,19 @@ run "public_project" {
   }
 }
 
+run "application_without_static_credentials" {
+  command = plan
+
+  variables {
+    provision_static_credentials = false
+  }
+
+  assert {
+    condition     = module.application.project_name == "Application fixture"
+    error_message = "The keyless application must retain the requested project."
+  }
+}
+
 run "configurator_provenance" {
   command = plan
 

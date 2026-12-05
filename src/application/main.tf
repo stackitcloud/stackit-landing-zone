@@ -62,6 +62,8 @@ module "application" {
   observability          = var.application.observability
   labels                 = local.application_labels
 
+  provision_static_credentials = var.provision_static_credentials
+
   depends_on = [terraform_data.contract]
 }
 
