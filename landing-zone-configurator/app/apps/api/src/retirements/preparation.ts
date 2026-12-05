@@ -74,7 +74,8 @@ export class RetirementPreparation {
     private readonly profiles: Pick<
       PostgresCredentialProfiles,
       "verifyForPreparation"
-    >,
+    > &
+      Partial<Pick<PostgresCredentialProfiles, "retirementIdentity">>,
     private readonly secrets: CredentialSecrets,
     private readonly cloud: Pick<
       StackitRetirementCloud,
@@ -155,6 +156,45 @@ export class RetirementPreparation {
       );
     }
   }
+  private async verifiedIdentity(
+    session: RetirementActor,
+    profileId: string,
+    organizationId: string,
+  ) {
+    const checked = await this.profiles.verifyForPreparation(
+      session,
+      profileId,
+      organizationId,
+    );
+    if (
+      checked.check.status !== "passed" ||
+      checked.check.organizationId !== organizationId
+    )
+      throw new CredentialError(409, "retirement_cleanup_identity_unverified");
+    if (checked.keyId === "wif:" + profileId) {
+      if (!this.profiles.retirementIdentity)
+        throw new CredentialError(
+          409,
+          "retirement_cleanup_identity_unverified",
+        );
+      return {
+        identity: await this.profiles.retirementIdentity(session, profileId),
+        version: checked.version,
+        binding: checked.keyId,
+      };
+    }
+    const secret = await this.secrets.get(session, profileId);
+    if (
+      secret.version !== checked.version ||
+      secret.key.credentials.kid !== checked.keyId
+    )
+      throw new CredentialError(409, "retirement_cleanup_identity_unverified");
+    return {
+      identity: secret.key,
+      version: checked.version,
+      binding: checked.keyId,
+    };
+  }
   async prepare(session: RetirementActor, id: string, raw: unknown) {
     const input = retirementPrepareSchema.parse(raw);
     z.uuid().parse(id);
@@ -186,26 +226,12 @@ export class RetirementPreparation {
             409,
             "retirement_shared_scope_requires_review",
           );
-        const profile = await this.profiles.verifyForPreparation(
+        const { identity } = await this.verifiedIdentity(
           session,
           input.credentialProfileId,
           context.organizationId,
         );
-        const secret = await this.secrets.get(
-          session,
-          input.credentialProfileId,
-        );
-        if (
-          profile.check.status !== "passed" ||
-          profile.check.organizationId !== context.organizationId ||
-          profile.keyId !== secret.key.credentials.kid ||
-          profile.version !== secret.version
-        )
-          throw new CredentialError(
-            409,
-            "retirement_cleanup_identity_unverified",
-          );
-        await this.cloud.verifyApplicationAuditBinding(binding, secret.key);
+        await this.cloud.verifyApplicationAuditBinding(binding, identity);
       },
     );
     if (!context.scopes.length)
@@ -389,19 +415,11 @@ export class RetirementPreparation {
       new Set(folderIds).size !== folderIds.length
     )
       throw new CredentialError(409, "retirement_shared_scope_requires_review");
-    const checked = await this.profiles.verifyForPreparation(
+    const credential = await this.verifiedIdentity(
       session,
       input.credentialProfileId,
       context.organizationId,
     );
-    const secret = await this.secrets.get(session, input.credentialProfileId);
-    if (
-      checked.check.status !== "passed" ||
-      checked.check.organizationId !== context.organizationId ||
-      checked.version !== secret.version ||
-      checked.keyId !== secret.key.credentials.kid
-    )
-      throw new CredentialError(409, "retirement_cleanup_identity_unverified");
     const home = await this.cloud.homeProject(
       {
         organizationId: context.organizationId,
@@ -409,7 +427,7 @@ export class RetirementPreparation {
           ? { projectIdHint: input.cleanupProjectId }
           : {}),
       },
-      secret.key,
+      credential.identity,
     );
     if (input.cleanupProjectId && input.cleanupProjectId !== home.projectId)
       throw new CredentialError(409, "retirement_cleanup_identity_unverified");
@@ -421,7 +439,7 @@ export class RetirementPreparation {
         targetProjectIds: projectIds,
         targetFolderIds: folderIds,
       },
-      secret.key,
+      credential.identity,
     );
     const ownership = !context.scopes.length
       ? await this.cloud.targets(
@@ -431,7 +449,7 @@ export class RetirementPreparation {
             folderIds,
             ...(Object.keys(retainedParents).length ? { retainedParents } : {}),
           },
-          secret.key,
+          credential.identity,
         )
       : null;
     const currentFolders = !context.scopes.length
@@ -462,7 +480,7 @@ export class RetirementPreparation {
       children.push(
         await this.cloud.folderChildren(
           { organizationId: context.organizationId, folderId, projectIds },
-          secret.key,
+          credential.identity,
         ),
       );
     if (!context.scopes.length)
@@ -519,8 +537,8 @@ export class RetirementPreparation {
               id,
               input.generation,
               input.credentialProfileId,
-              secret.version,
-              secret.key.credentials.kid,
+              credential.version,
+              credential.binding,
               home.projectId,
               witness,
               JSON.stringify(handoffs),
@@ -550,22 +568,14 @@ export class RetirementPreparation {
           ).rows[0].value,
         ),
     );
-    const checked = await this.profiles.verifyForPreparation(
+    const credential = await this.verifiedIdentity(
       session,
       input.credentialProfileId,
       context.organizationId,
     );
-    const secret = await this.secrets.get(session, input.credentialProfileId);
-    if (
-      checked.check.status !== "passed" ||
-      checked.check.organizationId !== context.organizationId ||
-      checked.version !== secret.version ||
-      checked.keyId !== secret.key.credentials.kid
-    )
-      throw new CredentialError(409, "retirement_cleanup_identity_unverified");
     const project = await this.cloud.homeProject(
       { organizationId: context.organizationId },
-      secret.key,
+      credential.identity,
     );
     return retirementCredentialProjectSchema.parse({
       credentialProfileId: input.credentialProfileId,

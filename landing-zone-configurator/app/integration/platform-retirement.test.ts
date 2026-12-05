@@ -3027,3 +3027,91 @@ it("keeps a retired platform configuration until its archived Application resour
     ).rowCount,
   ).toBe(1);
 });
+
+it("retains the original credential binding for dependent orders through key revocation", async () => {
+  const { f, profile, delegation } = await lifetimeFixture();
+  const transition = (sql: string) =>
+    withTenant(runtime, owner, (c) => c.query(sql, [profile, "expiry-key"]));
+  const evidence = async () =>
+    (
+      await admin.query(
+        `SELECT p.key_id,p.pending_revocation_key_id,o.binding_sha256=sha256(convert_to(jsonb_build_array(p.tenant_id,p.id,p.service_account,d.credential_key_id)::text,'UTF8')) AS origin_matches,o.tenant_id,
+            d.credential_key_id AS delegation_key
+       FROM lzc.credential_profiles p JOIN lzc.application_execution_delegations d
+         ON d.id=$2 AND d.tenant_id=p.tenant_id AND d.credential_profile_id=p.id
+       LEFT JOIN lzc.credential_federation_origins o ON o.profile_id=p.id
+       WHERE p.id=$1`,
+        [profile, delegation],
+      )
+    ).rows[0];
+  // The generic lifetime fixture uses a dummy contract. Model the exact original
+  // contract binding before performing a real profile cutover.
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc.application_platform_contracts SET credential_profile_id=$2,credential_key_id='expiry-key' WHERE revision=$1",
+      [f.revision, profile],
+    );
+  });
+  const held = await admin.query(
+    "SELECT credential_migration_hold FROM lzc.tenants WHERE id=$1",
+    [owner.tenantId],
+  );
+  const current = async () =>
+    (
+      await admin.query(
+        "SELECT lzc_auth.application_expiry_current(id) AS ok FROM lzc.application_expiry_authorities WHERE instance_id=$1",
+        [f.instance],
+      )
+    ).rows[0].ok;
+  expect((await evidence()).origin_matches).toBeNull();
+  expect(
+    (
+      await transition(
+        "SELECT lzc_auth.switch_profile_to_federation($1,$2) AS done",
+      )
+    ).rows[0].done,
+  ).toBe(true);
+  expect(
+    (
+      await transition(
+        "SELECT lzc_auth.confirm_profile_key_revocation($1,$2) AS done",
+      )
+    ).rows[0].done,
+  ).toBe(true);
+  expect(await evidence()).toEqual({
+    key_id: null,
+    pending_revocation_key_id: null,
+    origin_matches: true,
+    tenant_id: owner.tenantId,
+    delegation_key: "expiry-key",
+  });
+  try {
+    await admin.query(
+      "UPDATE lzc.tenants SET credential_migration_hold=true WHERE id=$1",
+      [owner.tenantId],
+    );
+    await admin.query(
+      "UPDATE lzc.application_expiry_authorities SET status='preparing' WHERE instance_id=$1",
+      [f.instance],
+    );
+    expect(await current()).toBe(true);
+    await admin.query(
+      "UPDATE lzc.application_execution_delegations SET revoked_at=now() WHERE id=$1",
+      [delegation],
+    );
+    expect(await current()).toBe(false);
+  } finally {
+    await admin.query(
+      "UPDATE lzc.tenants SET credential_migration_hold=$2 WHERE id=$1",
+      [owner.tenantId, held.rows[0].credential_migration_hold],
+    );
+  }
+  await expect(
+    withTenant(runtime, owner, (c) =>
+      c.query(
+        "DELETE FROM lzc.credential_federation_origins WHERE profile_id=$1",
+        [profile],
+      ),
+    ),
+  ).rejects.toMatchObject({ code: "42501" });
+});

@@ -599,3 +599,36 @@ it.each([
     else await expect(result).rejects.toThrow();
   },
 );
+
+it("verifies the federated cleanup account in its surviving home project", async () => {
+  const identity = {
+    profileId: folder,
+    serviceAccount: key.credentials.iss,
+    exchange: async () => "TOKEN_FIXTURE",
+  };
+  const { cloud, calls } = fixture();
+  expect(
+    await cloud.homeProject(
+      { organizationId: org, projectIdHint: control },
+      identity,
+    ),
+  ).toMatchObject({ projectId: control });
+  expect(await cloud.control(input, identity)).toMatchObject({
+    cleanupSubject: subject,
+    cleanupKeyId: "wif:" + folder,
+    cleanupProjectId: control,
+  });
+  expect(calls.every((call) => call.method === "GET")).toBe(true);
+  await expect(
+    cloud.control(input, {
+      ...identity,
+      serviceAccount: "other@sa.stackit.cloud",
+    }),
+  ).rejects.toMatchObject({ code: "retirement_cleanup_identity_unverified" });
+  await expect(
+    cloud.control(input, { ...identity, exchange: async () => null }),
+  ).rejects.toMatchObject({ code: "retirement_cloud_access_unverified" });
+  await expect(
+    cloud.control({ ...input, targetProjectIds: [control] }, identity),
+  ).rejects.toMatchObject({ code: "retirement_control_inside_target" });
+});
