@@ -989,7 +989,8 @@ export async function runWorker(
         await readFile(resolve(work, "plan.exit"), "utf8"),
       );
       const nativePlan = JSON.parse(planBytes.toString("utf8"));
-      if (identity) verifyFederatedPlan(nativePlan);
+      if (identity)
+        verifyFederatedPlan(nativePlan, applicationBinding?.instanceId);
       const summary = summarizePlan(nativePlan, exitCode, "opentofu-1.12.6");
       if (
         applicationBinding?.applicationUpgradeId &&
