@@ -20,7 +20,28 @@ env -i PATH="$PATH" TF_CLI_CONFIG_FILE=/dev/null TF_IN_AUTOMATION=true TF_INPUT=
 env -i PATH="$PATH" TF_CLI_CONFIG_FILE=/dev/null TF_IN_AUTOMATION=true TF_INPUT=0 \
   "$tofu_bin" -chdir="$work_dir/src/application" validate -no-color
 env -i PATH="$PATH" TF_CLI_CONFIG_FILE=/dev/null TF_IN_AUTOMATION=true TF_INPUT=0 \
-  "$tofu_bin" -chdir="$work_dir/src/application" test -no-color
+  "$tofu_bin" -chdir="$work_dir/src/application" test -json -verbose > "$work_dir/application-test.jsonl" || {
+    node -e 'for (const line of require("node:fs").readFileSync(process.argv[1], "utf8").trim().split("\n")) { const event = JSON.parse(line); if (event.type === "diagnostic" || event.type === "test_summary") console.error(event["@message"]); }' "$work_dir/application-test.jsonl"
+    exit 1
+  }
+node --input-type=module - "$work_dir/application-test.jsonl" <<'JS'
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const events = readFileSync(process.argv[2], "utf8").trim().split("\n").map(line => JSON.parse(line));
+function created(run) {
+  const plan = events.find(event => event.type === "test_plan" && event["@testrun"] === run)?.test_plan;
+  assert.ok(plan, `Missing application plan: ${run}`);
+  return plan.resource_changes.filter(resource => resource.change.actions.includes("create")).map(resource => resource.address).sort();
+}
+const expectedRemoved = [
+  "module.application.stackit_objectstorage_credential.this[0]",
+  "module.application.stackit_service_account_key.automation[0]",
+  "module.application.time_rotating.key_rotate[0]",
+];
+const original = created("public_project");
+for (const resource of expectedRemoved) assert.ok(original.includes(resource), resource);
+assert.deepEqual(created("application_without_static_credentials"), original.filter(address => !expectedRemoved.includes(address)));
+JS
 cp "$work_dir/src/application/.terraform.lock.hcl" "$work_dir/src/modules/landing-zone/.terraform.lock.hcl"
 env -i PATH="$PATH" TF_CLI_CONFIG_FILE=/dev/null TF_IN_AUTOMATION=true TF_INPUT=0 \
   "$tofu_bin" -chdir="$work_dir/src/modules/landing-zone" init -backend=false -input=false -no-color
