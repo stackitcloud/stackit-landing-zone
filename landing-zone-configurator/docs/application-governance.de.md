@@ -60,3 +60,5 @@ Zur Qualifikation eine neue Wegwerfbestellung in Dev verwenden. Uhrzeit oder Anl
 Der Accelerator bleibt unverändert nutzbar. Kostenüberwachung, Hintergrundablauf und Anträge benötigen den Configurator. Bei unabhängigen Installationen Verantwortliche für Kosten und Termine festlegen und den [gestuften Rückbau](retirement.de.md) verwenden; eine automatische Durchsetzung wird nicht behauptet.
 
 Siehe [Konzept und Abnahmekriterien](../../docs/application-budget-lifetime-concept.de.md), [Benachrichtigungen](notifications.de.md) und [Rückbau](retirement.de.md).
+
+Die Vorbereitung prüft das State-Objekt, das zur Bestellung gehört. Ein laufender Auftrag oder eine State-Sperre verzögert die Vorbereitung. Bei geändertem Löschumfang oder fehlenden Berechtigungen ist eine Prüfung erforderlich. Die Laufzeitansicht zeigt den erfassten Grund an, sofern er vorliegt.

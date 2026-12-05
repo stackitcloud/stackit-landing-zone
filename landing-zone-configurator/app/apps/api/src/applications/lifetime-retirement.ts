@@ -76,19 +76,27 @@ export class ApplicationLifetimeRetirement {
         ),
       );
     } catch (error) {
-      // Only a confirmed, still-running writer is waited for. Unknown cloud or
-      // destructive outcomes must not turn into repeated automatic deletions.
+      const code = error instanceof CredentialError ? error.code : undefined;
+      // A locked state or an active writer can clear without operator action.
+      // These retries only repeat preparation under the database lease.
       const waiting =
-        error instanceof CredentialError &&
-        error.code === "retirement_writers_unresolved";
+        code === "retirement_writers_unresolved" || code === "state_locked";
+      let reason = waiting ? "writers-unresolved" : "preparation-failed";
+      if (
+        code === "retirement_backend_changed" ||
+        code === "retirement_shared_scope_requires_review" ||
+        code === "retirement_state_changed"
+      )
+        reason = "scope-changed";
+      if (
+        code === "backend_credentials_invalid" ||
+        code === "retirement_access_denied"
+      )
+        reason = "credentials-unavailable";
       await withRetirementActor(this.pool, actor, (client) =>
         client.query(
           "SELECT lzc_auth.application_expiry_preparation_failed($1,$2,$3)",
-          [
-            actor.id,
-            waiting ? "writers-unresolved" : "preparation-failed",
-            waiting,
-          ],
+          [actor.id, reason, waiting],
         ),
       );
     }

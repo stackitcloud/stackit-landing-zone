@@ -1,4 +1,15 @@
 export const englishMessages: Record<string, string> = {
+  "Ein laufender Auftrag oder eine State-Sperre verhindert die Übernahme.":
+    "An active job or a state lock prevents state handover.",
+  "Der aktuelle State oder sein Speicherort weicht vom freigegebenen Rückbau ab.":
+    "The current state or its location differs from the approved retirement.",
+  "Prüfe die Berechtigungen für das Projekt und den State-Speicher.":
+    "Check access to the project and its state backend.",
+  "Die ursprüngliche Ausführungsfreigabe gilt für diese Bestellung nicht mehr.":
+    "The original execution authorization is no longer valid for this order.",
+  "Die Vorbereitung hat ihr Zeit- oder Versuchslimit erreicht.":
+    "Preparation reached its time or retry limit.",
+
   "Der automatische Projektrückbau ist auf dieser Instanz derzeit nicht verfügbar.":
     "Automatic project retirement is currently unavailable on this instance.",
   "Rückbauvorbereitung erneut starten": "Retry retirement preparation",

@@ -60,3 +60,5 @@ Use a new disposable Dev order for qualification. Do not change the clock or cre
 Use the Accelerator normally. Financial monitoring, background expiry and approval requests require the Configurator. For independent deployments, assign an owner to review costs and dates and follow the existing [staged retirement guide](retirement.md); no automatic enforcement is claimed.
 
 See the [design and acceptance criteria](../../docs/application-budget-lifetime-concept.md), [notifications](notifications.md) and [retirement](retirement.md).
+
+The preparation checks the exact state object bound to the application order. An active writer or state lock delays preparation. Changed scope or missing permissions require review. The lifetime view shows the recorded reason when available.

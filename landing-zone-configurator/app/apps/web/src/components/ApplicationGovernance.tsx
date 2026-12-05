@@ -279,6 +279,24 @@ export function ApplicationGovernance({
                     )}
                   </p>
                 )}
+                {state?.retirement?.reason && (
+                  <p>
+                    {t(
+                      {
+                        "writers-unresolved":
+                          "Ein laufender Auftrag oder eine State-Sperre verhindert die Übernahme.",
+                        "scope-changed":
+                          "Der aktuelle State oder sein Speicherort weicht vom freigegebenen Rückbau ab.",
+                        "credentials-unavailable":
+                          "Prüfe die Berechtigungen für das Projekt und den State-Speicher.",
+                        "authority-changed":
+                          "Die ursprüngliche Ausführungsfreigabe gilt für diese Bestellung nicht mehr.",
+                        "preparation-window-exhausted":
+                          "Die Vorbereitung hat ihr Zeit- oder Versuchslimit erreicht.",
+                      }[state.retirement.reason],
+                    )}
+                  </p>
+                )}
                 {state?.retirement?.workerAvailable === false &&
                   !["completed", "paused"].includes(
                     state.retirement.status,
