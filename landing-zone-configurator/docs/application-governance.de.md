@@ -42,6 +42,8 @@ Laufende Writer müssen nachweislich beendet sein. Entzogene Rechte, geänderte 
 
 Ein späterer Plattformrückbau berücksichtigt die bekannte gelöschte Projektidentität bei der Folder-Freigabe und übernimmt nicht erneut den bereits abgeschlossenen Application-State.
 
+Nach einem Neustart greift der Scheduler überfällige Projekte mit gültiger Freigabe auf. Wenn die Vorbereitung vor der State-Übernahme und vor dem ersten Rückbauauftrag angehalten hat, können Platform Engineers unter **Budget und Laufzeit** die **Rückbauvorbereitung erneut starten**. Dabei werden Projekt, Frist und Rückbau-ID beibehalten und die Berechtigungen erneut geprüft. Die Ansicht zeigt an, wenn auf der Instanz kein Worker für den automatischen Projektrückbau aktiv ist.
+
 ## Betreiberschalter
 
 | CF-Variable | Bedeutung | Standard |

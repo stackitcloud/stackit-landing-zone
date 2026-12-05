@@ -1704,14 +1704,50 @@ export class Applications {
     });
   }
 
+  async retryLifetimePreparation(
+    session: Session,
+    instanceId: string,
+    input: unknown,
+  ) {
+    const id = z.uuid().parse(instanceId);
+    const request = z
+      .strictObject({
+        retirementId: z.uuid(),
+        expectedRevision: z.number().int().nonnegative(),
+      })
+      .parse(input);
+    if (!this.options.lifetimeRetirementEnabled)
+      throw new ApplicationError(409, "application_expiry_retry_unavailable");
+    await this.work(session, "publish", (client) =>
+      client.query("SELECT lzc_auth.retry_application_expiry($1,$2,$3,$4)", [
+        session.id,
+        id,
+        request.retirementId,
+        request.expectedRevision,
+      ]),
+    );
+    return this.governance(session, id);
+  }
+
   governance(session: Session, instanceId: string) {
     const id = z.uuid().parse(instanceId);
     return this.work(session, "read", async (client) => {
-      const result = await client.query<{ state: unknown }>(
-        "SELECT lzc_auth.application_governance($1,$2) AS state",
+      const result = await client.query<{ state: unknown; retryable: boolean }>(
+        "SELECT lzc_auth.application_governance($1,$2) AS state, lzc_auth.application_expiry_retryable($1,$2) AS retryable",
         [session.id, id],
       );
-      return applicationGovernanceStateSchema.parse(result.rows[0]?.state);
+      const state = applicationGovernanceStateSchema.parse(
+        result.rows[0]?.state,
+      );
+      if (state.retirement) {
+        state.retirement.workerAvailable = Boolean(
+          this.options.lifetimeRetirementEnabled,
+        );
+        state.retirement.canRetryPreparation =
+          state.retirement.workerAvailable &&
+          result.rows[0]?.retryable === true;
+      }
+      return state;
     });
   }
 

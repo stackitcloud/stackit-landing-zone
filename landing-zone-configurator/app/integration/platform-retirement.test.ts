@@ -836,6 +836,35 @@ it("binds lifetime retirement to one project and cancels an uncommitted handoff 
       )
     ).rows[0].value.id,
   ).toBe(actor.id);
+  const retry = () =>
+    withTenant(runtime, owner, (c) =>
+      c.query("SELECT lzc_auth.retry_application_expiry($1,$2,$3,0)", [
+        owner.id,
+        f.instance,
+        claimed.retirementId,
+      ]),
+    );
+  await expect(retry()).rejects.toMatchObject({ code: "55000" });
+  await withRetirementActor(
+    runtime,
+    { ...actor, applicationExpiryLease: renewedLease },
+    (c) =>
+      c.query(
+        "SELECT lzc_auth.application_expiry_preparation_failed($1,'preparation-failed',false)",
+        [actor.id],
+      ),
+  );
+  await retry();
+  await expect(retry()).rejects.toMatchObject({ code: "55000" });
+  const retried = await runtime.query(
+    "SELECT lzc_auth.application_expiry_claim($1) AS value",
+    [randomBytes(32).toString("base64url")],
+  );
+  expect(retried.rows[0].value).toMatchObject({
+    id: actor.id,
+    retirementId: claimed.retirementId,
+    instanceId: f.instance,
+  });
   const change = {
     expectedRevision: 0,
     deadline: new Date(Date.now() + 86400000).toISOString(),
