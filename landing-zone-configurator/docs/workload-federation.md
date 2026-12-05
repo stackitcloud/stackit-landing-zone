@@ -43,8 +43,8 @@ Adding a trust relationship leaves previously issued keys valid. Migration also 
 ### Migrating a key-based profile
 
 1. Open the existing credential profile and select **Set up federation for this profile**. Configure the displayed issuer, audience and subject on the profile’s service account in STACKIT. Select **Verify federation**.
-2. Check which deployments, tools and pipelines use the displayed key ID, including other environments. Switch each consumer before revoking that key in STACKIT. [Manage service account keys](https://docs.stackit.cloud/platform/access-and-identity/service-accounts/how-tos/manage-service-account-keys/)
-3. Enter the ID of the project that owns the service account. Select **Verify revocation and purge stored key copies**. The Configurator uses federation to list the accounts in that project and the keys of the matching account. It then deletes all versions of that profile’s key from Secrets Manager. The profile keeps its ID. Create a fresh plan for supported deployments.
+2. Transfer any existing firewall credentials as described below. Select **Switch this profile to federation**. The Configurator verifies trust again and deletes every version of this profile’s key from Secrets Manager. Only then does the existing profile use federation for new supported runs. Create a fresh plan. Existing states have separate migration checks.
+3. **Federation active · Old key revocation pending** means that the STACKIT key still needs to be checked. Switch other consumers of that key ID and revoke the key in STACKIT. Enter the service account’s project ID and select **Verify revocation in STACKIT**. The Configurator checks the account’s key inventory and clears the reminder when the key ID is absent.
 
 ### OPNsense firewall access
 

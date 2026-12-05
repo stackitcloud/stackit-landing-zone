@@ -143,11 +143,28 @@ export function registerCredentials(
           const { id } = z.object({ id: z.uuid() }).parse(request.params);
           const { projectId } = z
             .strictObject({
-              projectId: z.uuid(),
+              projectId: z.uuid().optional(),
               confirmPurge: z.literal(true),
             })
             .parse(request.body);
           await profiles.migrateFederated(session, id, projectId);
+          return reply.code(204).send();
+        },
+      );
+      routes.post(
+        "/api/v1/credentials/:id/check-revocation",
+        { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } },
+        async (request, reply) => {
+          const session = await authenticatedSession(request, auth);
+          if (!session)
+            return reply.code(401).send({ error: "authentication_required" });
+          if (!profiles.checkRevocation)
+            throw new CredentialError(503, "federation_unavailable");
+          const { id } = z.strictObject({ id: z.uuid() }).parse(request.params);
+          const { projectId } = z
+            .strictObject({ projectId: z.uuid() })
+            .parse(request.body);
+          await profiles.checkRevocation(session, id, projectId);
           return reply.code(204).send();
         },
       );

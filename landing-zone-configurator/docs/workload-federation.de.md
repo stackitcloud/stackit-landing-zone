@@ -43,8 +43,8 @@ Beim Einrichten der Vertrauensbeziehung bleiben bereits ausgestellte Schlüssel 
 ### Bestehendes Schlüsselprofil umstellen
 
 1. Öffne das bestehende Zugangsprofil und wähle **Föderation für dieses Profil einrichten**. Hinterlege Aussteller, Audience und Subject beim zugehörigen Service Account in STACKIT. Wähle **Föderation prüfen**.
-2. Prüfe anhand der angezeigten Schlüssel-ID, welche Deployments, Tools und Pipelines den Schlüssel verwenden, auch in anderen Umgebungen. Stelle diese Verbraucher um und widerrufe dann den Schlüssel bei STACKIT. [Service-Account-Schlüssel verwalten](https://docs.stackit.cloud/platform/access-and-identity/service-accounts/how-tos/manage-service-account-keys/)
-3. Trage die ID des Projekts ein, in dem der Service Account angelegt wurde. Wähle **Widerruf prüfen und gespeicherte Schlüsselkopien löschen**. Der Configurator ruft über die Föderation die Konten des Projekts und die Schlüsselliste des passenden Kontos ab. Anschließend löscht er alle Versionen des Profilschlüssels im Secrets Manager. Die Profil-ID bleibt erhalten. Erstelle für unterstützte Deployments einen neuen Plan.
+2. Übertrage einen vorhandenen Firewall-Zugang wie unten beschrieben. Wähle **Dieses Profil auf Föderation umstellen**. Der Configurator prüft die Vertrauensbeziehung erneut und löscht alle Versionen der Schlüsselkopie dieses Profils im Secrets Manager. Erst dann verwendet das bestehende Profil für neue unterstützte Läufe die Föderation. Erstelle einen neuen Plan. Für bestehende States gelten die separaten Migrationsprüfungen.
+3. **Föderation aktiv · Widerruf des alten Schlüssels ausstehend** zeigt an, dass der Schlüssel bei STACKIT noch zu prüfen ist. Stelle andere Nutzer derselben Schlüssel-ID um und widerrufe den Schlüssel bei STACKIT. Gib die Projekt-ID des Service Accounts ein und wähle **Widerruf bei STACKIT prüfen**. Der Configurator prüft die Schlüsselliste des Kontos und entfernt den Hinweis, sobald die Schlüssel-ID dort fehlt.
 
 ### Zugang zur OPNsense-Firewall
 

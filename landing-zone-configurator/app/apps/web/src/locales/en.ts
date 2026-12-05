@@ -1,4 +1,17 @@
 export const englishMessages: Record<string, string> = {
+  "STACKIT konnte die Föderation für dieses Profil nicht bestätigen.":
+    "STACKIT could not verify federation for this profile.",
+  "Prüfe, welche anderen Anwendungen diesen Schlüssel verwenden. Sobald sie umgestellt sind, widerrufe ihn bei STACKIT.":
+    "Check which other applications use this key. Once they have switched, revoke it in STACKIT.",
+  "Die Umstellung löscht alle Versionen der Schlüsselkopie dieses Profils. Der Schlüssel bleibt bei STACKIT gültig.":
+    "Switching deletes every version of this profile’s stored key. The key remains valid in STACKIT.",
+  "Widerruf bei STACKIT bestätigt.": "Revocation confirmed by STACKIT.",
+  "Föderation aktiv · Widerruf bei STACKIT bestätigt":
+    "Federation active · Key revocation confirmed by STACKIT",
+  "Widerruf bei STACKIT prüfen": "Verify revocation in STACKIT",
+  "Dieses Profil auf Föderation umstellen": "Switch this profile to federation",
+  "Föderation aktiv · Widerruf des alten Schlüssels ausstehend":
+    "Federation active · Old key revocation pending",
   "Plattform-Apply des Management-Projekts":
     "Platform apply for the management project",
   "Firewall-Passwort im Kundenprojekt erzeugen":
