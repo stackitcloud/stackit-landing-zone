@@ -46,7 +46,7 @@ function fixture(
   };
   const app = buildApp({
     auth,
-    retirements: executionOnly ? undefined : retirements,
+    ...(executionOnly ? {} : { retirements }),
     ...(execution ? { retirementExecution: execution } : {}),
     ...(preparation ? { retirementPreparation: preparation } : {}),
   });
