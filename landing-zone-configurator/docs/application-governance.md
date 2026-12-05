@@ -46,6 +46,8 @@ A later parent-platform retirement retains the known deleted project identity fo
 
 After a restart the scheduler picks up overdue projects while their authorization is valid. Platform Engineers can choose **Budget and lifetime → Plan retirement again** to repeat preparation. After a partially failed federated Apply, this action becomes available once the runner has stopped and the saved partial state has been verified. Resolve the cause shown in the OpenTofu output first. The Configurator rechecks authorization and creates a fresh plan for the remaining resources in the same project. The view indicates when the instance has no active lifetime retirement worker.
 
+During federated retirement of a single, non-routed application network, the plan records the interfaces of attached project servers. The runner checks the project, network and server bindings again before releasing the reviewed interfaces. Changed bindings require a fresh plan. STACKIT Resource Manager provides the final project deletion evidence.
+
 The preparation checks the exact state object bound to the application order. An active writer or state lock delays preparation. Changed scope or missing permissions require review. The lifetime view shows the recorded reason when available.
 
 ## Operator switches

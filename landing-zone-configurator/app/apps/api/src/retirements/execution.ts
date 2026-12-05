@@ -150,6 +150,7 @@ const resultSchema = z.strictObject({
     .enum([
       "retirement_folder_purge_pending",
       "retirement_native_apply_failed",
+      "retirement_network_cleanup_failed",
       "retirement_apply_outcome_unconfirmed",
       "retirement_native_plan_failed",
       "retirement_plan_outcome_unconfirmed",
@@ -693,6 +694,13 @@ export class RetirementExecution {
     const input = templateSchema.parse({
       id,
       bucketCleanupPolicy: 1,
+      ...(scope.application_expiry_authority_id &&
+      scope.instance_id &&
+      scope.stage === "remove_application" &&
+      "approvalId" in session &&
+      "exchange" in secret
+        ? { expiryNetworkInstance: scope.instance_id }
+        : {}),
       operation: saved ? "apply" : "plan",
       retirementId: context.retirementId,
       generation: context.generation,
