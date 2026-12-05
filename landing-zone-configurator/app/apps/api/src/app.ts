@@ -159,7 +159,7 @@ export function buildApp(
   if (options.workloadDiscovery)
     registerWorkloadDiscovery(app, options.workloadDiscovery);
   if (options.runnerPool) registerRunnerPool(app, options.runnerPool);
-  if (options.auth && options.retirements)
+  if (options.auth && (options.retirements || options.retirementExecution))
     registerRetirements(
       app,
       options.auth,
