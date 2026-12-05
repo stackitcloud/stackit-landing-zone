@@ -48,6 +48,7 @@ function fixture(broker: "application" | "retirement" = "application") {
         );
       const path = String(url).split("/v3/")[1];
       if (!path || !(path in data)) throw new Error("Unexpected path");
+      if (data[path] instanceof Response) return data[path].clone();
       return new Response(JSON.stringify(data[path]));
     }),
   );
@@ -228,4 +229,52 @@ it("never stops a runner with a different source checksum", async () => {
   expect(
     f.calls.some((c) => c.method === "POST" && c.url.includes("/v3/")),
   ).toBe(false);
+});
+
+it.each([
+  "verified",
+  "wrong-space",
+  "wrong-guid",
+  "wrong-name",
+  "still-listed",
+  "no-event",
+  "forbidden",
+])("historical writer deletion evidence: %s", async (kind) => {
+  const f = fixture();
+  f.data[`apps/${f.app}`] = new Response(null, {
+    status: kind === "forbidden" ? 403 : 404,
+  });
+  f.data[`apps/${f.template}`] = {
+    guid: f.template,
+    relationships: { space: { data: { guid: f.space } } },
+  };
+  f.data[`apps?space_guids=${f.space}&guids=${f.app}`] = {
+    pagination: { total_results: kind === "still-listed" ? 1 : 0, next: null },
+    resources: [],
+  };
+  f.data[
+    `audit_events?types=audit.app.delete-request&space_guids=${f.space}&target_guids=${f.app}`
+  ] = {
+    resources:
+      kind === "no-event"
+        ? []
+        : [
+            {
+              type: "audit.app.delete-request",
+              space: { guid: kind === "wrong-space" ? randomUUID() : f.space },
+              target: {
+                guid: kind === "wrong-guid" ? randomUUID() : f.app,
+                type: "app",
+                name:
+                  kind === "wrong-name"
+                    ? "unrelated"
+                    : `lzc-warm-${randomUUID()}`,
+              },
+            },
+          ],
+  };
+  await expect(f.run()).rejects.toThrow();
+  const check = f.runner.isStopped(f.id, f.app, f.source, "historical-writer");
+  if (kind === "forbidden") await expect(check).rejects.toThrow();
+  else await expect(check).resolves.toBe(kind === "verified");
 });
