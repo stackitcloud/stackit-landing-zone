@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
+import { workerWorkloadIdentitySchema } from "./workload-token.js";
+
 const provider =
   /^provider\["registry\.(?:opentofu|terraform)\.org\/(?:stackitcloud\/stackit|hashicorp\/(?:random|time))"\](?:\.(?:eu01|eu02))?$/;
 const builtinProvider =
@@ -376,7 +378,8 @@ export const retirementWorkerInputSchema = z.strictObject({
   protectedServiceAccount: z.email(),
   protectedProjectIds: z.array(z.uuid()).min(1).max(32),
   bucketCleanupPolicy: z.literal(1).optional(),
-  key: z.unknown(),
+  key: z.unknown().optional(),
+  workloadIdentity: workerWorkloadIdentitySchema.optional(),
   backend: z.strictObject({
     address: z.url(),
     lockAddress: z.url(),

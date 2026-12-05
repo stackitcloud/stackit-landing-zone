@@ -102,9 +102,11 @@ export function retirementS3Compatibility(client: S3Client) {
   return client;
 }
 type Store = Pick<S3Client, "send" | "destroy">;
-export type BucketCleanupOptions = {
+type BucketIdentity =
+  | { key: unknown; exchange?: never }
+  | { exchange: () => Promise<string | null>; key?: never };
+export type BucketCleanupOptions = BucketIdentity & {
   buckets: RetirementBucket[];
-  key: unknown;
   jobId: string;
   deadline: number;
   request?: typeof fetch;
@@ -343,12 +345,12 @@ async function checkRetention(
   }
 }
 
-/** Apply-only cleanup. Temporary one-hour credentials are independent of the native State's old credentials. */
-export async function emptyRetirementBuckets(options: BucketCleanupOptions) {
-  if (!options.buckets.length) return;
-  z.uuid().parse(options.jobId);
-  const key = parseServiceAccountKey(options.key),
-    request = options.request ?? fetch;
+async function bucketKeyToken(
+  raw: unknown,
+  request: typeof fetch,
+  deadline: number,
+) {
+  const key = parseServiceAccountKey(raw);
   const token = z.object({ access_token: z.string().min(1).max(32768) }).parse(
     await json(
       request,
@@ -362,11 +364,26 @@ export async function emptyRetirementBuckets(options: BucketCleanupOptions) {
           assertion: signedAssertion(key),
         }).toString(),
       },
-      options.deadline,
+      deadline,
     ),
   );
+  return token.access_token;
+}
+
+/** Apply-only cleanup. Temporary one-hour credentials are independent of the native State's old credentials. */
+export async function emptyRetirementBuckets(options: BucketCleanupOptions) {
+  if (!options.buckets.length) return;
+  z.uuid().parse(options.jobId);
+  const request = options.request ?? fetch;
+  if (options.exchange && options.key !== undefined)
+    throw fail("retirement_bucket_cleanup_access_failed");
+  const token = options.exchange
+    ? await options.exchange()
+    : await bucketKeyToken(options.key, request, options.deadline);
+  if (!token || token.length > 32768 || /\s/.test(token))
+    throw fail("retirement_bucket_cleanup_access_failed");
   const headers = {
-    authorization: `Bearer ${token.access_token}`,
+    authorization: `Bearer ${token}`,
     "content-type": "application/json",
   };
   const sessions: {

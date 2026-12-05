@@ -35,6 +35,25 @@ export class RetirementCloudError extends Error {
     super(code);
   }
 }
+/** Constructed by the authorized profile store. The callback never crosses a broker boundary. */
+export type FederatedRetirementIdentity = {
+  profileId: string;
+  serviceAccount: string;
+  exchange: () => Promise<string | null>;
+};
+type RetirementIdentity = ServiceAccountKey | FederatedRetirementIdentity;
+const accountEmail = (identity: RetirementIdentity) =>
+  "exchange" in identity ? identity.serviceAccount : identity.credentials.iss;
+
+function matchesAccount(
+  identity: RetirementIdentity,
+  account: { id: string; email: string },
+) {
+  return (
+    account.email === accountEmail(identity) &&
+    ("exchange" in identity || account.id === identity.credentials.sub)
+  );
+}
 /** Fixed STACKIT read APIs only. A 403/404 is an observation failure, never a purge receipt. */
 export class StackitRetirementCloud {
   constructor(private readonly request: typeof fetch = fetch) {}
@@ -81,7 +100,7 @@ export class StackitRetirementCloud {
     }
     return JSON.parse(Buffer.concat(parts).toString("utf8"));
   }
-  private async authenticated(raw: ServiceAccountKey, deadline: number) {
+  private async keyToken(raw: ServiceAccountKey, deadline: number) {
     const key = parseServiceAccountKey(raw);
     const token = z
       .object({
@@ -103,6 +122,15 @@ export class StackitRetirementCloud {
           deadline,
         ),
       );
+    return token.access_token;
+  }
+  private async authenticated(raw: RetirementIdentity, deadline: number) {
+    const accessToken =
+      "exchange" in raw
+        ? await raw.exchange()
+        : await this.keyToken(raw, deadline);
+    if (!accessToken)
+      throw new RetirementCloudError("retirement_cloud_access_unverified");
     const get = (
       path: string,
       service:
@@ -116,7 +144,7 @@ export class StackitRetirementCloud {
         `https://${service}.api.stackit.cloud${path}`,
         {
           method: "GET",
-          headers: { Authorization: `Bearer ${token.access_token}` },
+          headers: { Authorization: `Bearer ${accessToken}` },
         },
         deadline,
       );
@@ -124,7 +152,7 @@ export class StackitRetirementCloud {
     // the account identity, project ownership and organization before use.
     let projectIdHint: string | undefined;
     try {
-      const parts = token.access_token.split(".");
+      const parts = accessToken.split(".");
       if (parts.length === 3) {
         const claims = z
           .object({ "stackit/project/project.id": uuid.optional() })
@@ -150,7 +178,7 @@ export class StackitRetirementCloud {
       region: string;
       name: string;
     },
-    raw: ServiceAccountKey,
+    raw: RetirementIdentity,
   ) {
     const b = z
       .object({
@@ -190,7 +218,7 @@ export class StackitRetirementCloud {
   }
   async homeProject(
     input: { organizationId: string; projectIdHint?: string },
-    raw: ServiceAccountKey,
+    raw: RetirementIdentity,
   ) {
     const organizationId = uuid.parse(input.organizationId);
     const deadline = Date.now() + 60000,
@@ -206,9 +234,7 @@ export class StackitRetirementCloud {
         .parse(
           await get(`/v2/projects/${id}/service-accounts`, "service-account"),
         );
-      const matches = result.items.filter(
-        (a) => a.id === raw.credentials.sub && a.email === raw.credentials.iss,
-      );
+      const matches = result.items.filter((a) => matchesAccount(raw, a));
       if (matches.length > 1 || matches.some((a) => a.projectId !== id))
         throw new RetirementCloudError(
           "retirement_cleanup_identity_unverified",
@@ -246,9 +272,11 @@ export class StackitRetirementCloud {
     };
     const hints = [
       ...new Set(
-        [raw.projectId, get.projectIdHint, input.projectIdHint].filter(
-          (v): v is string => !!v,
-        ),
+        [
+          "projectId" in raw ? raw.projectId : undefined,
+          get.projectIdHint,
+          input.projectIdHint,
+        ].filter((v): v is string => !!v),
       ),
     ];
     for (const hint of hints) {
@@ -268,7 +296,7 @@ export class StackitRetirementCloud {
     const seen = new Set<string>();
     for (let offset = 0; offset < 10000; ) {
       const query = new URLSearchParams({
-        member: raw.credentials.iss,
+        member: accountEmail(raw),
         limit: "100",
         offset: String(offset),
       });
@@ -322,7 +350,7 @@ export class StackitRetirementCloud {
       targetProjectIds: string[];
       targetFolderIds: string[];
     },
-    raw: ServiceAccountKey,
+    raw: RetirementIdentity,
   ) {
     const value = z
       .strictObject({
@@ -391,10 +419,7 @@ export class StackitRetirementCloud {
         ),
       );
     const matching = accounts.items.filter(
-      (a) =>
-        a.id === raw.credentials.sub &&
-        a.email === raw.credentials.iss &&
-        a.projectId === value.cleanupProjectId,
+      (a) => matchesAccount(raw, a) && a.projectId === value.cleanupProjectId,
     );
     if (matching.length !== 1)
       throw new RetirementCloudError("retirement_cleanup_identity_unverified");
@@ -403,8 +428,11 @@ export class StackitRetirementCloud {
       cleanupProjectId: value.cleanupProjectId,
       controlProjectIds: controls,
       controlProjectProof: "operator-deployment-binding" as const,
-      cleanupSubject: raw.credentials.sub,
-      cleanupKeyId: raw.credentials.kid,
+      cleanupSubject: matching[0]!.id,
+      cleanupKeyId:
+        "exchange" in raw
+          ? "wif:" + uuid.parse(raw.profileId)
+          : raw.credentials.kid,
       checkedAt: new Date().toISOString(),
     };
   }
@@ -415,7 +443,7 @@ export class StackitRetirementCloud {
       folderIds: string[];
       retainedParents?: Record<string, string>;
     },
-    raw: ServiceAccountKey,
+    raw: RetirementIdentity,
   ) {
     const value = z
       .strictObject({
@@ -483,7 +511,7 @@ export class StackitRetirementCloud {
       projectId: string;
       retainedParent: string;
     },
-    raw: ServiceAccountKey,
+    raw: RetirementIdentity,
   ) {
     const value = z
       .strictObject({
@@ -521,7 +549,7 @@ export class StackitRetirementCloud {
       })
       .parse(
         await get(
-          `/v2/users/${encodeURIComponent(raw.credentials.iss)}/permissions?${permissionQuery}`,
+          `/v2/users/${encodeURIComponent(accountEmail(raw))}/permissions?${permissionQuery}`,
           "authorization",
         ),
       );
@@ -643,7 +671,7 @@ export class StackitRetirementCloud {
 
   async folderChildren(
     input: { organizationId: string; folderId: string; projectIds: string[] },
-    raw: ServiceAccountKey,
+    raw: RetirementIdentity,
   ) {
     const value = z
       .strictObject({

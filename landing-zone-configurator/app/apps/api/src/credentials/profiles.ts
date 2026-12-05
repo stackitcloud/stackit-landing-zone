@@ -3,6 +3,7 @@ import {
   type FirewallAdministration,
   firewallAdministrationSchema,
 } from "@lzc/contracts";
+import type { FederatedRetirementIdentity } from "@lzc/contracts/recovery";
 import type pg from "pg";
 import type { Session } from "../auth/store.js";
 import { stateDocument } from "../deployments/backends.js";
@@ -15,7 +16,6 @@ import type {
   CustomerVaultAccess,
   VaultCredentialSecrets,
 } from "./secrets.js";
-
 import type { WorkloadFederation } from "./workload-federation.js";
 
 export type Profile = {
@@ -99,6 +99,7 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
       Partial<
         Pick<
           WorkloadFederation,
+          | "exchange"
           | "verifyTrust"
           | "verifyKeyRemoval"
           | "verifyFirewallDestination"
@@ -447,6 +448,31 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
     const profile = row.rows[0];
     if (!profile) throw new CredentialError(404, "credential_not_found");
     return profile;
+  }
+  async retirementIdentity(
+    session: Pick<Session, "tenantId" | "userId">,
+    id: string,
+  ): Promise<FederatedRetirementIdentity> {
+    const federation = this.federation;
+    if (!federation?.exchange)
+      throw new CredentialError(409, "credential_migration_required");
+    const account = async (c: pg.PoolClient) => {
+      const row = await this.lockProfile(c, session, id);
+      if (row.state !== "federation_pending" || row.keyId !== null)
+        throw new CredentialError(409, "credential_migration_required");
+      return row.serviceAccount;
+    };
+    const serviceAccount = await withTenant(this.pool, session, account);
+    return {
+      profileId: id,
+      serviceAccount,
+      exchange: () =>
+        withTenant(this.pool, session, async (c) => {
+          if ((await account(c)) !== serviceAccount)
+            throw new CredentialError(409, "credential_migration_required");
+          return federation.exchange!(session.tenantId, { id, serviceAccount });
+        }),
+    };
   }
   async verifyForPreparation(
     session: Pick<Session, "tenantId" | "userId">,

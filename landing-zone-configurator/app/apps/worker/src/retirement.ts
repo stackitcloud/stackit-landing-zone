@@ -23,6 +23,7 @@ import {
   assertRetirementProtectedResources,
   bucketCleanupErrors,
   emptyRetirementBuckets,
+  exchangeWorkloadAssertion,
   parseServiceAccountKey,
   readApplicationExecutionManifest,
   readRetirementSource,
@@ -46,6 +47,8 @@ import {
 } from "./retirement-output.js";
 import { readRetirementBackendState } from "./retirement-state.js";
 import { hostedBrokerOrigin, localBrokerOrigin } from "./runner.js";
+
+import { openWorkloadIdentity } from "./workload-identity.js";
 
 const hash = (bytes: Buffer | string) =>
   createHash("sha256").update(bytes).digest("hex");
@@ -109,6 +112,7 @@ export async function runRetirementWorker(
     claimed = false,
     applying = false,
     preserveRecovery = false;
+  let workload: Awaited<ReturnType<typeof openWorkloadIdentity>> | undefined;
   let retainedState: Buffer | undefined;
   let recoveryRequired = false;
   let outputSecrets: string[] = [];
@@ -146,11 +150,15 @@ export async function runRetirementWorker(
       options.ticket,
       input.variables,
     );
+    const identity = input.workloadIdentity;
+    if ((identity !== undefined) === (input.key !== undefined))
+      throw Error("retirement_input_invalid");
     if (
       input.id !== z.uuid().parse(options.id) ||
       input.backend.password !== options.ticket ||
       input.protectedServiceAccount !==
-        parseServiceAccountKey(input.key).credentials.iss ||
+        (identity?.serviceAccount ??
+          parseServiceAccountKey(input.key).credentials.iss) ||
       retirementStateSha256(input.variables) !== input.variablesSha256
     )
       throw Error("retirement_input_invalid");
@@ -254,11 +262,21 @@ export async function runRetirementWorker(
       JSON.stringify(input.variables),
       { mode: 0o600 },
     );
-    await writeFile(
-      join(work, "credential.json"),
-      JSON.stringify(parseServiceAccountKey(input.key)),
-      { mode: 0o600 },
-    );
+    if (identity) {
+      workload = await openWorkloadIdentity(
+        work,
+        identity,
+        deadline,
+        () => report("workload-identity", {}),
+        (value) => outputSecrets.push(value),
+      );
+    } else {
+      await writeFile(
+        join(work, "credential.json"),
+        JSON.stringify(parseServiceAccountKey(input.key)),
+        { mode: 0o600 },
+      );
+    }
     const mirror = JSON.stringify(join(root, "providers"))
       .replaceAll("${", "$${")
       .replaceAll("%{", "%%{");
@@ -275,7 +293,9 @@ export async function runRetirementWorker(
       TF_INPUT: "0",
       CHECKPOINT_DISABLE: "1",
       TF_CLI_CONFIG_FILE: join(work, "runner.tfrc"),
-      STACKIT_SERVICE_ACCOUNT_KEY_PATH: join(work, "credential.json"),
+      ...(workload?.env ?? {
+        STACKIT_SERVICE_ACCOUNT_KEY_PATH: join(work, "credential.json"),
+      }),
       TF_HTTP_ADDRESS: input.backend.address,
       TF_HTTP_LOCK_ADDRESS: input.backend.lockAddress,
       TF_HTTP_UNLOCK_ADDRESS: input.backend.unlockAddress,
@@ -475,7 +495,19 @@ export async function runRetirementWorker(
       try {
         await (options.bucketCleanup ?? emptyRetirementBuckets)({
           buckets,
-          key: input.key,
+          ...(identity
+            ? {
+                exchange: async () => {
+                  const token = await exchangeWorkloadAssertion(
+                    identity.serviceAccount,
+                    await readFile(join(work, "workload.jwt"), "utf8"),
+                    options.fetch,
+                  );
+                  if (token) outputSecrets.push(token);
+                  return token;
+                },
+              }
+            : { key: input.key }),
           jobId: input.id,
           deadline,
           ...(options.fetch ? { request: options.fetch } : {}),
@@ -665,6 +697,7 @@ export async function runRetirementWorker(
     }
     return "failed";
   } finally {
+    await workload?.close();
     if (directory && !preserveRecovery)
       await rm(directory, { recursive: true, force: true });
   }
