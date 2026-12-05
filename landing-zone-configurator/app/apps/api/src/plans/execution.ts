@@ -245,6 +245,11 @@ export class PlatformExecution {
         federated,
       ],
     );
+    if (federated && bound && !bound.backend_id)
+      await client.query(
+        "SELECT lzc_auth.adopt_unused_platform_state($1,$2,$3)",
+        [manifest.credential.id, manifest.source.configurationId, key],
+      );
     const row = (
       await client.query(
         "SELECT * FROM lzc.platform_states WHERE state_key=$1 FOR UPDATE",
