@@ -321,7 +321,7 @@ export function ApplicationGovernance({
                         })
                       }
                     >
-                      {t("Rückbauvorbereitung erneut starten")}
+                      {t("Rückbau erneut planen")}
                     </button>
                   )}
                 {evaluation.lifetime.deadline ? (

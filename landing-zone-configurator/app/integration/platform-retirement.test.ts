@@ -926,6 +926,38 @@ it.each([
           });
           await tick();
           expect(tickets.size).toBe(2);
+          const retry = () =>
+            withTenant(runtime, owner, (client) =>
+              client.query(
+                "SELECT lzc_auth.retry_application_expiry($1,$2,$3,$4)",
+                [
+                  owner.id,
+                  f.instance,
+                  authority.retirement_id,
+                  authority.revision,
+                ],
+              ),
+            );
+          await retry();
+          await expect(retry()).rejects.toMatchObject({ code: "55000" });
+          expect(
+            await new ApplicationLifetimeRetirement(
+              runtime,
+              preparation,
+              execution,
+              federated,
+            ).tick(),
+          ).toBe(true);
+          const renewed = (
+            await admin.query(
+              "SELECT status,automation_id FROM lzc.application_expiry_authorities WHERE instance_id=$1",
+              [f.instance],
+            )
+          ).rows[0];
+          expect(renewed.status).toBe("handed-off");
+          expect(renewed.automation_id).not.toBe(authority.automation_id);
+          await tick();
+          await vi.waitFor(() => expect(tickets.size).toBe(3));
           return;
         }
         const after = { ...before, serial: before.serial + 1, resources: [] };
