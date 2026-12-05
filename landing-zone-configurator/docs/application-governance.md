@@ -44,6 +44,8 @@ A later parent-platform retirement retains the known deleted project identity fo
 
 After a Configurator restart, the scheduler picks up overdue projects while their authorization is valid. If preparation stopped before state handoff or a retirement job was created, a Platform Engineer can open **Budget and lifetime** and select **Retry retirement preparation**. The retry keeps the original project, deadline and retirement ID and rechecks authorization. The view indicates when the instance has no active lifetime retirement worker.
 
+The preparation checks the exact state object bound to the application order. An active writer or state lock delays preparation. Changed scope or missing permissions require review. The lifetime view shows the recorded reason when available.
+
 ## Operator switches
 
 | CF variable | Meaning | Default |

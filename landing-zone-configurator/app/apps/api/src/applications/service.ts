@@ -7,6 +7,7 @@ import {
   applicationExecutionNativeOverrides,
   applicationExecutionProfiles,
   applicationExecutionRevisionSchema,
+  applicationExpiryReasonSchema,
   applicationGovernanceDecisionSchema,
   applicationGovernanceIncreaseSchema,
   applicationGovernanceStateSchema,
@@ -1732,14 +1733,22 @@ export class Applications {
   governance(session: Session, instanceId: string) {
     const id = z.uuid().parse(instanceId);
     return this.work(session, "read", async (client) => {
-      const result = await client.query<{ state: unknown; retryable: boolean }>(
-        "SELECT lzc_auth.application_governance($1,$2) AS state, lzc_auth.application_expiry_retryable($1,$2) AS retryable",
+      const result = await client.query<{
+        state: unknown;
+        retryable: boolean;
+        reason: string | null;
+      }>(
+        "SELECT lzc_auth.application_governance($1,$2) AS state, lzc_auth.application_expiry_retryable($1,$2) AS retryable, lzc_auth.application_expiry_reason($1,$2) AS reason",
         [session.id, id],
       );
       const state = applicationGovernanceStateSchema.parse(
         result.rows[0]?.state,
       );
       if (state.retirement) {
+        if (result.rows[0]?.reason)
+          state.retirement.reason = applicationExpiryReasonSchema.parse(
+            result.rows[0].reason,
+          );
         state.retirement.workerAvailable = Boolean(
           this.options.lifetimeRetirementEnabled,
         );

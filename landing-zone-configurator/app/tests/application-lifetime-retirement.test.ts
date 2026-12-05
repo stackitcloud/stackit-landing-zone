@@ -96,29 +96,34 @@ describe("Scheduled application lifetime retirement", () => {
       ),
     ).toBe(false);
   });
-  it("waits only for confirmed unresolved writers", async () => {
-    const f = fixture();
-    f.prepare.mockRejectedValue(
-      new CredentialError(409, "retirement_writers_unresolved"),
-    );
-    await f.worker.tick();
-    expect(f.automationSnapshot).not.toHaveBeenCalled();
-    expect(f.client.query).toHaveBeenCalledWith(
-      expect.stringContaining("application_expiry_preparation_failed"),
-      [f.claim.id, "writers-unresolved", true],
-    );
-  });
+  it.each(["state_locked", "retirement_writers_unresolved"])(
+    "waits for %s",
+    async (code) => {
+      const f = fixture();
+      f.prepare.mockRejectedValue(new CredentialError(409, code));
+      await f.worker.tick();
+      expect(f.automationSnapshot).not.toHaveBeenCalled();
+      expect(f.client.query).toHaveBeenCalledWith(
+        expect.stringContaining("application_expiry_preparation_failed"),
+        [f.claim.id, "writers-unresolved", true],
+      );
+    },
+  );
   it("does not blindly retry missing permissions, unknown native outcomes or foreign scope", async () => {
-    for (const reason of [
-      new CredentialError(403, "retirement_access_denied"),
-      new Error("unknown cloud outcome"),
-    ]) {
+    for (const [reason, result] of [
+      [
+        new CredentialError(403, "retirement_access_denied"),
+        "credentials-unavailable",
+      ],
+      [new CredentialError(409, "retirement_backend_changed"), "scope-changed"],
+      [new Error("unknown cloud outcome"), "preparation-failed"],
+    ] as const) {
       const f = fixture();
       f.prepare.mockRejectedValue(reason);
       await f.worker.tick();
       expect(f.client.query).toHaveBeenCalledWith(
         expect.stringContaining("application_expiry_preparation_failed"),
-        [f.claim.id, "preparation-failed", false],
+        [f.claim.id, result, false],
       );
     }
     const f = fixture();
