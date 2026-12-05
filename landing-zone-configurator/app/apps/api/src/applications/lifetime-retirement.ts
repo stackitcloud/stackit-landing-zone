@@ -27,12 +27,15 @@ export class ApplicationLifetimeRetirement {
     private readonly pool: pg.Pool,
     private readonly preparation: Pick<RetirementPreparation, "prepare">,
     private readonly execution: Pick<RetirementExecution, "automationSnapshot">,
+    private readonly federated = false,
   ) {}
 
   async tick() {
     const lease = randomBytes(32).toString("base64url");
     const result = await this.pool.query<{ value: unknown }>(
-      "SELECT lzc_auth.application_expiry_claim($1) AS value",
+      this.federated
+        ? "SELECT lzc_auth.federated_application_expiry_claim($1) AS value"
+        : "SELECT lzc_auth.application_expiry_claim($1) AS value",
       [lease],
     );
     if (!result.rows[0]?.value) return false;
@@ -96,7 +99,7 @@ export class ApplicationLifetimeRetirement {
       await withRetirementActor(this.pool, actor, (client) =>
         client.query(
           "SELECT lzc_auth.application_expiry_preparation_failed($1,$2,$3)",
-          [actor.id, reason, waiting],
+          [actor.id, reason, waiting || code === "backend_read_failed"],
         ),
       );
     }

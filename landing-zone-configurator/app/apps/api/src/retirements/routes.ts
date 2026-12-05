@@ -24,6 +24,7 @@ export type RetirementExecutionRoutes = Pick<
   | "inspect"
   | "recoveryReview"
   | "adoptRecovery"
+  | "workloadIdentity"
   | "input"
   | "stage"
   | "output"
@@ -338,6 +339,14 @@ export function registerRetirementRunner(
     };
     routes.post("/api/retirement-runner/input", async (request) =>
       execution.input(ticket(request)),
+    );
+    routes.post(
+      "/api/retirement-runner/workload-identity",
+      async (request, reply) => {
+        z.strictObject({}).parse(request.body);
+        reply.header("Cache-Control", "no-store");
+        return execution.workloadIdentity(ticket(request));
+      },
     );
     routes.post("/api/retirement-runner/stage", async (request, reply) => {
       const body = z.strictObject({ stage: z.string() }).parse(request.body);

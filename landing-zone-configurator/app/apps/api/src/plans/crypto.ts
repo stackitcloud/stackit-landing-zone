@@ -1,4 +1,9 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  hkdfSync,
+  randomBytes,
+} from "node:crypto";
 import { mkdir, open, readFile, stat } from "node:fs/promises";
 import { dirname } from "node:path";
 
@@ -27,6 +32,31 @@ export class ArtifactCrypto {
     this.key = canonicalBase64(base64, 32);
     if (this.key.length !== 32)
       throw new Error("deployment_artifact_key_invalid");
+  }
+
+  forCustomerState(
+    customerShare: Buffer,
+    tenantId: string,
+    instanceId: string,
+    retirementId: string,
+  ) {
+    if (customerShare.length !== 32) throw Error("retirement_custody_invalid");
+    const context = Buffer.from(
+      JSON.stringify([
+        "lzc/application-retirement/v1",
+        tenantId,
+        instanceId,
+        retirementId,
+      ]),
+    );
+    const derived = Buffer.from(
+      hkdfSync("sha256", this.key, customerShare, context, 32),
+    );
+    try {
+      return new ArtifactCrypto(derived.toString("base64"));
+    } finally {
+      derived.fill(0);
+    }
   }
 
   encrypt(bytes: Buffer, tenant: string, owner: string, key: string): Buffer {

@@ -9,6 +9,8 @@ import { canonicalJson, stateLimit } from "../plans/execution.js";
 import { applicationAuditTokenBinding } from "./application-audit.js";
 import { type RetirementActor, withRetirementActor } from "./authority.js";
 
+import type { CustomerStateAccess } from "./customer-state.js";
+
 const scopeSchema = z.object({
   scopeKey: z.string().min(1).max(1024),
   backendId: z.uuid().nullable(),
@@ -53,6 +55,7 @@ export class RetirementCapture {
     private readonly verifyAuditBinding?: (
       binding: NonNullable<ReturnType<typeof applicationAuditTokenBinding>>,
     ) => Promise<void>,
+    private readonly customer?: CustomerStateAccess,
   ) {}
   async capture(session: RetirementActor, id: string, generation: number) {
     const snapshot = await withRetirementActor(
@@ -93,11 +96,12 @@ export class RetirementCapture {
     let totalBytes = 0;
     for (const scope of scopes) {
       const backendId = scope.backendId;
-      const registered = backendId
-        ? await withRetirementActor(this.pool, session, (client) =>
-            this.backends.runner(client, session, backendId),
-          )
-        : undefined;
+      const registered =
+        backendId && !this.customer
+          ? await withRetirementActor(this.pool, session, (client) =>
+              this.backends.runner(client, session, backendId),
+            )
+          : undefined;
       // Application jobs bind their own object key when they use the platform's
       // registered bucket. Reconstruct the binding from the trusted scope first.
       const applicationKey = scope.instanceId
@@ -105,7 +109,9 @@ export class RetirementCapture {
         : undefined;
       if (
         applicationKey &&
-        (scope.scopeKey !== applicationKey || !registered || !scope.descriptor)
+        (scope.scopeKey !== applicationKey ||
+          (!registered && !this.customer) ||
+          !scope.descriptor)
       )
         throw new CredentialError(409, "retirement_backend_changed");
       const backend =
@@ -126,6 +132,16 @@ export class RetirementCapture {
       )
         throw new CredentialError(409, "retirement_backend_changed");
       const read = async () => {
+        if (this.customer) {
+          if (
+            !backendId ||
+            !applicationKey ||
+            scope.scopeKey !== applicationKey
+          )
+            throw new CredentialError(409, "retirement_backend_changed");
+          return this.customer.read(backendId, scope.descriptor);
+        }
+
         if (backend) {
           const remote = await this.backends.current(backend, true);
           return { bytes: remote.bytes, identity: remote.identity };

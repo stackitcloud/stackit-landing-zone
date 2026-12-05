@@ -164,6 +164,7 @@ it("separates cookie-authorized review from one-job runner and HTTP-State capabi
     input: vi
       .fn<RetirementExecutionRoutes["input"]>()
       .mockRejectedValue(new CredentialError(409, "retirement_state_changed")),
+    workloadIdentity: vi.fn(),
     stage: vi.fn(),
     output: vi.fn(),
     jobOutput: vi.fn(async () => ({ text: "", truncated: false })),
