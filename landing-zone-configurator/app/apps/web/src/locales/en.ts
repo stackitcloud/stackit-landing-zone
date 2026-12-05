@@ -1,4 +1,7 @@
 export const englishMessages: Record<string, string> = {
+  "Der automatische Projektrückbau ist auf dieser Instanz derzeit nicht verfügbar.":
+    "Automatic project retirement is currently unavailable on this instance.",
+  "Rückbauvorbereitung erneut starten": "Retry retirement preparation",
   "STACKIT konnte die Föderation für dieses Profil nicht bestätigen.":
     "STACKIT could not verify federation for this profile.",
   "Prüfe, welche anderen Anwendungen diesen Schlüssel verwenden. Sobald sie umgestellt sind, widerrufe ihn bei STACKIT.":

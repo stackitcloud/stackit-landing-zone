@@ -201,6 +201,7 @@ export function registerApplications(
         | "orderQuota"
         | "updateOrderQuota"
         | "governance"
+        | "retryLifetimePreparation"
         | "requestGovernanceIncrease"
         | "decideGovernanceIncrease"
         | "withdrawGovernanceRequest"
@@ -323,6 +324,7 @@ export function registerApplications(
         [
           "application_budget_growth_restricted",
           "application_lifetime_retirement_started",
+          "application_expiry_retry_unavailable",
           "application_governance_changed",
           "application_governance_unavailable",
           "application_governance_request_unavailable",
@@ -804,6 +806,21 @@ export function registerApplications(
           if (!session) return reply.code(401).send();
           const { id } = z.object({ id: z.uuid() }).parse(request.params);
           return applications.governance?.(session, id);
+        },
+      );
+    if (applications.retryLifetimePreparation)
+      routes.post(
+        "/api/v1/applications/instances/:id/governance/retry-preparation",
+        { bodyLimit: 1024 },
+        async (request, reply) => {
+          const session = sessions.get(request);
+          if (!session) return reply.code(401).send();
+          const { id } = z.strictObject({ id: z.uuid() }).parse(request.params);
+          return applications.retryLifetimePreparation?.(
+            session,
+            id,
+            request.body,
+          );
         },
       );
     if (applications.requestGovernanceIncrease)

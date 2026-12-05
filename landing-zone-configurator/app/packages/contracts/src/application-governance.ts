@@ -121,6 +121,8 @@ export const applicationGovernanceStateSchema = z.strictObject({
   retirement: z
     .strictObject({
       id: z.uuid().nullable(),
+      workerAvailable: z.boolean().optional(),
+      canRetryPreparation: z.boolean().optional(),
       status: z.enum([
         "armed",
         "preparing",

@@ -256,14 +256,15 @@ export function ApplicationGovernance({
             {evaluation.lifetime && (
               <div className="project-card">
                 <h4>{t("Laufzeit")}</h4>
-                {state?.retirement?.id && (
-                  <a
-                    className="button"
-                    href={`${state.canManage ? "/deployments/retire" : "/applications"}#retirement-${state.retirement.id}`}
-                  >
-                    {t("Rückbaudetails öffnen")}
-                  </a>
-                )}
+                {state?.retirement?.id &&
+                  state.retirement.workerAvailable !== false && (
+                    <a
+                      className="button"
+                      href={`${state.canManage ? "/deployments/retire" : "/applications"}#retirement-${state.retirement.id}`}
+                    >
+                      {t("Rückbaudetails öffnen")}
+                    </a>
+                  )}
                 {state?.retirement && (
                   <p role="status">
                     {t(
@@ -278,6 +279,33 @@ export function ApplicationGovernance({
                     )}
                   </p>
                 )}
+                {state?.retirement?.workerAvailable === false &&
+                  !["completed", "paused"].includes(
+                    state.retirement.status,
+                  ) && (
+                    <p>
+                      {t(
+                        "Der automatische Projektrückbau ist auf dieser Instanz derzeit nicht verfügbar.",
+                      )}
+                    </p>
+                  )}
+                {state?.canManage &&
+                  state.retirement?.canRetryPreparation &&
+                  state.retirement.id && (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        void mutate("/retry-preparation", {
+                          retirementId: state.retirement?.id,
+                          expectedRevision: state.revision,
+                        })
+                      }
+                    >
+                      {t("Rückbauvorbereitung erneut starten")}
+                    </button>
+                  )}
                 {evaluation.lifetime.deadline ? (
                   <>
                     <p>

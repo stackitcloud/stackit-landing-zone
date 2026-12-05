@@ -42,6 +42,8 @@ The scheduler waits for confirmed writers to finish. Revoked roles, changed cred
 
 A later parent-platform retirement retains the known deleted project identity for its folder purge checks and does not start a second State owner for the already completed Application retirement.
 
+After a Configurator restart, the scheduler picks up overdue projects while their authorization is valid. If preparation stopped before state handoff or a retirement job was created, a Platform Engineer can open **Budget and lifetime** and select **Retry retirement preparation**. The retry keeps the original project, deadline and retirement ID and rechecks authorization. The view indicates when the instance has no active lifetime retirement worker.
+
 ## Operator switches
 
 | CF variable | Meaning | Default |
