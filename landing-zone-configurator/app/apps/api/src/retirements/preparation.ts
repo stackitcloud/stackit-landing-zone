@@ -141,11 +141,14 @@ export class RetirementPreparation {
           "reconciliation_required",
         ].includes(writer.status) ||
         !this.applicationRunner?.isStopped ||
-        !(await this.applicationRunner.isStopped(
-          writer.jobId,
-          writer.appId,
-          writer.packageId,
-        ))
+        !(await this.applicationRunner
+          .isStopped(
+            writer.jobId,
+            writer.appId,
+            writer.packageId,
+            "historical-writer",
+          )
+          .catch(() => false))
       )
         throw new CredentialError(409, "retirement_writers_unresolved");
       await withRetirementActor(this.pool, session, (client) =>

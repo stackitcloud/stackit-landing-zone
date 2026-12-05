@@ -36,6 +36,7 @@ export interface PlanRunner {
     id: string,
     appId: string,
     sourceDropletId: string,
+    evidence?: "historical-writer",
   ): Promise<boolean>;
   readonly firewallPlansEnabled?: boolean;
   readonly acceleratorCommit?: string;
@@ -447,8 +448,13 @@ export class CloudFoundryPlanRunner implements PlanRunner {
     if (await this.config.warm?.remove(id, appId)) return;
     await this.removeNamed(`lzc-plan-${id}`, appId);
   }
-  async isStopped(id: string, appId: string, sourceDropletId: string) {
-    return this.inspectStopped(id, appId, sourceDropletId, false);
+  async isStopped(
+    id: string,
+    appId: string,
+    sourceDropletId: string,
+    evidence?: "historical-writer",
+  ) {
+    return this.inspectStopped(id, appId, sourceDropletId, false, evidence);
   }
   async stopReportedFailure(
     id: string,
@@ -469,11 +475,77 @@ export class CloudFoundryPlanRunner implements PlanRunner {
     appId: string,
     sourceDropletId: string,
     recovery: boolean,
+    evidence?: "historical-writer",
   ) {
     guid(id);
     guid(appId);
     guid(sourceDropletId);
     const call = await this.authorized();
+    let observed;
+    try {
+      observed = await call(`apps/${appId}`);
+    } catch (error) {
+      if (
+        evidence !== "historical-writer" ||
+        !(error instanceof RunnerRequestError) ||
+        error.status !== 404
+      )
+        throw error;
+      // CF also hides unauthorized apps behind a 404. Require live access to
+      // the expected runner space and its deletion event for this immutable app.
+      const space = guid(this.config.spaceId);
+      const template = guid(this.config.templateId);
+      z.object({
+        guid: z.literal(template),
+        relationships: z.object({
+          space: z.object({ data: z.object({ guid: z.literal(space) }) }),
+        }),
+      }).parse(await call(`apps/${template}`));
+      const listing = z
+        .object({
+          pagination: z.object({
+            total_results: z.number().int(),
+            next: z.nullable(z.unknown()),
+          }),
+          resources: z.array(z.unknown()),
+        })
+        .parse(await call(`apps?space_guids=${space}&guids=${appId}`));
+      if (
+        listing.pagination.total_results !== 0 ||
+        listing.pagination.next !== null ||
+        listing.resources.length
+      )
+        return false;
+      const events = z
+        .object({
+          resources: z.array(
+            z.object({
+              type: z.string(),
+              space: z.object({ guid: z.uuid() }),
+              target: z.object({
+                guid: z.string(),
+                type: z.string(),
+                name: z.string(),
+              }),
+            }),
+          ),
+        })
+        .parse(
+          await call(
+            `audit_events?types=audit.app.delete-request&space_guids=${space}&target_guids=${appId}`,
+          ),
+        );
+      return events.resources.some(
+        (e) =>
+          e.type === "audit.app.delete-request" &&
+          e.space.guid === space &&
+          e.target.type === "app" &&
+          e.target.guid === appId &&
+          (e.target.name === `lzc-plan-${id}` ||
+            (e.target.name.startsWith("lzc-warm-") &&
+              z.uuid().safeParse(e.target.name.slice(9)).success)),
+      );
+    }
     const app = z
       .object({
         guid: z.literal(appId),
@@ -485,7 +557,7 @@ export class CloudFoundryPlanRunner implements PlanRunner {
           }),
         }),
       })
-      .parse(await call(`apps/${appId}`));
+      .parse(observed);
     const warm =
       !recovery &&
       app.name.startsWith("lzc-warm-") &&
