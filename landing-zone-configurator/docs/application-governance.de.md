@@ -46,6 +46,8 @@ Ein späterer Plattformrückbau berücksichtigt die bekannte gelöschte Projekti
 
 Nach einem Neustart greift der Scheduler überfällige Projekte mit gültiger Freigabe auf. Unter **Budget und Laufzeit → Rückbau erneut planen** können Platform Engineers die Vorbereitung wiederholen. Bei einem teilweise fehlgeschlagenen föderierten Apply steht die Aktion zur Verfügung, sobald der Runner nachweislich beendet und der gesicherte Zwischenstand geprüft ist. Behebe zuerst die im OpenTofu-Protokoll angezeigte Ursache. Der Configurator prüft die Freigabe erneut und erstellt einen neuen Plan für die verbliebenen Ressourcen desselben Projekts. Die Ansicht zeigt an, wenn auf der Instanz kein Worker für den automatischen Projektrückbau aktiv ist.
 
+Beim föderierten Rückbau eines einzelnen, nicht gerouteten Application-Netzes erfasst der Plan die Schnittstellen der dort angeschlossenen Projektserver. Der Runner prüft Projekt, Netzwerk und Serverzuordnung erneut und gibt ausschließlich die im Plan erfassten Schnittstellen frei. Eine geänderte Zuordnung erfordert einen neuen Plan. Die Bestätigung der Projektlöschung kommt weiterhin vom STACKIT Resource Manager.
+
 Die Vorbereitung prüft das State-Objekt, das zur Bestellung gehört. Ein laufender Auftrag oder eine State-Sperre verzögert die Vorbereitung. Bei geändertem Löschumfang oder fehlenden Berechtigungen ist eine Prüfung erforderlich. Die Laufzeitansicht zeigt den erfassten Grund an, sofern er vorliegt.
 
 ## Betreiberschalter

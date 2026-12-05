@@ -48,6 +48,12 @@ import {
 import { readRetirementBackendState } from "./retirement-state.js";
 import { hostedBrokerOrigin, localBrokerOrigin } from "./runner.js";
 
+import {
+  expiryNetwork,
+  inspectNetwork,
+  packNetworkPlan,
+  unpackNetworkPlan,
+} from "./retirement-network.js";
 import { openWorkloadIdentity } from "./workload-identity.js";
 
 const hash = (bytes: Buffer | string) =>
@@ -401,6 +407,8 @@ export async function runRetirementWorker(
     await report("stage", { stage: "validating" });
     await command("validate", ["validate", "-no-color"]);
     let planBytes: Buffer, rawPlan: unknown;
+    let reviewedInterfaces: ReturnType<typeof unpackNetworkPlan>["reviewed"] =
+      null;
     if (!applying) {
       await report("stage", { stage: "planning" });
       const targets =
@@ -446,7 +454,9 @@ export async function runRetirementWorker(
         hash(planBytes) !== saved.sha256
       )
         throw Error("retirement_artifact_invalid");
-      await writeFile(join(work, "retirement.plan"), planBytes, {
+      const unpacked = unpackNetworkPlan(planBytes);
+      reviewedInterfaces = unpacked.reviewed;
+      await writeFile(join(work, "retirement.plan"), unpacked.plan, {
         mode: 0o600,
       });
       rawPlan = JSON.parse(
@@ -462,6 +472,59 @@ export async function runRetirementWorker(
       input.baseline,
       input.phase,
     );
+    const network =
+      input.expiryNetworkInstance &&
+      identity &&
+      input.phase === "remove_application"
+        ? expiryNetwork(
+            rawPlan,
+            input.expiryNetworkInstance,
+            input.variables,
+            input.protectedProjectIds,
+          )
+        : null;
+    const inspect = async () => {
+      if (!network || !identity)
+        throw Error("retirement_network_scope_changed");
+      const token = await exchangeWorkloadAssertion(
+        identity.serviceAccount,
+        await readFile(join(work, "workload.jwt"), "utf8"),
+        options.fetch,
+      );
+      if (!token) throw Error("retirement_network_inspection_failed");
+      outputSecrets.push(token);
+      return inspectNetwork(network, token, deadline, options.fetch);
+    };
+    const networkLog = async (text: string) => {
+      await appendFile(join(work, "network-cleanup.out"), text + "\n", {
+        mode: 0o600,
+      });
+      await publishOutput();
+    };
+    if (!applying && network) {
+      try {
+        const { attached } = await inspect();
+        planBytes = packNetworkPlan(planBytes, attached);
+        if (planBytes.length > limit)
+          throw Error("retirement_artifact_invalid");
+        await networkLog(
+          "Project " +
+            network.project +
+            " · local network " +
+            network.network +
+            " · " +
+            attached.length +
+            " server interfaces to release",
+        );
+        for (const item of attached)
+          await networkLog(item.nic + " · server " + item.server);
+      } catch {
+        await networkLog(
+          "Could not verify the local project network and its server interfaces.",
+        );
+        throw Error("retirement_network_inspection_failed");
+      }
+    }
     if (!applying)
       await command("plan-details", ["show", "-no-color", "retirement.plan"]);
     if (!applying) {
@@ -537,6 +600,47 @@ export async function runRetirementWorker(
           removed: [],
           completedDeletes: [],
           errorCode: code,
+        });
+        return "failed";
+      }
+    }
+    if (reviewedInterfaces !== null) {
+      try {
+        const inventory = await inspect();
+        if (
+          JSON.stringify(reviewedInterfaces) !==
+          JSON.stringify(inventory.attached)
+        )
+          throw Error("retirement_network_scope_changed");
+        if (reviewedInterfaces.length && !applyingStage) await beginApplying();
+        for (const item of reviewedInterfaces) {
+          await networkLog(
+            "Releasing reviewed interface " +
+              item.nic +
+              " from server " +
+              item.server,
+          );
+          await inventory.remove(item);
+          await networkLog("Deletion accepted for interface " + item.nic);
+        }
+      } catch {
+        await networkLog(
+          "Interface cleanup stopped. Review the current project network before creating a fresh plan.",
+        );
+        const state = await readRetirementBackendState(
+          input.backend.address,
+          options.ticket,
+          deadline,
+          options.fetch,
+        );
+        if (retirementStateSha256(state) !== input.beforeStateSha256)
+          throw Error("retirement_state_changed");
+        await report("result", {
+          status: "failed",
+          stateSha256: input.beforeStateSha256,
+          removed: [],
+          completedDeletes: [],
+          errorCode: "retirement_network_cleanup_failed",
         });
         return "failed";
       }

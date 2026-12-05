@@ -21,6 +21,7 @@ export async function retirementOutput(
     "validate",
     "plan",
     "plan-details",
+    "network-cleanup",
     "bucket-cleanup",
     "apply",
   ]) {
@@ -65,7 +66,7 @@ export async function retirementOutput(
             : name === "apply"
               ? "apply retirement.plan"
               : name;
-        const chunk = `$ ${name === "bucket-cleanup" ? "bucket cleanup" : `tofu ${command}`}${stream === "err" ? " (stderr)" : ""}\n${content}\n`;
+        const chunk = `$ ${name === "network-cleanup" ? "network cleanup" : name === "bucket-cleanup" ? "bucket cleanup" : `tofu ${command}`}${stream === "err" ? " (stderr)" : ""}\n${content}\n`;
         truncated ||= bytesRead < size || Buffer.byteLength(chunk) > remaining;
         text += new TextDecoder().decode(
           Buffer.from(chunk).subarray(0, remaining),
