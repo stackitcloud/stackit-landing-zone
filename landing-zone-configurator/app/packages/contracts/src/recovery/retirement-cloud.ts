@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readNamedAuditTokens } from "./audit-tokens.js";
 import {
   parseServiceAccountKey,
   type ServiceAccountKey,
@@ -107,6 +108,8 @@ export class StackitRetirementCloud {
       service:
         | "resource-manager"
         | "service-account"
+        | "telemetry-router"
+        | "telemetry-link"
         | "authorization" = "resource-manager",
     ) =>
       this.json(
@@ -137,6 +140,53 @@ export class StackitRetirementCloud {
       /* Opaque tokens fall back to bounded API discovery. */
     }
     return Object.assign(get, { projectIdHint });
+  }
+  async verifyApplicationAuditBinding(
+    input: {
+      projectId: string;
+      routerId: string;
+      routerProjectId: string;
+      tokenId: string;
+      region: string;
+      name: string;
+    },
+    raw: ServiceAccountKey,
+  ) {
+    const b = z
+      .object({
+        projectId: uuid,
+        routerId: uuid,
+        routerProjectId: uuid,
+        tokenId: uuid,
+        region: z.enum(["eu01", "eu02"]),
+        name: z.string().regex(/^[0-9a-f]{32}$/),
+      })
+      .parse(input);
+    const get = await this.authenticated(raw, Date.now() + 30_000);
+    const [link, tokens] = await Promise.all([
+      get(
+        `/v1/projects/${b.projectId}/regions/${b.region}/telemetry-link`,
+        "telemetry-link",
+      ),
+      readNamedAuditTokens(b.name, (query) =>
+        get(
+          `/v1/projects/${b.routerProjectId}/regions/${b.region}/telemetry-routers/${b.routerId}/access-tokens?${query}`,
+          "telemetry-router",
+        ),
+      ),
+    ]);
+    if (
+      !z
+        .object({
+          displayName: z.literal(b.name),
+          telemetryRouterId: z.literal(b.routerId),
+          regionId: z.literal(b.region),
+        })
+        .safeParse(link).success ||
+      tokens.length !== 1 ||
+      tokens[0]?.id !== b.tokenId
+    )
+      throw new RetirementCloudError("retirement_foreign_child");
   }
   async homeProject(
     input: { organizationId: string; projectIdHint?: string },

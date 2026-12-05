@@ -79,7 +79,8 @@ export class RetirementPreparation {
     private readonly cloud: Pick<
       StackitRetirementCloud,
       "control" | "targets" | "folderChildren" | "homeProject"
-    >,
+    > &
+      Partial<Pick<StackitRetirementCloud, "verifyApplicationAuditBinding">>,
     private readonly controlProjectIds: readonly string[],
     private readonly executionRunner: Pick<
       PlanRunner,
@@ -179,6 +180,33 @@ export class RetirementPreparation {
       this.pool,
       this.crypto,
       this.backends,
+      async (binding) => {
+        if (!this.cloud.verifyApplicationAuditBinding)
+          throw new CredentialError(
+            409,
+            "retirement_shared_scope_requires_review",
+          );
+        const profile = await this.profiles.verifyForPreparation(
+          session,
+          input.credentialProfileId,
+          context.organizationId,
+        );
+        const secret = await this.secrets.get(
+          session,
+          input.credentialProfileId,
+        );
+        if (
+          profile.check.status !== "passed" ||
+          profile.check.organizationId !== context.organizationId ||
+          profile.keyId !== secret.key.credentials.kid ||
+          profile.version !== secret.version
+        )
+          throw new CredentialError(
+            409,
+            "retirement_cleanup_identity_unverified",
+          );
+        await this.cloud.verifyApplicationAuditBinding(binding, secret.key);
+      },
     );
     if (!context.scopes.length)
       await capture.capture(session, id, input.generation);
