@@ -5,7 +5,7 @@ import {
   inspectNetwork,
   packNetworkPlan,
   unpackNetworkPlan,
-} from "./retirement-network.js";
+} from "../apps/worker/src/retirement-network.js";
 
 const project = randomUUID(),
   network = randomUUID(),
