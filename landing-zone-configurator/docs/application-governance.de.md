@@ -44,7 +44,7 @@ Laufende Writer müssen nachweislich beendet sein. Entzogene Rechte, geänderte 
 
 Ein späterer Plattformrückbau berücksichtigt die bekannte gelöschte Projektidentität bei der Folder-Freigabe und übernimmt nicht erneut den bereits abgeschlossenen Application-State.
 
-Nach einem Neustart greift der Scheduler überfällige Projekte mit gültiger Freigabe auf. Wenn die Vorbereitung vor der State-Übernahme und vor dem ersten Rückbauauftrag angehalten hat, können Platform Engineers unter **Budget und Laufzeit** die **Rückbauvorbereitung erneut starten**. Dabei werden Projekt, Frist und Rückbau-ID beibehalten und die Berechtigungen erneut geprüft. Die Ansicht zeigt an, wenn auf der Instanz kein Worker für den automatischen Projektrückbau aktiv ist.
+Nach einem Neustart greift der Scheduler überfällige Projekte mit gültiger Freigabe auf. Unter **Budget und Laufzeit → Rückbau erneut planen** können Platform Engineers die Vorbereitung wiederholen. Bei einem teilweise fehlgeschlagenen föderierten Apply steht die Aktion zur Verfügung, sobald der Runner nachweislich beendet und der gesicherte Zwischenstand geprüft ist. Behebe zuerst die im OpenTofu-Protokoll angezeigte Ursache. Der Configurator prüft die Freigabe erneut und erstellt einen neuen Plan für die verbliebenen Ressourcen desselben Projekts. Die Ansicht zeigt an, wenn auf der Instanz kein Worker für den automatischen Projektrückbau aktiv ist.
 
 Die Vorbereitung prüft das State-Objekt, das zur Bestellung gehört. Ein laufender Auftrag oder eine State-Sperre verzögert die Vorbereitung. Bei geändertem Löschumfang oder fehlenden Berechtigungen ist eine Prüfung erforderlich. Die Laufzeitansicht zeigt den erfassten Grund an, sofern er vorliegt.
 
