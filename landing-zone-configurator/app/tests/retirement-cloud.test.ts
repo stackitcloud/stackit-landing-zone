@@ -544,3 +544,58 @@ describe("retirement read-only STACKIT observations", () => {
     ).rejects.toMatchObject({ code: "retirement_cloud_inventory_incomplete" });
   });
 });
+
+it.each([
+  "match",
+  "different-token",
+  "duplicate-name",
+  "unexpected-router",
+  "missing-page",
+])(
+  "checks the live project link and complete central token list (%s)",
+  async (mode) => {
+    const binding = {
+      projectId: target,
+      routerProjectId: control,
+      routerId: folder,
+      tokenId: subject,
+      name: target.replaceAll("-", ""),
+      region: "eu01",
+    };
+    const { cloud } = fixture((url) => {
+      if (
+        url.hostname === "telemetry-link.api.stackit.cloud" &&
+        url.pathname === `/v1/projects/${target}/regions/eu01/telemetry-link`
+      )
+        return json({
+          displayName: binding.name,
+          regionId: "eu01",
+          telemetryRouterId: mode === "unexpected-router" ? target : folder,
+        });
+      if (
+        url.hostname === "telemetry-router.api.stackit.cloud" &&
+        url.pathname ===
+          `/v1/projects/${control}/regions/eu01/telemetry-routers/${folder}/access-tokens`
+      ) {
+        if (!url.searchParams.has("pageToken"))
+          return json({ accessTokens: [], nextPageToken: "2" });
+        if (mode === "missing-page") return json({}, 403);
+        return json({
+          accessTokens: [
+            {
+              id: mode === "different-token" ? target : subject,
+              displayName: binding.name,
+            },
+            ...(mode === "duplicate-name"
+              ? [{ id: folder, displayName: binding.name }]
+              : []),
+          ],
+        });
+      }
+      return undefined;
+    });
+    const result = cloud.verifyApplicationAuditBinding(binding, key);
+    if (mode === "match") await expect(result).resolves.toBeUndefined();
+    else await expect(result).rejects.toThrow();
+  },
+);

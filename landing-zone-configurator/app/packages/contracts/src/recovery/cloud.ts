@@ -3,6 +3,7 @@ import {
   type ApplicationStateRecoveryRevocation,
   applicationStateRecoveryRevocationSchema,
 } from "../index.js";
+import { readNamedAuditTokens } from "./audit-tokens.js";
 import { recoveryCloudInventorySchema } from "./inventory.js";
 import {
   parseServiceAccountKey,
@@ -589,42 +590,13 @@ export class StackitRecoveryCloud {
                 regionId: z.literal(region),
               })
               .parse(raw);
-      const tokens: { id: string; name: string }[] = [];
-      const seen = new Set<string>();
-      let cursor = "";
-      let complete = false;
-      for (let pageNumber = 0; pageNumber < 10; pageNumber++) {
-        const query = new URLSearchParams({
-          pageSize: "100",
-          ...(cursor ? { pageToken: cursor } : {}),
-        });
-        const page = z
-          .strictObject({
-            accessTokens: z
-              .array(z.object({ id: uuid, displayName: text }))
-              .max(100),
-            nextPageToken: z.string().max(4096).optional(),
-          })
-          .parse(
-            await get(
-              `https://telemetry-router.api.stackit.cloud/v1/projects/${scope.projectId}/regions/${region}/telemetry-routers/${scope.routerId}/access-tokens?${query}`,
-            ),
-          );
-        for (const t of page.accessTokens) {
-          if (seen.has(t.id)) throw new Error("cloud-inventory-incomplete");
-          seen.add(t.id);
-          if (t.displayName === scope.instanceId.replaceAll("-", ""))
-            tokens.push({ id: t.id, name: t.displayName });
-        }
-        if (!page.nextPageToken) {
-          complete = true;
-          break;
-        }
-        if (page.nextPageToken === cursor)
-          throw new Error("cloud-inventory-incomplete");
-        cursor = page.nextPageToken;
-      }
-      if (!complete) throw new Error("cloud-inventory-incomplete");
+      const tokens = await readNamedAuditTokens(
+        scope.instanceId.replaceAll("-", ""),
+        (query) =>
+          get(
+            `https://telemetry-router.api.stackit.cloud/v1/projects/${scope.projectId}/regions/${region}/telemetry-routers/${scope.routerId}/access-tokens?${query}`,
+          ),
+      );
       audit = {
         projectId: scope.projectId,
         routerId: scope.routerId,
