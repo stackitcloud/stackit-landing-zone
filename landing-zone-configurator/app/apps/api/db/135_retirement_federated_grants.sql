@@ -40,7 +40,8 @@ BEGIN
  WHERE g.id=NEW.control_grant_id AND g.retirement_id=NEW.retirement_id AND a.tenant_id=NEW.tenant_id AND g.generation=NEW.generation
  AND NEW.phase='remove_application' AND lzc_auth.application_expiry_current(a.id)
  AND lzc_auth.application_retirement_federated_binding(g.retirement_id,g.credential_profile_id,g.credential_version,g.credential_key_id))
- THEN PERFORM lzc_auth.require_legacy_credential_access(NEW.tenant_id); END IF;
+ AND (SELECT credential_migration_hold FROM lzc.tenants WHERE id=NEW.tenant_id)
+ THEN RAISE EXCEPTION 'credential_migration_required' USING ERRCODE='55000'; END IF;
  RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION lzc_auth.guard_retirement_credentials() FROM PUBLIC,configurator_app;

@@ -670,16 +670,18 @@ it.each([false, true])(
     });
     const folderChildren = vi.spyOn(cloud, "folderChildren");
     const tickets = new Map<string, string>();
+    let native: unknown;
+    const pack = randomUUID();
     const runner: PlanRunner = {
       start: async (id, ticket, _origin, record) => {
-        await record(randomUUID(), randomUUID());
+        await record(randomUUID(), pack);
         tickets.set(id, ticket);
       },
       remove: async () => {},
       retirementEnabled: true,
       supportsRetirement: () => true,
       supportsArtifact: () => true,
-      preview: async () => ({}),
+      preview: async () => native,
       isStopped: async () => true,
     };
     let custody: ApplicationRetirementCustody | undefined;
@@ -837,6 +839,103 @@ it.each([false, true])(
         await expect(
           execution.jobOutput(owner, authority.retirement_id, jobId),
         ).resolves.toMatchObject({ text: "synthetic progress" });
+        const before = JSON.parse(document.toString());
+        native = {
+          format_version: "1.0",
+          complete: true,
+          errored: false,
+          resource_changes: claimed.before.resources.map((r) => ({
+            address: r.address,
+            mode: "managed",
+            type: r.type,
+            change: {
+              actions: ["delete"],
+              before: { ...r.selectors, project_id: r.id },
+            },
+          })),
+        };
+        const verified = verifyRetirementPlan(
+          native,
+          claimed.before,
+          claimed.baseline,
+          claimed.phase,
+        );
+        const artifact = Buffer.from("synthetic application retirement plan");
+        await execution.stage(ticket, "validating");
+        await execution.stage(ticket, "planning");
+        await execution.artifact(ticket, {
+          data: artifact.toString("base64"),
+          sha256: createHash("sha256").update(artifact).digest("hex"),
+          projection: retirementPlanProjection(native),
+          planSha256: verified.planSha256,
+        });
+        await execution.result(ticket, { status: "succeeded" });
+        const tick = async () => {
+          await admin.query(
+            "UPDATE lzc.retirement_automations SET next_attempt_at=clock_timestamp() WHERE id=$1",
+            [authority.automation_id],
+          );
+          await new RetirementAutomation(runtime, execution, true).tick();
+        };
+        await tick();
+        await vi.waitFor(() => expect(tickets.size).toBe(2));
+        const applyTicket = [...tickets.values()][1];
+        if (!applyTicket) throw Error("Apply ticket was not issued");
+        const applyInput = await execution.input(applyTicket);
+        expect(applyInput.plan?.data).toEqual(artifact.toString("base64"));
+        await execution.stage(applyTicket, "validating");
+        await execution.stage(applyTicket, "applying");
+        const after = { ...before, serial: before.serial + 1, resources: [] };
+        await execution.state(
+          applyTicket,
+          "lock",
+          undefined,
+          "expiry-test-lock",
+        );
+        await execution.state(applyTicket, "write", after, "expiry-test-lock");
+        await execution.state(
+          applyTicket,
+          "unlock",
+          undefined,
+          "expiry-test-lock",
+        );
+        const removed = verifyRetirementApply(
+          applyInput.before,
+          retirementInventory(after, { includePrivate: true }),
+          verified.deletes,
+          true,
+        ).removed;
+        await execution.result(applyTicket, {
+          status: "succeeded",
+          stateSha256: retirementStateSha256(after),
+          removed,
+          completedDeletes: removed.map((r) => r.address),
+        });
+        vi.spyOn(cloud, "projectDeletion").mockResolvedValue({
+          organizationId: org,
+          projectId: project,
+          parentFolderId: f.folder,
+          lifecycleState: "DELETED",
+          proofKind: "project-marker",
+          checkedAt: new Date().toISOString(),
+        });
+        await tick();
+        expect(
+          (
+            await admin.query(
+              "SELECT status FROM lzc.application_expiry_authorities WHERE id=$1",
+              [authority.id],
+            )
+          ).rows[0].status,
+        ).toBe("completed");
+        expect(
+          (
+            await admin.query(
+              "SELECT project_id FROM lzc.application_project_deletion_receipts WHERE authority_id=$1",
+              [authority.id],
+            )
+          ).rows[0]?.project_id,
+        ).toBe(project);
       }
       expect(automation.snapshot.scopes).toHaveLength(1);
       expect(automation.snapshot.scopes[0]).toMatchObject({
