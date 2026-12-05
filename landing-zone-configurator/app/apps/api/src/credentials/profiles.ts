@@ -23,6 +23,8 @@ export type Profile = {
   name: string;
   serviceAccount: string;
   keyId: string | null;
+  pendingRevocationKeyId?: string | null;
+  revocationVerifiedAt?: Date | null;
   state: "pending" | "stored" | "federation_pending";
   createdAt: Date;
   firewallAdministrationConfigured?: boolean;
@@ -30,7 +32,7 @@ export type Profile = {
   lastCheck?: CredentialCheck | null;
 };
 const columns =
-  'id, name, service_account AS "serviceAccount", key_id AS "keyId", state, created_at AS "createdAt", last_check AS "lastCheck", firewall_administration_configured AS "firewallAdministrationConfigured", firewall_secret_instance AS "firewallSecretInstance"';
+  'id, name, service_account AS "serviceAccount", key_id AS "keyId", pending_revocation_key_id AS "pendingRevocationKeyId", revocation_verified_at AS "revocationVerifiedAt", state, created_at AS "createdAt", last_check AS "lastCheck", firewall_administration_configured AS "firewallAdministrationConfigured", firewall_secret_instance AS "firewallSecretInstance"';
 export class CredentialError extends Error {
   constructor(
     public readonly status: number,
@@ -55,6 +57,11 @@ export interface CredentialProfiles {
     access: CustomerVaultAccess,
   ): Promise<void>;
   migrateFederated?(
+    session: Session,
+    id: string,
+    projectId?: string,
+  ): Promise<void>;
+  checkRevocation?(
     session: Session,
     id: string,
     projectId: string,
@@ -92,6 +99,7 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
       Partial<
         Pick<
           WorkloadFederation,
+          | "verifyTrust"
           | "verifyKeyRemoval"
           | "verifyFirewallDestination"
           | "verifyFirewallInstance"
@@ -278,14 +286,20 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
       );
     });
   }
-  async migrateFederated(session: Session, id: string, projectId: string) {
+  async migrateFederated(session: Session, id: string, projectId?: string) {
     const federation = this.federation;
-    if (!federation?.verifyKeyRemoval)
+    if (
+      !federation ||
+      (projectId ? !federation.verifyKeyRemoval : !federation.verifyTrust)
+    )
       throw new CredentialError(409, "credential_migration_required");
     await withTenant(this.pool, session, async (c) => {
       const profile = await this.lockProfile(c, session, id);
-      if (profile.state === "federation_pending" && profile.keyId === null)
+      if (profile.state === "federation_pending" && profile.keyId === null) {
+        if (projectId && profile.pendingRevocationKeyId)
+          throw new CredentialError(409, "credential_revocation_unverified");
         return;
+      }
       if (
         profile.state !== "stored" ||
         !profile.keyId ||
@@ -293,21 +307,56 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
           !profile.firewallSecretInstance)
       )
         throw new CredentialError(409, "credential_migration_required");
+      if (projectId) {
+        // Older clients explicitly ask for verified revocation before purging.
+        if (
+          !(await federation.verifyKeyRemoval!(
+            session.tenantId,
+            profile,
+            projectId,
+            profile.keyId,
+          ))
+        )
+          throw new CredentialError(409, "credential_revocation_unverified");
+      } else if (!(await federation.verifyTrust!(session.tenantId, profile))) {
+        throw new CredentialError(409, "federation_unverified");
+      }
+      // Delete all Vault versions without reading the key. An ambiguous DB commit
+      // is retryable because the external metadata delete also accepts absence.
+      await this.secrets.remove(session, id);
+      const result = await c.query(
+        projectId
+          ? "SELECT lzc_auth.finish_federated_profile($1,$2) AS done"
+          : "SELECT lzc_auth.switch_profile_to_federation($1,$2) AS done",
+        [id, profile.keyId],
+      );
+      if (result.rows[0]?.done !== true)
+        throw new CredentialError(409, "credential_changed");
+    });
+  }
+
+  async checkRevocation(session: Session, id: string, projectId: string) {
+    const federation = this.federation;
+    if (!federation?.verifyKeyRemoval)
+      throw new CredentialError(503, "federation_unavailable");
+    await withTenant(this.pool, session, async (c) => {
+      const profile = await this.lockProfile(c, session, id);
+      if (profile.state !== "federation_pending" || profile.keyId !== null)
+        throw new CredentialError(409, "credential_migration_required");
+      const key = profile.pendingRevocationKeyId;
+      if (!key) return;
       if (
         !(await federation.verifyKeyRemoval!(
           session.tenantId,
           profile,
           projectId,
-          profile.keyId,
+          key,
         ))
       )
         throw new CredentialError(409, "credential_revocation_unverified");
-      // Delete all Vault versions without reading the key. An ambiguous DB commit
-      // is retryable because the external metadata delete also accepts absence.
-      await this.secrets.remove(session, id);
       const result = await c.query(
-        "SELECT lzc_auth.finish_federated_profile($1,$2) AS done",
-        [id, profile.keyId],
+        "SELECT lzc_auth.confirm_profile_key_revocation($1,$2) AS done",
+        [id, key],
       );
       if (result.rows[0]?.done !== true)
         throw new CredentialError(409, "credential_changed");

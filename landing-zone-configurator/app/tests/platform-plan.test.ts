@@ -803,6 +803,61 @@ describe.skipIf(!enabled)(
       });
     });
 
+    it("switches after verified trust and purge, then checks the shared key independently", async () => {
+      const t = await fixture();
+      const verifyTrust = vi.fn().mockResolvedValue(false);
+      const verifyKeyRemoval = vi.fn().mockResolvedValue(false);
+      const profiles = new PostgresCredentialProfiles(
+        pool,
+        t.secrets,
+        undefined,
+        { checkOrganization: vi.fn(), verifyTrust, verifyKeyRemoval },
+      );
+      const before = (await profiles.list(t.owner))[0]!;
+      const migrate = () => profiles.migrateFederated(t.owner, t.credentialId);
+      await expect(migrate()).rejects.toMatchObject({
+        code: "federation_unverified",
+      });
+      expect(t.secrets.remove).not.toHaveBeenCalled();
+      verifyTrust.mockResolvedValue(true);
+      t.secrets.remove.mockRejectedValueOnce(new Error("purge failed"));
+      await expect(migrate()).rejects.toThrow("purge failed");
+      expect((await profiles.list(t.owner))[0]?.keyId).toBe(before.keyId);
+      await migrate();
+      await migrate();
+      expect(verifyKeyRemoval).not.toHaveBeenCalled();
+      const pending = {
+        id: t.credentialId,
+        keyId: null,
+        state: "federation_pending",
+        pendingRevocationKeyId: before.keyId,
+      };
+      expect((await profiles.list(t.owner))[0]).toMatchObject(pending);
+      await expect(
+        profiles.migrateFederated(t.owner, t.credentialId, randomUUID()),
+      ).rejects.toMatchObject({ code: "credential_revocation_unverified" });
+      const projectId = randomUUID();
+      const check = () =>
+        profiles.checkRevocation(t.owner, t.credentialId, projectId);
+      await expect(check()).rejects.toMatchObject({
+        code: "credential_revocation_unverified",
+      });
+      expect((await profiles.list(t.owner))[0]).toMatchObject(pending);
+      verifyKeyRemoval.mockResolvedValue(true);
+      await check();
+      await check();
+      expect((await profiles.list(t.owner))[0]).toMatchObject({
+        ...pending,
+        pendingRevocationKeyId: null,
+      });
+      expect(verifyKeyRemoval).toHaveBeenLastCalledWith(
+        t.owner.tenantId,
+        expect.objectContaining(pending),
+        projectId,
+        before.keyId,
+      );
+    });
+
     it("preserves the original firewall profile until transfer, readback and RSA key removal succeed", async () => {
       const t = await fixture();
       if (!admin) throw new Error("Missing test database");
