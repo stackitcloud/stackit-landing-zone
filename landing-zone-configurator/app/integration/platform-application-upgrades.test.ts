@@ -1,6 +1,9 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { classifyPlatformApplicationImpactPlan } from "@lzc/contracts";
+import {
+  applicationExecutionCurrentRevision,
+  classifyPlatformApplicationImpactPlan,
+} from "@lzc/contracts";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { Applications } from "../apps/api/src/applications/service.js";
@@ -1247,7 +1250,7 @@ it("moves an existing order to the reviewed audit-capable source when the reques
   expect(context.candidate).toMatchObject({
     platformRevision: f.to,
     versionId: f.version,
-    sourceRevision: "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
+    sourceRevision: applicationExecutionCurrentRevision,
   });
   expect(context.candidate.executionBindingId).toEqual(expect.any(String));
   const stored = (

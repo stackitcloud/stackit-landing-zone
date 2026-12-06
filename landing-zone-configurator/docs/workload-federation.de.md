@@ -36,6 +36,12 @@ Bei migrierten Profilen hält PostgreSQL die Zuordnung zwischen Workspace, Profi
 
 **Was Projektzugriff bedeutet.** Wer das Ressourceninventar des STACKIT-Projekts einsehen darf, erhält dadurch allein keinen Zugriff auf die Datenbank oder die Laufzeitumgebung der API. Prüfe getrennt, wer Datenbankzeilen lesen, Cloud-Foundry-Laufzeit-Secrets einsehen, API-Code deployen oder die Release-Umgebung administrieren darf. Eine Datenträgerverschlüsselung schützt das Speichermedium. Berechtigte Datenbankleser können reguläre Felder weiterhin lesen. Der Configurator verschlüsselt Ausführungsdaten auf Anwendungsebene. Profil- und Konfigurationsdaten bleiben für privilegierte Datenbankleser lesbar. Die Signatur- und Entschlüsselungsschlüssel liegen in der Verantwortung des SaaS-Betreibers.
 
+## Application-Bestellungen nach einer Profilmigration
+
+Eine neue Template-Version mit dem schlüssellosen Application-Runner kann die bestehende Ausführungsfreigabe ihres Plattformvertrags nach der Migration des zugehörigen Profils weiterverwenden. Der Runner erhält eine kurzlebige Assertion für Workspace und Profil. Bei Plan und Apply prüft die API das eingelöste Runner-Ticket, die Bestellung, die Plattformfreigabe und den genauen State-Key. Der Runner verwendet ein HTTP-Backend. Die API liest und schreibt den State dieser Bestellung mit temporärem Object-Storage-Zugriff im Management-Bucket des Kunden. Beim Schreiben fordert sie serverseitige Verschlüsselung an. Der Service Account im Application-Projekt bleibt erhalten. Der Runner legt für ihn keinen statischen Schlüssel und für Object Storage keinen Zugriffsschlüssel an.
+
+Die Laufzeitüberwachung ermittelt aus demselben State das Projekt und dessen Erstellungszeit. Für die automatische Löschung gelten die veröffentlichte Löschregel, ihre Annahme durch den Besteller und die bestehende Rückbaufreigabe. Bestehende Bestellungen behalten ihre Quellrevision. Für sie lässt sich ein Quellenwechsel über das Ausführungsupgrade durchführen.
+
 ## Verfügbarkeit und bestehende Profile
 
 Die Föderation wird in Dev erprobt. Ein isolierter lesender OpenTofu-Plan konnte sich nach dem Widerruf seines alten Schlüssels erfolgreich authentifizieren. Für gehostete Applies, Application-Bestellungen und zeitgesteuerte Aktionen steht der Ende-zu-Ende-Test aus. Prüfe bei einer bestehenden Installation das Anmeldeverfahren deines Profils.

@@ -193,9 +193,10 @@ if (s3) {
       fs.existsSync("backend.tf") || (!args.includes("-migrate-state") && http)) process.exit(92);
 }
 if (http) {
-    if (env.TF_HTTP_ADDRESS !== ${JSON.stringify(`${expectedOrigin}/api/runner/state`)} ||
-      env.TF_HTTP_LOCK_ADDRESS !== ${JSON.stringify(`${expectedOrigin}/api/runner/state/lock`)} ||
-      env.TF_HTTP_UNLOCK_ADDRESS !== ${JSON.stringify(`${expectedOrigin}/api/runner/state/unlock`)} ||
+    const stateUrl = ${JSON.stringify(expectedOrigin)} + (fs.existsSync("../modules/landing-zone/main.tf") ? "/api/application-runner/state" : "/api/runner/state");
+    if (env.TF_HTTP_ADDRESS !== stateUrl ||
+      env.TF_HTTP_LOCK_ADDRESS !== stateUrl + "/lock" ||
+      env.TF_HTTP_UNLOCK_ADDRESS !== stateUrl + "/unlock" ||
       env.TF_HTTP_PASSWORD !== ${JSON.stringify(ticket)} || env.TF_HTTP_USERNAME !== "runner" ||
       env.TF_HTTP_LOCK_METHOD !== "POST" || env.TF_HTTP_UNLOCK_METHOD !== "POST" || env.TF_HTTP_RETRY_MAX !== "0") process.exit(89);
   if (!args.includes("-migrate-state") && fs.readFileSync("backend.tf", "utf8") !== 'terraform {\\n  backend "http" {}\\n}\\n') process.exit(90);
@@ -1522,6 +1523,43 @@ it.each(["initial-plan-only", "platform-plan", "platform-apply"])(
     expect(JSON.stringify(test.reports)).not.toContain(
       "header.payload.signature",
     );
+  },
+);
+it.each(["application-plan", "application-apply"])(
+  "runs federated %s with instance state and static key creation disabled",
+  async (mode) => {
+    const test = await fixture(
+      mode === "application-plan" ? "platform-plan" : "platform-apply",
+    );
+    applicationInput(test, mode);
+    await executionManifest(test);
+    const address = brokerOrigin + "/api/application-runner/state";
+    test.input.backend = {
+      kind: "federated-http",
+      address,
+      lockAddress: address + "/lock",
+      unlockAddress: address + "/unlock",
+      username: "runner",
+      password: ticket,
+    };
+    delete test.input.key;
+    test.input.workloadIdentity = {
+      serviceAccount: "test@sa.stackit.cloud",
+      assertion: "header.payload.signature",
+    };
+    expect(await test.execute()).toBe("succeeded");
+    const calls = await test.calls();
+    expect(calls.length).toBeGreaterThan(0);
+    for (const call of calls)
+      expect(call).toMatchObject({
+        federated: true,
+        http: true,
+        s3: false,
+        federationModuleOverrides: {
+          application: { provision_static_credentials: false },
+        },
+      });
+    expect(test.reports.some((r) => r.path === "migration")).toBe(false);
   },
 );
 it("rejects a mixed key and federation payload before running OpenTofu", async () => {

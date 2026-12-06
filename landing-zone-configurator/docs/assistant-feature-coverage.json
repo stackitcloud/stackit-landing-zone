@@ -12,8 +12,8 @@
     "packages/domain/src/observability-plans.ts": "04b12f2744c453ff44f7b386ba6d6b7052b53f66fc483d46e9d5af0f5f75bbe5",
     "packages/domain/src/common-document.ts": "64e00aa276f0186b9d4fa70ae88ec13703766a317f1317cbfd6bab790673cb40",
     "packages/domain/src/editor-document.ts": "b807d40f04b7739cab026d43a412ed9252d22cb9bd1034fbad858825308c1345",
-    "packages/domain/src/application-catalogue.ts": "2617731fb9b89cd492997633115ebc0de51a6e2cc5307ee92a57893f3a10616d",
-    "packages/domain/src/application-plan.ts": "08628eb4bf4bf7997628924cb0bf372c30ceacc9d8410d31d726e792969d8616"
+    "packages/domain/src/application-catalogue.ts": "10fd86be70848312d7c0735f937839f406ea6646abe4305cdb336b447fe7ebad",
+    "packages/domain/src/application-plan.ts": "76dc86c0de7b61227bdd0d3b3c2c75270cd5997e7fa1edc106a587d91bbcda6e"
   },
   "groups": [
     {

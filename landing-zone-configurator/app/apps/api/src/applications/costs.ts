@@ -42,14 +42,18 @@ function parseCostReport(text: string): unknown {
 export class StackitApplicationCosts {
   constructor(private readonly request: typeof fetch = fetch) {}
 
-  async read(input: {
-    key: ServiceAccountKey;
-    organizationId: string;
-    projectId: string;
-    // Both inclusive UTC billing dates. The caller excludes unreportable days.
-    from: string;
-    through: string;
-  }): Promise<{
+  async read(
+    input: (
+      | { key: ServiceAccountKey }
+      | { exchange: () => Promise<string | null> }
+    ) & {
+      organizationId: string;
+      projectId: string;
+      // Both inclusive UTC billing dates. The caller excludes unreportable days.
+      from: string;
+      through: string;
+    },
+  ): Promise<{
     chargeCents: string;
     observedAt: string;
     lastModified: string | null;
@@ -60,32 +64,12 @@ export class StackitApplicationCosts {
     const from = date.parse(input.from);
     const to = date.parse(input.through);
     if (from > to) throw new ApplicationCostError("cost_invalid_report");
-    const key = parseServiceAccountKey(input.key);
     try {
-      const tokenResponse = await this.request(
-        key.credentials.tokenEndpoint ??
-          serviceAccountTokenEndpoints[key.credentials.aud],
-        {
-          method: "POST",
-          redirect: "error",
-          signal: AbortSignal.timeout(15000),
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({
-            grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-            assertion: signedAssertion(key),
-          }).toString(),
-        },
-      );
-      if (!tokenResponse.ok)
-        throw new ApplicationCostError("cost_authentication_failed");
-      const token = z
-        .object({
-          access_token: z.string().min(1).max(32768),
-          token_type: z
-            .string()
-            .refine((value) => value.toLowerCase() === "bearer"),
-        })
-        .parse(await tokenResponse.json());
+      const token =
+        "exchange" in input
+          ? await input.exchange()
+          : await this.token(input.key);
+      if (!token) throw new ApplicationCostError("cost_authentication_failed");
       const query = new URLSearchParams({
         from,
         to,
@@ -97,7 +81,7 @@ export class StackitApplicationCosts {
         `https://cost.api.stackit.cloud/v3/costs/${organization}/projects/${project}?${query}`,
         {
           headers: {
-            Authorization: `Bearer ${token.access_token}`,
+            Authorization: `Bearer ${token}`,
             Accept: "application/json",
           },
           redirect: "error",
@@ -146,5 +130,33 @@ export class StackitApplicationCosts {
       if (error instanceof ApplicationCostError) throw error;
       throw new ApplicationCostError("cost_unavailable");
     }
+  }
+  private async token(raw: ServiceAccountKey) {
+    const key = parseServiceAccountKey(raw);
+
+    const tokenResponse = await this.request(
+      key.credentials.tokenEndpoint ??
+        serviceAccountTokenEndpoints[key.credentials.aud],
+      {
+        method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(15000),
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+          assertion: signedAssertion(key),
+        }).toString(),
+      },
+    );
+    if (!tokenResponse.ok)
+      throw new ApplicationCostError("cost_authentication_failed");
+    return z
+      .object({
+        access_token: z.string().min(1).max(32768),
+        token_type: z
+          .string()
+          .refine((value) => value.toLowerCase() === "bearer"),
+      })
+      .parse(await tokenResponse.json()).access_token;
   }
 }
