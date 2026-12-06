@@ -64,10 +64,7 @@ resource "stackit_image" "firewall" {
     /provider "registry\.opentofu\.org\/stackitcloud\/stackit" \{[\s\S]*?\n\}/,
   )?.[0];
   assert(lock, "Pinned STACKIT dependency lock required");
-  await writeFile(
-    resolve(work, ".terraform.lock.hcl"),
-    `${lock}\n`,
-  );
+  await writeFile(resolve(work, ".terraform.lock.hcl"), `${lock}\n`);
   await writeFile(
     resolve(work, "runner.tfrc"),
     `provider_installation {
