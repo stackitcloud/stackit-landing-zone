@@ -28,8 +28,7 @@ try {
 
   required_providers {
     stackit = {
-      source  = "stackitcloud/stackit"
-      version = "0.114.0"
+      source = "stackitcloud/stackit"
     }
   }
 }
@@ -67,7 +66,7 @@ resource "stackit_image" "firewall" {
   assert(lock, "Pinned STACKIT dependency lock required");
   await writeFile(
     resolve(work, ".terraform.lock.hcl"),
-    `${lock.replace(/constraints = "[^"]+"/, 'constraints = "0.114.0"')}\n`,
+    `${lock}\n`,
   );
   await writeFile(
     resolve(work, "runner.tfrc"),
