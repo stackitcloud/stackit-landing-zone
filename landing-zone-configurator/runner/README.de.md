@@ -160,7 +160,7 @@ werden dafür verwendet; alle Provider sind gemockt, die Umgebung ist bereinigt.
 Ein weiterer **realer Vault-Provider-Test** verwendet dieselbe gepackte
 Userpass-Konfiguration mit erst nach Apply bekannten Login-Ausgaben, ersetzt
 aber ausschließlich die Adresse durch einen verweigernden Loopback-Server.
-Vault 5.11.0 kann neue Secret-Ressourcen dabei ohne Authentifizierungsversuch
+Vault 5.14.0 kann neue Secret-Ressourcen dabei ohne Authentifizierungsversuch
 planen (null HTTP-Anfragen). Das widerlegt einen pauschalen
 Vault-Bootstrap-Planblocker, qualifiziert aber weder Live-Authentifizierung,
 Berechtigungen, Erreichbarkeit noch eine bestehende Vault-Secret-Abfrage.
