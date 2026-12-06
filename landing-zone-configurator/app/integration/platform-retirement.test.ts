@@ -1044,6 +1044,13 @@ it.each([
           status: "scheduled",
           error_code: "application_lifetime_deletion_pending",
         });
+        await admin.query(
+          "UPDATE lzc.retirement_automations SET status='failed',error_code='retirement_automation_review_required' WHERE id=$1",
+          [authority.automation_id],
+        );
+        vi.spyOn(runner, "isStopped").mockRejectedValue(
+          new Error("one-shot app has already been removed"),
+        );
         await tick();
         expect(
           (

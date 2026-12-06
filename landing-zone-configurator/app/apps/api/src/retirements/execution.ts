@@ -1575,32 +1575,36 @@ export class RetirementExecution {
     const result = job.result === null ? null : resultSchema.parse(job.result);
     if (result?.recoveryRequired && !job.recovery_ciphertext)
       throw fail("retirement_recovery_upload_pending");
-    let stopped = await this.runner.isStopped?.(
-      job.id,
-      job.runner_app_id,
-      job.runner_package_id,
-    );
-    if (!stopped && job.native_status && this.runner.stopReportedFailure) {
-      await this.runner.stopReportedFailure(
+    // A confirmed stop fences this ticket's state writes in the database.
+    // Cloud Foundry can garbage collect the one-shot app during a long deletion.
+    if (!job.stopped_at) {
+      let stopped = await this.runner.isStopped?.(
         job.id,
         job.runner_app_id,
         job.runner_package_id,
       );
-      stopped = await this.runner.isStopped?.(
-        job.id,
-        job.runner_app_id,
-        job.runner_package_id,
+      if (!stopped && job.native_status && this.runner.stopReportedFailure) {
+        await this.runner.stopReportedFailure(
+          job.id,
+          job.runner_app_id,
+          job.runner_package_id,
+        );
+        stopped = await this.runner.isStopped?.(
+          job.id,
+          job.runner_app_id,
+          job.runner_package_id,
+        );
+      }
+      if (!stopped) throw fail("retirement_runner_not_stopped");
+      await withRetirementActor(this.pool, session, (c) =>
+        c.query("SELECT lzc_auth.retirement_confirm_stopped($1,$2,$3,$4)", [
+          session.id,
+          job.id,
+          job.runner_app_id,
+          job.runner_package_id,
+        ]),
       );
     }
-    if (!stopped) throw fail("retirement_runner_not_stopped");
-    await withRetirementActor(this.pool, session, (c) =>
-      c.query("SELECT lzc_auth.retirement_confirm_stopped($1,$2,$3,$4)", [
-        session.id,
-        job.id,
-        job.runner_app_id,
-        job.runner_package_id,
-      ]),
-    );
     if (!job.native_status) {
       await withRetirementActor(this.pool, session, (c) =>
         c.query("SELECT lzc_auth.retirement_close_inert_job($1,$2)", [
