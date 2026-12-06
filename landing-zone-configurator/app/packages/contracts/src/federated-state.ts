@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  applicationAuditPlan,
+  applicationAuditState,
+} from "./application-audit-receipt.js";
 
 // Reviewed resource schemas in the pinned STACKIT provider that do not return
 // credentials. New services need a schema review before using persistent state.
@@ -116,6 +120,9 @@ export function verifyFederatedState(
         emptyLookup,
         applicationInstanceId === undefined
           ? z.never()
+          : applicationAuditState(applicationInstanceId),
+        applicationInstanceId === undefined
+          ? z.never()
           : contractState(applicationInstanceId),
         (applicationInstanceId === undefined
           ? resource
@@ -164,6 +171,9 @@ export function verifyFederatedPlan(
     .object({
       resource_changes: z.array(
         z.union([
+          applicationInstanceId === undefined
+            ? z.never()
+            : applicationAuditPlan(applicationInstanceId),
           (applicationInstanceId === undefined
             ? resource
             : applicationResource

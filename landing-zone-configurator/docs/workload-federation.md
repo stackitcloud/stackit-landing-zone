@@ -38,6 +38,8 @@ For migrated profiles, PostgreSQL records a fingerprint of the workspace, profil
 
 ## Application orders after a profile migration
 
+When the platform contract requires central audit logging, the approved Apply issues a dedicated ingestion token for the order. The runner passes it directly to the project’s telemetry link and keeps it in memory only. OpenTofu receives a receipt containing the order and token IDs. The receipt allows retirement to identify the token and cannot authenticate to the router. If a partial Apply leaves only one side of the pair, a new change plan shows the replacement for approval.
+
 A new template version using the keyless Application runner can reuse its platform contract’s existing execution delegation after the bound profile migrates. The runner receives a short-lived assertion for the workspace and profile. During Plan and Apply the API checks the consumed runner ticket, order, approved platform delegation and exact state key. The runner uses an HTTP backend. The API reads and writes that order’s state object in the customer management bucket with temporary Object Storage access. Writes request server-side encryption. The application project retains its automation service account without generating a service-account key or an Object Storage access key.
 
 The lifetime monitor uses the same order-specific state location to identify the project and its creation time. The published deletion policy, the requester’s acceptance and the existing retirement authorization govern automatic deletion. Existing orders keep their source revision. A source change for an existing order uses the execution upgrade flow.
