@@ -109,6 +109,8 @@ export const applicationGovernanceRequestSchema = z.strictObject({
   decisionReason: z.string().nullable(),
 });
 export const applicationExpiryReasonSchema = z.enum([
+  "project-compliance-lock",
+  "project-deleting",
   "writers-unresolved",
   "scope-changed",
   "credentials-unavailable",

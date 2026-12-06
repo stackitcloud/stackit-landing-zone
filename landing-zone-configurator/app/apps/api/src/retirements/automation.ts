@@ -169,7 +169,7 @@ export class RetirementAutomation {
     try {
       await this.advance(actor);
     } catch (error) {
-      // The only retried condition is a *known* native folder-purge conflict.
+      // Known project lifecycle conditions only schedule a new check.
       // Unknown Apply outcomes and Recovery State always require human review.
       const code =
         error instanceof CredentialError
@@ -178,6 +178,23 @@ export class RetirementAutomation {
               /^retirement_[a-z_]+$/.test((error as Error).message)
             ? (error as Error).message
             : "retirement_automation_review_required";
+      if (
+        (code === "retirement_project_compliance_locked" ||
+          code === "application_lifetime_deletion_pending") &&
+        approval.expires_at.getTime() > Date.now()
+      ) {
+        await this.progress(
+          actor,
+          "scheduled",
+          new Date(
+            Date.now() +
+              (code === "retirement_project_compliance_locked" ? 60 : 15) *
+                60_000,
+          ),
+          code,
+        );
+        return;
+      }
       await this.progress(actor, "failed", new Date(), code);
     }
   }
@@ -201,7 +218,7 @@ export class RetirementAutomation {
           if (
             error instanceof CredentialError &&
             error.code === "application_lifetime_deletion_pending" &&
-            (context.approval.application_deletion_checks ?? 0) < 16
+            context.approval.expires_at.getTime() > Date.now()
           ) {
             await this.progress(
               actor,

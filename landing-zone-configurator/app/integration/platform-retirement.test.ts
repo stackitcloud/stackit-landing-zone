@@ -597,9 +597,14 @@ it.each([
             {
               acceleratorRevision: "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
               variables: {
-                application: { name: "Expiry test", target_key: "public" },
+                application: {
+                  name: "Expiry test",
+                  instance_id: f.instance,
+                  target_key: "public",
+                },
                 platform_contract: {
-                  targets: { public: { folder_id: f.folder } },
+                  organization_id: org,
+                  targets: { public: { region: "eu01", folder_id: f.folder } },
                 },
               },
             },
@@ -655,6 +660,7 @@ it.each([
     const cloud = new StackitRetirementCloud(async () => {
       throw Error("Unmocked cloud call");
     });
+    vi.spyOn(cloud, "projectComplianceLock").mockResolvedValue(false);
     vi.spyOn(cloud, "homeProject").mockResolvedValue({
       projectId: control,
       name: "Independent control",
@@ -808,6 +814,24 @@ it.each([
             )
           ).rows[0].n,
         ).toBe(1);
+        vi.mocked(cloud.projectComplianceLock).mockResolvedValueOnce(true);
+        await new RetirementAutomation(runtime, execution, true).tick();
+        expect(tickets.size).toBe(0);
+        expect(
+          (
+            await admin.query(
+              "SELECT status,error_code FROM lzc.retirement_automations WHERE id=$1",
+              [authority.automation_id],
+            )
+          ).rows[0],
+        ).toMatchObject({
+          status: "scheduled",
+          error_code: "retirement_project_compliance_locked",
+        });
+        await admin.query(
+          "UPDATE lzc.retirement_automations SET next_attempt_at=clock_timestamp() WHERE id=$1",
+          [authority.automation_id],
+        );
         await new RetirementAutomation(runtime, execution, true).tick();
         await vi.waitFor(() => expect(tickets.size).toBe(1));
         const issued = [...tickets][0];
@@ -815,6 +839,7 @@ it.each([
         const [jobId, ticket] = issued;
         await expect(execution.workloadIdentity(ticket)).rejects.toThrow();
         const claimed = await execution.input(ticket);
+        expect(claimed.cascadeProjectId).toBe(project);
         expect(claimed.workloadIdentity?.serviceAccount).toBe(
           identity.serviceAccount,
         );
@@ -993,6 +1018,31 @@ it.each([
           lifecycleState: "DELETED",
           proofKind: "project-marker",
           checkedAt: new Date().toISOString(),
+        });
+        vi.mocked(cloud.projectDeletion).mockResolvedValueOnce({
+          organizationId: org,
+          projectId: project,
+          parentFolderId: f.folder,
+          lifecycleState: "DELETING",
+          proofKind: "project-marker",
+          checkedAt: new Date().toISOString(),
+        });
+        await admin.query(
+          "UPDATE lzc.retirement_automations SET application_deletion_checks=16 WHERE id=$1",
+          [authority.automation_id],
+        );
+        await tick();
+        expect(tickets.size).toBe(2);
+        expect(
+          (
+            await admin.query(
+              "SELECT status,error_code FROM lzc.retirement_automations WHERE id=$1",
+              [authority.automation_id],
+            )
+          ).rows[0],
+        ).toMatchObject({
+          status: "scheduled",
+          error_code: "application_lifetime_deletion_pending",
         });
         await tick();
         expect(
@@ -1985,6 +2035,7 @@ it("transfers only a captured same-State scope to independent encrypted custody 
           type: "stackit_resourcemanager_project",
           name: "this",
           provider: 'provider["registry.opentofu.org/stackitcloud/stackit"]',
+          module: "module.application",
           instances: [{ attributes: { project_id: applicationProject } }],
         },
       ],
@@ -2140,8 +2191,15 @@ it("transfers only a captured same-State scope to independent encrypted custody 
     const inputs = {
       acceleratorRevision: "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
       variables: {
-        application: { name: "requester-application" },
-        platform_contract: {},
+        application: {
+          name: "requester-application",
+          instance_id: scope.instance,
+          target_key: "public",
+        },
+        platform_contract: {
+          organization_id: org,
+          targets: { public: { region: "eu01", folder_id: scope.folder } },
+        },
       },
     };
     for (const [id, operation, parent] of [
@@ -2276,6 +2334,22 @@ it("transfers only a captured same-State scope to independent encrypted custody 
       headers: { "content-type": "application/json" },
     });
   });
+  vi.spyOn(cloud, "projectComplianceLock").mockResolvedValue(false);
+  vi.spyOn(cloud, "projectDeletion").mockImplementation(
+    async ({ projectId, organizationId, retainedParent }) => {
+      expect(projectId).toBe(applicationProject);
+      expect(organizationId).toBe(org);
+      expect(retainedParent).toBe(scope.folder);
+      return {
+        projectId,
+        organizationId,
+        parentFolderId: scope.folder,
+        lifecycleState: "DELETED",
+        proofKind: "project-marker",
+        checkedAt: new Date().toISOString(),
+      };
+    },
+  );
   const prepare = new RetirementPreparation(
     runtime,
     crypto,

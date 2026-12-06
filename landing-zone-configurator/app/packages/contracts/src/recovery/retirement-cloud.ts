@@ -521,6 +521,40 @@ export class StackitRetirementCloud {
       checkedAt: new Date().toISOString(),
     };
   }
+  async projectComplianceLock(
+    projectId: string,
+    region: string,
+    identity: RetirementIdentity,
+  ) {
+    uuid.parse(projectId);
+    z.enum(["eu01", "eu02"]).parse(region);
+    const deadline = Date.now() + 60000;
+    const token =
+      "exchange" in identity
+        ? await identity.exchange()
+        : await this.keyToken(identity, deadline);
+    if (!token)
+      throw new RetirementCloudError("retirement_cloud_access_unverified");
+    // Only the documented absence response is permission to proceed.
+    try {
+      const result = await this.json(
+        `https://object-storage.api.${region}.stackit.cloud/v1/project/${projectId}/compliance-lock`,
+        {
+          method: "GET",
+          headers: { Authorization: `Bearer ${token}` },
+        },
+        deadline,
+      );
+      if (z.object({ project: uuid }).parse(result).project !== projectId)
+        throw new RetirementCloudError("retirement_cloud_access_unverified");
+      return true;
+    } catch (error) {
+      if (error instanceof RetirementCloudError && error.status === 404)
+        return false;
+      throw error;
+    }
+  }
+
   async projectDeletion(
     input: {
       organizationId: string;
