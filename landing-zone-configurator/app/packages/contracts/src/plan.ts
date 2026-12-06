@@ -22,11 +22,15 @@ export const applicationRunnerSourceSchema = z.strictObject({
 const previousPlatformUpgrade = "a15aa0e94d4e0dba5e1ac1075b063240bbaafb41";
 const previousFederatedPlatform = "aad5071ef50309735e7e133dded8da9b8ae8e163";
 const previousFirewallPlatform = "28762d435a4b1dd12124d3ef3761f2a01c0d40fc";
+const previousVaultPlatform = "da973687eb8966e407e575b1531e0c23a27a1737";
 export const platformUpgradeAcceleratorCommit =
-  "da973687eb8966e407e575b1531e0c23a27a1737";
+  "fa55fd4772e21c7bb57ad5a09ac14d1cd6fe4f02";
 
 export function platformProviderLock(revision: string) {
   if (revision === platformUpgradeAcceleratorCommit) {
+    return "52e4fbeca79a85db53d4f6dc3151f92abefdaa213a6dc62b3fd74c7e2f948117";
+  }
+  if (revision === previousVaultPlatform) {
     return "6af07fa4dceae91e58a40ed1657044093859d21b316b8491b702432357a64e1b";
   }
   return [
@@ -55,6 +59,7 @@ export const platformRunnerSourceSchema = z.strictObject({
     previousPlatformUpgrade,
     previousFederatedPlatform,
     previousFirewallPlatform,
+    previousVaultPlatform,
     platformUpgradeAcceleratorCommit,
   ]),
   firewallImageSha256: z.literal(platformFirewallImage.sha256).optional(),
