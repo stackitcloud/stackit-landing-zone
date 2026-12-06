@@ -64,14 +64,20 @@ it.runIf(Boolean(publicPackage))(
         join(publicPackage as string, "accelerator/.terraform.lock.hcl"),
         "utf8",
       );
-      const randomVersion = pinnedLock.match(
-        /provider "registry\.opentofu\.org\/hashicorp\/random" \{\s+version\s+= "([^"]+)"/,
-      )?.[1];
-      if (!randomVersion)
-        throw Error("Packaged Random provider version missing");
+      function lockedVersion(name: "random" | "time") {
+        const version = pinnedLock.match(
+          new RegExp(
+            `provider "registry\\.opentofu\\.org/hashicorp/${name}" \\{\\s+version\\s+= "([^"]+)"`,
+          ),
+        )?.[1];
+        if (!version) throw Error(`Packaged ${name} provider version missing`);
+        return version;
+      }
+      const randomVersion = lockedVersion("random");
+      const timeVersion = lockedVersion("time");
       for (const [name, version] of [
         ["random", randomVersion],
-        ["time", "0.14.1"],
+        ["time", timeVersion],
       ] as const) {
         const path = `registry.opentofu.org/hashicorp/${name}`;
         await mkdir(join(mirror, path), { recursive: true });
@@ -127,7 +133,7 @@ it.runIf(Boolean(publicPackage))(
       const lock = await readFile(join(source, ".terraform.lock.hcl"), "utf8");
       await writeFile(
         join(source, "main.tf"),
-        `terraform {\n required_providers {\n random = {\n source = "hashicorp/random"\n version = ">= 3.9.0, ${randomVersion}"\n }\n time = {\n source = "hashicorp/time"\n version = ">= 0.14.1, 0.14.1"\n }\n }\n}\nresource "random_uuid" "fixture" {}\nresource "time_static" "fixture" {}\n`,
+        `terraform {\n required_providers {\n random = {\n source = "hashicorp/random"\n version = ">= 3.9.0, ${randomVersion}"\n }\n time = {\n source = "hashicorp/time"\n version = ">= 0.14.1, ${timeVersion}"\n }\n }\n}\nresource "random_uuid" "fixture" {}\nresource "time_static" "fixture" {}\n`,
       );
       await run(
         "/bin/bash",
