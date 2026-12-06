@@ -17,6 +17,16 @@ for (;;) {
 const status=await fetch(`${origin}/auth/status`,{redirect:"error",signal:AbortSignal.timeout(15_000)});
 const auth=await status.json();
 if(!status.ok||auth.primary!=="stackit"||auth.stackit!==true||auth.stackitFlow!=="authorization-code")throw new Error("Production STACKIT login configuration is invalid");
+const issuer=origin+"/auth/workloads";
+const getPublicJson=async url=>{
+  const response=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(15_000)});
+  if(!response.ok)throw new Error("Production workload discovery unavailable");
+  return response.json();
+};
+const discovery=await getPublicJson(issuer+"/.well-known/openid-configuration");
+if(discovery.issuer!==issuer || discovery.jwks_uri!==issuer+"/jwks")throw new Error("Unexpected production workload issuer");
+const published=await getPublicJson(discovery.jwks_uri);
+if(!Array.isArray(published.keys)||!published.keys.length||published.keys.some(key=>key.kty!=="RSA"||!key.n||"d" in key))throw new Error("Invalid production workload public keys");
 for(const path of ["/api/v1/session","/api/v1/configurations/template-advice","/api/v1/applications/templates","/api/v1/applications/instances"]){
  const response=await fetch(`${origin}${path}`,{redirect:"error",signal:AbortSignal.timeout(15_000)});
  if(response.status!==401)throw new Error("Production requires authentication on every protected entrypoint");

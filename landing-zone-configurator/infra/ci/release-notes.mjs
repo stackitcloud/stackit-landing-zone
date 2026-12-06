@@ -1,6 +1,14 @@
 const tag=process.env.LZC_RELEASE_TAG;
 if(!/^v(?:[2-9]|[1-9][0-9]+)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(tag??""))throw new Error("Expected a stable product release tag");
 const notes={
+ "v2.6.0": {
+  introduction:"Production deployments now require workspace-scoped workload federation.",
+  changes:[
+   "Migrate existing access profiles to short-lived STACKIT credentials. Review other users of a shared service account key before revoking it.",
+   "Provision Application Landing Zones with central audit logging without storing the audit ingestion token in the OpenTofu plan or state.",
+   "Retire expired Application projects through STACKIT, including resources created outside OpenTofu. The Configurator tracks deletion until STACKIT confirms completion.",
+  ],
+ },
  "v2.5.0": {
   introduction:"Application Landing Zone budgets and lifetimes, a new project overview, and independently scalable UI and API.",
   changes:[
