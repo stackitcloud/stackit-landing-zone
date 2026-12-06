@@ -34,6 +34,7 @@ import type { CredentialSecrets } from "../credentials/secrets.js";
 import type { PlanRunner } from "../plans/cloud-foundry.js";
 import { type ArtifactCrypto, canonicalBase64 } from "../plans/crypto.js";
 import { type RetirementActor, withRetirementActor } from "./authority.js";
+import type { ApplicationRetirementCustody } from "./customer-state.js";
 import { retirementSourceInputs } from "./source-inputs.js";
 
 const fail = (code: string, status = 409) => new CredentialError(status, code);
@@ -48,6 +49,7 @@ const sha = (value: Buffer) => createHash("sha256").update(value).digest("hex");
 const json = z.record(z.string(), z.json());
 const templateSchema = retirementWorkerInputSchema.omit({
   key: true,
+  workloadIdentity: true,
   backend: true,
   plan: true,
 });
@@ -148,6 +150,7 @@ const resultSchema = z.strictObject({
     .enum([
       "retirement_folder_purge_pending",
       "retirement_native_apply_failed",
+      "retirement_network_cleanup_failed",
       "retirement_apply_outcome_unconfirmed",
       "retirement_native_plan_failed",
       "retirement_plan_outcome_unconfirmed",
@@ -167,17 +170,33 @@ export class RetirementExecution {
       PostgresCredentialProfiles,
       "verifyForPreparation"
     > &
-      Partial<Pick<PostgresCredentialProfiles, "verifyDelegated">>,
+      Partial<
+        Pick<
+          PostgresCredentialProfiles,
+          "verifyDelegated" | "retirementIdentity"
+        >
+      >,
     private readonly secrets: CredentialSecrets,
     private readonly cloud: Pick<
       StackitRetirementCloud,
       "control" | "targets" | "folderChildren"
     > &
-      Partial<Pick<StackitRetirementCloud, "projectDeletion">>,
+      Partial<
+        Pick<
+          StackitRetirementCloud,
+          "projectDeletion" | "projectComplianceLock"
+        >
+      >,
     private readonly controlProjectIds: readonly string[],
     private readonly runner: PlanRunner,
     private readonly origin: string,
     private readonly applicationExpiryEnabled = false,
+    private readonly issueAssertion?: (
+      workspaceId: string,
+      profileId: string,
+    ) => Promise<string>,
+    private readonly custody?: ApplicationRetirementCustody,
+    private readonly customerCipher = false,
   ) {
     z.array(z.uuid()).min(1).max(32).parse(controlProjectIds);
     if (
@@ -188,6 +207,61 @@ export class RetirementExecution {
       !runner.isStopped
     )
       throw Error("Qualified retirement runner required");
+  }
+  private async forScope(
+    actor: Pick<RetirementActor, "tenantId" | "userId"> & {
+      id?: string;
+      runnerTicket?: string;
+    },
+    id: string,
+    jobId?: string,
+  ) {
+    if (!this.custody) return this;
+    const { crypto } = await this.custody.open(actor, id, jobId);
+    return new RetirementExecution(
+      this.pool,
+      crypto,
+      this.profiles,
+      this.secrets,
+      this.cloud,
+      this.controlProjectIds,
+      this.runner,
+      this.origin,
+      this.applicationExpiryEnabled,
+      this.issueAssertion,
+      undefined,
+      true,
+    );
+  }
+  // Share one customer key read across progress updates for an active ticket.
+  // Authorization is checked on every call, including hits. Keys never leave memory.
+  private readonly ticketCiphers = new Map<
+    string,
+    { until: number; scope: Promise<RetirementExecution> }
+  >();
+  private async forTicket(ticket: string, recovery = false) {
+    if (!this.custody) return this;
+    const { identity, context } = await this.resolve(ticket, recovery);
+    const now = Date.now();
+    for (const [id, entry] of this.ticketCiphers)
+      if (entry.until <= now) this.ticketCiphers.delete(id);
+    const id = context.job.id;
+    const cached = this.ticketCiphers.get(id);
+    if (cached) return cached.scope;
+    const scope = this.forScope(identity, context.job.retirement_id, id);
+    if (this.ticketCiphers.size >= 32) return scope;
+    const entry = { until: now + 60000, scope };
+    this.ticketCiphers.set(id, entry);
+    const timer = setTimeout(() => {
+      if (this.ticketCiphers.get(id) === entry) this.ticketCiphers.delete(id);
+    }, 60000);
+    timer.unref();
+    try {
+      return await scope;
+    } catch (error) {
+      if (this.ticketCiphers.get(id) === entry) this.ticketCiphers.delete(id);
+      throw error;
+    }
   }
   private decrypt(
     identity: Pick<Session, "tenantId">,
@@ -269,17 +343,35 @@ export class RetirementExecution {
       ),
     );
   }
-  private async credential(
+  private async grantIdentity(
     session: RetirementActor,
-    context: z.infer<typeof contextSchema>,
+    context: Pick<z.infer<typeof contextSchema>, "grant" | "organizationId">,
   ) {
-    if (
-      context.scope.application_expiry_authority_id &&
-      "approvalId" in session &&
-      !this.applicationExpiryEnabled
-    )
-      throw fail("application_lifetime_retirement_disabled");
     const grant = context.grant;
+    if (grant.credential_key_id === "wif:" + grant.credential_profile_id) {
+      if (
+        !this.issueAssertion ||
+        !this.profiles.retirementIdentity ||
+        grant.credential_version !== 1
+      )
+        throw fail("retirement_cleanup_identity_unverified");
+      const checked = await this.profiles.verifyForPreparation(
+        session,
+        grant.credential_profile_id,
+        context.organizationId,
+      );
+      if (
+        checked.keyId !== grant.credential_key_id ||
+        checked.version !== grant.credential_version ||
+        checked.check.status !== "passed" ||
+        checked.check.organizationId !== context.organizationId
+      )
+        throw fail("retirement_cleanup_identity_unverified");
+      return this.profiles.retirementIdentity(
+        session,
+        grant.credential_profile_id,
+      );
+    }
     const secret = await this.secrets.get(session, grant.credential_profile_id);
     const check =
       "approvalId" in session
@@ -305,6 +397,19 @@ export class RetirementExecution {
       secret.key.credentials.kid !== grant.credential_key_id
     )
       throw fail("retirement_cleanup_identity_unverified");
+    return secret.key;
+  }
+  private async credential(
+    session: RetirementActor,
+    context: z.infer<typeof contextSchema>,
+  ) {
+    if (
+      context.scope.application_expiry_authority_id &&
+      "approvalId" in session &&
+      !this.applicationExpiryEnabled
+    )
+      throw fail("application_lifetime_retirement_disabled");
+    const identity = await this.grantIdentity(session, context);
     const { baseline, before } = this.opened(session, context);
     const witness = z
       .object({
@@ -336,12 +441,12 @@ export class RetirementExecution {
     await this.cloud.control(
       {
         organizationId: context.organizationId,
-        cleanupProjectId: grant.cleanup_project_id,
+        cleanupProjectId: context.grant.cleanup_project_id,
         controlProjectIds: [...this.controlProjectIds],
         targetProjectIds: witness.projectIds,
         targetFolderIds: witness.folderIds,
       },
-      secret.key,
+      identity,
     );
     const currentFolders = context.scope.instance_id
       ? witness.folderIds
@@ -359,7 +464,7 @@ export class RetirementExecution {
           ? { retainedParents: witness.retainedParents }
           : {}),
       },
-      secret.key,
+      identity,
     );
     for (const folderId of currentFolders)
       await this.cloud.folderChildren(
@@ -368,11 +473,15 @@ export class RetirementExecution {
           folderId,
           projectIds: witness.projectIds,
         },
-        secret.key,
+        identity,
       );
-    return secret;
+    return identity;
   }
   async automationSnapshot(session: RetirementActor, id: string) {
+    const scoped = await this.forScope(session, id);
+    return scoped.automationSnapshotScoped(session, id);
+  }
+  private async automationSnapshotScoped(session: RetirementActor, id: string) {
     const review = await this.review(session, id);
     if (!review.prepared || review.scopes.every((s) => s.stage === "complete"))
       throw fail("retirement_automation_not_ready");
@@ -443,6 +552,14 @@ export class RetirementExecution {
     snapshot: RetirementAutomationSnapshot,
     scopeId: string,
   ) {
+    const scoped = await this.forScope(session, snapshot.retirementId);
+    return scoped.assertAutomationScopeScoped(session, snapshot, scopeId);
+  }
+  private async assertAutomationScopeScoped(
+    session: RetirementActor,
+    snapshot: RetirementAutomationSnapshot,
+    scopeId: string,
+  ) {
     const context = await this.context(
       session,
       snapshot.retirementId,
@@ -504,6 +621,10 @@ export class RetirementExecution {
     );
   }
   async plan(session: RetirementActor, id: string, raw: unknown) {
+    const scoped = await this.forScope(session, id);
+    return scoped.planScoped(session, id, raw);
+  }
+  private async planScoped(session: RetirementActor, id: string, raw: unknown) {
     const request = retirementPlanRequestSchema.parse(raw);
     return this.start(
       session,
@@ -511,6 +632,15 @@ export class RetirementExecution {
     );
   }
   async apply(
+    session: RetirementActor,
+    id: string,
+    jobId: string,
+    raw: unknown,
+  ) {
+    const scoped = await this.forScope(session, id);
+    return scoped.applyScoped(session, id, jobId, raw);
+  }
+  private async applyScoped(
     session: RetirementActor,
     id: string,
     jobId: string,
@@ -531,9 +661,10 @@ export class RetirementExecution {
       savedInput.before,
       savedInput.baseline,
       savedInput.phase,
+      savedInput.cascadeProjectId,
     );
     const buckets = retirementBuckets(
-      checked.deletes,
+      checked.deletes.filter((r) => !checked.cascaded.has(r.address)),
       savedInput.protectedProjectIds,
     );
     if (
@@ -566,9 +697,90 @@ export class RetirementExecution {
       throw fail("retirement_source_unavailable");
     const id = randomUUID(),
       ticket = randomBytes(32).toString("base64url");
+    // A saved plan retains its exact strategy across a release.
+    const previous = saved ? this.template(session, saved) : undefined;
+    const project = opened.baseline.resources.find(
+      (r) => r.type === "stackit_resourcemanager_project",
+    );
+    const strategy = previous?.expiryNetworkInstance
+      ? { expiryNetworkInstance: previous.expiryNetworkInstance }
+      : previous?.cascadeProjectId
+        ? { cascadeProjectId: previous.cascadeProjectId }
+        : !saved &&
+            scope.instance_id &&
+            scope.stage === "remove_application" &&
+            project?.id
+          ? { cascadeProjectId: z.uuid().parse(project.id) }
+          : {};
+    if (strategy.cascadeProjectId) {
+      const vars = z
+        .object({
+          application: z.object({
+            instance_id: z.uuid(),
+            target_key: z.string(),
+          }),
+          platform_contract: z.object({
+            organization_id: z.uuid(),
+            targets: z.record(
+              z.string(),
+              z.object({ region: z.string(), folder_id: z.string().min(1) }),
+            ),
+          }),
+        })
+        .parse(variables);
+      const target =
+        vars.platform_contract.targets[vars.application.target_key];
+      if (
+        !target ||
+        vars.application.instance_id !== scope.instance_id ||
+        vars.platform_contract.organization_id !== context.organizationId ||
+        this.controlProjectIds.includes(strategy.cascadeProjectId) ||
+        context.grant.cleanup_project_id === strategy.cascadeProjectId
+      )
+        throw fail("retirement_application_scope_required");
+      if (
+        !opened.before.resources.some(
+          (r) => r.type === "stackit_resourcemanager_project",
+        )
+      ) {
+        if (!this.cloud.projectDeletion)
+          throw fail("application_lifetime_deletion_unverified");
+        const receipt = await this.cloud.projectDeletion(
+          {
+            organizationId: context.organizationId,
+            projectId: strategy.cascadeProjectId,
+            retainedParent: target.folder_id,
+          },
+          secret,
+        );
+        if (receipt.lifecycleState !== "DELETED")
+          throw fail("application_lifetime_deletion_pending");
+      } else {
+        await this.cloud.targets(
+          {
+            organizationId: context.organizationId,
+            projectIds: [strategy.cascadeProjectId],
+            folderIds: [],
+            retainedParents: { [strategy.cascadeProjectId]: target.folder_id },
+          },
+          secret,
+        );
+        if (!this.cloud.projectComplianceLock)
+          throw fail("retirement_cloud_access_unverified");
+        if (
+          await this.cloud.projectComplianceLock(
+            strategy.cascadeProjectId,
+            target.region,
+            secret,
+          )
+        )
+          throw fail("retirement_project_compliance_locked");
+      }
+    }
     const input = templateSchema.parse({
       id,
       bucketCleanupPolicy: 1,
+      ...strategy,
       operation: saved ? "apply" : "plan",
       retirementId: context.retirementId,
       generation: context.generation,
@@ -581,7 +793,8 @@ export class RetirementExecution {
       baseline: opened.baseline,
       before: opened.before,
       beforeStateSha256: retirementStateSha256(opened.state),
-      protectedServiceAccount: secret.key.credentials.iss,
+      protectedServiceAccount:
+        "exchange" in secret ? secret.serviceAccount : secret.credentials.iss,
       protectedProjectIds: [
         ...new Set([
           ...this.controlProjectIds,
@@ -679,6 +892,10 @@ export class RetirementExecution {
     return { identity, context };
   }
   async input(ticket: string) {
+    const scoped = await this.forTicket(ticket);
+    return scoped.inputScoped(ticket);
+  }
+  private async inputScoped(ticket: string) {
     const { identity, context } = await this.resolve(ticket),
       { job } = context;
     await withRetirementActor(this.pool, identity, (c) =>
@@ -742,7 +959,16 @@ export class RetirementExecution {
       await c.query("SELECT lzc_auth.retirement_assert_release($1)", [job.id]);
       return retirementWorkerInputSchema.parse({
         ...input,
-        key: secret.key,
+        ...("exchange" in secret
+          ? {
+              workloadIdentity: await this.signJobAssertion(
+                c,
+                identity.tenantId,
+                job.id,
+                secret.serviceAccount,
+              ),
+            }
+          : { key: secret }),
         backend: {
           address: `${this.origin}/api/retirement-runner/state`,
           lockAddress: `${this.origin}/api/retirement-runner/state/lock`,
@@ -753,6 +979,37 @@ export class RetirementExecution {
         ...(plan ? { plan } : {}),
       });
     });
+  }
+  private async signJobAssertion(
+    c: pg.PoolClient,
+    tenant: string,
+    jobId: string,
+    expectedAccount?: string,
+  ) {
+    if (!this.issueAssertion)
+      throw fail("retirement_cleanup_identity_unverified");
+    const { rows } = await c.query(
+      "SELECT * FROM lzc_auth.retirement_workload_identity($1)",
+      [jobId],
+    );
+    const row = z
+      .object({
+        profile_id: z.uuid(),
+        service_account: z.email().regex(/@sa\.stackit\.cloud$/),
+      })
+      .parse(rows[0]);
+    if (expectedAccount && row.service_account !== expectedAccount)
+      throw fail("retirement_cleanup_identity_unverified");
+    return {
+      serviceAccount: row.service_account,
+      assertion: await this.issueAssertion(tenant, row.profile_id),
+    };
+  }
+  async workloadIdentity(ticket: string) {
+    const { identity, id } = await this.ticketIdentity(ticket);
+    return withRetirementActor(this.pool, identity, (c) =>
+      this.signJobAssertion(c, identity.tenantId, id),
+    );
   }
   async stage(ticket: string, stage: string) {
     const { identity, context } = await this.resolve(ticket);
@@ -766,14 +1023,30 @@ export class RetirementExecution {
     );
   }
   async output(ticket: string, raw: unknown) {
+    const scoped = await this.forTicket(ticket);
+    return scoped.outputScoped(ticket, raw);
+  }
+  private async outputScoped(ticket: string, raw: unknown) {
     const { identity, id } = await this.ticketIdentity(ticket);
     const output = retirementOutputSchema.parse(raw);
     await withRetirementActor(this.pool, identity, (c) =>
-      c.query("SELECT lzc_auth.retirement_store_output($1,$2,$3)", [
-        id,
-        output.text,
-        output.truncated,
-      ]),
+      c.query(
+        this.customerCipher
+          ? "SELECT lzc_auth.retirement_store_customer_output($1,$2,$3)"
+          : "SELECT lzc_auth.retirement_store_output($1,$2,$3)",
+        [
+          id,
+          this.customerCipher
+            ? this.crypto.encrypt(
+                Buffer.from(output.text),
+                identity.tenantId,
+                id,
+                "retirement-output",
+              )
+            : output.text,
+          output.truncated,
+        ],
+      ),
     );
   }
   private async readJobOutput(session: Session, id: string, jobId: string) {
@@ -783,11 +1056,23 @@ export class RetirementExecution {
       async (c) =>
         (
           await c.query(
-            "SELECT output_text AS text,output_truncated AS truncated,native_status,status,stopped_at FROM lzc_auth.retirement_job_for_review($1,$2,$3)",
+            "SELECT output_ciphertext,output_text AS text,output_truncated AS truncated,native_status,status,stopped_at FROM lzc_auth.retirement_job_for_review($1,$2,$3)",
             [session.id, z.uuid().parse(id), z.uuid().parse(jobId)],
           )
         ).rows[0],
     );
+    if (output?.output_ciphertext) {
+      if (!this.customerCipher)
+        throw fail("retirement_output_unavailable", 409);
+      output.text = this.crypto
+        .decrypt(
+          output.output_ciphertext,
+          session.tenantId,
+          jobId,
+          "retirement-output",
+        )
+        .toString("utf8");
+    }
     return z
       .object({
         text: z.string(),
@@ -799,6 +1084,10 @@ export class RetirementExecution {
       .parse(output);
   }
   async jobOutput(session: Session, id: string, jobId: string) {
+    const scoped = await this.forScope(session, id);
+    return scoped.jobOutputScoped(session, id, jobId);
+  }
+  private async jobOutputScoped(session: Session, id: string, jobId: string) {
     const output = await this.readJobOutput(session, id, jobId);
     return retirementOutputSchema.parse({
       text: output.text,
@@ -806,6 +1095,14 @@ export class RetirementExecution {
     });
   }
   async jobOutputStream(session: Session, id: string, jobId: string) {
+    const scoped = await this.forScope(session, id);
+    return scoped.jobOutputStreamScoped(session, id, jobId);
+  }
+  private async jobOutputStreamScoped(
+    session: Session,
+    id: string,
+    jobId: string,
+  ) {
     const output = await this.readJobOutput(session, id, jobId);
     const live =
       output.native_status === null &&
@@ -820,6 +1117,10 @@ export class RetirementExecution {
     };
   }
   async artifact(ticket: string, raw: unknown) {
+    const scoped = await this.forTicket(ticket);
+    return scoped.artifactScoped(ticket, raw);
+  }
+  private async artifactScoped(ticket: string, raw: unknown) {
     const { identity, context } = await this.resolve(ticket),
       { job } = context;
     const request = z
@@ -845,6 +1146,7 @@ export class RetirementExecution {
         input.before,
         input.baseline,
         input.phase,
+        input.cascadeProjectId,
       ),
       projection = retirementPlanProjection(preview);
     if (
@@ -874,6 +1176,15 @@ export class RetirementExecution {
     raw?: unknown,
     lock?: string,
   ) {
+    const scoped = await this.forTicket(ticket);
+    return scoped.stateScoped(ticket, action, raw, lock);
+  }
+  private async stateScoped(
+    ticket: string,
+    action: "read" | "write" | "lock" | "unlock",
+    raw?: unknown,
+    lock?: string,
+  ) {
     const { identity, context } = await this.resolve(ticket),
       { job } = context;
     let ciphertext: Buffer | null = null,
@@ -889,6 +1200,7 @@ export class RetirementExecution {
         input.before,
         input.baseline,
         input.phase,
+        input.cascadeProjectId,
       );
       verifyRetirementApply(input.before, after, checked.deletes, false);
       const old = retirementInventory(
@@ -946,6 +1258,10 @@ export class RetirementExecution {
       : null;
   }
   async result(ticket: string, raw: unknown) {
+    const scoped = await this.forTicket(ticket, true);
+    return scoped.resultScoped(ticket, raw);
+  }
+  private async resultScoped(ticket: string, raw: unknown) {
     const { identity, context } = await this.resolve(ticket, true),
       { job } = context,
       request = resultSchema.parse(raw);
@@ -974,6 +1290,7 @@ export class RetirementExecution {
           input.before,
           input.baseline,
           input.phase,
+          input.cascadeProjectId,
         ),
         receipt = verifyRetirementApply(
           input.before,
@@ -984,7 +1301,12 @@ export class RetirementExecution {
       if (
         retirementStateSha256(receipt.removed) !==
           retirementStateSha256(request.removed) ||
-        retirementStateSha256(receipt.removed.map((r) => r.address).sort()) !==
+        retirementStateSha256(
+          receipt.removed
+            .filter((r) => !checked.cascaded.has(r.address))
+            .map((r) => r.address)
+            .sort(),
+        ) !==
           retirementStateSha256([...(request.completedDeletes ?? [])].sort())
       )
         throw fail("retirement_apply_receipt_incomplete");
@@ -999,6 +1321,10 @@ export class RetirementExecution {
     );
   }
   async recovery(ticket: string, raw: unknown) {
+    const scoped = await this.forTicket(ticket, true);
+    return scoped.recoveryScoped(ticket, raw);
+  }
+  private async recoveryScoped(ticket: string, raw: unknown) {
     const { identity, context } = await this.resolve(ticket, true),
       { job } = context,
       request = z
@@ -1022,6 +1348,7 @@ export class RetirementExecution {
         input.before,
         input.baseline,
         input.phase,
+        input.cascadeProjectId,
       ).deletes,
       false,
     );
@@ -1053,6 +1380,14 @@ export class RetirementExecution {
     return { accepted: true };
   }
   async recoveryReview(session: Session, id: string, jobId: string) {
+    const scoped = await this.forScope(session, id);
+    return scoped.recoveryReviewScoped(session, id, jobId);
+  }
+  private async recoveryReviewScoped(
+    session: Session,
+    id: string,
+    jobId: string,
+  ) {
     const job = await this.job(session, id, jobId);
     if (!job.recovery_ciphertext)
       throw fail("retirement_reconciliation_required");
@@ -1081,6 +1416,15 @@ export class RetirementExecution {
     };
   }
   async adoptRecovery(
+    session: Session,
+    id: string,
+    jobId: string,
+    raw: unknown,
+  ) {
+    const scoped = await this.forScope(session, id);
+    return scoped.adoptRecoveryScoped(session, id, jobId, raw);
+  }
+  private async adoptRecoveryScoped(
     session: Session,
     id: string,
     jobId: string,
@@ -1129,6 +1473,7 @@ export class RetirementExecution {
         template.before,
         template.baseline,
         template.phase,
+        template.cascadeProjectId,
       ).deletes,
       false,
     );
@@ -1172,22 +1517,49 @@ export class RetirementExecution {
     return this.review(session, id);
   }
   async preview(session: RetirementActor, id: string, jobId: string) {
+    const scoped = await this.forScope(session, id);
+    return scoped.previewScoped(session, id, jobId);
+  }
+  private async previewScoped(
+    session: RetirementActor,
+    id: string,
+    jobId: string,
+  ) {
     const job = await this.job(session, id, jobId);
     if (!job.projection) throw fail("retirement_plan_unavailable");
     const input = this.template(session, job);
+    const checked = verifyRetirementPlan(
+      job.projection,
+      input.before,
+      input.baseline,
+      input.phase,
+      input.cascadeProjectId,
+    );
     return {
       id: job.id,
       phase: job.phase,
       artifactSha256: job.artifact_sha256,
-      deletes: verifyRetirementPlan(
-        job.projection,
-        input.before,
-        input.baseline,
-        input.phase,
-      ).deletes.map(({ address, type, id }) => ({ address, type, id })),
+      cascadeProjectId: input.cascadeProjectId,
+      deletes: checked.deletes.map(({ address, type, id }) => ({
+        address,
+        type,
+        id,
+        ...(input.cascadeProjectId
+          ? { viaProject: checked.cascaded.has(address) }
+          : {}),
+      })),
     };
   }
   async inspect(
+    session: RetirementActor,
+    id: string,
+    jobId: string,
+    generation: number,
+  ) {
+    const scoped = await this.forScope(session, id);
+    return scoped.inspectScoped(session, id, jobId, generation);
+  }
+  private async inspectScoped(
     session: RetirementActor,
     id: string,
     jobId: string,
@@ -1203,32 +1575,36 @@ export class RetirementExecution {
     const result = job.result === null ? null : resultSchema.parse(job.result);
     if (result?.recoveryRequired && !job.recovery_ciphertext)
       throw fail("retirement_recovery_upload_pending");
-    let stopped = await this.runner.isStopped?.(
-      job.id,
-      job.runner_app_id,
-      job.runner_package_id,
-    );
-    if (!stopped && job.native_status && this.runner.stopReportedFailure) {
-      await this.runner.stopReportedFailure(
+    // A confirmed stop fences this ticket's state writes in the database.
+    // Cloud Foundry can garbage collect the one-shot app during a long deletion.
+    if (!job.stopped_at) {
+      let stopped = await this.runner.isStopped?.(
         job.id,
         job.runner_app_id,
         job.runner_package_id,
       );
-      stopped = await this.runner.isStopped?.(
-        job.id,
-        job.runner_app_id,
-        job.runner_package_id,
+      if (!stopped && job.native_status && this.runner.stopReportedFailure) {
+        await this.runner.stopReportedFailure(
+          job.id,
+          job.runner_app_id,
+          job.runner_package_id,
+        );
+        stopped = await this.runner.isStopped?.(
+          job.id,
+          job.runner_app_id,
+          job.runner_package_id,
+        );
+      }
+      if (!stopped) throw fail("retirement_runner_not_stopped");
+      await withRetirementActor(this.pool, session, (c) =>
+        c.query("SELECT lzc_auth.retirement_confirm_stopped($1,$2,$3,$4)", [
+          session.id,
+          job.id,
+          job.runner_app_id,
+          job.runner_package_id,
+        ]),
       );
     }
-    if (!stopped) throw fail("retirement_runner_not_stopped");
-    await withRetirementActor(this.pool, session, (c) =>
-      c.query("SELECT lzc_auth.retirement_confirm_stopped($1,$2,$3,$4)", [
-        session.id,
-        job.id,
-        job.runner_app_id,
-        job.runner_package_id,
-      ]),
-    );
     if (!job.native_status) {
       await withRetirementActor(this.pool, session, (c) =>
         c.query("SELECT lzc_auth.retirement_close_inert_job($1,$2)", [
@@ -1278,6 +1654,7 @@ export class RetirementExecution {
           input.before,
           input.baseline,
           input.phase,
+          input.cascadeProjectId,
         ).deletes,
         job.native_status === "succeeded",
       );
@@ -1297,7 +1674,10 @@ export class RetirementExecution {
         } else if (job.phase === "remove_application") {
           if (after.resources.length)
             throw fail("retirement_reconciliation_required");
-          if (context.scope.application_expiry_authority_id) {
+          if (
+            context.scope.application_expiry_authority_id ||
+            input.cascadeProjectId
+          ) {
             if (!this.cloud.projectDeletion)
               throw fail("application_lifetime_deletion_unverified");
             const projects = input.baseline.resources.filter(
@@ -1306,7 +1686,9 @@ export class RetirementExecution {
             const projectId =
               projects.length === 1 ? z.uuid().parse(projects[0]?.id) : null;
             const witness = z
-              .object({ retainedParents: z.record(z.uuid(), z.string()) })
+              .object({
+                retainedParents: z.record(z.uuid(), z.string()).optional(),
+              })
               .parse(
                 JSON.parse(
                   this.decrypt(
@@ -1317,44 +1699,55 @@ export class RetirementExecution {
                   ).toString("utf8"),
                 ),
               );
+            const retainedParentFromSource = () => {
+              const vars = z
+                .object({
+                  application: z.object({ target_key: z.string() }),
+                  platform_contract: z.object({
+                    targets: z.record(
+                      z.string(),
+                      z.object({ folder_id: z.string() }),
+                    ),
+                  }),
+                })
+                .parse(input.variables);
+              return vars.platform_contract.targets[vars.application.target_key]
+                ?.folder_id;
+            };
             const retainedParent = projectId
-              ? witness.retainedParents[projectId]
+              ? (witness.retainedParents?.[projectId] ??
+                (input.cascadeProjectId
+                  ? retainedParentFromSource()
+                  : undefined))
               : null;
             if (!projectId || !retainedParent)
               throw fail("application_lifetime_deletion_unverified");
-            const secret = await this.secrets.get(
-              session,
-              context.grant.credential_profile_id,
-            );
-            if (
-              secret.version !== context.grant.credential_version ||
-              secret.key.credentials.kid !== context.grant.credential_key_id
-            )
-              throw fail("retirement_cleanup_identity_unverified");
+            const secret = await this.grantIdentity(session, context);
             const receipt = await this.cloud.projectDeletion(
               {
                 organizationId: context.organizationId,
                 projectId,
                 retainedParent,
               },
-              secret.key,
+              secret,
             );
             if (receipt.lifecycleState === "DELETING")
               throw fail("application_lifetime_deletion_pending");
-            await withRetirementActor(this.pool, session, (client) =>
-              client.query(
-                "SELECT lzc_auth.application_expiry_record_deletion($1,$2,$3,$4,$5,$6,$7)",
-                [
-                  session.id,
-                  job.id,
-                  receipt.projectId,
-                  receipt.organizationId,
-                  receipt.parentFolderId,
-                  receipt.checkedAt,
-                  receipt.proofKind,
-                ],
-              ),
-            );
+            if (context.scope.application_expiry_authority_id)
+              await withRetirementActor(this.pool, session, (client) =>
+                client.query(
+                  "SELECT lzc_auth.application_expiry_record_deletion($1,$2,$3,$4,$5,$6,$7)",
+                  [
+                    session.id,
+                    job.id,
+                    receipt.projectId,
+                    receipt.organizationId,
+                    receipt.parentFolderId,
+                    receipt.checkedAt,
+                    receipt.proofKind,
+                  ],
+                ),
+              );
           }
           next = "complete";
         } else {

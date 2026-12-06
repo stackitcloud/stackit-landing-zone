@@ -49,6 +49,7 @@ const contextSchema = z.object({
 });
 /** A durable approval drives existing native Plan/Apply jobs, one step at a time. */
 export class RetirementAutomation {
+  private inspectionsRestored = false;
   constructor(
     private readonly pool: pg.Pool,
     private readonly execution: Pick<
@@ -60,6 +61,7 @@ export class RetirementAutomation {
       | "apply"
       | "inspect"
     >,
+    private readonly federated = false,
   ) {}
 
   async review(session: Session, id: string) {
@@ -147,10 +149,18 @@ export class RetirementAutomation {
     );
   }
   async tick() {
+    if (!this.inspectionsRestored) {
+      await this.pool.query(
+        "SELECT lzc_auth.resume_pending_project_confirmations()",
+      );
+      this.inspectionsRestored = true;
+    }
     const lease = tokenHash(randomBytes(32).toString("base64url"));
     const raw = (
       await this.pool.query(
-        "SELECT lzc_auth.retirement_automation_claim($1) AS value",
+        this.federated
+          ? "SELECT lzc_auth.federated_retirement_automation_claim($1) AS value"
+          : "SELECT lzc_auth.retirement_automation_claim($1) AS value",
         [lease],
       )
     ).rows[0].value;
@@ -166,7 +176,7 @@ export class RetirementAutomation {
     try {
       await this.advance(actor);
     } catch (error) {
-      // The only retried condition is a *known* native folder-purge conflict.
+      // Known project lifecycle conditions only schedule a new check.
       // Unknown Apply outcomes and Recovery State always require human review.
       const code =
         error instanceof CredentialError
@@ -175,6 +185,23 @@ export class RetirementAutomation {
               /^retirement_[a-z_]+$/.test((error as Error).message)
             ? (error as Error).message
             : "retirement_automation_review_required";
+      if (
+        (code === "retirement_project_compliance_locked" ||
+          code === "application_lifetime_deletion_pending") &&
+        approval.expires_at.getTime() > Date.now()
+      ) {
+        await this.progress(
+          actor,
+          "scheduled",
+          new Date(
+            Date.now() +
+              (code === "retirement_project_compliance_locked" ? 60 : 15) *
+                60_000,
+          ),
+          code,
+        );
+        return;
+      }
       await this.progress(actor, "failed", new Date(), code);
     }
   }
@@ -198,7 +225,7 @@ export class RetirementAutomation {
           if (
             error instanceof CredentialError &&
             error.code === "application_lifetime_deletion_pending" &&
-            (context.approval.application_deletion_checks ?? 0) < 16
+            context.approval.expires_at.getTime() > Date.now()
           ) {
             await this.progress(
               actor,

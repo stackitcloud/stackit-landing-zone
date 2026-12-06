@@ -95,6 +95,8 @@ test("owner transfers firewall access before finalizing a legacy profile", async
   const workspace = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
   const instance = "bbbbbbbb-1111-4333-8444-555555555555";
   let transferred = false;
+  let migrated = false;
+  let revoked = false;
   await page.route("**/auth/status", (r) =>
     r.fulfill({ json: { github: true } }),
   );
@@ -116,8 +118,9 @@ test("owner transfers firewall access before finalizing a legacy profile", async
             id,
             name: "Firewall",
             serviceAccount: "test@sa.stackit.cloud",
-            keyId: "old",
-            state: "stored",
+            keyId: migrated ? null : "old",
+            pendingRevocationKeyId: migrated && !revoked ? "old" : null,
+            state: migrated ? "federation_pending" : "stored",
             firewallAdministrationConfigured: true,
             federation: {
               issuer: "https://example.test",
@@ -133,7 +136,7 @@ test("owner transfers firewall access before finalizing a legacy profile", async
   await page.route(`**/api/v1/credentials/${id}/firewall-transfer`, (r) => {
     expect(r.request().postDataJSON()).toEqual({
       instance,
-      token: "fixture-token",
+      userpass: { username: "test-user", password: "fixture-password" },
     });
     expect(r.request().headers()["x-lzc-csrf"]).toBe("a".repeat(43));
     transferred = true;
@@ -144,15 +147,14 @@ test("owner transfers firewall access before finalizing a legacy profile", async
     .getByText("Föderation für dieses Profil einrichten", { exact: true })
     .click();
   const finish = page.getByRole("button", {
-    name: "Widerruf prüfen und gespeicherte Schlüsselkopien löschen",
+    name: "Dieses Profil auf Föderation umstellen",
   });
   await expect(finish).toHaveCount(0);
   await page
     .getByLabel("Secrets-Manager-Instanz im Management-Projekt (EU01)")
     .fill(instance);
-  await page
-    .getByLabel("Temporäres Vault-Token mit Lese- und Schreibzugriff")
-    .fill("fixture-token");
+  await page.getByLabel("Secrets-Manager-Benutzername").fill("test-user");
+  await page.getByLabel("Secrets-Manager-Passwort").fill("fixture-password");
   await page
     .getByRole("button", { name: "Firewall-Zugang übertragen und prüfen" })
     .click();
@@ -165,4 +167,25 @@ test("owner transfers firewall access before finalizing a legacy profile", async
   await expect(
     page.getByLabel("Temporäres Vault-Token mit Lese- und Schreibzugriff"),
   ).toHaveCount(0);
+  await page.route(`**/api/v1/credentials/${id}/migrate`, (r) => {
+    expect(r.request().postDataJSON()).toEqual({ confirmPurge: true });
+    migrated = true;
+    return r.fulfill({ status: 204 });
+  });
+  await finish.click();
+  const pending = page.getByText(
+    "Föderation aktiv · Widerruf des alten Schlüssels ausstehend",
+  );
+  await expect(pending).toBeVisible();
+  await page.route(`**/api/v1/credentials/${id}/check-revocation`, (r) => {
+    expect(r.request().postDataJSON()).toEqual({ projectId: workspace });
+    revoked = true;
+    return r.fulfill({ status: 204 });
+  });
+  await page.getByLabel("Projekt-ID des Service Accounts").fill(workspace);
+  await page
+    .getByRole("button", { name: "Widerruf bei STACKIT prüfen" })
+    .click();
+  await expect(pending).toHaveCount(0);
+  await expect(page.getByText("Widerruf bei STACKIT bestätigt.")).toBeVisible();
 });

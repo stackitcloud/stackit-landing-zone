@@ -17,6 +17,7 @@ const claimSchema = z.object({
   operatorId: z.uuid(),
   instanceId: z.uuid(),
   projectId: z.uuid(),
+  existingCustody: z.boolean().default(false),
   revision: z.number().int().nonnegative(),
   credentialProfileId: z.uuid(),
 });
@@ -27,12 +28,15 @@ export class ApplicationLifetimeRetirement {
     private readonly pool: pg.Pool,
     private readonly preparation: Pick<RetirementPreparation, "prepare">,
     private readonly execution: Pick<RetirementExecution, "automationSnapshot">,
+    private readonly federated = false,
   ) {}
 
   async tick() {
     const lease = randomBytes(32).toString("base64url");
     const result = await this.pool.query<{ value: unknown }>(
-      "SELECT lzc_auth.application_expiry_claim($1) AS value",
+      this.federated
+        ? "SELECT lzc_auth.federated_application_expiry_claim($1) AS value"
+        : "SELECT lzc_auth.application_expiry_claim($1) AS value",
       [lease],
     );
     if (!result.rows[0]?.value) return false;
@@ -45,12 +49,13 @@ export class ApplicationLifetimeRetirement {
       applicationExpiryLease: lease,
     };
     try {
-      await this.preparation.prepare(actor, claim.retirementId, {
-        generation: 1,
-        credentialProfileId: claim.credentialProfileId,
-        confirmStateHandoff: true,
-        confirmCleanupPermissionsSurvive: true,
-      });
+      if (!claim.existingCustody)
+        await this.preparation.prepare(actor, claim.retirementId, {
+          generation: 1,
+          credentialProfileId: claim.credentialProfileId,
+          confirmStateHandoff: true,
+          confirmCleanupPermissionsSurvive: true,
+        });
       const snapshot = await this.execution.automationSnapshot(
         actor,
         claim.retirementId,
@@ -76,19 +81,27 @@ export class ApplicationLifetimeRetirement {
         ),
       );
     } catch (error) {
-      // Only a confirmed, still-running writer is waited for. Unknown cloud or
-      // destructive outcomes must not turn into repeated automatic deletions.
+      const code = error instanceof CredentialError ? error.code : undefined;
+      // A locked state or an active writer can clear without operator action.
+      // These retries only repeat preparation under the database lease.
       const waiting =
-        error instanceof CredentialError &&
-        error.code === "retirement_writers_unresolved";
+        code === "retirement_writers_unresolved" || code === "state_locked";
+      let reason = waiting ? "writers-unresolved" : "preparation-failed";
+      if (
+        code === "retirement_backend_changed" ||
+        code === "retirement_shared_scope_requires_review" ||
+        code === "retirement_state_changed"
+      )
+        reason = "scope-changed";
+      if (
+        code === "backend_credentials_invalid" ||
+        code === "retirement_access_denied"
+      )
+        reason = "credentials-unavailable";
       await withRetirementActor(this.pool, actor, (client) =>
         client.query(
           "SELECT lzc_auth.application_expiry_preparation_failed($1,$2,$3)",
-          [
-            actor.id,
-            waiting ? "writers-unresolved" : "preparation-failed",
-            waiting,
-          ],
+          [actor.id, reason, waiting || code === "backend_read_failed"],
         ),
       );
     }

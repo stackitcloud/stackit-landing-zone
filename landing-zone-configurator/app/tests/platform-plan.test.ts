@@ -772,6 +772,67 @@ describe.skipIf(!enabled)(
       expect(test.runner.start).not.toHaveBeenCalled();
     });
 
+    it.each([true, false])(
+      "adopts the same unused platform state for new and existing cutovers (cleaned at switch: %s)",
+      async (cleaned) => {
+        const t = await fixture();
+        const plan = await t.plan();
+        const before = (
+          await migration!.query(
+            "SELECT state_key FROM lzc.plan_runs WHERE id=$1",
+            [plan.id],
+          )
+        ).rows[0].state_key;
+        await migration!.query(
+          "UPDATE lzc.plan_runs SET cleaned=$2 WHERE id=$1",
+          [plan.id, cleaned],
+        );
+        const profiles = new PostgresCredentialProfiles(
+          pool,
+          t.secrets,
+          undefined,
+          {
+            checkOrganization: vi.fn(),
+            verifyTrust: vi.fn().mockResolvedValue(true),
+          },
+        );
+        await profiles.migrateFederated(t.owner, t.credentialId);
+        expect(
+          (
+            await migration!.query(
+              "SELECT federated_http FROM lzc.platform_states WHERE state_key=$1",
+              [before],
+            )
+          ).rows[0].federated_http,
+        ).toBe(cleaned);
+        if (!cleaned)
+          await migration!.query(
+            "UPDATE lzc.plan_runs SET cleaned=true WHERE id=$1",
+            [plan.id],
+          );
+        const capture = () =>
+          withTenant(pool, t.owner, (c) =>
+            t.execution.capture(c, t.owner, {
+              ...t.manifest,
+              credential: {
+                ...t.manifest.credential,
+                keyId: `wif:${t.credentialId}`,
+              },
+            }),
+          );
+        expect(await capture()).toEqual({ key: before, version: "0" });
+        expect(await capture()).toEqual({ key: before, version: "0" });
+        await expect(
+          t.plans.apply(
+            t.owner,
+            t.token,
+            plan.id,
+            t.approval(plan.artifactSha256),
+          ),
+        ).rejects.toThrow();
+      },
+    );
+
     it("migrates the same profile after verified key removal and retriable Vault purge", async () => {
       const t = await fixture();
       const verifyKeyRemoval = vi.fn().mockResolvedValue(false);
@@ -801,6 +862,61 @@ describe.skipIf(!enabled)(
         keyId: null,
         state: "federation_pending",
       });
+    });
+
+    it("switches after verified trust and purge, then checks the shared key independently", async () => {
+      const t = await fixture();
+      const verifyTrust = vi.fn().mockResolvedValue(false);
+      const verifyKeyRemoval = vi.fn().mockResolvedValue(false);
+      const profiles = new PostgresCredentialProfiles(
+        pool,
+        t.secrets,
+        undefined,
+        { checkOrganization: vi.fn(), verifyTrust, verifyKeyRemoval },
+      );
+      const before = (await profiles.list(t.owner))[0]!;
+      const migrate = () => profiles.migrateFederated(t.owner, t.credentialId);
+      await expect(migrate()).rejects.toMatchObject({
+        code: "federation_unverified",
+      });
+      expect(t.secrets.remove).not.toHaveBeenCalled();
+      verifyTrust.mockResolvedValue(true);
+      t.secrets.remove.mockRejectedValueOnce(new Error("purge failed"));
+      await expect(migrate()).rejects.toThrow("purge failed");
+      expect((await profiles.list(t.owner))[0]?.keyId).toBe(before.keyId);
+      await migrate();
+      await migrate();
+      expect(verifyKeyRemoval).not.toHaveBeenCalled();
+      const pending = {
+        id: t.credentialId,
+        keyId: null,
+        state: "federation_pending",
+        pendingRevocationKeyId: before.keyId,
+      };
+      expect((await profiles.list(t.owner))[0]).toMatchObject(pending);
+      await expect(
+        profiles.migrateFederated(t.owner, t.credentialId, randomUUID()),
+      ).rejects.toMatchObject({ code: "credential_revocation_unverified" });
+      const projectId = randomUUID();
+      const check = () =>
+        profiles.checkRevocation(t.owner, t.credentialId, projectId);
+      await expect(check()).rejects.toMatchObject({
+        code: "credential_revocation_unverified",
+      });
+      expect((await profiles.list(t.owner))[0]).toMatchObject(pending);
+      verifyKeyRemoval.mockResolvedValue(true);
+      await check();
+      await check();
+      expect((await profiles.list(t.owner))[0]).toMatchObject({
+        ...pending,
+        pendingRevocationKeyId: null,
+      });
+      expect(verifyKeyRemoval).toHaveBeenLastCalledWith(
+        t.owner.tenantId,
+        expect.objectContaining(pending),
+        projectId,
+        before.keyId,
+      );
     });
 
     it("preserves the original firewall profile until transfer, readback and RSA key removal succeed", async () => {

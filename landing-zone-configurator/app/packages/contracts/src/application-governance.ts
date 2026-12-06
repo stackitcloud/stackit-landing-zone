@@ -108,6 +108,15 @@ export const applicationGovernanceRequestSchema = z.strictObject({
   decidedBy: z.uuid().nullable(),
   decisionReason: z.string().nullable(),
 });
+export const applicationExpiryReasonSchema = z.enum([
+  "project-compliance-lock",
+  "project-deleting",
+  "writers-unresolved",
+  "scope-changed",
+  "credentials-unavailable",
+  "authority-changed",
+  "preparation-window-exhausted",
+]);
 export const applicationGovernanceStateSchema = z.strictObject({
   instanceId: z.uuid(),
   policy: applicationGovernancePolicySchema.nullable(),
@@ -121,6 +130,9 @@ export const applicationGovernanceStateSchema = z.strictObject({
   retirement: z
     .strictObject({
       id: z.uuid().nullable(),
+      workerAvailable: z.boolean().optional(),
+      canRetryPreparation: z.boolean().optional(),
+      reason: applicationExpiryReasonSchema.optional(),
       status: z.enum([
         "armed",
         "preparing",

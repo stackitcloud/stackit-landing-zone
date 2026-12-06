@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
+import { workerWorkloadIdentitySchema } from "./workload-token.js";
+
 const provider =
   /^provider\["registry\.(?:opentofu|terraform)\.org\/(?:stackitcloud\/stackit|hashicorp\/(?:random|time))"\](?:\.(?:eu01|eu02))?$/;
 const builtinProvider =
@@ -200,12 +202,58 @@ export function verifyRetirementState(
       "retirement_state_identity_changed",
     );
 }
+/** Only project-owned resources may be handed to the Resource Manager cascade.
+ * Shared routing and audit resources keep their native provider delete action. */
+export function projectCascadeAddresses(
+  inventory: RetirementInventory,
+  projectId: string,
+  baseline = inventory,
+) {
+  z.uuid().parse(projectId);
+  const projects = baseline.resources.filter(
+    (r) => r.type === "stackit_resourcemanager_project",
+  );
+  requireValue(
+    projects.length === 1 &&
+      projects[0]?.id === projectId &&
+      projects[0].address ===
+        "module.application.stackit_resourcemanager_project.this",
+    "retirement_application_scope_required",
+  );
+  const addresses = new Set<string>();
+  for (const resource of inventory.resources) {
+    requireValue(
+      !resource.type.includes("compliance_lock"),
+      "retirement_project_compliance_locked",
+    );
+    if (
+      !resource.address.startsWith("module.application.") ||
+      resource.address === projects[0]?.address
+    )
+      continue;
+    // Organization-scoped routes have no project_id. The application module's
+    // IAM resources instead identify their owning project using resource_id.
+    const owner = resource.type.startsWith("stackit_authorization_project_")
+      ? resource.selectors.resource_id
+      : resource.selectors.project_id;
+    if (owner && resource.type.startsWith("stackit_")) {
+      requireValue(
+        owner === projectId,
+        "retirement_application_scope_required",
+      );
+      addresses.add(resource.address);
+    }
+  }
+  return addresses;
+}
+
 /** Validate a fresh native saved Plan against the pre-refresh State and captured scope. */
 export function verifyRetirementPlan(
   raw: unknown,
   current: RetirementInventory,
   baseline: RetirementInventory,
   phase: RetirementNativePhase,
+  cascadeProjectId?: string,
 ) {
   verifyRetirementState(current, baseline);
   const plan = z
@@ -229,6 +277,13 @@ export function verifyRetirementPlan(
   requireValue(
     phase === "private_workloads" || privateAddresses.size === 0,
     "retirement_private_provider_cleanup_required",
+  );
+  const cascaded = cascadeProjectId
+    ? projectCascadeAddresses(current, cascadeProjectId, baseline)
+    : new Set<string>();
+  requireValue(
+    !cascadeProjectId || phase === "remove_application",
+    "retirement_application_scope_required",
   );
   const seen = new Set<string>(),
     deletes: RetirementInventory["resources"] = [];
@@ -274,7 +329,10 @@ export function verifyRetirementPlan(
     const governance = address.startsWith("module.governance.");
     requireValue(
       actions.length === 1 &&
-        (actions[0] === "delete" || actions[0] === "no-op"),
+        (cascaded.has(address)
+          ? actions[0] === "forget"
+          : actions[0] === "delete" ||
+            (!cascadeProjectId && actions[0] === "no-op")),
       "retirement_plan_delete_only_required",
     );
     if (actions[0] === "no-op") {
@@ -317,7 +375,7 @@ export function verifyRetirementPlan(
       seen.size === expected.size,
       "retirement_plan_inventory_incomplete",
     );
-  return { phase, deletes, planSha256: jsonHash(raw) };
+  return { phase, deletes, cascaded, planSha256: jsonHash(raw) };
 }
 /** State persistence must agree with the exact approved native deletion set. */
 export function verifyRetirementApply(
@@ -376,7 +434,10 @@ export const retirementWorkerInputSchema = z.strictObject({
   protectedServiceAccount: z.email(),
   protectedProjectIds: z.array(z.uuid()).min(1).max(32),
   bucketCleanupPolicy: z.literal(1).optional(),
-  key: z.unknown(),
+  cascadeProjectId: z.uuid().optional(),
+  expiryNetworkInstance: z.uuid().optional(),
+  key: z.unknown().optional(),
+  workloadIdentity: workerWorkloadIdentitySchema.optional(),
   backend: z.strictObject({
     address: z.url(),
     lockAddress: z.url(),
@@ -449,7 +510,13 @@ export function assertRetirementProtectedResources(
   const plan = object.parse(raw);
   for (const resource of z.array(object).parse(plan.resource_changes ?? [])) {
     const change = object.parse(resource.change);
-    if (!z.array(z.string()).parse(change.actions).includes("delete")) continue;
+    if (
+      !z
+        .array(z.string())
+        .parse(change.actions)
+        .some((action) => action === "delete" || action === "forget")
+    )
+      continue;
     const before = object.parse(change.before ?? {});
     requireValue(
       !input.protectedProjectIds.includes(String(before.project_id)) &&

@@ -9,7 +9,6 @@ import {
   open,
   readdir,
   readFile,
-  rename,
   rm,
   stat,
   writeFile,
@@ -40,10 +39,18 @@ import {
 import {
   decodeProjectIamPlan,
   encodeProjectIamPlan,
+  exchangeWorkloadAssertion,
   type ProjectIamMigration,
   readApplicationExecutionManifest,
+  workerWorkloadIdentitySchema,
 } from "@lzc/contracts/recovery";
 import { z } from "zod";
+import {
+  applicationAuditScope,
+  auditReplacement,
+  openApplicationAudit,
+  writeApplicationFederationConfiguration,
+} from "./application-audit.js";
 import { applicationPlanObservation, watchPlanVersion } from "./observation.js";
 import {
   prepareProjectIamMigration,
@@ -56,6 +63,7 @@ import {
   createDevPlanHold,
   devPlanHoldConfiguration,
 } from "./recovery-hold.js";
+import { openWorkloadIdentity } from "./workload-identity.js";
 
 export const brokerOrigin =
   "https://lzc-dev-configurator.apps.01.cf.eu01.stackit.cloud";
@@ -147,9 +155,8 @@ async function boundedFile(path: string, limit: number): Promise<Buffer> {
 export async function runWorker(
   options: WorkerOptions,
 ): Promise<"succeeded" | "failed"> {
-  let workloadTimer: ReturnType<typeof setTimeout> | undefined;
-  let workloadRefresh: Promise<void> | undefined;
-  let workloadClosed = false;
+  let workload: Awaited<ReturnType<typeof openWorkloadIdentity>> | undefined;
+  let audit: Awaited<ReturnType<typeof openApplicationAudit>> | undefined;
   let work: string | undefined;
   let workContainer: string | undefined;
   let pluginTemp: string | undefined;
@@ -280,36 +287,26 @@ export async function runWorker(
       digest(input.tfvars) !== input.tfvarsSha256
     )
       throw new Error("Runner input mismatch");
-    const identitySchema = z.strictObject({
-      serviceAccount: z
-        .email()
-        .max(254)
-        .regex(/@sa\.stackit\.cloud$/),
-      assertion: z
-        .string()
-        .max(16384)
-        .regex(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/),
-    });
     const identity =
       input.workloadIdentity === undefined
         ? undefined
-        : identitySchema.parse(input.workloadIdentity);
-    if (
-      identity &&
-      (expectedCommit !== platformUpgradeAcceleratorCommit ||
+        : workerWorkloadIdentitySchema.parse(input.workloadIdentity);
+    if (identity) {
+      const expectedRevision = applicationJob
+        ? applicationAcceleratorCommit
+        : platformUpgradeAcceleratorCommit;
+      if (
+        expectedCommit !== expectedRevision ||
+        (applicationJob && !executionProfile) ||
         input.firewallInfrastructure !== undefined ||
         input.firewallAdministration !== undefined ||
         input.key !== undefined ||
-        !["initial-plan-only", "platform-plan", "platform-apply"].includes(
-          mode,
-        ) ||
-        applicationJob ||
-        broker !== "platform" ||
         (mode === "initial-plan-only"
           ? input.backend !== undefined
-          : object(input.backend).kind !== "federated-http"))
-    )
-      throw new Error("Invalid workload identity input");
+          : object(input.backend).kind !== "federated-http")
+      )
+        throw new Error("Invalid workload identity input");
+    }
     const key = identity ? undefined : object(input.key);
     const assertions = new Set<string>();
     if (
@@ -384,7 +381,7 @@ export async function runWorker(
     if (mode !== "initial-plan-only") {
       errorCode = "state_failed";
       const backend = object(input.backend);
-      if (applicationJob && backend.kind !== "s3")
+      if (applicationJob && !identity && backend.kind !== "s3")
         throw new Error("Application requires instance S3 state");
       if (backend.kind === "s3") {
         s3Backend = validatedS3Backend(backend);
@@ -410,10 +407,11 @@ export async function runWorker(
                 "password",
               ].includes(name),
           ) ||
-          backend.address !== `${expectedOrigin}/api/runner/state` ||
-          backend.lockAddress !== `${expectedOrigin}/api/runner/state/lock` ||
+          backend.address !== `${expectedOrigin}/api/${brokerPath}/state` ||
+          backend.lockAddress !==
+            `${expectedOrigin}/api/${brokerPath}/state/lock` ||
           backend.unlockAddress !==
-            `${expectedOrigin}/api/runner/state/unlock` ||
+            `${expectedOrigin}/api/${brokerPath}/state/unlock` ||
           backend.username !== "runner" ||
           backend.password !== options.ticket
         )
@@ -504,7 +502,7 @@ export async function runWorker(
         input.firewallInfrastructure === true ||
         path !== resolve(packageSource, "firewall-image.qcow2"),
     });
-    if (identity) {
+    if (identity && !applicationJob) {
       // Scope the module arguments to this verified job's private source copy.
       const modules = [
         "management",
@@ -524,6 +522,15 @@ export async function runWorker(
         }),
         { flag: "wx", mode: 0o600 },
       );
+    }
+    if (identity && applicationJob && applicationBinding) {
+      const scope = applicationAuditScope(
+        applicationVariables,
+        applicationBinding.instanceId,
+        applicationBinding.tenantId,
+      );
+      if (scope) audit = await openApplicationAudit(scope, applying);
+      await writeApplicationFederationConfiguration(work, Boolean(audit));
     }
     await startupPhase("source materialized");
     async function configureS3(backend: S3RunnerBackend) {
@@ -559,34 +566,13 @@ export async function runWorker(
         mode: 0o600,
       });
     if (identity) {
-      const file = resolve(work, "workload.jwt");
-      assertions.add(identity.assertion);
-      await writeFile(file, identity.assertion, { mode: 0o600, flag: "wx" });
-      const refresh = async () => {
-        const next = identitySchema.parse(
-          await report("workload-identity", {}),
-        );
-        if (next.serviceAccount !== identity.serviceAccount)
-          throw new Error("Workload identity changed");
-        assertions.add(next.assertion);
-        await writeFile(file + ".next", next.assertion, {
-          mode: 0o600,
-          flag: "wx",
-        });
-        await rename(file + ".next", file);
-      };
-      const schedule = () => {
-        if (workloadClosed || Date.now() >= deadline) return;
-        workloadTimer = setTimeout(() => {
-          workloadRefresh = refresh()
-            .catch(async () => {
-              await rm(file, { force: true });
-            })
-            .finally(schedule);
-        }, 60000);
-        workloadTimer.unref();
-      };
-      schedule();
+      workload = await openWorkloadIdentity(
+        work,
+        identity,
+        deadline,
+        () => report("workload-identity", {}),
+        (value) => assertions.add(value),
+      );
     } else {
       await writeFile(resolve(work, "credential.json"), JSON.stringify(key), {
         mode: 0o600,
@@ -634,19 +620,14 @@ export async function runWorker(
     const env: NodeJS.ProcessEnv = {
       PATH: `${root}/tools:/usr/bin:/bin`,
       HOME: work,
+      ...(audit ? { TF_VAR_lzc_audit_endpoint: audit.endpoint } : {}),
       TMPDIR: pluginTemp ?? work,
       TF_IN_AUTOMATION: "true",
       TF_INPUT: "0",
       TF_CLI_CONFIG_FILE: resolve(work, "runner.tfrc"),
-      ...(identity
-        ? {
-            STACKIT_USE_OIDC: "true",
-            STACKIT_SERVICE_ACCOUNT_EMAIL: identity.serviceAccount,
-            STACKIT_FEDERATED_TOKEN_FILE: resolve(work, "workload.jwt"),
-          }
-        : {
-            STACKIT_SERVICE_ACCOUNT_KEY_PATH: resolve(work, "credential.json"),
-          }),
+      ...(workload?.env ?? {
+        STACKIT_SERVICE_ACCOUNT_KEY_PATH: resolve(work, "credential.json"),
+      }),
       LZC_PROVIDER_MIRROR: resolve(root, "providers"),
       ...backendEnv,
       ...(firewallAdministration
@@ -890,6 +871,14 @@ export async function runWorker(
     await startupPhase("providers and backend initialized");
     // Migration inputs are derived from the bound State and the exact project's
     // direct IAM API. No IAM or State mutation takes place before saved-plan Apply.
+    const assertionFile = resolve(work, "workload.jwt");
+    const iamAuthority = identity
+      ? async () =>
+          exchangeWorkloadAssertion(
+            identity.serviceAccount,
+            await readFile(assertionFile, "utf8"),
+          )
+      : key;
     if (applicationJob) {
       iamStage = "discovery";
       errorCode = "state_failed";
@@ -897,7 +886,7 @@ export async function runWorker(
       if (!applying) {
         const state = await pullIamState(root, work, env, deadline);
         if (state) {
-          const members = await readDirectIam(variables, state, key);
+          const members = await readDirectIam(variables, state, iamAuthority);
           iamMigration = prepareProjectIamMigration({
             variables,
             state,
@@ -911,7 +900,7 @@ export async function runWorker(
         if (applying && iamMigration.phase === "cleanup") {
           const state = await pullIamState(root, work, env, deadline);
           if (!state) throw new Error("iam-state-unavailable");
-          const members = await readDirectIam(variables, state, key);
+          const members = await readDirectIam(variables, state, iamAuthority);
           if (
             !members.members.some(
               (b) =>
@@ -960,7 +949,7 @@ export async function runWorker(
         if (!state) throw new Error("iam-state-unavailable");
         verifyIamCompletion(
           iamMigration,
-          await readDirectIam(applicationVariables, state, key),
+          await readDirectIam(applicationVariables, state, iamAuthority),
         );
       }
       iamStage = undefined;
@@ -972,15 +961,32 @@ export async function runWorker(
       errorCode = "plan_failed";
       await command("planning");
       errorCode = "summary_failed";
-      const planBytes = await boundedFile(
-        resolve(work, "plan.json"),
-        32 * 1024 * 1024,
-      );
+      const readNativePlan = async () => {
+        const bytes = await boundedFile(
+          resolve(work as string, "plan.json"),
+          32 * 1024 * 1024,
+        );
+        const result = JSON.parse(bytes.toString("utf8"));
+        if (identity)
+          verifyFederatedPlan(result, applicationBinding?.instanceId);
+        return result;
+      };
+      let nativePlan = await readNativePlan();
+      if (audit && applicationBinding?.purpose === "standard") {
+        const replace = auditReplacement(nativePlan);
+        if (replace) {
+          env.TF_CLI_ARGS_plan = `-replace=${replace}`;
+          errorCode = "plan_failed";
+          await command("planning");
+          errorCode = "summary_failed";
+          nativePlan = await readNativePlan();
+          if (auditReplacement(nativePlan))
+            throw new Error("Unresolved audit pair");
+        }
+      }
       const exitCode = Number(
         await readFile(resolve(work, "plan.exit"), "utf8"),
       );
-      const nativePlan = JSON.parse(planBytes.toString("utf8"));
-      if (identity) verifyFederatedPlan(nativePlan);
       const summary = summarizePlan(nativePlan, exitCode, "opentofu-1.12.6");
       if (
         applicationBinding?.applicationUpgradeId &&
@@ -1111,9 +1117,8 @@ export async function runWorker(
     );
     return "failed";
   } finally {
-    workloadClosed = true;
-    clearTimeout(workloadTimer);
-    await workloadRefresh;
+    await audit?.close();
+    await workload?.close();
     if (
       options.local &&
       options.workRoot &&

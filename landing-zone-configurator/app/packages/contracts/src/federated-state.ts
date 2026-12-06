@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  applicationAuditPlan,
+  applicationAuditState,
+} from "./application-audit-receipt.js";
 
 // Reviewed resource schemas in the pinned STACKIT provider that do not return
 // credentials. New services need a schema review before using persistent state.
@@ -24,6 +28,20 @@ const resource = z.object({
   mode: z.literal("managed"),
 });
 
+// The Application module's scoped IAM roles and project network contain no
+// credential attributes in the pinned STACKIT provider schema.
+const applicationResource = z.union([
+  resource,
+  z.object({
+    module: z.literal("module.application").optional(),
+    mode: z.literal("managed"),
+    type: z.enum([
+      "stackit_authorization_project_custom_role",
+      "stackit_network",
+    ]),
+  }),
+]);
+
 // OpenTofu retains these count-zero data sources in partial and complete v4 states.
 const emptyLookup = z.strictObject({
   mode: z.literal("data"),
@@ -34,19 +52,90 @@ const emptyLookup = z.strictObject({
   instances: z.tuple([]),
 });
 
-export function verifyFederatedState(value: unknown): void {
+// The Application root uses the builtin resource as a typed instance UUID.
+// Other terraform_data resources can contain arbitrary values.
+const builtinId = z
+  .string()
+  .regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+function contractState(instanceId: string) {
+  const instance = z.literal(z.uuid().parse(instanceId));
+  const typed = z.strictObject({ value: instance, type: z.literal("string") });
+  return z.strictObject({
+    mode: z.literal("managed"),
+    type: z.literal("terraform_data"),
+    name: z.literal("contract"),
+    provider: z.literal('provider["terraform.io/builtin/terraform"]'),
+    instances: z.tuple([
+      z.strictObject({
+        schema_version: z.literal(0),
+        attributes: z.strictObject({
+          id: builtinId,
+          input: typed,
+          output: typed,
+          triggers_replace: z.null(),
+        }),
+        sensitive_attributes: z.tuple([]),
+      }),
+    ]),
+  });
+}
+function contractPlan(instanceId: string) {
+  const instance = z.literal(z.uuid().parse(instanceId));
+  const attributes = z.strictObject({
+    id: builtinId.optional(),
+    input: instance,
+    output: instance.optional(),
+    triggers_replace: z.null(),
+  });
+  return z.strictObject({
+    address: z.literal("terraform_data.contract"),
+    mode: z.literal("managed"),
+    type: z.literal("terraform_data"),
+    name: z.literal("contract"),
+    provider_name: z.literal("terraform.io/builtin/terraform"),
+    change: z.strictObject({
+      actions: z.array(z.enum(["create", "no-op", "delete"])).length(1),
+      before: attributes.nullable(),
+      after: attributes.nullable(),
+      after_unknown: z.union([
+        z.literal(false),
+        z.strictObject({
+          id: z.boolean().optional(),
+          output: z.boolean().optional(),
+        }),
+      ]),
+      before_sensitive: z.union([z.literal(false), z.strictObject({})]),
+      after_sensitive: z.union([z.literal(false), z.strictObject({})]),
+    }),
+  });
+}
+export function verifyFederatedState(
+  value: unknown,
+  applicationInstanceId?: string,
+): void {
   const shape = z.object({
     version: z.literal(4),
     resources: z.array(
       z.union([
         emptyLookup,
-        resource.extend({
-          instances: z.array(
-            z.object({
-              sensitive_attributes: z.array(z.unknown()).max(0).optional(),
-            }),
-          ),
-        }),
+        applicationInstanceId === undefined
+          ? z.never()
+          : applicationAuditState(applicationInstanceId),
+        applicationInstanceId === undefined
+          ? z.never()
+          : contractState(applicationInstanceId),
+        (applicationInstanceId === undefined
+          ? resource
+          : applicationResource
+        ).and(
+          z.object({
+            instances: z.array(
+              z.object({
+                sensitive_attributes: z.array(z.unknown()).max(0).optional(),
+              }),
+            ),
+          }),
+        ),
       ]),
     ),
     outputs: z.record(
@@ -64,7 +153,10 @@ function containsSensitive(value: unknown): boolean {
   return value === true;
 }
 
-export function verifyFederatedPlan(value: unknown): void {
+export function verifyFederatedPlan(
+  value: unknown,
+  applicationInstanceId?: string,
+): void {
   const changes = z
     .object({
       before_sensitive: z.unknown(),
@@ -77,7 +169,20 @@ export function verifyFederatedPlan(value: unknown): void {
     );
   const result = z
     .object({
-      resource_changes: z.array(resource.extend({ change: changes })),
+      resource_changes: z.array(
+        z.union([
+          applicationInstanceId === undefined
+            ? z.never()
+            : applicationAuditPlan(applicationInstanceId),
+          (applicationInstanceId === undefined
+            ? resource
+            : applicationResource
+          ).and(z.object({ change: changes })),
+          applicationInstanceId === undefined
+            ? z.never()
+            : contractPlan(applicationInstanceId),
+        ]),
+      ),
       output_changes: z.record(z.string(), changes).optional(),
     })
     .safeParse(value);

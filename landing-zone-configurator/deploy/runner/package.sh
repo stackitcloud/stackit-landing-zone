@@ -77,7 +77,7 @@ node --input-type=module -e 'import {writeFileSync,readFileSync} from "node:fs";
 application_sources=()
 if [[ "${LZC_PACKAGE_APPLICATION_ROOT:-false}" == "true" ]]; then
 	mkdir -p "$runner_dir/application-src"
-	application_commit=2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a
+	application_commit=5de44ce892fe7fb2900b9adf5d51f522eff12059
 	if [[ "${LZC_HOSTED_EXECUTION_PACKAGE:-false}" == "true" ]]; then
 		git fetch --no-tags https://github.com/stackitcloud/stackit-landing-zone.git "$application_commit"
 	fi

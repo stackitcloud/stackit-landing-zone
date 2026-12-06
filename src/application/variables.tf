@@ -108,3 +108,10 @@ variable "platform_contract" {
     error_message = "Targets need a supported region and corporate targets need an SNA reference."
   }
 }
+
+variable "provision_static_credentials" {
+  description = "Create an automation service account key and an Object Storage access key in this application project. Disabling this on an existing project plans removal of its managed keys."
+  type        = bool
+  default     = true
+  nullable    = false
+}

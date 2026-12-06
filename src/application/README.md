@@ -44,6 +44,8 @@ later Plan; review that change before Apply. This works with existing platform
 contracts and does not require a new contract field or State migration.
 
 
+The application root accepts `provision_static_credentials = false` for projects that use federation. The automation service account and its permissions remain in the project. OpenTofu skips its long-lived key and the managed Object Storage access key. For an existing application, review their removal in the plan and migrate any consumers before applying. Audit routing credentials have a separate lifecycle.
+
 ## Project ownership and workload automation
 
 `application.owner_email` records the responsible requester. By default it is
@@ -186,6 +188,7 @@ migration and completed Configurator dispatch. Mock tests are not cloud acceptan
 
 | Name | Version |
 | ---- | ------- |
+| <a name="provider_stackit"></a> [stackit](#provider\_stackit) | 0.114.0 |
 | <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
 
 ## Modules
@@ -198,15 +201,18 @@ migration and completed Configurator dispatch. Mock tests are not cloud acceptan
 
 | Name | Type |
 | ---- | ---- |
+| [stackit_telemetrylink.audit](https://registry.terraform.io/providers/stackitcloud/stackit/0.114.0/docs/resources/telemetrylink) | resource |
+| [stackit_telemetryrouter_access_token.audit](https://registry.terraform.io/providers/stackitcloud/stackit/0.114.0/docs/resources/telemetryrouter_access_token) | resource |
 | [terraform_data.contract](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| <a name="input_application"></a> [application](#input\_application) | Resolved application instance supplied manually or by the Configurator. Identity and deployment authorization are enforced by the caller's IAM permissions. | <pre>object({<br/>    configurator_execution = optional(bool, false)<br/>    tenant_id              = string<br/>    instance_id            = string<br/>    platform_revision      = string<br/>    template_id            = string<br/>    template_version       = number<br/>    name                   = string<br/>    env                    = optional(string, null)<br/>    owner_email            = string<br/>    initial_owner_email    = optional(string, null)<br/>    automation_role        = optional(string, "owner")<br/>    target_key             = string<br/>    network_enabled        = optional(bool, false)<br/>    network_prefix_length  = optional(number, null)<br/>    secretsmanager_enabled = bool<br/>    custom_roles = optional(list(object({<br/>      name        = string<br/>      description = string<br/>      permissions = list(string)<br/>    })), [])<br/>    role_assignments = optional(list(object({<br/>      role    = string<br/>      subject = string<br/>    })), [])<br/>    observability = object({<br/>      enabled       = bool<br/>      plan_name     = string<br/>      acl           = list(string)<br/>      access_source = optional(string, "explicit-cidrs")<br/>    })<br/>  })</pre> | n/a | yes |
+| <a name="input_application"></a> [application](#input\_application) | Resolved application instance supplied manually or by the Configurator. Identity and deployment authorization are enforced by the caller's IAM permissions. | <pre>object({<br/>    configurator_execution = optional(bool, false)<br/>    tenant_id              = string<br/>    instance_id            = string<br/>    platform_revision      = string<br/>    template_id            = string<br/>    template_version       = number<br/>    name                   = string<br/>    env                    = optional(string, null)<br/>    owner_email            = string<br/>    initial_owner_email    = optional(string, null)<br/>    automation_role        = optional(string, "owner")<br/>    target_key             = string<br/>    network_enabled        = optional(bool, false)<br/>    network_prefix_length  = optional(number, null)<br/>    secretsmanager_enabled = bool<br/>    git = optional(object({<br/>      enabled = optional(bool, false)<br/>      flavor  = optional(string, "git-10")<br/>      acl     = optional(list(string), [])<br/>    }), {})<br/>    custom_roles = optional(list(object({<br/>      name        = string<br/>      description = string<br/>      permissions = list(string)<br/>    })), [])<br/>    role_assignments = optional(list(object({<br/>      role    = string<br/>      subject = string<br/>    })), [])<br/>    observability = object({<br/>      enabled       = bool<br/>      plan_name     = string<br/>      acl           = list(string)<br/>      access_source = optional(string, "explicit-cidrs")<br/>    })<br/>  })</pre> | n/a | yes |
 | <a name="input_bucket_naming"></a> [bucket\_naming](#input\_bucket\_naming) | Object Storage bucket naming scheme: legacy preserves existing names; project-id includes the complete owning project UUID for STACKIT-wide uniqueness. Changing this for existing buckets requires a reviewed migration. | `string` | `"project-id"` | no |
-| <a name="input_platform_contract"></a> [platform\_contract](#input\_platform\_contract) | Reviewed non-secret platform references supplied as a CLI artifact or by the Configurator. No remote-state access. | <pre>object({<br/>    schema_version  = number<br/>    tenant_id       = string<br/>    revision        = string<br/>    organization_id = string<br/>    targets = map(object({<br/>      folder_id            = string<br/>      region               = string<br/>      corporate            = bool<br/>      network_area_id      = optional(string, null)<br/>      firewall_next_hop_ip = optional(string, null)<br/>      ipv4_nameservers     = optional(list(string), null)<br/>    }))<br/>  })</pre> | n/a | yes |
+| <a name="input_platform_contract"></a> [platform\_contract](#input\_platform\_contract) | Reviewed non-secret platform references supplied as a CLI artifact or by the Configurator. No remote-state access. | <pre>object({<br/>    schema_version  = number<br/>    tenant_id       = string<br/>    revision        = string<br/>    organization_id = string<br/>    targets = map(object({<br/>      audit_router = optional(object({<br/>        project_id  = string<br/>        instance_id = string<br/>      }), null)<br/>      folder_id            = string<br/>      region               = string<br/>      corporate            = bool<br/>      network_area_id      = optional(string, null)<br/>      firewall_next_hop_ip = optional(string, null)<br/>      ipv4_nameservers     = optional(list(string), null)<br/>    }))<br/>  })</pre> | n/a | yes |
+| <a name="input_provision_static_credentials"></a> [provision\_static\_credentials](#input\_provision\_static\_credentials) | Create an automation service account key and an Object Storage access key in this application project. Disabling this on an existing project plans removal of its managed keys. | `bool` | `true` | no |
 
 ## Outputs
 

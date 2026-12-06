@@ -16,8 +16,10 @@ const previewSchema = z.object({
   id: z.uuid(),
   phase: z.string(),
   artifactSha256: z.string().nullable(),
+  cascadeProjectId: z.uuid().optional(),
   deletes: z.array(
     z.object({
+      viaProject: z.boolean().optional(),
       address: z.string(),
       type: z.string(),
       id: z.string().nullable(),
@@ -46,6 +48,8 @@ const phaseLabels: Record<string, string> = {
   complete: "Stillgelegt",
 };
 const errors: Record<string, string> = {
+  retirement_project_compliance_locked:
+    "Der Compliance Lock des Projekts blockiert die Löschung.",
   retirement_bucket_cleanup_confirmation_required:
     "Erstelle einen neuen Rückbauplan und bestätige die Löschung der Bucket-Inhalte.",
   retirement_bucket_cleanup_locked:
@@ -163,8 +167,9 @@ export function RetirementExecutionPanel({
   const approvalPanel = useRef<HTMLElement | null>(null);
   const previewId = preview?.id;
   const hasBucketDeletes =
-    preview?.deletes.some((r) => r.type === "stackit_objectstorage_bucket") ??
-    false;
+    preview?.deletes.some(
+      (r) => r.type === "stackit_objectstorage_bucket" && !r.viaProject,
+    ) ?? false;
   useEffect(() => {
     if (preview?.id && preview.artifactSha256) setConfirmBucketContents(false);
   }, [preview?.id, preview?.artifactSha256]);
@@ -798,12 +803,28 @@ export function RetirementExecutionPanel({
           tabIndex={-1}
         >
           <h4>{t("Geplanter Löschumfang")}</h4>
+          {preview.cascadeProjectId && (
+            <p>
+              {t(
+                "Das gesamte Projekt einschließlich manuell angelegter Ressourcen wird gelöscht.",
+              )}{" "}
+              <code>{preview.cascadeProjectId}</code>
+            </p>
+          )}
           <p>
             {preview.deletes.length} {t("Ressourcen zur Löschung")}
           </p>
           <ul>
             {preview.deletes.map((r) => (
               <li key={r.address}>
+                {preview.cascadeProjectId && (
+                  <>
+                    {r.viaProject
+                      ? t("Mit dem Projekt")
+                      : t("Einzeln über OpenTofu")}{" "}
+                    ·{" "}
+                  </>
+                )}
                 <code>{r.address}</code>
                 {r.id && (
                   <>

@@ -1,4 +1,31 @@
 export const englishMessages: Record<string, string> = {
+  "Ein laufender Auftrag oder eine State-Sperre verhindert die Übernahme.":
+    "An active job or a state lock prevents state handover.",
+  "Der aktuelle State oder sein Speicherort weicht vom freigegebenen Rückbau ab.":
+    "The current state or its location differs from the approved retirement.",
+  "Prüfe die Berechtigungen für das Projekt und den State-Speicher.":
+    "Check access to the project and its state backend.",
+  "Die ursprüngliche Ausführungsfreigabe gilt für diese Bestellung nicht mehr.":
+    "The original execution authorization is no longer valid for this order.",
+  "Die Vorbereitung hat ihr Zeit- oder Versuchslimit erreicht.":
+    "Preparation reached its time or retry limit.",
+
+  "Der automatische Projektrückbau ist auf dieser Instanz derzeit nicht verfügbar.":
+    "Automatic project retirement is currently unavailable on this instance.",
+  "Rückbau erneut planen": "Plan retirement again",
+  "STACKIT konnte die Föderation für dieses Profil nicht bestätigen.":
+    "STACKIT could not verify federation for this profile.",
+  "Prüfe, welche anderen Anwendungen diesen Schlüssel verwenden. Sobald sie umgestellt sind, widerrufe ihn bei STACKIT.":
+    "Check which other applications use this key. Once they have switched, revoke it in STACKIT.",
+  "Die Umstellung löscht alle Versionen der Schlüsselkopie dieses Profils. Der Schlüssel bleibt bei STACKIT gültig.":
+    "Switching deletes every version of this profile’s stored key. The key remains valid in STACKIT.",
+  "Widerruf bei STACKIT bestätigt.": "Revocation confirmed by STACKIT.",
+  "Föderation aktiv · Widerruf bei STACKIT bestätigt":
+    "Federation active · Key revocation confirmed by STACKIT",
+  "Widerruf bei STACKIT prüfen": "Verify revocation in STACKIT",
+  "Dieses Profil auf Föderation umstellen": "Switch this profile to federation",
+  "Föderation aktiv · Widerruf des alten Schlüssels ausstehend":
+    "Federation active · Old key revocation pending",
   "Plattform-Apply des Management-Projekts":
     "Platform apply for the management project",
   "Firewall-Passwort im Kundenprojekt erzeugen":
@@ -40,6 +67,13 @@ export const englishMessages: Record<string, string> = {
     "The Secrets Manager could not be matched to a deployed management project for this profile. Check the instance ID and read access to Object Storage and Secrets Manager.",
   "Secrets-Manager-Instanz im Management-Projekt (EU01)":
     "Secrets Manager instance in the management project (EU01)",
+  "Anmeldung am Secrets Manager": "Secrets Manager sign-in",
+  "Benutzername und Passwort": "Username and password",
+  "Vorhandenes Vault-Token": "Existing Vault token",
+  "Secrets-Manager-Benutzername": "Secrets Manager username",
+  "Secrets-Manager-Passwort": "Secrets Manager password",
+  "Verwende einen Benutzer dieser Instanz mit Lese- und Schreibzugriff. Der Configurator verwendet das Passwort nur für diese Anmeldung.":
+    "Use a user with read and write access to this instance. The Configurator uses the password only for this sign-in.",
   "Temporäres Vault-Token mit Lese- und Schreibzugriff":
     "Temporary Vault token with read and write access",
   "Firewall-Zugang übertragen und prüfen":
@@ -4189,6 +4223,10 @@ export const englishMessages: Record<string, string> = {
     "This plan is no longer eligible for approval. Check the status and, if needed, create a new plan with your credentials.",
   "Unterbrochenen State prüfen": "Review interrupted state",
   "Geplanter Löschumfang": "Planned deletions",
+  "Das gesamte Projekt einschließlich manuell angelegter Ressourcen wird gelöscht.":
+    "The entire project will be deleted, including manually created resources.",
+  "Mit dem Projekt": "With the project",
+  "Einzeln über OpenTofu": "Individually through OpenTofu",
   "Ressourcen zur Löschung": "resources to delete",
   "Datenexporte, Backups und Aufbewahrungspflichten sind geprüft.":
     "Data exports, backups and retention requirements have been reviewed.",
@@ -4301,6 +4339,12 @@ export const englishMessages: Record<string, string> = {
     "I confirm the permanent deletion of all contents and versions in the buckets listed above.",
   "Erstelle einen neuen Rückbauplan und bestätige die Löschung der Bucket-Inhalte.":
     "Create a new retirement plan and confirm deletion of bucket contents.",
+  "Der Compliance Lock des Projekts blockiert die Löschung. Der Configurator prüft den Status erneut.":
+    "The project compliance lock prevents deletion. The Configurator will check again.",
+  "STACKIT löscht das Projekt. Der Configurator prüft den Abschluss automatisch.":
+    "STACKIT is deleting the project. The Configurator checks for completion automatically.",
+  "Der Compliance Lock des Projekts blockiert die Löschung.":
+    "The project compliance lock prevents deletion.",
   "Bucket-Inhalte sind durch Aufbewahrungsfristen oder Legal Hold geschützt. Die Bereinigung umgeht diese Sperren nicht.":
     "Bucket contents are protected by retention periods or legal hold. Cleanup does not bypass these protections.",
   "Die Bucket-Bereinigung konnte nicht abgeschlossen werden. Prüfe die Ausgabe und den Bereinigungszugang.":

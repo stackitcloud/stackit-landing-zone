@@ -9,6 +9,8 @@ type Profile = {
   name: string;
   serviceAccount: string;
   keyId: string | null;
+  pendingRevocationKeyId?: string | null;
+  revocationVerifiedAt?: string | null;
   federation?: { issuer: string; audience: string; subject: string };
   state: "pending" | "stored" | "federation_pending";
   firewallAdministrationConfigured?: boolean;
@@ -19,6 +21,8 @@ const messages: Record<string, string> = {
   ...checkMessages,
   firewall_destination_unverified:
     "Der Secrets Manager konnte keinem ausgerollten Management-Projekt dieses Profils zugeordnet werden. Prüfe die Instanz-ID und die Leserechte für Object Storage und Secrets Manager.",
+  federation_unverified:
+    "STACKIT konnte die Föderation für dieses Profil nicht bestätigen.",
   credential_revocation_unverified:
     "Der Widerruf ist noch nicht bestätigt. Prüfe Bootstrap-Projekt, Föderation und Schlüssel-ID bei STACKIT.",
   credential_migration_required:
@@ -66,6 +70,9 @@ export function Credentials({
   const [firewallAdministration, setFirewallAdministration] = useState(false);
   const [firewallUsername, setFirewallUsername] = useState("");
   const [firewallPassword, setFirewallPassword] = useState("");
+  const [tokenProfiles, setTokenProfiles] = useState<Record<string, boolean>>(
+    {},
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [feedbackProfile, setFeedbackProfile] = useState<string>();
@@ -483,7 +490,18 @@ export function Credentials({
                                 const instance = String(
                                   data.get("instance"),
                                 ).trim();
-                                const token = String(data.get("token"));
+                                const access = tokenProfiles[profile.id]
+                                  ? { token: String(data.get("token")) }
+                                  : {
+                                      userpass: {
+                                        username: String(
+                                          data.get("smUsername"),
+                                        ).trim(),
+                                        password: String(
+                                          data.get("smPassword"),
+                                        ),
+                                      },
+                                    };
                                 const applyId = String(
                                   data.get("applyId") ?? "",
                                 ).trim();
@@ -505,7 +523,7 @@ export function Credentials({
                                         },
                                         body: JSON.stringify({
                                           instance,
-                                          token,
+                                          ...access,
                                           ...(setup ? { applyId } : {}),
                                         }),
                                       },
@@ -536,17 +554,71 @@ export function Credentials({
                                 />
                               </label>
                               <label>
-                                {t(
-                                  "Temporäres Vault-Token mit Lese- und Schreibzugriff",
-                                )}
-                                <input
-                                  name="token"
-                                  required
-                                  type="password"
-                                  autoComplete="off"
+                                {t("Anmeldung am Secrets Manager")}
+                                <select
+                                  value={
+                                    tokenProfiles[profile.id]
+                                      ? "token"
+                                      : "userpass"
+                                  }
                                   disabled={busy}
-                                />
+                                  onChange={(event) =>
+                                    setTokenProfiles({
+                                      ...tokenProfiles,
+                                      [profile.id]:
+                                        event.target.value === "token",
+                                    })
+                                  }
+                                >
+                                  <option value="userpass">
+                                    {t("Benutzername und Passwort")}
+                                  </option>
+                                  <option value="token">
+                                    {t("Vorhandenes Vault-Token")}
+                                  </option>
+                                </select>
                               </label>
+                              {tokenProfiles[profile.id] ? (
+                                <label>
+                                  {t(
+                                    "Temporäres Vault-Token mit Lese- und Schreibzugriff",
+                                  )}
+                                  <input
+                                    name="token"
+                                    required
+                                    type="password"
+                                    autoComplete="off"
+                                    disabled={busy}
+                                  />
+                                </label>
+                              ) : (
+                                <>
+                                  <label>
+                                    {t("Secrets-Manager-Benutzername")}
+                                    <input
+                                      name="smUsername"
+                                      required
+                                      autoComplete="off"
+                                      disabled={busy}
+                                    />
+                                  </label>
+                                  <label>
+                                    {t("Secrets-Manager-Passwort")}
+                                    <input
+                                      type="password"
+                                      name="smPassword"
+                                      required
+                                      autoComplete="off"
+                                      disabled={busy}
+                                    />
+                                  </label>
+                                  <p>
+                                    {t(
+                                      "Verwende einen Benutzer dieser Instanz mit Lese- und Schreibzugriff. Der Configurator verwendet das Passwort nur für diese Anmeldung.",
+                                    )}
+                                  </p>
+                                </>
+                              )}
                               <button
                                 type="submit"
                                 className="button secondary"
@@ -560,16 +632,23 @@ export function Credentials({
                               </button>
                             </form>
                           )}
-                        {profile.state === "stored" &&
+                        {((profile.state === "stored" &&
                           (!profile.firewallAdministrationConfigured ||
-                            profile.firewallSecretInstance) && (
-                            <>
-                              <p>
-                                {t(
-                                  "Stelle zuerst alle Nutzer dieses Schlüssels um. Widerrufe anschließend diesen Schlüssel im STACKIT Portal.",
-                                )}{" "}
-                                <code>{profile.keyId}</code>
-                              </p>
+                            profile.firewallSecretInstance)) ||
+                          profile.pendingRevocationKeyId) && (
+                          <>
+                            <p>
+                              {t(
+                                profile.pendingRevocationKeyId
+                                  ? "Prüfe, welche anderen Anwendungen diesen Schlüssel verwenden. Sobald sie umgestellt sind, widerrufe ihn bei STACKIT."
+                                  : "Die Umstellung löscht alle Versionen der Schlüsselkopie dieses Profils. Der Schlüssel bleibt bei STACKIT gültig.",
+                              )}{" "}
+                              <code>
+                                {profile.pendingRevocationKeyId ??
+                                  profile.keyId}
+                              </code>
+                            </p>
+                            {profile.pendingRevocationKeyId && (
                               <Field
                                 id={`bootstrap-project-${profile.id}`}
                                 label="Projekt-ID des Service Accounts"
@@ -581,49 +660,59 @@ export function Credentials({
                                   }))
                                 }
                               />
-                              <button
-                                type="button"
-                                className="button secondary"
-                                disabled={
-                                  busy || !bootstrapProjects[profile.id]?.trim()
-                                }
-                                onClick={() =>
-                                  void perform(async () => {
-                                    await checked(
-                                      await fetch(
-                                        `/api/v1/credentials/${profile.id}/migrate`,
-                                        {
-                                          method: "POST",
-                                          credentials: "same-origin",
-                                          signal:
-                                            lifetime.current?.signal ?? null,
-                                          headers: {
-                                            "Content-Type": "application/json",
-                                            "X-LZC-CSRF": session.csrfToken,
-                                          },
-                                          body: JSON.stringify({
-                                            projectId:
-                                              bootstrapProjects[
-                                                profile.id
-                                              ]?.trim(),
-                                            confirmPurge: true,
-                                          }),
+                            )}
+                            <button
+                              type="button"
+                              className="button secondary"
+                              disabled={
+                                busy ||
+                                (!!profile.pendingRevocationKeyId &&
+                                  !bootstrapProjects[profile.id]?.trim())
+                              }
+                              onClick={() =>
+                                void perform(async () => {
+                                  await checked(
+                                    await fetch(
+                                      `/api/v1/credentials/${profile.id}/${profile.pendingRevocationKeyId ? "check-revocation" : "migrate"}`,
+                                      {
+                                        method: "POST",
+                                        credentials: "same-origin",
+                                        signal:
+                                          lifetime.current?.signal ?? null,
+                                        headers: {
+                                          "Content-Type": "application/json",
+                                          "X-LZC-CSRF": session.csrfToken,
                                         },
-                                      ),
-                                    );
-                                    setNotice(
-                                      "Schlüsselkopien des Profils gelöscht. Das Profil verwendet jetzt Föderation.",
-                                    );
-                                    await refresh(lifetime.current?.signal);
-                                  })
-                                }
-                              >
-                                {t(
-                                  "Widerruf prüfen und gespeicherte Schlüsselkopien löschen",
-                                )}
-                              </button>
-                            </>
-                          )}
+                                        body: JSON.stringify(
+                                          profile.pendingRevocationKeyId
+                                            ? {
+                                                projectId:
+                                                  bootstrapProjects[
+                                                    profile.id
+                                                  ]?.trim(),
+                                              }
+                                            : { confirmPurge: true },
+                                        ),
+                                      },
+                                    ),
+                                  );
+                                  setNotice(
+                                    profile.pendingRevocationKeyId
+                                      ? "Widerruf bei STACKIT bestätigt."
+                                      : "Schlüsselkopien des Profils gelöscht. Das Profil verwendet jetzt Föderation.",
+                                  );
+                                  await refresh(lifetime.current?.signal);
+                                })
+                              }
+                            >
+                              {t(
+                                profile.pendingRevocationKeyId
+                                  ? "Widerruf bei STACKIT prüfen"
+                                  : "Dieses Profil auf Föderation umstellen",
+                              )}
+                            </button>
+                          </>
+                        )}
                       </details>
                     )}
                     {profile.state === "stored" &&
@@ -648,9 +737,17 @@ export function Credentials({
                                 "Sicher gespeichert · Berechtigungen noch nicht geprüft",
                               )
                           : profile.state === "federation_pending"
-                            ? t(
-                                "Für neue Plattform-Deployments verfügbar, sobald STACKIT die Föderation bestätigt.",
-                              )
+                            ? profile.pendingRevocationKeyId
+                              ? t(
+                                  "Föderation aktiv · Widerruf des alten Schlüssels ausstehend",
+                                )
+                              : profile.revocationVerifiedAt
+                                ? t(
+                                    "Föderation aktiv · Widerruf bei STACKIT bestätigt",
+                                  )
+                                : t(
+                                    "Für neue Plattform-Deployments verfügbar, sobald STACKIT die Föderation bestätigt.",
+                                  )
                             : t(
                                 "Speicherung unvollständig · bitte löschen und neu anlegen",
                               )}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readNamedAuditTokens } from "./audit-tokens.js";
 import {
   parseServiceAccountKey,
   type ServiceAccountKey,
@@ -33,6 +34,25 @@ export class RetirementCloudError extends Error {
   ) {
     super(code);
   }
+}
+/** Constructed by the authorized profile store. The callback never crosses a broker boundary. */
+export type FederatedRetirementIdentity = {
+  profileId: string;
+  serviceAccount: string;
+  exchange: () => Promise<string | null>;
+};
+type RetirementIdentity = ServiceAccountKey | FederatedRetirementIdentity;
+const accountEmail = (identity: RetirementIdentity) =>
+  "exchange" in identity ? identity.serviceAccount : identity.credentials.iss;
+
+function matchesAccount(
+  identity: RetirementIdentity,
+  account: { id: string; email: string },
+) {
+  return (
+    account.email === accountEmail(identity) &&
+    ("exchange" in identity || account.id === identity.credentials.sub)
+  );
 }
 /** Fixed STACKIT read APIs only. A 403/404 is an observation failure, never a purge receipt. */
 export class StackitRetirementCloud {
@@ -80,7 +100,7 @@ export class StackitRetirementCloud {
     }
     return JSON.parse(Buffer.concat(parts).toString("utf8"));
   }
-  private async authenticated(raw: ServiceAccountKey, deadline: number) {
+  private async keyToken(raw: ServiceAccountKey, deadline: number) {
     const key = parseServiceAccountKey(raw);
     const token = z
       .object({
@@ -102,18 +122,29 @@ export class StackitRetirementCloud {
           deadline,
         ),
       );
+    return token.access_token;
+  }
+  private async authenticated(raw: RetirementIdentity, deadline: number) {
+    const accessToken =
+      "exchange" in raw
+        ? await raw.exchange()
+        : await this.keyToken(raw, deadline);
+    if (!accessToken)
+      throw new RetirementCloudError("retirement_cloud_access_unverified");
     const get = (
       path: string,
       service:
         | "resource-manager"
         | "service-account"
+        | "telemetry-router"
+        | "telemetry-link"
         | "authorization" = "resource-manager",
     ) =>
       this.json(
         `https://${service}.api.stackit.cloud${path}`,
         {
           method: "GET",
-          headers: { Authorization: `Bearer ${token.access_token}` },
+          headers: { Authorization: `Bearer ${accessToken}` },
         },
         deadline,
       );
@@ -121,7 +152,7 @@ export class StackitRetirementCloud {
     // the account identity, project ownership and organization before use.
     let projectIdHint: string | undefined;
     try {
-      const parts = token.access_token.split(".");
+      const parts = accessToken.split(".");
       if (parts.length === 3) {
         const claims = z
           .object({ "stackit/project/project.id": uuid.optional() })
@@ -138,9 +169,99 @@ export class StackitRetirementCloud {
     }
     return Object.assign(get, { projectIdHint });
   }
+  async verifyApplicationAuditBinding(
+    input: {
+      projectId: string;
+      routerId: string;
+      routerProjectId: string;
+      tokenId: string;
+      region: string;
+      name: string;
+    },
+    raw: RetirementIdentity,
+  ) {
+    const b = z
+      .object({
+        projectId: uuid,
+        routerId: uuid,
+        routerProjectId: uuid,
+        tokenId: uuid,
+        region: z.enum(["eu01", "eu02"]),
+        name: z.string().regex(/^[0-9a-f]{32}$/),
+      })
+      .parse(input);
+    const get = await this.authenticated(raw, Date.now() + 30_000);
+    const [link, tokens] = await Promise.all([
+      get(
+        `/v1/projects/${b.projectId}/regions/${b.region}/telemetry-link`,
+        "telemetry-link",
+      ),
+      readNamedAuditTokens(b.name, (query) =>
+        get(
+          `/v1/projects/${b.routerProjectId}/regions/${b.region}/telemetry-routers/${b.routerId}/access-tokens?${query}`,
+          "telemetry-router",
+        ),
+      ),
+    ]);
+    if (
+      !z
+        .object({
+          displayName: z.literal(b.name),
+          telemetryRouterId: z.literal(b.routerId),
+          regionId: z.literal(b.region),
+        })
+        .safeParse(link).success ||
+      tokens.length !== 1 ||
+      tokens[0]?.id !== b.tokenId
+    )
+      throw new RetirementCloudError("retirement_foreign_child");
+  }
+  private async verifiedProject(
+    get: (path: string) => Promise<unknown>,
+    organizationId: string,
+    id: string,
+  ) {
+    const home = project
+      .extend({ name: z.string().min(1).max(256).nullish() })
+      .parse(await get(`/v2/projects/${id}`));
+    if (home.projectId !== id || home.lifecycleState !== "ACTIVE")
+      throw new RetirementCloudError("retirement_cleanup_identity_unverified");
+    let ancestor = home.parent;
+    const seen = new Set<string>();
+    for (let depth = 0; depth < 64; depth++) {
+      if (ancestor.type === "ORGANIZATION") {
+        if (ancestor.id !== organizationId) break;
+        return { projectId: id, name: home.name ?? id };
+      }
+      if (ancestor.type !== "FOLDER" || seen.has(ancestor.id)) break;
+      seen.add(ancestor.id);
+      const parentFolder = folder.parse(
+        await get(`/v2/folders/${ancestor.id}`),
+      );
+      if (
+        parentFolder.folderId !== ancestor.id ||
+        parentFolder.containerId !== ancestor.containerId
+      )
+        break;
+      ancestor = parentFolder.parent;
+    }
+    throw new RetirementCloudError("retirement_cleanup_identity_unverified");
+  }
+  async stateProject(
+    organizationId: string,
+    projectId: string,
+    identity: FederatedRetirementIdentity,
+  ) {
+    const get = await this.authenticated(identity, Date.now() + 60000);
+    return this.verifiedProject(
+      get,
+      uuid.parse(organizationId),
+      uuid.parse(projectId),
+    );
+  }
   async homeProject(
     input: { organizationId: string; projectIdHint?: string },
-    raw: ServiceAccountKey,
+    raw: RetirementIdentity,
   ) {
     const organizationId = uuid.parse(input.organizationId);
     const deadline = Date.now() + 60000,
@@ -156,49 +277,22 @@ export class StackitRetirementCloud {
         .parse(
           await get(`/v2/projects/${id}/service-accounts`, "service-account"),
         );
-      const matches = result.items.filter(
-        (a) => a.id === raw.credentials.sub && a.email === raw.credentials.iss,
-      );
+      const matches = result.items.filter((a) => matchesAccount(raw, a));
       if (matches.length > 1 || matches.some((a) => a.projectId !== id))
         throw new RetirementCloudError(
           "retirement_cleanup_identity_unverified",
         );
       return matches.length === 1;
     };
-    const verified = async (id: string) => {
-      const home = project
-        .extend({ name: z.string().min(1).max(256).nullish() })
-        .parse(await get(`/v2/projects/${id}`));
-      if (home.projectId !== id || home.lifecycleState !== "ACTIVE")
-        throw new RetirementCloudError(
-          "retirement_cleanup_identity_unverified",
-        );
-      let ancestor = home.parent;
-      const seen = new Set<string>();
-      for (let depth = 0; depth < 64; depth++) {
-        if (ancestor.type === "ORGANIZATION") {
-          if (ancestor.id !== organizationId) break;
-          return { projectId: id, name: home.name ?? id };
-        }
-        if (ancestor.type !== "FOLDER" || seen.has(ancestor.id)) break;
-        seen.add(ancestor.id);
-        const parentFolder = folder.parse(
-          await get(`/v2/folders/${ancestor.id}`),
-        );
-        if (
-          parentFolder.folderId !== ancestor.id ||
-          parentFolder.containerId !== ancestor.containerId
-        )
-          break;
-        ancestor = parentFolder.parent;
-      }
-      throw new RetirementCloudError("retirement_cleanup_identity_unverified");
-    };
+    const verified = (id: string) =>
+      this.verifiedProject(get, organizationId, id);
     const hints = [
       ...new Set(
-        [raw.projectId, get.projectIdHint, input.projectIdHint].filter(
-          (v): v is string => !!v,
-        ),
+        [
+          "projectId" in raw ? raw.projectId : undefined,
+          get.projectIdHint,
+          input.projectIdHint,
+        ].filter((v): v is string => !!v),
       ),
     ];
     for (const hint of hints) {
@@ -218,7 +312,7 @@ export class StackitRetirementCloud {
     const seen = new Set<string>();
     for (let offset = 0; offset < 10000; ) {
       const query = new URLSearchParams({
-        member: raw.credentials.iss,
+        member: accountEmail(raw),
         limit: "100",
         offset: String(offset),
       });
@@ -272,7 +366,7 @@ export class StackitRetirementCloud {
       targetProjectIds: string[];
       targetFolderIds: string[];
     },
-    raw: ServiceAccountKey,
+    raw: RetirementIdentity,
   ) {
     const value = z
       .strictObject({
@@ -341,10 +435,7 @@ export class StackitRetirementCloud {
         ),
       );
     const matching = accounts.items.filter(
-      (a) =>
-        a.id === raw.credentials.sub &&
-        a.email === raw.credentials.iss &&
-        a.projectId === value.cleanupProjectId,
+      (a) => matchesAccount(raw, a) && a.projectId === value.cleanupProjectId,
     );
     if (matching.length !== 1)
       throw new RetirementCloudError("retirement_cleanup_identity_unverified");
@@ -353,8 +444,11 @@ export class StackitRetirementCloud {
       cleanupProjectId: value.cleanupProjectId,
       controlProjectIds: controls,
       controlProjectProof: "operator-deployment-binding" as const,
-      cleanupSubject: raw.credentials.sub,
-      cleanupKeyId: raw.credentials.kid,
+      cleanupSubject: matching[0]!.id,
+      cleanupKeyId:
+        "exchange" in raw
+          ? "wif:" + uuid.parse(raw.profileId)
+          : raw.credentials.kid,
       checkedAt: new Date().toISOString(),
     };
   }
@@ -365,7 +459,7 @@ export class StackitRetirementCloud {
       folderIds: string[];
       retainedParents?: Record<string, string>;
     },
-    raw: ServiceAccountKey,
+    raw: RetirementIdentity,
   ) {
     const value = z
       .strictObject({
@@ -427,13 +521,47 @@ export class StackitRetirementCloud {
       checkedAt: new Date().toISOString(),
     };
   }
+  async projectComplianceLock(
+    projectId: string,
+    region: string,
+    identity: RetirementIdentity,
+  ) {
+    uuid.parse(projectId);
+    z.enum(["eu01", "eu02"]).parse(region);
+    const deadline = Date.now() + 60000;
+    const token =
+      "exchange" in identity
+        ? await identity.exchange()
+        : await this.keyToken(identity, deadline);
+    if (!token)
+      throw new RetirementCloudError("retirement_cloud_access_unverified");
+    // Only the documented absence response is permission to proceed.
+    try {
+      const result = await this.json(
+        `https://object-storage.api.${region}.stackit.cloud/v1/project/${projectId}/compliance-lock`,
+        {
+          method: "GET",
+          headers: { Authorization: `Bearer ${token}` },
+        },
+        deadline,
+      );
+      if (z.object({ project: uuid }).parse(result).project !== projectId)
+        throw new RetirementCloudError("retirement_cloud_access_unverified");
+      return true;
+    } catch (error) {
+      if (error instanceof RetirementCloudError && error.status === 404)
+        return false;
+      throw error;
+    }
+  }
+
   async projectDeletion(
     input: {
       organizationId: string;
       projectId: string;
       retainedParent: string;
     },
-    raw: ServiceAccountKey,
+    raw: RetirementIdentity,
   ) {
     const value = z
       .strictObject({
@@ -471,7 +599,7 @@ export class StackitRetirementCloud {
       })
       .parse(
         await get(
-          `/v2/users/${encodeURIComponent(raw.credentials.iss)}/permissions?${permissionQuery}`,
+          `/v2/users/${encodeURIComponent(accountEmail(raw))}/permissions?${permissionQuery}`,
           "authorization",
         ),
       );
@@ -593,7 +721,7 @@ export class StackitRetirementCloud {
 
   async folderChildren(
     input: { organizationId: string; folderId: string; projectIds: string[] },
-    raw: ServiceAccountKey,
+    raw: RetirementIdentity,
   ) {
     const value = z
       .strictObject({

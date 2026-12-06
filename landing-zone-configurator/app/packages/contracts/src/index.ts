@@ -514,6 +514,7 @@ export const runnerArtifactSchema = z.strictObject({
   summary: planSummarySchema,
 });
 
+export { applicationAuditReceipt } from "./application-audit-receipt.js";
 export * from "./application-upgrades.js";
 export {
   verifyFederatedPlan,

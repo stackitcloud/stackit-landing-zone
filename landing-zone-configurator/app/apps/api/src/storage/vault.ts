@@ -1,3 +1,5 @@
+export type VaultUserpass = { username: string; password: string };
+
 export class VaultConnection {
   constructor(
     readonly config: {
@@ -23,13 +25,14 @@ export class VaultConnection {
   }
   async authorized<T>(
     operation: (headers: Record<string, string>) => Promise<T>,
+    userpass: VaultUserpass = this.config,
   ): Promise<T> {
     const login = await this.call(
-      `auth/userpass/login/${encodeURIComponent(this.config.username)}`,
+      `auth/userpass/login/${encodeURIComponent(userpass.username)}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: this.config.password }),
+        body: JSON.stringify({ password: userpass.password }),
       },
     );
     if (!login.ok) throw new Error("Secret authorization failed");

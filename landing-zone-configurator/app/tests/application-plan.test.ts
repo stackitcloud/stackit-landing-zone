@@ -1,5 +1,6 @@
 import { applicationMvpAcceleratorCommit } from "@lzc/contracts";
 import { expect, it } from "vitest";
+import { applicationAuditScope } from "../apps/worker/src/application-audit.js";
 import {
   applicationPlanScopeIssues,
   resolveApplicationOrder,
@@ -490,6 +491,19 @@ it("carries only non-secret audit router references into Application execution",
       ...input.template,
       accelerator_revision: applicationMvpAcceleratorCommit,
     },
+  });
+  expect(
+    applicationAuditScope(
+      plan.variables,
+      input.context.instance_id,
+      input.context.tenant_id,
+    ),
+  ).toMatchObject({
+    template: input.template.id,
+    instance: input.context.instance_id,
+    folder: target.folder_id,
+    router: router.instance_id,
+    routerProject: router.project_id,
   });
   expect(plan.variables.platform_contract.targets.public?.audit_router).toEqual(
     router,

@@ -6,7 +6,10 @@ import { CredentialError } from "../credentials/profiles.js";
 import { type Backends, contentHash } from "../deployments/backends.js";
 import type { ArtifactCrypto } from "../plans/crypto.js";
 import { canonicalJson, stateLimit } from "../plans/execution.js";
+import { applicationAuditTokenBinding } from "./application-audit.js";
 import { type RetirementActor, withRetirementActor } from "./authority.js";
+
+import type { CustomerStateAccess } from "./customer-state.js";
 
 const scopeSchema = z.object({
   scopeKey: z.string().min(1).max(1024),
@@ -49,6 +52,10 @@ export class RetirementCapture {
     private readonly pool: pg.Pool,
     private readonly crypto: ArtifactCrypto,
     private readonly backends: Backends,
+    private readonly verifyAuditBinding?: (
+      binding: NonNullable<ReturnType<typeof applicationAuditTokenBinding>>,
+    ) => Promise<void>,
+    private readonly customer?: CustomerStateAccess,
   ) {}
   async capture(session: RetirementActor, id: string, generation: number) {
     const snapshot = await withRetirementActor(
@@ -89,11 +96,35 @@ export class RetirementCapture {
     let totalBytes = 0;
     for (const scope of scopes) {
       const backendId = scope.backendId;
-      const backend = backendId
-        ? await withRetirementActor(this.pool, session, (client) =>
-            this.backends.runner(client, session, backendId),
-          )
+      const registered =
+        backendId && !this.customer
+          ? await withRetirementActor(this.pool, session, (client) =>
+              this.backends.runner(client, session, backendId),
+            )
+          : undefined;
+      // Application jobs bind their own object key when they use the platform's
+      // registered bucket. Reconstruct the binding from the trusted scope first.
+      const applicationKey = scope.instanceId
+        ? `applications/${session.tenantId}/${scope.instanceId}/terraform.tfstate`
         : undefined;
+      if (
+        applicationKey &&
+        (scope.scopeKey !== applicationKey ||
+          (!registered && !this.customer) ||
+          !scope.descriptor)
+      )
+        throw new CredentialError(409, "retirement_backend_changed");
+      const backend =
+        registered && applicationKey
+          ? {
+              ...registered,
+              descriptor: {
+                ...registered.descriptor,
+                key: applicationKey,
+                useLockfile: true as const,
+              },
+            }
+          : registered;
       if (
         backend &&
         scope.descriptor !== undefined &&
@@ -101,6 +132,16 @@ export class RetirementCapture {
       )
         throw new CredentialError(409, "retirement_backend_changed");
       const read = async () => {
+        if (this.customer) {
+          if (
+            !backendId ||
+            !applicationKey ||
+            scope.scopeKey !== applicationKey
+          )
+            throw new CredentialError(409, "retirement_backend_changed");
+          return this.customer.read(backendId, scope.descriptor);
+        }
+
         if (backend) {
           const remote = await this.backends.current(backend, true);
           return { bytes: remote.bytes, identity: remote.identity };
@@ -122,25 +163,51 @@ export class RetirementCapture {
       const first = await read();
       if (first.bytes.length > stateLimit)
         throw new CredentialError(409, "retirement_state_too_large");
-      const inventory = retirementInventory(
-        JSON.parse(first.bytes.toString("utf8")),
-        { includePrivate: true },
-      );
-      if (scope.projectId) {
+      const state: unknown = JSON.parse(first.bytes.toString("utf8"));
+      const inventory = retirementInventory(state, { includePrivate: true });
+      const projectId = scope.projectId;
+      if (projectId) {
         const projects = inventory.resources.filter(
           (resource) => resource.type === "stackit_resourcemanager_project",
         );
+        const external = inventory.resources.filter(
+          (r) => r.selectors.project_id && r.selectors.project_id !== projectId,
+        );
+        if (external.length) {
+          const binding =
+            scope.instanceId &&
+            "inputs" in scope &&
+            applicationAuditTokenBinding(
+              state,
+              scope.inputs,
+              session.tenantId,
+              scope.instanceId,
+              projectId,
+            );
+          if (
+            !binding ||
+            external.length !== 1 ||
+            external[0]?.address !==
+              "stackit_telemetryrouter_access_token.audit[0]" ||
+            !this.verifyAuditBinding
+          )
+            throw new CredentialError(
+              409,
+              "retirement_shared_scope_requires_review",
+            );
+          await this.verifyAuditBinding(binding);
+        }
         if (
           projects.length !== 1 ||
           projects[0]?.id !== scope.projectId ||
           inventory.resources.some(
             (resource) =>
               resource.type === "stackit_resourcemanager_folder" ||
-              (resource.selectors.project_id &&
-                resource.selectors.project_id !== scope.projectId) ||
-              (resource.type ===
-                "stackit_authorization_project_role_assignment" &&
-                resource.selectors.resource_id !== scope.projectId),
+              ([
+                "stackit_authorization_project_role_assignment",
+                "stackit_telemetrylink",
+              ].includes(resource.type) &&
+                resource.selectors.resource_id !== projectId),
           )
         )
           throw new CredentialError(

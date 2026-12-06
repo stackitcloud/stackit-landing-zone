@@ -35,6 +35,12 @@ export const retirementPrepareSchema = z.strictObject({
   confirmStateHandoff: z.literal(true),
   confirmCleanupPermissionsSurvive: z.literal(true),
 });
+
+import type {
+  ApplicationRetirementCustody,
+  CustomerStateAccess,
+} from "./customer-state.js";
+
 const contextSchema = z.object({
   retirementId: z.uuid(),
   generation: z.number().int().positive(),
@@ -74,18 +80,21 @@ export class RetirementPreparation {
     private readonly profiles: Pick<
       PostgresCredentialProfiles,
       "verifyForPreparation"
-    >,
+    > &
+      Partial<Pick<PostgresCredentialProfiles, "retirementIdentity">>,
     private readonly secrets: CredentialSecrets,
     private readonly cloud: Pick<
       StackitRetirementCloud,
       "control" | "targets" | "folderChildren" | "homeProject"
-    >,
+    > &
+      Partial<Pick<StackitRetirementCloud, "verifyApplicationAuditBinding">>,
     private readonly controlProjectIds: readonly string[],
     private readonly executionRunner: Pick<
       PlanRunner,
       "retirementEnabled" | "supportsRetirement"
     >,
     private readonly applicationRunner?: PlanRunner,
+    private readonly custody?: ApplicationRetirementCustody,
   ) {
     z.array(z.uuid()).min(1).max(32).parse(controlProjectIds);
     if (
@@ -132,11 +141,14 @@ export class RetirementPreparation {
           "reconciliation_required",
         ].includes(writer.status) ||
         !this.applicationRunner?.isStopped ||
-        !(await this.applicationRunner.isStopped(
-          writer.jobId,
-          writer.appId,
-          writer.packageId,
-        ))
+        !(await this.applicationRunner
+          .isStopped(
+            writer.jobId,
+            writer.appId,
+            writer.packageId,
+            "historical-writer",
+          )
+          .catch(() => false))
       )
         throw new CredentialError(409, "retirement_writers_unresolved");
       await withRetirementActor(this.pool, session, (client) =>
@@ -154,10 +166,60 @@ export class RetirementPreparation {
       );
     }
   }
+  private async verifiedIdentity(
+    session: RetirementActor,
+    profileId: string,
+    organizationId: string,
+  ) {
+    const checked = await this.profiles.verifyForPreparation(
+      session,
+      profileId,
+      organizationId,
+    );
+    if (
+      checked.check.status !== "passed" ||
+      checked.check.organizationId !== organizationId
+    )
+      throw new CredentialError(409, "retirement_cleanup_identity_unverified");
+    if (checked.keyId === "wif:" + profileId) {
+      if (!this.profiles.retirementIdentity)
+        throw new CredentialError(
+          409,
+          "retirement_cleanup_identity_unverified",
+        );
+      return {
+        identity: await this.profiles.retirementIdentity(session, profileId),
+        version: checked.version,
+        binding: checked.keyId,
+      };
+    }
+    const secret = await this.secrets.get(session, profileId);
+    if (
+      secret.version !== checked.version ||
+      secret.key.credentials.kid !== checked.keyId
+    )
+      throw new CredentialError(409, "retirement_cleanup_identity_unverified");
+    return {
+      identity: secret.key,
+      version: checked.version,
+      binding: checked.keyId,
+    };
+  }
   async prepare(session: RetirementActor, id: string, raw: unknown) {
     const input = retirementPrepareSchema.parse(raw);
     z.uuid().parse(id);
     await this.stopped(session, id, input.generation);
+    const customer = await this.custody?.open(session, id, undefined, true);
+    const crypto = customer?.crypto ?? this.crypto;
+    return this.prepareWithState(session, id, input, crypto, customer);
+  }
+  private async prepareWithState(
+    session: RetirementActor,
+    id: string,
+    input: z.infer<typeof retirementPrepareSchema>,
+    crypto: ArtifactCrypto,
+    customer?: CustomerStateAccess,
+  ) {
     const context = await withRetirementActor(
       this.pool,
       session,
@@ -177,8 +239,22 @@ export class RetirementPreparation {
       throw new CredentialError(409, "retirement_writers_unresolved");
     const capture = new RetirementCapture(
       this.pool,
-      this.crypto,
+      crypto,
       this.backends,
+      async (binding) => {
+        if (!this.cloud.verifyApplicationAuditBinding)
+          throw new CredentialError(
+            409,
+            "retirement_shared_scope_requires_review",
+          );
+        const { identity } = await this.verifiedIdentity(
+          session,
+          input.credentialProfileId,
+          context.organizationId,
+        );
+        await this.cloud.verifyApplicationAuditBinding(binding, identity);
+      },
+      customer,
     );
     if (!context.scopes.length)
       await capture.capture(session, id, input.generation);
@@ -198,7 +274,7 @@ export class RetirementPreparation {
       throw new CredentialError(409, "retirement_inventory_incomplete");
     const opened = rows.map((row) => {
       const aad = `retirement:${id}:${row.generation}:${row.scope_key}`;
-      const state = this.crypto.decrypt(
+      const state = crypto.decrypt(
         row.state_ciphertext,
         session.tenantId,
         id,
@@ -208,7 +284,7 @@ export class RetirementPreparation {
         throw new CredentialError(409, "retirement_inventory_changed");
       const inventory = retirementInventorySchema.parse(
         JSON.parse(
-          this.crypto
+          crypto
             .decrypt(
               row.inventory_ciphertext,
               session.tenantId,
@@ -231,7 +307,7 @@ export class RetirementPreparation {
         .record(z.string(), z.unknown())
         .parse(
           JSON.parse(
-            this.crypto
+            crypto
               .decrypt(
                 row.source_ciphertext,
                 session.tenantId,
@@ -361,19 +437,11 @@ export class RetirementPreparation {
       new Set(folderIds).size !== folderIds.length
     )
       throw new CredentialError(409, "retirement_shared_scope_requires_review");
-    const checked = await this.profiles.verifyForPreparation(
+    const credential = await this.verifiedIdentity(
       session,
       input.credentialProfileId,
       context.organizationId,
     );
-    const secret = await this.secrets.get(session, input.credentialProfileId);
-    if (
-      checked.check.status !== "passed" ||
-      checked.check.organizationId !== context.organizationId ||
-      checked.version !== secret.version ||
-      checked.keyId !== secret.key.credentials.kid
-    )
-      throw new CredentialError(409, "retirement_cleanup_identity_unverified");
     const home = await this.cloud.homeProject(
       {
         organizationId: context.organizationId,
@@ -381,7 +449,7 @@ export class RetirementPreparation {
           ? { projectIdHint: input.cleanupProjectId }
           : {}),
       },
-      secret.key,
+      credential.identity,
     );
     if (input.cleanupProjectId && input.cleanupProjectId !== home.projectId)
       throw new CredentialError(409, "retirement_cleanup_identity_unverified");
@@ -393,7 +461,7 @@ export class RetirementPreparation {
         targetProjectIds: projectIds,
         targetFolderIds: folderIds,
       },
-      secret.key,
+      credential.identity,
     );
     const ownership = !context.scopes.length
       ? await this.cloud.targets(
@@ -403,7 +471,7 @@ export class RetirementPreparation {
             folderIds,
             ...(Object.keys(retainedParents).length ? { retainedParents } : {}),
           },
-          secret.key,
+          credential.identity,
         )
       : null;
     const currentFolders = !context.scopes.length
@@ -411,7 +479,7 @@ export class RetirementPreparation {
       : context.scopes.flatMap((scope) =>
           retirementInventory(
             JSON.parse(
-              this.crypto
+              crypto
                 .decrypt(
                   Buffer.from(scope.stateCiphertext, "base64"),
                   session.tenantId,
@@ -434,7 +502,7 @@ export class RetirementPreparation {
       children.push(
         await this.cloud.folderChildren(
           { organizationId: context.organizationId, folderId, projectIds },
-          secret.key,
+          credential.identity,
         ),
       );
     if (!context.scopes.length)
@@ -451,7 +519,7 @@ export class RetirementPreparation {
               : retirementPrivateTargets(scope.inventory).length
                 ? "private_workloads"
                 : "remove_projects",
-            stateCiphertext: this.crypto
+            stateCiphertext: crypto
               .encrypt(
                 scope.state,
                 session.tenantId,
@@ -464,7 +532,7 @@ export class RetirementPreparation {
             ),
           };
         });
-    const witness = this.crypto.encrypt(
+    const witness = crypto.encrypt(
       Buffer.from(
         JSON.stringify({
           control,
@@ -491,8 +559,8 @@ export class RetirementPreparation {
               id,
               input.generation,
               input.credentialProfileId,
-              secret.version,
-              secret.key.credentials.kid,
+              credential.version,
+              credential.binding,
               home.projectId,
               witness,
               JSON.stringify(handoffs),
@@ -522,22 +590,14 @@ export class RetirementPreparation {
           ).rows[0].value,
         ),
     );
-    const checked = await this.profiles.verifyForPreparation(
+    const credential = await this.verifiedIdentity(
       session,
       input.credentialProfileId,
       context.organizationId,
     );
-    const secret = await this.secrets.get(session, input.credentialProfileId);
-    if (
-      checked.check.status !== "passed" ||
-      checked.check.organizationId !== context.organizationId ||
-      checked.version !== secret.version ||
-      checked.keyId !== secret.key.credentials.kid
-    )
-      throw new CredentialError(409, "retirement_cleanup_identity_unverified");
     const project = await this.cloud.homeProject(
       { organizationId: context.organizationId },
-      secret.key,
+      credential.identity,
     );
     return retirementCredentialProjectSchema.parse({
       credentialProfileId: input.credentialProfileId,

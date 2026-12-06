@@ -1155,7 +1155,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/application/variables.tf",
           sha256:
-            "57eb91adbbd03adca952aeefdb7c3a05a607cd8627cffd52b0fd9dbaef3fb53c",
+            "fd9de9609219d529767c8d11e65da201f58a42dde321625443a1d086e0aec71a",
         },
         {
           path: "src/modules/management/3-object-storage.tf",
@@ -3026,7 +3026,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/application-plan.ts",
           sha256:
-            "08628eb4bf4bf7997628924cb0bf372c30ceacc9d8410d31d726e792969d8616",
+            "ae7c00e4598c0fd2d2a152fe30bba862c24cbf0aecfa4de187b10276175239de",
         },
         {
           path: "landing-zone-configurator/app/packages/domain/src/application-access.ts",

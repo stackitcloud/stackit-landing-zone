@@ -256,14 +256,15 @@ export function ApplicationGovernance({
             {evaluation.lifetime && (
               <div className="project-card">
                 <h4>{t("Laufzeit")}</h4>
-                {state?.retirement?.id && (
-                  <a
-                    className="button"
-                    href={`${state.canManage ? "/deployments/retire" : "/applications"}#retirement-${state.retirement.id}`}
-                  >
-                    {t("Rückbaudetails öffnen")}
-                  </a>
-                )}
+                {state?.retirement?.id &&
+                  state.retirement.workerAvailable !== false && (
+                    <a
+                      className="button"
+                      href={`${state.canManage ? "/deployments/retire" : "/applications"}#retirement-${state.retirement.id}`}
+                    >
+                      {t("Rückbaudetails öffnen")}
+                    </a>
+                  )}
                 {state?.retirement && (
                   <p role="status">
                     {t(
@@ -278,6 +279,55 @@ export function ApplicationGovernance({
                     )}
                   </p>
                 )}
+                {state?.retirement?.reason && (
+                  <p>
+                    {t(
+                      {
+                        "project-compliance-lock":
+                          "Der Compliance Lock des Projekts blockiert die Löschung. Der Configurator prüft den Status erneut.",
+                        "project-deleting":
+                          "STACKIT löscht das Projekt. Der Configurator prüft den Abschluss automatisch.",
+                        "writers-unresolved":
+                          "Ein laufender Auftrag oder eine State-Sperre verhindert die Übernahme.",
+                        "scope-changed":
+                          "Der aktuelle State oder sein Speicherort weicht vom freigegebenen Rückbau ab.",
+                        "credentials-unavailable":
+                          "Prüfe die Berechtigungen für das Projekt und den State-Speicher.",
+                        "authority-changed":
+                          "Die ursprüngliche Ausführungsfreigabe gilt für diese Bestellung nicht mehr.",
+                        "preparation-window-exhausted":
+                          "Die Vorbereitung hat ihr Zeit- oder Versuchslimit erreicht.",
+                      }[state.retirement.reason],
+                    )}
+                  </p>
+                )}
+                {state?.retirement?.workerAvailable === false &&
+                  !["completed", "paused"].includes(
+                    state.retirement.status,
+                  ) && (
+                    <p>
+                      {t(
+                        "Der automatische Projektrückbau ist auf dieser Instanz derzeit nicht verfügbar.",
+                      )}
+                    </p>
+                  )}
+                {state?.canManage &&
+                  state.retirement?.canRetryPreparation &&
+                  state.retirement.id && (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        void mutate("/retry-preparation", {
+                          retirementId: state.retirement?.id,
+                          expectedRevision: state.revision,
+                        })
+                      }
+                    >
+                      {t("Rückbau erneut planen")}
+                    </button>
+                  )}
                 {evaluation.lifetime.deadline ? (
                   <>
                     <p>

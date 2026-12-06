@@ -5,6 +5,7 @@ import {
   appendFile,
   cp,
   lstat,
+  mkdir,
   mkdtemp,
   open,
   readdir,
@@ -23,7 +24,9 @@ import {
   assertRetirementProtectedResources,
   bucketCleanupErrors,
   emptyRetirementBuckets,
+  exchangeWorkloadAssertion,
   parseServiceAccountKey,
+  projectCascadeAddresses,
   readApplicationExecutionManifest,
   readRetirementSource,
   retirementAdapterCommit,
@@ -41,11 +44,18 @@ import {
 } from "@lzc/contracts/recovery";
 import { z } from "zod";
 import {
+  expiryNetwork,
+  inspectNetwork,
+  packNetworkPlan,
+  unpackNetworkPlan,
+} from "./retirement-network.js";
+import {
   retirementOutput,
   retirementOutputSecrets,
 } from "./retirement-output.js";
 import { readRetirementBackendState } from "./retirement-state.js";
 import { hostedBrokerOrigin, localBrokerOrigin } from "./runner.js";
+import { openWorkloadIdentity } from "./workload-identity.js";
 
 const hash = (bytes: Buffer | string) =>
   createHash("sha256").update(bytes).digest("hex");
@@ -109,6 +119,7 @@ export async function runRetirementWorker(
     claimed = false,
     applying = false,
     preserveRecovery = false;
+  let workload: Awaited<ReturnType<typeof openWorkloadIdentity>> | undefined;
   let retainedState: Buffer | undefined;
   let recoveryRequired = false;
   let outputSecrets: string[] = [];
@@ -146,11 +157,15 @@ export async function runRetirementWorker(
       options.ticket,
       input.variables,
     );
+    const identity = input.workloadIdentity;
+    if ((identity !== undefined) === (input.key !== undefined))
+      throw Error("retirement_input_invalid");
     if (
       input.id !== z.uuid().parse(options.id) ||
       input.backend.password !== options.ticket ||
       input.protectedServiceAccount !==
-        parseServiceAccountKey(input.key).credentials.iss ||
+        (identity?.serviceAccount ??
+          parseServiceAccountKey(input.key).credentials.iss) ||
       retirementStateSha256(input.variables) !== input.variablesSha256
     )
       throw Error("retirement_input_invalid");
@@ -241,8 +256,67 @@ export async function runRetirementWorker(
       mode: constants.COPYFILE_FICLONE,
       filter: (path) => path !== join(packageSource, "firewall-image.qcow2"),
     });
-    const work = join(materialized, sourceRelative),
-      tofu = join(root, "tools/tofu");
+    const sourceWork = join(materialized, sourceRelative);
+    const work = input.cascadeProjectId
+      ? join(directory, "project-retirement")
+      : sourceWork;
+    const tofu = join(root, "tools/tofu");
+    if (input.cascadeProjectId) {
+      if (
+        input.phase !== "remove_application" ||
+        input.protectedProjectIds.includes(input.cascadeProjectId)
+      )
+        throw Error("retirement_application_scope_required");
+      const grouped = new Map<string, boolean>();
+      const addresses = projectCascadeAddresses(
+        input.before,
+        input.cascadeProjectId,
+        input.baseline,
+      );
+      for (const resource of input.before.resources) {
+        const address = resource.address.split("[")[0]!;
+        if (
+          !/^([a-zA-Z_][a-zA-Z_0-9]*\.)+[a-zA-Z_][a-zA-Z_0-9]*$/.test(
+            address,
+          ) ||
+          (grouped.has(address) &&
+            grouped.get(address) !== addresses.has(resource.address))
+        )
+          throw Error("retirement_application_scope_required");
+        grouped.set(address, addresses.has(resource.address));
+      }
+      await mkdir(work, { mode: 0o700 });
+      for (const file of [
+        ".terraform.lock.hcl",
+        "terraform.tf",
+        "providers.tf",
+        "variables.tf",
+      ])
+        await cp(join(sourceWork, file), join(work, file));
+      const blocks = [...grouped]
+        .filter(([, cascade]) => cascade)
+        .map(
+          ([address]) =>
+            "removed {\n  from = " +
+            address +
+            "\n  lifecycle { destroy = false }\n}",
+        );
+      await writeFile(
+        join(work, "main.tf"),
+        [
+          "locals { target = var.platform_contract.targets[var.application.target_key] }",
+          ...blocks,
+        ].join("\n"),
+        { mode: 0o600 },
+      );
+      await writeFile(
+        join(work, "project-retirement.out"),
+        "STACKIT Resource Manager will delete project " +
+          input.cascadeProjectId +
+          " including manually created resources. External resources retain their reviewed OpenTofu actions.\n",
+        { mode: 0o600 },
+      );
+    }
     workPath = work;
     // Replace the reviewed source's backend block; never migrate into a target-owned S3 bucket.
     await rm(join(work, "backend.tf"), { force: true });
@@ -254,11 +328,21 @@ export async function runRetirementWorker(
       JSON.stringify(input.variables),
       { mode: 0o600 },
     );
-    await writeFile(
-      join(work, "credential.json"),
-      JSON.stringify(parseServiceAccountKey(input.key)),
-      { mode: 0o600 },
-    );
+    if (identity) {
+      workload = await openWorkloadIdentity(
+        work,
+        identity,
+        deadline,
+        () => report("workload-identity", {}),
+        (value) => outputSecrets.push(value),
+      );
+    } else {
+      await writeFile(
+        join(work, "credential.json"),
+        JSON.stringify(parseServiceAccountKey(input.key)),
+        { mode: 0o600 },
+      );
+    }
     const mirror = JSON.stringify(join(root, "providers"))
       .replaceAll("${", "$${")
       .replaceAll("%{", "%%{");
@@ -275,7 +359,9 @@ export async function runRetirementWorker(
       TF_INPUT: "0",
       CHECKPOINT_DISABLE: "1",
       TF_CLI_CONFIG_FILE: join(work, "runner.tfrc"),
-      STACKIT_SERVICE_ACCOUNT_KEY_PATH: join(work, "credential.json"),
+      ...(workload?.env ?? {
+        STACKIT_SERVICE_ACCOUNT_KEY_PATH: join(work, "credential.json"),
+      }),
       TF_HTTP_ADDRESS: input.backend.address,
       TF_HTTP_LOCK_ADDRESS: input.backend.lockAddress,
       TF_HTTP_UNLOCK_ADDRESS: input.backend.unlockAddress,
@@ -381,6 +467,8 @@ export async function runRetirementWorker(
     await report("stage", { stage: "validating" });
     await command("validate", ["validate", "-no-color"]);
     let planBytes: Buffer, rawPlan: unknown;
+    let reviewedInterfaces: ReturnType<typeof unpackNetworkPlan>["reviewed"] =
+      null;
     if (!applying) {
       await report("stage", { stage: "planning" });
       const targets =
@@ -394,7 +482,8 @@ export async function runRetirementWorker(
         [
           "plan",
           "-json",
-          ...(input.phase === "remove_application" ||
+          ...((input.phase === "remove_application" &&
+            !input.cascadeProjectId) ||
           input.phase === "private_workloads"
             ? ["-destroy"]
             : []),
@@ -426,7 +515,9 @@ export async function runRetirementWorker(
         hash(planBytes) !== saved.sha256
       )
         throw Error("retirement_artifact_invalid");
-      await writeFile(join(work, "retirement.plan"), planBytes, {
+      const unpacked = unpackNetworkPlan(planBytes);
+      reviewedInterfaces = unpacked.reviewed;
+      await writeFile(join(work, "retirement.plan"), unpacked.plan, {
         mode: 0o600,
       });
       rawPlan = JSON.parse(
@@ -441,7 +532,61 @@ export async function runRetirementWorker(
       before,
       input.baseline,
       input.phase,
+      input.cascadeProjectId,
     );
+    const network =
+      input.expiryNetworkInstance &&
+      identity &&
+      input.phase === "remove_application"
+        ? expiryNetwork(
+            rawPlan,
+            input.expiryNetworkInstance,
+            input.variables,
+            input.protectedProjectIds,
+          )
+        : null;
+    const inspect = async () => {
+      if (!network || !identity)
+        throw Error("retirement_network_scope_changed");
+      const token = await exchangeWorkloadAssertion(
+        identity.serviceAccount,
+        await readFile(join(work, "workload.jwt"), "utf8"),
+        options.fetch,
+      );
+      if (!token) throw Error("retirement_network_inspection_failed");
+      outputSecrets.push(token);
+      return inspectNetwork(network, token, deadline, options.fetch);
+    };
+    const networkLog = async (text: string) => {
+      await appendFile(join(work, "network-cleanup.out"), text + "\n", {
+        mode: 0o600,
+      });
+      await publishOutput();
+    };
+    if (!applying && network) {
+      try {
+        const { attached } = await inspect();
+        planBytes = packNetworkPlan(planBytes, attached);
+        if (planBytes.length > limit)
+          throw Error("retirement_artifact_invalid");
+        await networkLog(
+          "Project " +
+            network.project +
+            " · local network " +
+            network.network +
+            " · " +
+            attached.length +
+            " server interfaces to release",
+        );
+        for (const item of attached)
+          await networkLog(item.nic + " · server " + item.server);
+      } catch {
+        await networkLog(
+          "Could not verify the local project network and its server interfaces.",
+        );
+        throw Error("retirement_network_inspection_failed");
+      }
+    }
     if (!applying)
       await command("plan-details", ["show", "-no-color", "retirement.plan"]);
     if (!applying) {
@@ -460,7 +605,7 @@ export async function runRetirementWorker(
       applyingStage = true;
     };
     const buckets = retirementBuckets(
-      checked.deletes,
+      checked.deletes.filter((r) => !checked.cascaded.has(r.address)),
       input.protectedProjectIds,
     );
     if (buckets.length) {
@@ -475,7 +620,19 @@ export async function runRetirementWorker(
       try {
         await (options.bucketCleanup ?? emptyRetirementBuckets)({
           buckets,
-          key: input.key,
+          ...(identity
+            ? {
+                exchange: async () => {
+                  const token = await exchangeWorkloadAssertion(
+                    identity.serviceAccount,
+                    await readFile(join(work, "workload.jwt"), "utf8"),
+                    options.fetch,
+                  );
+                  if (token) outputSecrets.push(token);
+                  return token;
+                },
+              }
+            : { key: input.key }),
           jobId: input.id,
           deadline,
           ...(options.fetch ? { request: options.fetch } : {}),
@@ -505,6 +662,47 @@ export async function runRetirementWorker(
           removed: [],
           completedDeletes: [],
           errorCode: code,
+        });
+        return "failed";
+      }
+    }
+    if (reviewedInterfaces !== null) {
+      try {
+        const inventory = await inspect();
+        if (
+          JSON.stringify(reviewedInterfaces) !==
+          JSON.stringify(inventory.attached)
+        )
+          throw Error("retirement_network_scope_changed");
+        if (reviewedInterfaces.length && !applyingStage) await beginApplying();
+        for (const item of reviewedInterfaces) {
+          await networkLog(
+            "Releasing reviewed interface " +
+              item.nic +
+              " from server " +
+              item.server,
+          );
+          await inventory.remove(item);
+          await networkLog("Deletion accepted for interface " + item.nic);
+        }
+      } catch {
+        await networkLog(
+          "Interface cleanup stopped. Review the current project network before creating a fresh plan.",
+        );
+        const state = await readRetirementBackendState(
+          input.backend.address,
+          options.ticket,
+          deadline,
+          options.fetch,
+        );
+        if (retirementStateSha256(state) !== input.beforeStateSha256)
+          throw Error("retirement_state_changed");
+        await report("result", {
+          status: "failed",
+          stateSha256: input.beforeStateSha256,
+          removed: [],
+          completedDeletes: [],
+          errorCode: "retirement_network_cleanup_failed",
         });
         return "failed";
       }
@@ -561,7 +759,9 @@ export async function runRetirementWorker(
     );
     if (
       receipt.removed.some(
-        (resource) => !completedDeletes.includes(resource.address),
+        (resource) =>
+          !checked.cascaded.has(resource.address) &&
+          !completedDeletes.includes(resource.address),
       ) ||
       completedDeletes.some(
         (address) =>
@@ -665,6 +865,7 @@ export async function runRetirementWorker(
     }
     return "failed";
   } finally {
+    await workload?.close();
     if (directory && !preserveRecovery)
       await rm(directory, { recursive: true, force: true });
   }

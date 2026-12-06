@@ -3,6 +3,7 @@ import {
   type FirewallAdministration,
   firewallAdministrationSchema,
 } from "@lzc/contracts";
+import type { FederatedRetirementIdentity } from "@lzc/contracts/recovery";
 import type pg from "pg";
 import type { Session } from "../auth/store.js";
 import { stateDocument } from "../deployments/backends.js";
@@ -10,8 +11,11 @@ import type { ArtifactCrypto } from "../plans/crypto.js";
 import { withTenant } from "../storage/database.js";
 import { type CredentialCheck, StackitAccessCheck } from "./check.js";
 import type { ServiceAccountKey } from "./key.js";
-import type { CredentialSecrets, VaultCredentialSecrets } from "./secrets.js";
-
+import type {
+  CredentialSecrets,
+  CustomerVaultAccess,
+  VaultCredentialSecrets,
+} from "./secrets.js";
 import type { WorkloadFederation } from "./workload-federation.js";
 
 export type Profile = {
@@ -19,6 +23,8 @@ export type Profile = {
   name: string;
   serviceAccount: string;
   keyId: string | null;
+  pendingRevocationKeyId?: string | null;
+  revocationVerifiedAt?: Date | null;
   state: "pending" | "stored" | "federation_pending";
   createdAt: Date;
   firewallAdministrationConfigured?: boolean;
@@ -26,7 +32,7 @@ export type Profile = {
   lastCheck?: CredentialCheck | null;
 };
 const columns =
-  'id, name, service_account AS "serviceAccount", key_id AS "keyId", state, created_at AS "createdAt", last_check AS "lastCheck", firewall_administration_configured AS "firewallAdministrationConfigured", firewall_secret_instance AS "firewallSecretInstance"';
+  'id, name, service_account AS "serviceAccount", key_id AS "keyId", pending_revocation_key_id AS "pendingRevocationKeyId", revocation_verified_at AS "revocationVerifiedAt", state, created_at AS "createdAt", last_check AS "lastCheck", firewall_administration_configured AS "firewallAdministrationConfigured", firewall_secret_instance AS "firewallSecretInstance"';
 export class CredentialError extends Error {
   constructor(
     public readonly status: number,
@@ -41,16 +47,21 @@ export interface CredentialProfiles {
     session: Session,
     id: string,
     instance: string,
-    token: string,
+    access: CustomerVaultAccess,
     applyId: string,
   ): Promise<void>;
   transferFirewall?(
     session: Session,
     id: string,
     instance: string,
-    token: string,
+    access: CustomerVaultAccess,
   ): Promise<void>;
   migrateFederated?(
+    session: Session,
+    id: string,
+    projectId?: string,
+  ): Promise<void>;
+  checkRevocation?(
     session: Session,
     id: string,
     projectId: string,
@@ -88,6 +99,8 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
       Partial<
         Pick<
           WorkloadFederation,
+          | "exchange"
+          | "verifyTrust"
           | "verifyKeyRemoval"
           | "verifyFirewallDestination"
           | "verifyFirewallInstance"
@@ -148,7 +161,7 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
     session: Session,
     id: string,
     instance: string,
-    token: string,
+    access: CustomerVaultAccess,
     applyId: string,
   ) {
     const store = this.transferStore;
@@ -227,7 +240,7 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
         ))
       )
         throw new CredentialError(409, "firewall_destination_unverified");
-      await store.customerFirewall!(session, id, instance, token);
+      await store.customerFirewall!(session, id, instance, access);
       await c.query(
         "UPDATE lzc.credential_profiles SET firewall_secret_instance=$2 WHERE id=$1",
         [id, instance],
@@ -239,7 +252,7 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
     session: Session,
     id: string,
     instance: string,
-    token: string,
+    access: CustomerVaultAccess,
   ) {
     const store = this.transferStore;
     const federation = this.federation;
@@ -267,21 +280,27 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
         ))
       )
         throw new CredentialError(409, "firewall_destination_unverified");
-      await store.transferFirewall(session, id, instance, token);
+      await store.transferFirewall(session, id, instance, access);
       await c.query(
         "UPDATE lzc.credential_profiles SET firewall_secret_instance=$2 WHERE id=$1",
         [id, instance],
       );
     });
   }
-  async migrateFederated(session: Session, id: string, projectId: string) {
+  async migrateFederated(session: Session, id: string, projectId?: string) {
     const federation = this.federation;
-    if (!federation?.verifyKeyRemoval)
+    if (
+      !federation ||
+      (projectId ? !federation.verifyKeyRemoval : !federation.verifyTrust)
+    )
       throw new CredentialError(409, "credential_migration_required");
     await withTenant(this.pool, session, async (c) => {
       const profile = await this.lockProfile(c, session, id);
-      if (profile.state === "federation_pending" && profile.keyId === null)
+      if (profile.state === "federation_pending" && profile.keyId === null) {
+        if (projectId && profile.pendingRevocationKeyId)
+          throw new CredentialError(409, "credential_revocation_unverified");
         return;
+      }
       if (
         profile.state !== "stored" ||
         !profile.keyId ||
@@ -289,21 +308,56 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
           !profile.firewallSecretInstance)
       )
         throw new CredentialError(409, "credential_migration_required");
+      if (projectId) {
+        // Older clients explicitly ask for verified revocation before purging.
+        if (
+          !(await federation.verifyKeyRemoval!(
+            session.tenantId,
+            profile,
+            projectId,
+            profile.keyId,
+          ))
+        )
+          throw new CredentialError(409, "credential_revocation_unverified");
+      } else if (!(await federation.verifyTrust!(session.tenantId, profile))) {
+        throw new CredentialError(409, "federation_unverified");
+      }
+      // Delete all Vault versions without reading the key. An ambiguous DB commit
+      // is retryable because the external metadata delete also accepts absence.
+      await this.secrets.remove(session, id);
+      const result = await c.query(
+        projectId
+          ? "SELECT lzc_auth.finish_federated_profile($1,$2) AS done"
+          : "SELECT lzc_auth.switch_profile_to_federation($1,$2) AS done",
+        [id, profile.keyId],
+      );
+      if (result.rows[0]?.done !== true)
+        throw new CredentialError(409, "credential_changed");
+    });
+  }
+
+  async checkRevocation(session: Session, id: string, projectId: string) {
+    const federation = this.federation;
+    if (!federation?.verifyKeyRemoval)
+      throw new CredentialError(503, "federation_unavailable");
+    await withTenant(this.pool, session, async (c) => {
+      const profile = await this.lockProfile(c, session, id);
+      if (profile.state !== "federation_pending" || profile.keyId !== null)
+        throw new CredentialError(409, "credential_migration_required");
+      const key = profile.pendingRevocationKeyId;
+      if (!key) return;
       if (
         !(await federation.verifyKeyRemoval!(
           session.tenantId,
           profile,
           projectId,
-          profile.keyId,
+          key,
         ))
       )
         throw new CredentialError(409, "credential_revocation_unverified");
-      // Delete all Vault versions without reading the key. An ambiguous DB commit
-      // is retryable because the external metadata delete also accepts absence.
-      await this.secrets.remove(session, id);
       const result = await c.query(
-        "SELECT lzc_auth.finish_federated_profile($1,$2) AS done",
-        [id, profile.keyId],
+        "SELECT lzc_auth.confirm_profile_key_revocation($1,$2) AS done",
+        [id, key],
       );
       if (result.rows[0]?.done !== true)
         throw new CredentialError(409, "credential_changed");
@@ -394,6 +448,31 @@ export class PostgresCredentialProfiles implements CredentialProfiles {
     const profile = row.rows[0];
     if (!profile) throw new CredentialError(404, "credential_not_found");
     return profile;
+  }
+  async retirementIdentity(
+    session: Pick<Session, "tenantId" | "userId">,
+    id: string,
+  ): Promise<FederatedRetirementIdentity> {
+    const federation = this.federation;
+    if (!federation?.exchange)
+      throw new CredentialError(409, "credential_migration_required");
+    const account = async (c: pg.PoolClient) => {
+      const row = await this.lockProfile(c, session, id);
+      if (row.state !== "federation_pending" || row.keyId !== null)
+        throw new CredentialError(409, "credential_migration_required");
+      return row.serviceAccount;
+    };
+    const serviceAccount = await withTenant(this.pool, session, account);
+    return {
+      profileId: id,
+      serviceAccount,
+      exchange: () =>
+        withTenant(this.pool, session, async (c) => {
+          if ((await account(c)) !== serviceAccount)
+            throw new CredentialError(409, "credential_migration_required");
+          return federation.exchange!(session.tenantId, { id, serviceAccount });
+        }),
+    };
   }
   async verifyForPreparation(
     session: Pick<Session, "tenantId" | "userId">,

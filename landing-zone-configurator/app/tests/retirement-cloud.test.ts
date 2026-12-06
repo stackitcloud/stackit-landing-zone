@@ -544,3 +544,91 @@ describe("retirement read-only STACKIT observations", () => {
     ).rejects.toMatchObject({ code: "retirement_cloud_inventory_incomplete" });
   });
 });
+
+it.each([
+  "match",
+  "different-token",
+  "duplicate-name",
+  "unexpected-router",
+  "missing-page",
+])(
+  "checks the live project link and complete central token list (%s)",
+  async (mode) => {
+    const binding = {
+      projectId: target,
+      routerProjectId: control,
+      routerId: folder,
+      tokenId: subject,
+      name: target.replaceAll("-", ""),
+      region: "eu01",
+    };
+    const { cloud } = fixture((url) => {
+      if (
+        url.hostname === "telemetry-link.api.stackit.cloud" &&
+        url.pathname === `/v1/projects/${target}/regions/eu01/telemetry-link`
+      )
+        return json({
+          displayName: binding.name,
+          regionId: "eu01",
+          telemetryRouterId: mode === "unexpected-router" ? target : folder,
+        });
+      if (
+        url.hostname === "telemetry-router.api.stackit.cloud" &&
+        url.pathname ===
+          `/v1/projects/${control}/regions/eu01/telemetry-routers/${folder}/access-tokens`
+      ) {
+        if (!url.searchParams.has("pageToken"))
+          return json({ accessTokens: [], nextPageToken: "2" });
+        if (mode === "missing-page") return json({}, 403);
+        return json({
+          accessTokens: [
+            {
+              id: mode === "different-token" ? target : subject,
+              displayName: binding.name,
+            },
+            ...(mode === "duplicate-name"
+              ? [{ id: folder, displayName: binding.name }]
+              : []),
+          ],
+        });
+      }
+      return undefined;
+    });
+    const result = cloud.verifyApplicationAuditBinding(binding, key);
+    if (mode === "match") await expect(result).resolves.toBeUndefined();
+    else await expect(result).rejects.toThrow();
+  },
+);
+
+it("verifies the federated cleanup account in its surviving home project", async () => {
+  const identity = {
+    profileId: folder,
+    serviceAccount: key.credentials.iss,
+    exchange: async () => "TOKEN_FIXTURE",
+  };
+  const { cloud, calls } = fixture();
+  expect(
+    await cloud.homeProject(
+      { organizationId: org, projectIdHint: control },
+      identity,
+    ),
+  ).toMatchObject({ projectId: control });
+  expect(await cloud.control(input, identity)).toMatchObject({
+    cleanupSubject: subject,
+    cleanupKeyId: "wif:" + folder,
+    cleanupProjectId: control,
+  });
+  expect(calls.every((call) => call.method === "GET")).toBe(true);
+  await expect(
+    cloud.control(input, {
+      ...identity,
+      serviceAccount: "other@sa.stackit.cloud",
+    }),
+  ).rejects.toMatchObject({ code: "retirement_cleanup_identity_unverified" });
+  await expect(
+    cloud.control(input, { ...identity, exchange: async () => null }),
+  ).rejects.toMatchObject({ code: "retirement_cloud_access_unverified" });
+  await expect(
+    cloud.control({ ...input, targetProjectIds: [control] }, identity),
+  ).rejects.toMatchObject({ code: "retirement_control_inside_target" });
+});

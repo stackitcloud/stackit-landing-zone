@@ -10,6 +10,7 @@ export const retirementOutputSchema = z.strictObject({
 export const retirementPlanFailureCodeSchema = z.enum([
   "retirement_worker_configuration_invalid",
   "retirement_input_invalid",
+  "retirement_network_inspection_failed",
   "retirement_backend_invalid",
   "retirement_artifact_invalid",
   "retirement_source_unavailable",

@@ -1,4 +1,7 @@
-import { applicationExecutionCurrentRevision } from "@lzc/contracts";
+import {
+  applicationExecutionCurrentRevision,
+  applicationContractKeySchema as key,
+} from "@lzc/contracts";
 import { z } from "zod";
 import {
   applicationAccessProfileSchema,
@@ -14,7 +17,6 @@ import {
 } from "./template-parameters.js";
 
 const uuid = z.uuid();
-const key = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
 const targetSchema = z
   .strictObject({
     audit_router: z
@@ -138,6 +140,8 @@ export function compileApplicationPlan(input: {
   if (!target) throw new Error("Application target is not allowed");
   if (
     target.audit_router &&
+    template.accelerator_revision !==
+      "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a" &&
     template.accelerator_revision !== applicationExecutionCurrentRevision
   )
     throw new Error(
@@ -161,6 +165,7 @@ export function compileApplicationPlan(input: {
     ![
       "08ac257de1548c8ec5e83dae1a79373711c3d644",
       "c83f3d910ab20131d1cba898023317c0e818843b",
+      "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
       applicationExecutionCurrentRevision,
     ].includes(template.accelerator_revision)
   )

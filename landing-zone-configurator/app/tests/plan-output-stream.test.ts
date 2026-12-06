@@ -82,6 +82,7 @@ describe.each(["platform", "application", "retirement"] as const)(
                 recoveryReview: vi.fn(),
                 adoptRecovery: vi.fn(),
                 input: vi.fn(),
+                workloadIdentity: vi.fn(),
                 stage: vi.fn(),
                 output: vi.fn(),
                 jobOutput: vi.fn(),
