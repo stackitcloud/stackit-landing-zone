@@ -45,6 +45,11 @@ import {
   workerWorkloadIdentitySchema,
 } from "@lzc/contracts/recovery";
 import { z } from "zod";
+import {
+  applicationAuditScope,
+  auditReplacement,
+  openApplicationAudit,
+} from "./application-audit.js";
 import { applicationPlanObservation, watchPlanVersion } from "./observation.js";
 import {
   prepareProjectIamMigration,
@@ -57,7 +62,6 @@ import {
   createDevPlanHold,
   devPlanHoldConfiguration,
 } from "./recovery-hold.js";
-
 import { openWorkloadIdentity } from "./workload-identity.js";
 
 export const brokerOrigin =
@@ -151,6 +155,7 @@ export async function runWorker(
   options: WorkerOptions,
 ): Promise<"succeeded" | "failed"> {
   let workload: Awaited<ReturnType<typeof openWorkloadIdentity>> | undefined;
+  let audit: Awaited<ReturnType<typeof openApplicationAudit>> | undefined;
   let work: string | undefined;
   let workContainer: string | undefined;
   let pluginTemp: string | undefined;
@@ -517,11 +522,41 @@ export async function runWorker(
         { flag: "wx", mode: 0o600 },
       );
     }
-    if (identity && applicationJob) {
+    if (identity && applicationJob && applicationBinding) {
+      const scope = applicationAuditScope(
+        applicationVariables,
+        applicationBinding.instanceId,
+        applicationBinding.tenantId,
+      );
+      if (scope) audit = await openApplicationAudit(scope, applying);
       await writeFile(
         resolve(work, "lzc_federation_override.tf.json"),
         JSON.stringify({
           module: { application: { provision_static_credentials: false } },
+          ...(audit
+            ? {
+                variable: {
+                  lzc_audit_endpoint: { type: "string", ephemeral: true },
+                },
+                provider: {
+                  stackit: {
+                    telemetryrouter_custom_endpoint:
+                      "${var.lzc_audit_endpoint}",
+                    telemetrylink_custom_endpoint: "${var.lzc_audit_endpoint}",
+                  },
+                },
+                resource: {
+                  stackit_telemetrylink: {
+                    audit: {
+                      access_token: null,
+                      access_token_wo:
+                        "${stackit_telemetryrouter_access_token.audit[0].access_token}",
+                      access_token_wo_version: 1,
+                    },
+                  },
+                },
+              }
+            : {}),
         }),
         { flag: "wx", mode: 0o600 },
       );
@@ -614,6 +649,7 @@ export async function runWorker(
     const env: NodeJS.ProcessEnv = {
       PATH: `${root}/tools:/usr/bin:/bin`,
       HOME: work,
+      ...(audit ? { TF_VAR_lzc_audit_endpoint: audit.endpoint } : {}),
       TMPDIR: pluginTemp ?? work,
       TF_IN_AUTOMATION: "true",
       TF_INPUT: "0",
@@ -954,16 +990,32 @@ export async function runWorker(
       errorCode = "plan_failed";
       await command("planning");
       errorCode = "summary_failed";
-      const planBytes = await boundedFile(
-        resolve(work, "plan.json"),
-        32 * 1024 * 1024,
-      );
+      const readNativePlan = async () => {
+        const bytes = await boundedFile(
+          resolve(work as string, "plan.json"),
+          32 * 1024 * 1024,
+        );
+        const result = JSON.parse(bytes.toString("utf8"));
+        if (identity)
+          verifyFederatedPlan(result, applicationBinding?.instanceId);
+        return result;
+      };
+      let nativePlan = await readNativePlan();
+      if (audit && applicationBinding?.purpose === "standard") {
+        const replace = auditReplacement(nativePlan);
+        if (replace) {
+          env.TF_CLI_ARGS_plan = `-replace=${replace}`;
+          errorCode = "plan_failed";
+          await command("planning");
+          errorCode = "summary_failed";
+          nativePlan = await readNativePlan();
+          if (auditReplacement(nativePlan))
+            throw new Error("Unresolved audit pair");
+        }
+      }
       const exitCode = Number(
         await readFile(resolve(work, "plan.exit"), "utf8"),
       );
-      const nativePlan = JSON.parse(planBytes.toString("utf8"));
-      if (identity)
-        verifyFederatedPlan(nativePlan, applicationBinding?.instanceId);
       const summary = summarizePlan(nativePlan, exitCode, "opentofu-1.12.6");
       if (
         applicationBinding?.applicationUpgradeId &&
@@ -1094,6 +1146,7 @@ export async function runWorker(
     );
     return "failed";
   } finally {
+    await audit?.close();
     await workload?.close();
     if (
       options.local &&

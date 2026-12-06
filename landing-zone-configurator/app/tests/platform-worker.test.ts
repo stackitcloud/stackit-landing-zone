@@ -700,8 +700,15 @@ function applicationInput(
   test.input.variables = {
     application: {
       instance_id: applicationBinding.instanceId,
+      tenant_id: applicationBinding.tenantId,
+      template_id: applicationBinding.instanceId,
+      target_key: "public-eu01",
       owner_email: "owner@example.com",
       role_assignments: [],
+    },
+    platform_contract: {
+      tenant_id: applicationBinding.tenantId,
+      targets: { "public-eu01": { region: "eu01", folder_id: "apps" } },
     },
   };
   test.input.tfvars = serializeTfvars(

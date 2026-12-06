@@ -1,3 +1,4 @@
+import { applicationAuditReceipt } from "@lzc/contracts";
 import { z } from "zod";
 
 const input = z.object({
@@ -92,7 +93,12 @@ export function applicationAuditTokenBinding(
     link.telemetry_router_id === router.instance_id &&
     typeof token.access_token === "string" &&
     token.access_token.length > 0 &&
-    token.access_token === link.access_token;
+    (token.access_token ===
+    applicationAuditReceipt(instance, String(token.access_token_id))
+      ? link.access_token == null &&
+        link.access_token_wo == null &&
+        link.access_token_wo_version === 1
+      : token.access_token === link.access_token);
   if (!matches) return undefined;
   return {
     projectId: project,
