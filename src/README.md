@@ -17,7 +17,7 @@ The generated technical reference below documents this root module.
 | <a name="requirement_random"></a> [random](#requirement\_random) | 3.9.1 |
 | <a name="requirement_stackit"></a> [stackit](#requirement\_stackit) | 0.114.0 |
 | <a name="requirement_time"></a> [time](#requirement\_time) | 0.14.1 |
-| <a name="requirement_vault"></a> [vault](#requirement\_vault) | 5.11.0 |
+| <a name="requirement_vault"></a> [vault](#requirement\_vault) | 5.14.0 |
 
 ## Providers
 
@@ -27,7 +27,7 @@ The generated technical reference below documents this root module.
 | <a name="provider_kubernetes.platform"></a> [kubernetes.platform](#provider\_kubernetes.platform) | 3.2.1 |
 | <a name="provider_stackit"></a> [stackit](#provider\_stackit) | 0.114.0 |
 | <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
-| <a name="provider_vault"></a> [vault](#provider\_vault) | 5.11.0 |
+| <a name="provider_vault"></a> [vault](#provider\_vault) | 5.14.0 |
 
 ## Modules
 
@@ -68,7 +68,7 @@ The generated technical reference below documents this root module.
 | [kubernetes_service_v1.landing_zone_sample_load](https://registry.terraform.io/providers/hashicorp/kubernetes/3.2.1/docs/resources/service_v1) | resource |
 | [stackit_telemetrylink.managed_audit](https://registry.terraform.io/providers/stackitcloud/stackit/0.114.0/docs/resources/telemetrylink) | resource |
 | [terraform_data.firewall_api_bootstrap](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
-| [vault_kv_secret_v2.firewall_api_credentials](https://registry.terraform.io/providers/hashicorp/vault/5.11.0/docs/resources/kv_secret_v2) | resource |
+| [vault_kv_secret_v2.firewall_api_credentials](https://registry.terraform.io/providers/hashicorp/vault/5.14.0/docs/resources/kv_secret_v2) | resource |
 
 ## Inputs
 

@@ -24,7 +24,7 @@ terraform {
     }
     vault = {
       source  = "hashicorp/vault"
-      version = "5.11.0"
+      version = "5.14.0"
     }
     grafana = {
       source  = "grafana/grafana"
