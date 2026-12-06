@@ -160,7 +160,7 @@ are used; all providers are mocked and the environment is sanitized.
 A further **real Vault provider test** uses the same packaged
 userpass configuration with login outputs known only after Apply,
 but replaces only the address with a rejecting loopback server.
-Vault 5.11.0 can plan new secret resources without attempting authentication
+Vault 5.14.0 can plan new secret resources without attempting authentication
 (zero HTTP requests). This disproves a blanket
 Vault bootstrap Plan blocker, but qualifies neither live authentication,
 permissions, reachability nor an existing Vault secret query.
