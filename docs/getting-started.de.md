@@ -148,12 +148,16 @@ cd stackit-landing-zone/src
 Wenn Sie die Variante Hub-Spoke + Firewall bereitstellen, laden Sie das OPNsense-Image in das Verzeichnis `src/` herunter:
 
 ```bash
-curl -o firewall-image.qcow2 https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.10p2-amd64-20261204.qcow2
+curl --fail --show-error --location --proto '=https' --proto-redir '=https' \
+  --output firewall-image.qcow2.part https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.10p2-amd64-20261204.qcow2 &&
+  echo 'f6578edce5d25748b0163b49c406e5edd05f8c1e24ba9af65fe27a93319e803f  firewall-image.qcow2.part' | sha256sum --check --strict &&
+  mv firewall-image.qcow2.part firewall-image.qcow2
 ```
 
-<a id="3-authenticate-with-stackit"></a>
+Das Modul lädt die Datei beim Anlegen der STACKIT-Image-Ressource hoch. Beide HA-Knoten verwenden deren Image-ID für ihre Boot-Volumes. Eine neue Datei am selben Pfad aktualisiert weder das registrierte Image noch laufende Firewalls. Auch ein später ergänzter HA-Knoten verwendet die vorhandene Image-ID. Plane Firmware-Upgrades bestehender Appliances separat: Sichere die Konfiguration beider Knoten, aktualisiere den Backup-Knoten, prüfe die Verkehrsübernahme und aktualisiere dann den Primary. Eine erzwungene Ersetzung des gemeinsamen Images kann beide Boot-Volumes und Server ersetzen. [OPNsense-Anleitung für HA-Upgrades](https://docs.opnsense.org/manual/how-tos/carp.html)
+
 Für eine neue Firewall die gewünschte Administrator-Anmeldung **vor dem ersten
-Apply** festlegen. Das Passwort außerhalb versionierter tfvars halten:
+Apply** festlegen. Wähle ein individuelles Passwort. Mit den ausgelieferten Standardwerten entspricht das Zielpasswort bereits dem gemeinsamen Image-Passwort. Die Initialisierung kann dann erfolgreich enden, ohne es zu ändern. Halte das Passwort außerhalb versionierter tfvars:
 
 ```bash
 export TF_VAR_firewall_admin_username=root
@@ -182,6 +186,7 @@ Die Initialisierung benötigt Python 3 und Zugriff auf den öffentlichen
 HTTPS-Endpunkt der neuen Appliance. Sie verwendet wie der API-Schlüssel-Bootstrap
 das selbstsignierte Zertifikat des Images.
 
+<a id="3-authenticate-with-stackit"></a>
 ### 3. Bei STACKIT authentifizieren
 
 Melden Sie sich interaktiv über den Browser an:
