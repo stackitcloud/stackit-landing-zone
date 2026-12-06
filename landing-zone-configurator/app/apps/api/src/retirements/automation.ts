@@ -49,6 +49,7 @@ const contextSchema = z.object({
 });
 /** A durable approval drives existing native Plan/Apply jobs, one step at a time. */
 export class RetirementAutomation {
+  private inspectionsRestored = false;
   constructor(
     private readonly pool: pg.Pool,
     private readonly execution: Pick<
@@ -148,6 +149,12 @@ export class RetirementAutomation {
     );
   }
   async tick() {
+    if (!this.inspectionsRestored) {
+      await this.pool.query(
+        "SELECT lzc_auth.resume_pending_project_confirmations()",
+      );
+      this.inspectionsRestored = true;
+    }
     const lease = tokenHash(randomBytes(32).toString("base64url"));
     const raw = (
       await this.pool.query(
