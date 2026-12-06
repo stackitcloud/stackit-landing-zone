@@ -443,12 +443,12 @@ it("omits the large immutable image from non-firewall jobs without changing the 
   const test = await fixture();
   const image = join(test.root, "accelerator/firewall-image.qcow2");
   const file = await open(image, "wx");
-  await file.truncate(993525760);
+  await file.truncate(799612928);
   await file.close();
   vi.stubEnv("TF_VAR_firewall_admin_username", "ambient-admin");
   vi.stubEnv("TF_VAR_firewall_admin_password", "ambient-password");
   expect(await test.execute()).toBe("succeeded");
-  expect((await stat(image)).size).toBe(993525760);
+  expect((await stat(image)).size).toBe(799612928);
   for (const call of await test.calls()) {
     expect(call.firewallImageBytes).toBe(0);
     expect(call.firewallAdminVariables).toEqual([]);
@@ -604,7 +604,7 @@ it.runIf(Boolean(process.env.LZC_FIREWALL_IMAGE_PATH))(
                 "TF_VAR_firewall_admin_username",
               ],
         );
-        expect(call.firewallImageBytes).toBe(993525760);
+        expect(call.firewallImageBytes).toBe(799612928);
         if (call.tfvarsSha256 !== null)
           expect(call.tfvarsSha256).toBe(test.input.tfvarsSha256);
         expect(call.s3).toBe(true);

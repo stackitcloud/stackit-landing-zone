@@ -147,7 +147,7 @@ if [[ "$ROLE" == "primary" ]]; then
   want[username]="$USERNAME"
   want[password]="$PASSWORD"
   # Exactly the sections firewall-config manages. An empty syncitems does NOT mean
-  # "sync everything" on OPNsense 26.1: the XMLRPC sync then replicates nothing at all
+  # "sync everything" on OPNsense 26.1 or 26.7: the XMLRPC sync then replicates nothing at all
   # while still answering {"status":"ok"}, and the backup sits without a policy and
   # black-holes traffic the moment it becomes MASTER.
   want[syncitems]="aliases,categories,rules,nat,staticroutes"

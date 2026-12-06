@@ -130,7 +130,7 @@ variables {
       flavor            = "c1.2"
       lan_network_range = "10.0.0.0/28"
       wan_network_range = "10.0.0.16/28"
-      name              = "opnsense-26.1"
+      name              = "opnsense"
     }
   }
 
@@ -217,7 +217,7 @@ run "hub_spoke_firewall_ha_plan" {
         flavor            = "c1.2"
         lan_network_range = "10.0.0.0/28"
         wan_network_range = "10.0.0.16/28"
-        name              = "opnsense-26.1"
+        name              = "opnsense"
 
         ha = {
           backup_zone = "eu01-1"

@@ -1844,7 +1844,7 @@ export function assistantScenarioFixture(scenario: AssistantScenario) {
           default_prefix_length: 25,
         },
         firewall: {
-          name: "opnsense-26.1",
+          name: "opnsense",
           zone: "eu01-m",
           flavor: "c1.2",
           lan_network_range: "10.0.2.0/28",
