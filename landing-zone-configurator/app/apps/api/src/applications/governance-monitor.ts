@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import {
   type ApplicationCostObservation,
   applicationGovernancePolicySchema,
@@ -12,9 +12,11 @@ import {
 import type pg from "pg";
 import { z } from "zod";
 import type { CredentialSecrets } from "../credentials/secrets.js";
+import type { WorkloadFederation } from "../credentials/workload-federation.js";
 import type { Backends } from "../deployments/backends.js";
 import type { ArtifactCrypto } from "../plans/crypto.js";
 import { StackitApplicationCosts } from "./costs.js";
+import type { FederatedApplicationState } from "./federated-state.js";
 
 const contextSchema = z.object({
   instanceId: z.uuid(),
@@ -34,7 +36,10 @@ const contextSchema = z.object({
   serviceAccount: z.string().min(1),
   backendId: z.uuid(),
   backendDescriptor: s3BackendDescriptorSchema,
-  backendCiphertext: z.string().regex(/^[a-f0-9]+$/),
+  backendCiphertext: z
+    .string()
+    .regex(/^[a-f0-9]+$/)
+    .nullable(),
 });
 
 // Observation must also work after a partial initial Apply. Other tainted or
@@ -128,10 +133,17 @@ export function applicationGovernanceProject(
 export class ApplicationGovernanceMonitor {
   constructor(
     private readonly pool: pg.Pool,
-    private readonly dependencies: {
-      secrets: Pick<CredentialSecrets, "get">;
-      crypto: ArtifactCrypto;
-      backends: Pick<Backends, "read">;
+    private readonly dependencies: (
+      | {
+          secrets: Pick<CredentialSecrets, "get">;
+          crypto: ArtifactCrypto;
+          backends: Pick<Backends, "read">;
+        }
+      | {
+          state: FederatedApplicationState;
+          federation: Pick<WorkloadFederation, "exchange">;
+        }
+    ) & {
       costs?: Pick<StackitApplicationCosts, "read">;
       now?: () => Date;
     },
@@ -141,7 +153,9 @@ export class ApplicationGovernanceMonitor {
     // One instance per tick bounds external API use independently of workspace size.
     const lease = randomBytes(32).toString("base64url");
     const claimed = await this.pool.query<{ context: unknown }>(
-      "SELECT lzc_auth.application_governance_monitor_claim($1) AS context",
+      "federation" in this.dependencies
+        ? "SELECT lzc_auth.federated_application_monitor_claim($1) AS context"
+        : "SELECT lzc_auth.application_governance_monitor_claim($1) AS context",
       [lease],
     );
     if (!claimed.rows[0]?.context) return false;
@@ -159,21 +173,43 @@ export class ApplicationGovernanceMonitor {
       const stateKey = `applications/${context.tenantId}/${context.instanceId}/terraform.tfstate`;
       if (context.backendDescriptor.key !== stateKey)
         throw new Error("Invalid state binding");
-      const backend = s3RunnerBackendSchema.parse({
-        kind: "s3",
-        descriptor: context.backendDescriptor,
-        credentials: JSON.parse(
-          this.dependencies.crypto
-            .decrypt(
-              Buffer.from(context.backendCiphertext, "hex"),
-              context.tenantId,
-              context.backendId,
-              `backend:${context.backendId}`,
-            )
-            .toString("utf8"),
-        ),
-      });
-      const snapshot = await this.dependencies.backends.read(backend, stateKey);
+      const deps = this.dependencies;
+      const snapshot = await (async () => {
+        if ("federation" in deps) {
+          if (context.backendCiphertext !== null)
+            throw new Error("Unverified federated observation");
+          const value = await deps.state.transfer(
+            {
+              tenantId: context.tenantId,
+              instanceId: context.instanceId,
+              userId: context.operatorId,
+              organizationId: context.organizationId,
+              profileId: context.credentialProfileId,
+              serviceAccount: context.serviceAccount,
+              descriptor: context.backendDescriptor,
+              operation: "plan",
+            },
+            randomUUID(),
+            "read",
+          );
+          return value ? { bytes: Buffer.from(JSON.stringify(value)) } : null;
+        }
+        const backend = s3RunnerBackendSchema.parse({
+          kind: "s3",
+          descriptor: context.backendDescriptor,
+          credentials: JSON.parse(
+            deps.crypto
+              .decrypt(
+                Buffer.from(z.string().parse(context.backendCiphertext), "hex"),
+                context.tenantId,
+                context.backendId,
+                `backend:${context.backendId}`,
+              )
+              .toString("utf8"),
+          ),
+        });
+        return deps.backends.read(backend, stateKey);
+      })();
       if (!snapshot) {
         status = "state-pending";
       } else {
@@ -197,15 +233,26 @@ export class ApplicationGovernanceMonitor {
             project = null;
             status = "project-changed";
           } else {
-            const secret = await this.dependencies.secrets.get(
-              { tenantId: context.tenantId, userId: context.operatorId },
-              context.credentialProfileId,
-            );
-            if (
-              secret.version !== context.credentialVersion ||
-              secret.key.credentials.kid !== context.credentialKeyId ||
-              secret.key.credentials.iss !== context.serviceAccount
-            ) {
+            const authority = await (async () => {
+              if ("federation" in deps)
+                return {
+                  exchange: () =>
+                    deps.federation.exchange(context.tenantId, {
+                      id: context.credentialProfileId,
+                      serviceAccount: context.serviceAccount,
+                    }),
+                };
+              const secret = await deps.secrets.get(
+                { tenantId: context.tenantId, userId: context.operatorId },
+                context.credentialProfileId,
+              );
+              return secret.version === context.credentialVersion &&
+                secret.key.credentials.kid === context.credentialKeyId &&
+                secret.key.credentials.iss === context.serviceAccount
+                ? { key: secret.key }
+                : undefined;
+            })();
+            if (!authority) {
               status = "credential-unavailable";
             } else {
               status = "observed";
@@ -237,7 +284,7 @@ export class ApplicationGovernanceMonitor {
                   const report = await (
                     this.dependencies.costs ?? new StackitApplicationCosts()
                   ).read({
-                    key: secret.key,
+                    ...authority,
                     organizationId: context.organizationId,
                     projectId: project.id,
                     from: window.from.slice(0, 10),

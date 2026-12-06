@@ -24,6 +24,20 @@ const resource = z.object({
   mode: z.literal("managed"),
 });
 
+// The Application module's scoped IAM roles and project network contain no
+// credential attributes in the pinned STACKIT provider schema.
+const applicationResource = z.union([
+  resource,
+  z.object({
+    module: z.literal("module.application").optional(),
+    mode: z.literal("managed"),
+    type: z.enum([
+      "stackit_authorization_project_custom_role",
+      "stackit_network",
+    ]),
+  }),
+]);
+
 // OpenTofu retains these count-zero data sources in partial and complete v4 states.
 const emptyLookup = z.strictObject({
   mode: z.literal("data"),
@@ -103,13 +117,18 @@ export function verifyFederatedState(
         applicationInstanceId === undefined
           ? z.never()
           : contractState(applicationInstanceId),
-        resource.extend({
-          instances: z.array(
-            z.object({
-              sensitive_attributes: z.array(z.unknown()).max(0).optional(),
-            }),
-          ),
-        }),
+        (applicationInstanceId === undefined
+          ? resource
+          : applicationResource
+        ).and(
+          z.object({
+            instances: z.array(
+              z.object({
+                sensitive_attributes: z.array(z.unknown()).max(0).optional(),
+              }),
+            ),
+          }),
+        ),
       ]),
     ),
     outputs: z.record(
@@ -145,7 +164,10 @@ export function verifyFederatedPlan(
     .object({
       resource_changes: z.array(
         z.union([
-          resource.extend({ change: changes }),
+          (applicationInstanceId === undefined
+            ? resource
+            : applicationResource
+          ).and(z.object({ change: changes })),
           applicationInstanceId === undefined
             ? z.never()
             : contractPlan(applicationInstanceId),

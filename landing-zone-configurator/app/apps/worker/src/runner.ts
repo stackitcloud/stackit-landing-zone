@@ -285,22 +285,22 @@ export async function runWorker(
       input.workloadIdentity === undefined
         ? undefined
         : workerWorkloadIdentitySchema.parse(input.workloadIdentity);
-    if (
-      identity &&
-      (expectedCommit !== platformUpgradeAcceleratorCommit ||
+    if (identity) {
+      const expectedRevision = applicationJob
+        ? applicationAcceleratorCommit
+        : platformUpgradeAcceleratorCommit;
+      if (
+        expectedCommit !== expectedRevision ||
+        (applicationJob && !executionProfile) ||
         input.firewallInfrastructure !== undefined ||
         input.firewallAdministration !== undefined ||
         input.key !== undefined ||
-        !["initial-plan-only", "platform-plan", "platform-apply"].includes(
-          mode,
-        ) ||
-        applicationJob ||
-        broker !== "platform" ||
         (mode === "initial-plan-only"
           ? input.backend !== undefined
-          : object(input.backend).kind !== "federated-http"))
-    )
-      throw new Error("Invalid workload identity input");
+          : object(input.backend).kind !== "federated-http")
+      )
+        throw new Error("Invalid workload identity input");
+    }
     const key = identity ? undefined : object(input.key);
     const assertions = new Set<string>();
     if (
@@ -375,7 +375,7 @@ export async function runWorker(
     if (mode !== "initial-plan-only") {
       errorCode = "state_failed";
       const backend = object(input.backend);
-      if (applicationJob && backend.kind !== "s3")
+      if (applicationJob && !identity && backend.kind !== "s3")
         throw new Error("Application requires instance S3 state");
       if (backend.kind === "s3") {
         s3Backend = validatedS3Backend(backend);
@@ -401,10 +401,11 @@ export async function runWorker(
                 "password",
               ].includes(name),
           ) ||
-          backend.address !== `${expectedOrigin}/api/runner/state` ||
-          backend.lockAddress !== `${expectedOrigin}/api/runner/state/lock` ||
+          backend.address !== `${expectedOrigin}/api/${brokerPath}/state` ||
+          backend.lockAddress !==
+            `${expectedOrigin}/api/${brokerPath}/state/lock` ||
           backend.unlockAddress !==
-            `${expectedOrigin}/api/runner/state/unlock` ||
+            `${expectedOrigin}/api/${brokerPath}/state/unlock` ||
           backend.username !== "runner" ||
           backend.password !== options.ticket
         )
@@ -495,7 +496,7 @@ export async function runWorker(
         input.firewallInfrastructure === true ||
         path !== resolve(packageSource, "firewall-image.qcow2"),
     });
-    if (identity) {
+    if (identity && !applicationJob) {
       // Scope the module arguments to this verified job's private source copy.
       const modules = [
         "management",
@@ -512,6 +513,15 @@ export async function runWorker(
               { provision_static_credentials: false },
             ]),
           ),
+        }),
+        { flag: "wx", mode: 0o600 },
+      );
+    }
+    if (identity && applicationJob) {
+      await writeFile(
+        resolve(work, "lzc_federation_override.tf.json"),
+        JSON.stringify({
+          module: { application: { provision_static_credentials: false } },
         }),
         { flag: "wx", mode: 0o600 },
       );

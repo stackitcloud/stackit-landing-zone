@@ -32,6 +32,7 @@ import {
   s3BackendDescriptorSchema,
   s3RunnerBackendSchema,
   summarizePlan,
+  verifyFederatedState,
 } from "@lzc/contracts";
 import {
   applicationAcceleratorRevisionSchema,
@@ -66,6 +67,10 @@ import {
   readApplicationExecutionContext,
   supportsApplicationExecution,
 } from "./execution-lifecycle.js";
+import {
+  type FederatedApplicationState,
+  federatedApplicationContext,
+} from "./federated-state.js";
 import { applicationGovernanceProject } from "./governance-monitor.js";
 import { applicationPlanOnlyReduces } from "./governance-plan.js";
 import { inspectInterruptedApply } from "./interrupted-apply.js";
@@ -291,6 +296,10 @@ export class Applications {
     private readonly platforms?: Pick<Plans, "outputs">,
     private readonly options: {
       recoveryReviewsEnabled: boolean;
+      federation?: {
+        state: Pick<FederatedApplicationState, "transfer">;
+        issueAssertion: (tenant: string, profile: string) => Promise<string>;
+      };
       governanceEnabled?: boolean;
       lifetimeRetirementEnabled?: boolean;
       projectPermissions?: (
@@ -317,16 +326,14 @@ export class Applications {
       ),
       planEnabled: Boolean(
         this.dispatch &&
-          this.backends &&
-          this.secrets &&
+          (this.options.federation || (this.backends && this.secrets)) &&
           this.profiles &&
           this.artifactCrypto,
       ),
       applyEnabled: Boolean(
         this.dispatch?.runner.preview &&
           this.dispatch.runner.supportsArtifact &&
-          this.backends &&
-          this.secrets &&
+          (this.options.federation || (this.backends && this.secrets)) &&
           this.profiles &&
           this.artifactCrypto,
       ),
@@ -1584,6 +1591,30 @@ export class Applications {
 
   async portalProject(session: Session, instanceId: string) {
     const id = z.uuid().parse(instanceId);
+    if (this.options.federation) {
+      const row = await this.work(
+        session,
+        "read",
+        async (client) =>
+          (
+            await client.query<{ context: unknown }>(
+              "SELECT lzc_auth.federated_application_portal_state($1,$2) AS context",
+              [session.id, id],
+            )
+          ).rows[0],
+      );
+      if (!row?.context) return null;
+      const binding = federatedApplicationContext.parse(row.context);
+      const state = await this.options.federation.state.transfer(
+        binding,
+        randomUUID(),
+        "read",
+      );
+      return state
+        ? (applicationGovernanceProject(Buffer.from(JSON.stringify(state)), id)
+            ?.id ?? null)
+        : null;
+    }
     if (!this.backends?.read || !this.artifactCrypto)
       throw new ApplicationError(503, "application_project_lookup_unavailable");
     const raw = await this.work(
@@ -2887,7 +2918,7 @@ export class Applications {
   async dispatchJob(session: Session, jobId: string, input: unknown) {
     z.uuid().parse(jobId);
     z.strictObject({ confirmPlan: z.literal(true) }).parse(input);
-    if (!this.dispatch || !this.backends || !this.secrets || !this.profiles)
+    if (!this.dispatch || !this.executionCapabilities().planEnabled)
       throw new ApplicationError(503, "application_dispatch_disabled");
     const jobSource = await this.work(session, "order", async (client) => {
       const result = await client.query<{ accelerator_revision: string }>(
@@ -3074,14 +3105,17 @@ export class Applications {
 
   async runnerInput(ticket: string, input: unknown) {
     const binding = applicationRunnerPackageSchema.parse(input);
-    if (!this.backends)
+    if (!this.backends && !this.options.federation)
       throw new ApplicationError(503, "application_backend_broker_unavailable");
     const { session, jobId } = await this.consumeRunnerTicket(ticket, binding);
-    const credential = await this.releaseJobCredential(
-      session,
-      jobId,
-      binding.acceleratorRevision,
-    );
+    if (this.options.federation) await this.claimJobGrant(session, jobId);
+    const credential = this.options.federation
+      ? undefined
+      : await this.releaseJobCredential(
+          session,
+          jobId,
+          binding.acceleratorRevision,
+        );
     const schema = z.object({
       tenantId: z.literal(session.tenantId),
       instanceId: z.uuid(),
@@ -3094,7 +3128,7 @@ export class Applications {
       backendCiphertext: z
         .string()
         .regex(/^[0-9a-f]+$/)
-        .optional(),
+        .nullish(),
       variables: z.strictObject({
         platform_contract: platformContractSchema,
         application: z.record(z.string(), z.json()),
@@ -3152,34 +3186,51 @@ export class Applications {
         `applications/${context.tenantId}/${context.instanceId}/terraform.tfstate`
     )
       throw new ApplicationError(409, "application_runner_inputs_invalid");
-    const encryptedBackend = context.backendCiphertext
-      ? this.artifactCrypto?.decrypt(
-          Buffer.from(context.backendCiphertext, "hex"),
-          session.tenantId,
-          context.backendId,
-          `backend:${context.backendId}`,
-        )
-      : undefined;
-    if (context.backendCiphertext && !encryptedBackend)
-      throw new ApplicationError(503, "application_backend_broker_unavailable");
-    const backend = s3RunnerBackendSchema.parse(
-      encryptedBackend
-        ? {
-            kind: "s3",
-            descriptor: context.descriptor,
-            credentials: JSON.parse(encryptedBackend.toString("utf8")),
-          }
-        : await this.work(session, "order", (client) =>
-            this.backends!.runner(client, session, context.backendId),
-          ),
-    );
-    const descriptor = s3BackendDescriptorSchema.parse({
-      ...backend.descriptor,
-      key: context.descriptor.key,
-      useLockfile: true,
-    });
-    if (JSON.stringify(descriptor) !== JSON.stringify(context.descriptor))
-      throw new ApplicationError(409, "application_backend_changed");
+    const backend = this.options.federation
+      ? {
+          kind: "federated-http" as const,
+          address: this.dispatch!.origin + "/api/application-runner/state",
+          lockAddress:
+            this.dispatch!.origin + "/api/application-runner/state/lock",
+          unlockAddress:
+            this.dispatch!.origin + "/api/application-runner/state/unlock",
+          username: "runner",
+          password: ticket,
+        }
+      : await (async () => {
+          const encryptedBackend = context.backendCiphertext
+            ? this.artifactCrypto?.decrypt(
+                Buffer.from(context.backendCiphertext, "hex"),
+                session.tenantId,
+                context.backendId,
+                `backend:${context.backendId}`,
+              )
+            : undefined;
+          if (context.backendCiphertext && !encryptedBackend)
+            throw new ApplicationError(
+              503,
+              "application_backend_broker_unavailable",
+            );
+          const backend = s3RunnerBackendSchema.parse(
+            encryptedBackend
+              ? {
+                  kind: "s3",
+                  descriptor: context.descriptor,
+                  credentials: JSON.parse(encryptedBackend.toString("utf8")),
+                }
+              : await this.work(session, "order", (client) =>
+                  this.backends!.runner(client, session, context.backendId),
+                ),
+          );
+          const descriptor = s3BackendDescriptorSchema.parse({
+            ...backend.descriptor,
+            key: context.descriptor.key,
+            useLockfile: true,
+          });
+          if (JSON.stringify(descriptor) !== JSON.stringify(context.descriptor))
+            throw new ApplicationError(409, "application_backend_changed");
+          return { ...backend, descriptor };
+        })();
     const variables = z.record(z.string(), z.json()).parse(context.variables);
     const tfvars = serializeTfvars(variables);
     if (Buffer.byteLength(tfvars) > 1024 * 1024)
@@ -3228,8 +3279,10 @@ export class Applications {
       tfvars,
       variables,
       tfvarsSha256: createHash("sha256").update(tfvars).digest("hex"),
-      key: credential.key,
-      backend: { ...backend, descriptor },
+      ...(credential
+        ? { key: credential.key }
+        : { workloadIdentity: await this.runnerIdentity(ticket, binding) }),
+      backend,
       application: {
         tenantId: context.tenantId,
         instanceId: context.instanceId,
@@ -3287,6 +3340,47 @@ export class Applications {
         [session.id, row.job_id],
       );
       return task(client, session, row.job_id);
+    });
+  }
+
+  async runnerIdentity(ticket: string, binding: unknown) {
+    const federation = this.options.federation;
+    if (!federation)
+      throw new ApplicationError(409, "application_federation_unavailable");
+    return this.reportWork(ticket, binding, async (client, session, id) => {
+      const row = await client.query(
+        "SELECT lzc_auth.federated_application_runner_context($1,$2,$3) AS context",
+        [session.id, id, tokenHash(ticket)],
+      );
+      const context = federatedApplicationContext.parse(row.rows[0]?.context);
+      return {
+        serviceAccount: context.serviceAccount,
+        assertion: await federation.issueAssertion(
+          context.tenantId,
+          context.profileId,
+        ),
+      };
+    });
+  }
+
+  async runnerState(
+    ticket: string,
+    binding: unknown,
+    action: "read" | "write" | "lock" | "unlock",
+    lock?: string,
+    raw?: unknown,
+  ) {
+    const federation = this.options.federation;
+    if (!federation)
+      throw new ApplicationError(409, "application_federation_unavailable");
+    return this.reportWork(ticket, binding, async (client, session, id) => {
+      const row = await client.query(
+        "SELECT lzc_auth.federated_application_state_action($1,$2,$3,$4,$5) AS context",
+        [session.id, id, tokenHash(ticket), action, lock ?? null],
+      );
+      const context = federatedApplicationContext.parse(row.rows[0]?.context);
+      if (action === "write" || action === "read")
+        return federation.state.transfer(context, id, action, raw);
     });
   }
 
@@ -3443,6 +3537,17 @@ export class Applications {
     if (hash !== request.sha256 || !state.success)
       throw new ApplicationError(400, "application_recovery_invalid");
     return this.reportWork(ticket, binding, async (client, session, jobId) => {
+      if (this.options.federation) {
+        const row = await client.query(
+          "SELECT lzc_auth.federated_application_runner_context($1,$2,$3) AS context",
+          [session.id, jobId, tokenHash(ticket)],
+        );
+        const context = federatedApplicationContext.parse(row.rows[0]?.context);
+        verifyFederatedState(
+          JSON.parse(bytes.toString("utf8")),
+          context.instanceId,
+        );
+      }
       const ciphertext = crypto.encrypt(
         bytes,
         session.tenantId,
@@ -3738,6 +3843,7 @@ export class Applications {
       platform.targets[published.target_key]?.audit_router &&
       ![
         "c83f3d910ab20131d1cba898023317c0e818843b",
+        "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
         applicationExecutionCurrentRevision,
       ].includes(execution.revision)
     )

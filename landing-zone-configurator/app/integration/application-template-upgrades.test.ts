@@ -921,154 +921,200 @@ it.each(["drift", "destroy"])(
   },
 );
 
-it("passes the immutable effective snapshot through actual job dispatch and Runner broker without Cloud calls", async () => {
-  const { Applications } = await import(
-    "../apps/api/src/applications/service.js"
-  );
-  const f = await fixture();
-  const e = await edge(f);
-  const selected = await request(f, e.id);
-  const packageId = randomUUID();
-  let ticket = "";
-  const nativePlan = {
-    format_version: "1.2",
-    errored: false,
-    complete: true,
-    configuration: {},
-    planned_values: { root_module: {} },
-    terraform_version: "1.12.6",
-    resource_changes: [
-      {
-        address: "module.application.stackit_secretsmanager_instance.this[0]",
-        mode: "managed",
-        type: "stackit_secretsmanager_instance",
-        name: "this",
-        change: {
-          actions: ["create"],
-          before: null,
-          after: { name: "synthetic" },
-          after_unknown: {},
-        },
-      },
-    ],
-  };
-  const service = new Applications(
-    runtime,
-    {
-      list: async () => [],
-      verifyForPreparation: async () => {
-        throw new Error("unexpected personal credential");
-      },
-      verifyDelegated: async () => ({
-        status: "passed",
-        organizationId: f.org,
-        organizationName: null,
-        checkedAt: new Date().toISOString(),
-        code: "organization_readable",
-      }),
-    },
-    {
-      get: async () => ({
-        version: 1,
-        key: {
-          credentials: {
-            kid: "key",
-            iss: "fixture@sa.stackit.cloud",
-            sub: randomUUID(),
-            aud: "https://accounts.stackit.cloud",
-            privateKey: "isolated-test-key",
+it.each([false, true])(
+  "passes the immutable effective snapshot through actual job dispatch and Runner broker (federation=%s)",
+  async (federated) => {
+    const { Applications } = await import(
+      "../apps/api/src/applications/service.js"
+    );
+    const f = await fixture();
+    const e = await edge(f);
+    const selected = await request(f, e.id);
+    if (federated)
+      await admin.query(
+        "UPDATE lzc.credential_profiles SET state='federation_pending', key_id=NULL WHERE id=$1",
+        [f.profile],
+      );
+    const packageId = randomUUID();
+    let ticket = "";
+    const nativePlan = {
+      format_version: "1.2",
+      errored: false,
+      complete: true,
+      configuration: {},
+      planned_values: { root_module: {} },
+      terraform_version: "1.12.6",
+      resource_changes: [
+        {
+          address: "module.application.stackit_secretsmanager_instance.this[0]",
+          mode: "managed",
+          type: "stackit_secretsmanager_instance",
+          name: "this",
+          change: {
+            actions: ["create"],
+            before: null,
+            after: { name: "synthetic" },
+            after_unknown: {},
           },
         },
-      }),
-    },
-    {
-      runner: async () => ({
-        kind: "s3",
-        descriptor: f.descriptor,
-        credentials: f.credentials,
-      }),
-    },
-    {
-      origin: "https://isolated.example.test",
-      runner: {
-        acceleratorCommit: source,
-        supportsAccelerator: (r) => r === source,
-        supportsArtifact: (id) => id === packageId,
-        preview: async () => nativePlan,
-        start: async (_id, t, _origin, record) => {
-          ticket = t;
-          await record?.(randomUUID(), packageId);
+      ],
+    };
+    const service = new Applications(
+      runtime,
+      {
+        list: async () => [],
+        verifyForPreparation: async () => {
+          throw new Error("unexpected personal credential");
         },
-        remove: async () => {},
+        verifyDelegated: async () => ({
+          status: "passed",
+          organizationId: f.org,
+          organizationName: null,
+          checkedAt: new Date().toISOString(),
+          code: "organization_readable",
+        }),
       },
-    },
-    crypto,
-  );
-  const j = await service.prepareJob(owner, f.instance, {
-    idempotencyKey: randomUUID(),
-    confirmPlan: true,
-  });
-  await service.dispatchJob(owner, j.id, { confirmPlan: true });
-  expect(ticket).not.toBe("");
-  const input = await service.runnerInput(ticket, {
-    runnerPackageId: packageId,
-    acceleratorRevision: source,
-    providerLockSha256:
-      "d40debbff204aee590c2a76d09f6ad3234643329b438fd5c6497de60687f6fa5",
-  });
-  expect(input.application).toMatchObject({
-    instanceId: f.instance,
-    applicationUpgradeId: selected.bindingId,
-  });
-  expect(input.backend.descriptor.key).toBe(
-    `applications/${owner.tenantId}/${f.instance}/terraform.tfstate`,
-  );
-  expect(input.tfvars).toContain('"template_version" = 2');
-  expect(input.tfvars).toContain('"secretsmanager_enabled" = true');
-  const binding = {
-    runnerPackageId: packageId,
-    acceleratorRevision: source,
-    providerLockSha256:
-      "d40debbff204aee590c2a76d09f6ad3234643329b438fd5c6497de60687f6fa5",
-  };
-  for (const stage of ["initializing", "validating", "planning"])
-    await service.runnerStage(ticket, binding, { stage });
-  const { summarizePlan, classifyApplicationUpgradePlan } = await import(
-    "@lzc/contracts"
-  );
-  const planSummary = {
-    ...summarizePlan(nativePlan, 2, "opentofu-1.12.6"),
-    upgradeSafety: classifyApplicationUpgradePlan(nativePlan),
-  };
-  const stored = await service.runnerArtifact(ticket, binding, {
-    data: Buffer.from("isolated-saved-plan").toString("base64"),
-    summary: planSummary,
-  });
-  await service.runnerResult(ticket, binding, {
-    status: "succeeded",
-    artifactSha256: stored.sha256,
-    summary: planSummary,
-  });
-  await service.approveUpgrade(engineer, j.id, {
-    artifactSha256: stored.sha256,
-    confirmApproval: true,
-  });
-  const result = await service.startApply(owner, j.id, {
-    artifactSha256: stored.sha256,
-  });
-  expect(result).toMatchObject({ dispatched: true });
-  const applied = (
-    await admin.query(
-      "SELECT g.version_id,g.platform_revision,j.inputs FROM lzc.application_jobs j JOIN lzc.application_job_grants g ON g.job_id=j.id WHERE j.plan_id=$1",
-      [j.id],
-    )
-  ).rows[0];
-  expect(applied).toMatchObject({
-    version_id: f.to,
-    platform_revision: f.platform,
-    inputs: { applicationUpgradeId: selected.bindingId },
-  });
-});
+      {
+        get: async () => ({
+          version: 1,
+          key: {
+            credentials: {
+              kid: "key",
+              iss: "fixture@sa.stackit.cloud",
+              sub: randomUUID(),
+              aud: "https://accounts.stackit.cloud",
+              privateKey: "isolated-test-key",
+            },
+          },
+        }),
+      },
+      {
+        runner: async () => ({
+          kind: "s3",
+          descriptor: f.descriptor,
+          credentials: f.credentials,
+        }),
+      },
+      {
+        origin: "https://isolated.example.test",
+        runner: {
+          acceleratorCommit: source,
+          supportsAccelerator: (r) => r === source,
+          supportsArtifact: (id) => id === packageId,
+          preview: async () => nativePlan,
+          start: async (_id, t, _origin, record) => {
+            ticket = t;
+            await record?.(randomUUID(), packageId);
+          },
+          remove: async () => {},
+        },
+      },
+      crypto,
+      undefined,
+      {
+        recoveryReviewsEnabled: false,
+        ...(federated
+          ? {
+              federation: {
+                issueAssertion: async (tenant, id) => {
+                  expect([tenant, id]).toEqual([owner.tenantId, f.profile]);
+                  return "synthetic.assertion.signature";
+                },
+                state: { transfer: async () => undefined },
+              },
+            }
+          : {}),
+      },
+    );
+    const j = await service.prepareJob(owner, f.instance, {
+      idempotencyKey: randomUUID(),
+      confirmPlan: true,
+    });
+    await service.dispatchJob(owner, j.id, { confirmPlan: true });
+    expect(ticket).not.toBe("");
+    const input = await service.runnerInput(ticket, {
+      runnerPackageId: packageId,
+      acceleratorRevision: source,
+      providerLockSha256:
+        "d40debbff204aee590c2a76d09f6ad3234643329b438fd5c6497de60687f6fa5",
+    });
+    expect(input.application).toMatchObject({
+      instanceId: f.instance,
+      applicationUpgradeId: selected.bindingId,
+    });
+    if (federated) {
+      expect(input.backend.kind).toBe("federated-http");
+      expect(input).not.toHaveProperty("key");
+      expect(input).toHaveProperty(
+        "workloadIdentity.assertion",
+        "synthetic.assertion.signature",
+      );
+    } else {
+      if (input.backend.kind !== "s3")
+        throw new Error("Expected legacy S3 binding");
+      expect(input.backend.descriptor.key).toBe(
+        `applications/${owner.tenantId}/${f.instance}/terraform.tfstate`,
+      );
+    }
+    expect(input.tfvars).toContain('"template_version" = 2');
+    expect(input.tfvars).toContain('"secretsmanager_enabled" = true');
+    const binding = {
+      runnerPackageId: packageId,
+      acceleratorRevision: source,
+      providerLockSha256:
+        "d40debbff204aee590c2a76d09f6ad3234643329b438fd5c6497de60687f6fa5",
+    };
+    for (const stage of ["initializing", "validating", "planning"])
+      await service.runnerStage(ticket, binding, { stage });
+    const { summarizePlan, classifyApplicationUpgradePlan } = await import(
+      "@lzc/contracts"
+    );
+    const planSummary = {
+      ...summarizePlan(nativePlan, 2, "opentofu-1.12.6"),
+      upgradeSafety: classifyApplicationUpgradePlan(nativePlan),
+    };
+    const stored = await service.runnerArtifact(ticket, binding, {
+      data: Buffer.from("isolated-saved-plan").toString("base64"),
+      summary: planSummary,
+    });
+    await service.runnerResult(ticket, binding, {
+      status: "succeeded",
+      artifactSha256: stored.sha256,
+      summary: planSummary,
+    });
+    await service.approveUpgrade(engineer, j.id, {
+      artifactSha256: stored.sha256,
+      confirmApproval: true,
+    });
+    const result = await service.startApply(owner, j.id, {
+      artifactSha256: stored.sha256,
+    });
+    expect(result).toMatchObject({ dispatched: true });
+    if (federated) {
+      const input = await service.runnerInput(ticket, binding);
+      expect(input.mode).toBe("application-apply");
+      expect(input).not.toHaveProperty("key");
+      expect(input.backend.kind).toBe("federated-http");
+      const lock = randomUUID();
+      await service.runnerState(ticket, binding, "lock", lock);
+      await expect(
+        service.runnerState(ticket, binding, "write", randomUUID(), {}),
+      ).rejects.toThrow();
+      await service.runnerState(ticket, binding, "unlock", lock);
+    }
+    const applied = (
+      await admin.query(
+        "SELECT g.version_id,g.platform_revision,j.inputs FROM lzc.application_jobs j JOIN lzc.application_job_grants g ON g.job_id=j.id WHERE j.plan_id=$1",
+        [j.id],
+      )
+    ).rows[0];
+    expect(applied).toMatchObject({
+      version_id: f.to,
+      platform_revision: f.platform,
+      inputs: { applicationUpgradeId: selected.bindingId },
+    });
+  },
+);
 it.each(["stale-state", "missing-delegation"])(
   "reports %s as a blocked GET and preview assessment before confirmation",
   async (condition) => {

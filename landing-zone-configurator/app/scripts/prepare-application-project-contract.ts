@@ -17,7 +17,7 @@ const target = process.argv[2];
 if (!target?.startsWith("/"))
   throw new Error("Absolute fixture directory required");
 if (
-  applicationMvpAcceleratorCommit !== "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a"
+  applicationMvpAcceleratorCommit !== "5de44ce892fe7fb2900b9adf5d51f522eff12059"
 )
   throw new Error(
     "Requalify Application project scope for the new Runner source",
@@ -30,12 +30,18 @@ const modernNetworking = [
   "1ed855609d4dcbfded6759c7c8b4fabf7bd6725d",
   "08ac257de1548c8ec5e83dae1a79373711c3d644",
   "c83f3d910ab20131d1cba898023317c0e818843b",
+  "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
   applicationMvpAcceleratorCommit,
 ].includes(executionRevision);
 const automaticNetworking = [
   "1ed855609d4dcbfded6759c7c8b4fabf7bd6725d",
   "08ac257de1548c8ec5e83dae1a79373711c3d644",
   "c83f3d910ab20131d1cba898023317c0e818843b",
+  "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
+  applicationMvpAcceleratorCommit,
+].includes(executionRevision);
+const supportsProjectGit = [
+  "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
   applicationMvpAcceleratorCommit,
 ].includes(executionRevision);
 mkdirSync(resolve(target, "src"), { recursive: true });
@@ -61,6 +67,7 @@ writeFileSync(
  value = {
   buckets = [stackit_objectstorage_bucket.default.name, stackit_objectstorage_bucket.tfstate.name]
   group = stackit_objectstorage_credentials_group.this.name
+  ${executionRevision === applicationMvpAcceleratorCommit ? "managed_keys = length(stackit_objectstorage_credential.this) + length(stackit_service_account_key.automation)" : ""}
  }
 }
 `,
@@ -142,7 +149,7 @@ for (const region of ["eu01", "eu02"]) {
           custom_roles: [],
           role_assignments: [],
           services: {
-            ...(executionRevision === applicationMvpAcceleratorCommit
+            ...(supportsProjectGit
               ? {
                   git: {
                     enabled: observability,
@@ -176,7 +183,7 @@ for (const region of ["eu01", "eu02"]) {
       };
       const compiled = compileApplicationPlan(compileInput);
       if (
-        executionRevision === applicationMvpAcceleratorCommit &&
+        supportsProjectGit &&
         !observability &&
         ["public-local", "corporate"].includes(kind)
       ) {
@@ -252,7 +259,7 @@ for (const region of ["eu01", "eu02"]) {
     error_message = "Compiled owner, platform target, region and unique bucket default must be preserved."
   }
   ${
-    executionRevision === applicationMvpAcceleratorCommit
+    supportsProjectGit
       ? `assert {
     condition = var.application.git.enabled == ${observability} && var.application.git.flavor == "git-100" && var.application.git.acl[0] == "203.0.113.0/24"
     error_message = "Compiled project Git selection and explicit access must reach the native root."
@@ -266,6 +273,23 @@ for (const region of ["eu01", "eu02"]) {
   assert {
     condition = module.application.secretsmanager_instance_id != null && (module.application.observability_instance_id != null) == ${observability}
     error_message = "Compiled optional services must reach the real project module."
+  }
+}`);
+      if (
+        executionRevision === applicationMvpAcceleratorCommit &&
+        kind === "public-none" &&
+        !observability
+      )
+        tests.push(`run "federated_${name}" {
+  command = plan
+  variables {
+    platform_contract = jsondecode(file("${name}.json")).platform_contract
+    application = jsondecode(file("${name}.json")).application
+    provision_static_credentials = false
+  }
+  assert {
+    condition = module.application.recovery_fixture_names.managed_keys == 0 && module.application.project_name == "Order contract fixture"
+    error_message = "A federated order must plan its project without creating any static access keys."
   }
 }`);
       if (kind === "corporate-automatic")

@@ -36,6 +36,12 @@ For migrated profiles, PostgreSQL records a fingerprint of the workspace, profil
 
 **What project access means.** The ability to view the STACKIT project inventory alone does not grant database or API runtime access. Check separately who can read database rows, inspect Cloud Foundry runtime secrets, deploy API code or administer the release environment. Storage-volume encryption protects the underlying medium. It does not conceal readable fields from an authorized database reader. The Configurator currently provides application-level encryption for execution artifacts. Profile and configuration metadata remain readable to a privileged database reader, and the SaaS operator controls the signing and decryption keys.
 
+## Application orders after a profile migration
+
+A new template version using the keyless Application runner can reuse its platform contract’s existing execution delegation after the bound profile migrates. The runner receives a short-lived assertion for the workspace and profile. During Plan and Apply the API checks the consumed runner ticket, order, approved platform delegation and exact state key. The runner uses an HTTP backend. The API reads and writes that order’s state object in the customer management bucket with temporary Object Storage access. Writes request server-side encryption. The application project retains its automation service account without generating a service-account key or an Object Storage access key.
+
+The lifetime monitor uses the same order-specific state location to identify the project and its creation time. The published deletion policy, the requester’s acceptance and the existing retirement authorization govern automatic deletion. Existing orders keep their source revision. A source change for an existing order uses the execution upgrade flow.
+
 ## Availability and existing profiles
 
 Federation is under qualification in Dev. An isolated read-only OpenTofu plan has authenticated successfully after revocation of its old key. Hosted Apply, application orders and scheduled actions still require end-to-end verification. For an existing installation, check the authentication method of your profile before assuming it uses federation.

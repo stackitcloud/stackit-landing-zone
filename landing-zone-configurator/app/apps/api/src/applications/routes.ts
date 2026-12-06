@@ -38,6 +38,8 @@ export type ApplicationRunnerServices = Pick<
   Partial<
     Pick<
       Applications,
+      | "runnerIdentity"
+      | "runnerState"
       | "resolveRunnerBinding"
       | "runnerRecovery"
       | "stateRecoveryInput"
@@ -109,6 +111,65 @@ export function registerApplicationRunner(
         return applications.runnerInput(key, await resolveBinding(key));
       },
     );
+    if (applications.runnerIdentity && applications.runnerState) {
+      const identity = applications.runnerIdentity.bind(applications);
+      const state = applications.runnerState.bind(applications);
+      routes.post(
+        "/api/application-runner/workload-identity",
+        async (request, reply) => {
+          z.strictObject({}).parse(request.body);
+          const key = ticket(request.headers.authorization);
+          reply.header("Cache-Control", "no-store");
+          return identity(key, await resolveBinding(key));
+        },
+      );
+      const stateTicket = (request: FastifyRequest) => {
+        const h = request.headers.authorization;
+        if (!h?.startsWith("Basic "))
+          throw new ApplicationError(401, "invalid_application_runner_ticket");
+        const encoded = h.slice(6),
+          bytes = Buffer.from(encoded, "base64"),
+          value = bytes.toString("utf8");
+        if (
+          bytes.toString("base64") !== encoded ||
+          !/^runner:[A-Za-z0-9_-]{43}$/.test(value)
+        )
+          throw new ApplicationError(401, "invalid_application_runner_ticket");
+        return value.slice(7);
+      };
+      routes.get("/api/application-runner/state", async (request, reply) => {
+        const key = stateTicket(request);
+        const current = await state(key, await resolveBinding(key), "read");
+        reply.header("Cache-Control", "no-store");
+        return current ?? reply.code(404).send();
+      });
+      routes.post(
+        "/api/application-runner/state",
+        { bodyLimit: 16 * 1024 * 1024 },
+        async (request, reply) => {
+          const key = stateTicket(request);
+          const { ID } = z.object({ ID: z.guid() }).parse(request.query);
+          await state(
+            key,
+            await resolveBinding(key),
+            "write",
+            ID,
+            request.body,
+          );
+          return reply.code(200).send();
+        },
+      );
+      for (const action of ["lock", "unlock"] as const)
+        routes.post(
+          "/api/application-runner/state/" + action,
+          async (request, reply) => {
+            const key = stateTicket(request);
+            const { ID } = z.object({ ID: z.guid() }).parse(request.body);
+            await state(key, await resolveBinding(key), action, ID);
+            return reply.code(200).send();
+          },
+        );
+    }
     if (
       applications.stateRecoveryInput &&
       applications.stateRecoveryFence &&

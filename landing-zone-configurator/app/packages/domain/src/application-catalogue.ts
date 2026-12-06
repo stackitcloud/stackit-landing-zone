@@ -21,6 +21,7 @@ export const applicationAcceleratorRevisionSchema = z.enum([
   "1ed855609d4dcbfded6759c7c8b4fabf7bd6725d",
   "08ac257de1548c8ec5e83dae1a79373711c3d644",
   "c83f3d910ab20131d1cba898023317c0e818843b",
+  "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
   applicationExecutionCurrentRevision,
 ]);
 
@@ -88,6 +89,7 @@ export function validateApplicationPublication(input: unknown) {
     ![
       "08ac257de1548c8ec5e83dae1a79373711c3d644",
       "c83f3d910ab20131d1cba898023317c0e818843b",
+      "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
       applicationExecutionCurrentRevision,
     ].includes(publication.acceleratorRevision)
   )
@@ -99,6 +101,8 @@ export function validateApplicationPublication(input: unknown) {
       Object.keys(template.parameterPolicy?.fields ?? {}).some((path) =>
         path.startsWith("git."),
       )) &&
+    publication.acceleratorRevision !==
+      "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a" &&
     publication.acceleratorRevision !== applicationExecutionCurrentRevision
   )
     throw new Error(
@@ -178,6 +182,7 @@ export function applicationPlanScopeIssues(
     ![
       "08ac257de1548c8ec5e83dae1a79373711c3d644",
       "c83f3d910ab20131d1cba898023317c0e818843b",
+      "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
       applicationExecutionCurrentRevision,
     ].includes(acceleratorRevision)
   )
@@ -186,6 +191,7 @@ export function applicationPlanScopeIssues(
     );
   if (
     settings.git !== undefined &&
+    acceleratorRevision !== "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a" &&
     acceleratorRevision !== applicationExecutionCurrentRevision
   )
     issues.push(
@@ -201,6 +207,7 @@ export function applicationPlanScopeIssues(
     acceleratorRevision !== "9e7fb46c329aca32e878ce1f0ea3b944ea240354" &&
     acceleratorRevision !== "1ed855609d4dcbfded6759c7c8b4fabf7bd6725d" &&
     acceleratorRevision !== "08ac257de1548c8ec5e83dae1a79373711c3d644" &&
+    acceleratorRevision !== "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a" &&
     acceleratorRevision !== applicationExecutionCurrentRevision &&
     (template.kind !== "public" || settings.network_enabled !== true)
   )

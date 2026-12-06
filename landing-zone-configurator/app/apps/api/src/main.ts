@@ -3,6 +3,7 @@ import { StackitRetirementCloud } from "@lzc/contracts/recovery";
 import pg from "pg";
 import { z } from "zod";
 import { buildApp } from "./app.js";
+import { FederatedApplicationState } from "./applications/federated-state.js";
 import { ApplicationGovernanceMonitor } from "./applications/governance-monitor.js";
 import { ApplicationLifetimeRetirement } from "./applications/lifetime-retirement.js";
 import { Applications } from "./applications/service.js";
@@ -184,6 +185,23 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
     artifactCrypto && !federation
       ? new Backends(pool, artifactCrypto)
       : undefined;
+  const federatedApplication =
+    federation && applicationExecutionEnabled
+      ? {
+          state: new FederatedApplicationState(
+            federation,
+            new StackitRetirementCloud(),
+            z
+              .array(z.uuid())
+              .min(1)
+              .max(32)
+              .parse(
+                JSON.parse(required("LZC_RETIREMENT_CONTROL_PROJECT_IDS")),
+              ),
+          ),
+          issueAssertion: federation.issueAssertion.bind(federation),
+        }
+      : undefined;
   if (
     !federation &&
     process.env.LZC_APPLICATION_GOVERNANCE_ENABLED === "true"
@@ -200,6 +218,16 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
       secrets: credentialSecrets,
       crypto: artifactCrypto,
       backends,
+    });
+  }
+  if (
+    federation &&
+    federatedApplication &&
+    process.env.LZC_APPLICATION_GOVERNANCE_ENABLED === "true"
+  ) {
+    applicationGovernanceMonitor = new ApplicationGovernanceMonitor(pool, {
+      federation,
+      state: federatedApplication.state,
     });
   }
   const runnerConfiguration = () => ({
@@ -375,12 +403,11 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
       credentials,
       federation ? undefined : credentialSecrets,
       backends,
-      !federation && applicationRunner
-        ? { runner: applicationRunner, origin }
-        : undefined,
-      federation ? undefined : artifactCrypto,
+      applicationRunner ? { runner: applicationRunner, origin } : undefined,
+      artifactCrypto,
       artifactCrypto ? plans : undefined,
       {
+        ...(federatedApplication ? { federation: federatedApplication } : {}),
         recoveryReviewsEnabled:
           !federation &&
           process.env.LZC_APPLICATION_RECOVERY_REVIEWS_ENABLED === "true",
@@ -516,10 +543,7 @@ const app = buildApp({
     : {}),
   ...(catalogues ? { catalogues } : {}),
   ...(applications ? { applications } : {}),
-  ...(!federation &&
-  applications &&
-  applicationRunner &&
-  applicationRunnerPackageId
+  ...(applications && applicationRunner && applicationRunnerPackageId
     ? {
         applicationRunner: {
           applications,
