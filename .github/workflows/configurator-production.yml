@@ -64,7 +64,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24.23.0'
       - name: Install pinned GitHub CLI for attestation verification
@@ -76,7 +76,7 @@ jobs:
         env:
           REVISION: ${{ steps.source.outputs.release_revision }}
         run: test "$REVISION" = "$GITHUB_SHA"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ steps.source.outputs.artifact_id }}
           run-id: ${{ inputs.release_run_id }}
@@ -90,7 +90,7 @@ jobs:
           sha256sum --check configurator-release.sha256
           bash ../infra/ci/scan-release.sh configurator-release.tar.gz inventory.json
           echo "sha256=$(sha256sum configurator-release.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: release-security-inventory
           path: landing-zone-configurator/.local/inventory.json
@@ -117,17 +117,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24.23.0'
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ needs.scan.outputs.artifact_id }}
           run-id: ${{ inputs.release_run_id }}
           github-token: ${{ github.token }}
           merge-multiple: true
           path: landing-zone-configurator/.local
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: release-security-inventory
           path: landing-zone-configurator/.local
@@ -174,7 +174,7 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24.23.0'
       - name: Install pinned GitHub CLI for attestation verification
@@ -216,7 +216,7 @@ jobs:
           ref: ${{ needs.source.outputs.revision }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24.23.0'
       - name: Install pinned GitHub CLI for attestation verification
