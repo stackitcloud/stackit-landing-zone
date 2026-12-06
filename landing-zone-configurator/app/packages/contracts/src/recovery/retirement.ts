@@ -378,6 +378,7 @@ export const retirementWorkerInputSchema = z.strictObject({
   protectedServiceAccount: z.email(),
   protectedProjectIds: z.array(z.uuid()).min(1).max(32),
   bucketCleanupPolicy: z.literal(1).optional(),
+  expiryNetworkInstance: z.uuid().optional(),
   key: z.unknown().optional(),
   workloadIdentity: workerWorkloadIdentitySchema.optional(),
   backend: z.strictObject({
