@@ -181,7 +181,12 @@ export class RetirementExecution {
       StackitRetirementCloud,
       "control" | "targets" | "folderChildren"
     > &
-      Partial<Pick<StackitRetirementCloud, "projectDeletion">>,
+      Partial<
+        Pick<
+          StackitRetirementCloud,
+          "projectDeletion" | "projectComplianceLock"
+        >
+      >,
     private readonly controlProjectIds: readonly string[],
     private readonly runner: PlanRunner,
     private readonly origin: string,
@@ -656,9 +661,10 @@ export class RetirementExecution {
       savedInput.before,
       savedInput.baseline,
       savedInput.phase,
+      savedInput.cascadeProjectId,
     );
     const buckets = retirementBuckets(
-      checked.deletes,
+      checked.deletes.filter((r) => !checked.cascaded.has(r.address)),
       savedInput.protectedProjectIds,
     );
     if (
@@ -691,16 +697,90 @@ export class RetirementExecution {
       throw fail("retirement_source_unavailable");
     const id = randomUUID(),
       ticket = randomBytes(32).toString("base64url");
+    // A saved plan retains its exact strategy across a release.
+    const previous = saved ? this.template(session, saved) : undefined;
+    const project = opened.baseline.resources.find(
+      (r) => r.type === "stackit_resourcemanager_project",
+    );
+    const strategy = previous?.expiryNetworkInstance
+      ? { expiryNetworkInstance: previous.expiryNetworkInstance }
+      : previous?.cascadeProjectId
+        ? { cascadeProjectId: previous.cascadeProjectId }
+        : !saved &&
+            scope.instance_id &&
+            scope.stage === "remove_application" &&
+            project?.id
+          ? { cascadeProjectId: z.uuid().parse(project.id) }
+          : {};
+    if (strategy.cascadeProjectId) {
+      const vars = z
+        .object({
+          application: z.object({
+            instance_id: z.uuid(),
+            target_key: z.string(),
+          }),
+          platform_contract: z.object({
+            organization_id: z.uuid(),
+            targets: z.record(
+              z.string(),
+              z.object({ region: z.string(), folder_id: z.string().min(1) }),
+            ),
+          }),
+        })
+        .parse(variables);
+      const target =
+        vars.platform_contract.targets[vars.application.target_key];
+      if (
+        !target ||
+        vars.application.instance_id !== scope.instance_id ||
+        vars.platform_contract.organization_id !== context.organizationId ||
+        this.controlProjectIds.includes(strategy.cascadeProjectId) ||
+        context.grant.cleanup_project_id === strategy.cascadeProjectId
+      )
+        throw fail("retirement_application_scope_required");
+      if (
+        !opened.before.resources.some(
+          (r) => r.type === "stackit_resourcemanager_project",
+        )
+      ) {
+        if (!this.cloud.projectDeletion)
+          throw fail("application_lifetime_deletion_unverified");
+        const receipt = await this.cloud.projectDeletion(
+          {
+            organizationId: context.organizationId,
+            projectId: strategy.cascadeProjectId,
+            retainedParent: target.folder_id,
+          },
+          secret,
+        );
+        if (receipt.lifecycleState !== "DELETED")
+          throw fail("application_lifetime_deletion_pending");
+      } else {
+        await this.cloud.targets(
+          {
+            organizationId: context.organizationId,
+            projectIds: [strategy.cascadeProjectId],
+            folderIds: [],
+            retainedParents: { [strategy.cascadeProjectId]: target.folder_id },
+          },
+          secret,
+        );
+        if (!this.cloud.projectComplianceLock)
+          throw fail("retirement_cloud_access_unverified");
+        if (
+          await this.cloud.projectComplianceLock(
+            strategy.cascadeProjectId,
+            target.region,
+            secret,
+          )
+        )
+          throw fail("retirement_project_compliance_locked");
+      }
+    }
     const input = templateSchema.parse({
       id,
       bucketCleanupPolicy: 1,
-      ...(scope.application_expiry_authority_id &&
-      scope.instance_id &&
-      scope.stage === "remove_application" &&
-      "approvalId" in session &&
-      "exchange" in secret
-        ? { expiryNetworkInstance: scope.instance_id }
-        : {}),
+      ...strategy,
       operation: saved ? "apply" : "plan",
       retirementId: context.retirementId,
       generation: context.generation,
@@ -1066,6 +1146,7 @@ export class RetirementExecution {
         input.before,
         input.baseline,
         input.phase,
+        input.cascadeProjectId,
       ),
       projection = retirementPlanProjection(preview);
     if (
@@ -1119,6 +1200,7 @@ export class RetirementExecution {
         input.before,
         input.baseline,
         input.phase,
+        input.cascadeProjectId,
       );
       verifyRetirementApply(input.before, after, checked.deletes, false);
       const old = retirementInventory(
@@ -1208,6 +1290,7 @@ export class RetirementExecution {
           input.before,
           input.baseline,
           input.phase,
+          input.cascadeProjectId,
         ),
         receipt = verifyRetirementApply(
           input.before,
@@ -1218,7 +1301,12 @@ export class RetirementExecution {
       if (
         retirementStateSha256(receipt.removed) !==
           retirementStateSha256(request.removed) ||
-        retirementStateSha256(receipt.removed.map((r) => r.address).sort()) !==
+        retirementStateSha256(
+          receipt.removed
+            .filter((r) => !checked.cascaded.has(r.address))
+            .map((r) => r.address)
+            .sort(),
+        ) !==
           retirementStateSha256([...(request.completedDeletes ?? [])].sort())
       )
         throw fail("retirement_apply_receipt_incomplete");
@@ -1260,6 +1348,7 @@ export class RetirementExecution {
         input.before,
         input.baseline,
         input.phase,
+        input.cascadeProjectId,
       ).deletes,
       false,
     );
@@ -1384,6 +1473,7 @@ export class RetirementExecution {
         template.before,
         template.baseline,
         template.phase,
+        template.cascadeProjectId,
       ).deletes,
       false,
     );
@@ -1438,16 +1528,26 @@ export class RetirementExecution {
     const job = await this.job(session, id, jobId);
     if (!job.projection) throw fail("retirement_plan_unavailable");
     const input = this.template(session, job);
+    const checked = verifyRetirementPlan(
+      job.projection,
+      input.before,
+      input.baseline,
+      input.phase,
+      input.cascadeProjectId,
+    );
     return {
       id: job.id,
       phase: job.phase,
       artifactSha256: job.artifact_sha256,
-      deletes: verifyRetirementPlan(
-        job.projection,
-        input.before,
-        input.baseline,
-        input.phase,
-      ).deletes.map(({ address, type, id }) => ({ address, type, id })),
+      cascadeProjectId: input.cascadeProjectId,
+      deletes: checked.deletes.map(({ address, type, id }) => ({
+        address,
+        type,
+        id,
+        ...(input.cascadeProjectId
+          ? { viaProject: checked.cascaded.has(address) }
+          : {}),
+      })),
     };
   }
   async inspect(
@@ -1550,6 +1650,7 @@ export class RetirementExecution {
           input.before,
           input.baseline,
           input.phase,
+          input.cascadeProjectId,
         ).deletes,
         job.native_status === "succeeded",
       );
@@ -1569,7 +1670,10 @@ export class RetirementExecution {
         } else if (job.phase === "remove_application") {
           if (after.resources.length)
             throw fail("retirement_reconciliation_required");
-          if (context.scope.application_expiry_authority_id) {
+          if (
+            context.scope.application_expiry_authority_id ||
+            input.cascadeProjectId
+          ) {
             if (!this.cloud.projectDeletion)
               throw fail("application_lifetime_deletion_unverified");
             const projects = input.baseline.resources.filter(
@@ -1578,7 +1682,9 @@ export class RetirementExecution {
             const projectId =
               projects.length === 1 ? z.uuid().parse(projects[0]?.id) : null;
             const witness = z
-              .object({ retainedParents: z.record(z.uuid(), z.string()) })
+              .object({
+                retainedParents: z.record(z.uuid(), z.string()).optional(),
+              })
               .parse(
                 JSON.parse(
                   this.decrypt(
@@ -1589,8 +1695,26 @@ export class RetirementExecution {
                   ).toString("utf8"),
                 ),
               );
+            const retainedParentFromSource = () => {
+              const vars = z
+                .object({
+                  application: z.object({ target_key: z.string() }),
+                  platform_contract: z.object({
+                    targets: z.record(
+                      z.string(),
+                      z.object({ folder_id: z.string() }),
+                    ),
+                  }),
+                })
+                .parse(input.variables);
+              return vars.platform_contract.targets[vars.application.target_key]
+                ?.folder_id;
+            };
             const retainedParent = projectId
-              ? witness.retainedParents[projectId]
+              ? (witness.retainedParents?.[projectId] ??
+                (input.cascadeProjectId
+                  ? retainedParentFromSource()
+                  : undefined))
               : null;
             if (!projectId || !retainedParent)
               throw fail("application_lifetime_deletion_unverified");
@@ -1605,20 +1729,21 @@ export class RetirementExecution {
             );
             if (receipt.lifecycleState === "DELETING")
               throw fail("application_lifetime_deletion_pending");
-            await withRetirementActor(this.pool, session, (client) =>
-              client.query(
-                "SELECT lzc_auth.application_expiry_record_deletion($1,$2,$3,$4,$5,$6,$7)",
-                [
-                  session.id,
-                  job.id,
-                  receipt.projectId,
-                  receipt.organizationId,
-                  receipt.parentFolderId,
-                  receipt.checkedAt,
-                  receipt.proofKind,
-                ],
-              ),
-            );
+            if (context.scope.application_expiry_authority_id)
+              await withRetirementActor(this.pool, session, (client) =>
+                client.query(
+                  "SELECT lzc_auth.application_expiry_record_deletion($1,$2,$3,$4,$5,$6,$7)",
+                  [
+                    session.id,
+                    job.id,
+                    receipt.projectId,
+                    receipt.organizationId,
+                    receipt.parentFolderId,
+                    receipt.checkedAt,
+                    receipt.proofKind,
+                  ],
+                ),
+              );
           }
           next = "complete";
         } else {

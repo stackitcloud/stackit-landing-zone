@@ -283,6 +283,10 @@ export function ApplicationGovernance({
                   <p>
                     {t(
                       {
+                        "project-compliance-lock":
+                          "Der Compliance Lock des Projekts blockiert die Löschung. Der Configurator prüft den Status erneut.",
+                        "project-deleting":
+                          "STACKIT löscht das Projekt. Der Configurator prüft den Abschluss automatisch.",
                         "writers-unresolved":
                           "Ein laufender Auftrag oder eine State-Sperre verhindert die Übernahme.",
                         "scope-changed":

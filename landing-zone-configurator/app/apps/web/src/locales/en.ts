@@ -4223,6 +4223,10 @@ export const englishMessages: Record<string, string> = {
     "This plan is no longer eligible for approval. Check the status and, if needed, create a new plan with your credentials.",
   "Unterbrochenen State prüfen": "Review interrupted state",
   "Geplanter Löschumfang": "Planned deletions",
+  "Das gesamte Projekt einschließlich manuell angelegter Ressourcen wird gelöscht.":
+    "The entire project will be deleted, including manually created resources.",
+  "Mit dem Projekt": "With the project",
+  "Einzeln über OpenTofu": "Individually through OpenTofu",
   "Ressourcen zur Löschung": "resources to delete",
   "Datenexporte, Backups und Aufbewahrungspflichten sind geprüft.":
     "Data exports, backups and retention requirements have been reviewed.",
@@ -4335,6 +4339,12 @@ export const englishMessages: Record<string, string> = {
     "I confirm the permanent deletion of all contents and versions in the buckets listed above.",
   "Erstelle einen neuen Rückbauplan und bestätige die Löschung der Bucket-Inhalte.":
     "Create a new retirement plan and confirm deletion of bucket contents.",
+  "Der Compliance Lock des Projekts blockiert die Löschung. Der Configurator prüft den Status erneut.":
+    "The project compliance lock prevents deletion. The Configurator will check again.",
+  "STACKIT löscht das Projekt. Der Configurator prüft den Abschluss automatisch.":
+    "STACKIT is deleting the project. The Configurator checks for completion automatically.",
+  "Der Compliance Lock des Projekts blockiert die Löschung.":
+    "The project compliance lock prevents deletion.",
   "Bucket-Inhalte sind durch Aufbewahrungsfristen oder Legal Hold geschützt. Die Bereinigung umgeht diese Sperren nicht.":
     "Bucket contents are protected by retention periods or legal hold. Cleanup does not bypass these protections.",
   "Die Bucket-Bereinigung konnte nicht abgeschlossen werden. Prüfe die Ausgabe und den Bereinigungszugang.":

@@ -5,6 +5,7 @@ import {
   appendFile,
   cp,
   lstat,
+  mkdir,
   mkdtemp,
   open,
   readdir,
@@ -25,6 +26,7 @@ import {
   emptyRetirementBuckets,
   exchangeWorkloadAssertion,
   parseServiceAccountKey,
+  projectCascadeAddresses,
   readApplicationExecutionManifest,
   readRetirementSource,
   retirementAdapterCommit,
@@ -254,8 +256,67 @@ export async function runRetirementWorker(
       mode: constants.COPYFILE_FICLONE,
       filter: (path) => path !== join(packageSource, "firewall-image.qcow2"),
     });
-    const work = join(materialized, sourceRelative),
-      tofu = join(root, "tools/tofu");
+    const sourceWork = join(materialized, sourceRelative);
+    const work = input.cascadeProjectId
+      ? join(directory, "project-retirement")
+      : sourceWork;
+    const tofu = join(root, "tools/tofu");
+    if (input.cascadeProjectId) {
+      if (
+        input.phase !== "remove_application" ||
+        input.protectedProjectIds.includes(input.cascadeProjectId)
+      )
+        throw Error("retirement_application_scope_required");
+      const grouped = new Map<string, boolean>();
+      const addresses = projectCascadeAddresses(
+        input.before,
+        input.cascadeProjectId,
+        input.baseline,
+      );
+      for (const resource of input.before.resources) {
+        const address = resource.address.split("[")[0]!;
+        if (
+          !/^([a-zA-Z_][a-zA-Z_0-9]*\.)+[a-zA-Z_][a-zA-Z_0-9]*$/.test(
+            address,
+          ) ||
+          (grouped.has(address) &&
+            grouped.get(address) !== addresses.has(resource.address))
+        )
+          throw Error("retirement_application_scope_required");
+        grouped.set(address, addresses.has(resource.address));
+      }
+      await mkdir(work, { mode: 0o700 });
+      for (const file of [
+        ".terraform.lock.hcl",
+        "terraform.tf",
+        "providers.tf",
+        "variables.tf",
+      ])
+        await cp(join(sourceWork, file), join(work, file));
+      const blocks = [...grouped]
+        .filter(([, cascade]) => cascade)
+        .map(
+          ([address]) =>
+            "removed {\n  from = " +
+            address +
+            "\n  lifecycle { destroy = false }\n}",
+        );
+      await writeFile(
+        join(work, "main.tf"),
+        [
+          "locals { target = var.platform_contract.targets[var.application.target_key] }",
+          ...blocks,
+        ].join("\n"),
+        { mode: 0o600 },
+      );
+      await writeFile(
+        join(work, "project-retirement.out"),
+        "STACKIT Resource Manager will delete project " +
+          input.cascadeProjectId +
+          " including manually created resources. External resources retain their reviewed OpenTofu actions.\n",
+        { mode: 0o600 },
+      );
+    }
     workPath = work;
     // Replace the reviewed source's backend block; never migrate into a target-owned S3 bucket.
     await rm(join(work, "backend.tf"), { force: true });
@@ -421,7 +482,8 @@ export async function runRetirementWorker(
         [
           "plan",
           "-json",
-          ...(input.phase === "remove_application" ||
+          ...((input.phase === "remove_application" &&
+            !input.cascadeProjectId) ||
           input.phase === "private_workloads"
             ? ["-destroy"]
             : []),
@@ -470,6 +532,7 @@ export async function runRetirementWorker(
       before,
       input.baseline,
       input.phase,
+      input.cascadeProjectId,
     );
     const network =
       input.expiryNetworkInstance &&
@@ -542,7 +605,7 @@ export async function runRetirementWorker(
       applyingStage = true;
     };
     const buckets = retirementBuckets(
-      checked.deletes,
+      checked.deletes.filter((r) => !checked.cascaded.has(r.address)),
       input.protectedProjectIds,
     );
     if (buckets.length) {
@@ -696,7 +759,9 @@ export async function runRetirementWorker(
     );
     if (
       receipt.removed.some(
-        (resource) => !completedDeletes.includes(resource.address),
+        (resource) =>
+          !checked.cascaded.has(resource.address) &&
+          !completedDeletes.includes(resource.address),
       ) ||
       completedDeletes.some(
         (address) =>
