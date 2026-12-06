@@ -1591,6 +1591,30 @@ export class Applications {
 
   async portalProject(session: Session, instanceId: string) {
     const id = z.uuid().parse(instanceId);
+    if (this.options.federation) {
+      const row = await this.work(
+        session,
+        "read",
+        async (client) =>
+          (
+            await client.query<{ context: unknown }>(
+              "SELECT lzc_auth.federated_application_portal_state($1,$2) AS context",
+              [session.id, id],
+            )
+          ).rows[0],
+      );
+      if (!row?.context) return null;
+      const binding = federatedApplicationContext.parse(row.context);
+      const state = await this.options.federation.state.transfer(
+        binding,
+        randomUUID(),
+        "read",
+      );
+      return state
+        ? (applicationGovernanceProject(Buffer.from(JSON.stringify(state)), id)
+            ?.id ?? null)
+        : null;
+    }
     if (!this.backends?.read || !this.artifactCrypto)
       throw new ApplicationError(503, "application_project_lookup_unavailable");
     const raw = await this.work(
