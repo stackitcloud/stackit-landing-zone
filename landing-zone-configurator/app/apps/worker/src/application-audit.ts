@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { resolve } from "node:path";
 import {
   applicationAuditReceipt,
   applicationContractKeySchema,
@@ -325,4 +327,46 @@ export function auditReplacement(plan: unknown) {
   if (tokenActions.includes("create") && !linkActions.includes("create"))
     return link;
   return undefined;
+}
+
+export async function writeApplicationFederationConfiguration(
+  work: string,
+  audit: boolean,
+) {
+  // OpenTofu override files can only modify declarations from primary files.
+  if (audit)
+    await writeFile(
+      resolve(work, "lzc_audit_endpoint.tf.json"),
+      JSON.stringify({
+        variable: { lzc_audit_endpoint: { type: "string", ephemeral: true } },
+      }),
+      { flag: "wx", mode: 0o600 },
+    );
+  await writeFile(
+    resolve(work, "lzc_federation_override.tf.json"),
+    JSON.stringify({
+      module: { application: { provision_static_credentials: false } },
+      ...(audit
+        ? {
+            provider: {
+              stackit: {
+                telemetryrouter_custom_endpoint: "${var.lzc_audit_endpoint}",
+                telemetrylink_custom_endpoint: "${var.lzc_audit_endpoint}",
+              },
+            },
+            resource: {
+              stackit_telemetrylink: {
+                audit: {
+                  access_token: null,
+                  access_token_wo:
+                    "${stackit_telemetryrouter_access_token.audit[0].access_token}",
+                  access_token_wo_version: 1,
+                },
+              },
+            },
+          }
+        : {}),
+    }),
+    { flag: "wx", mode: 0o600 },
+  );
 }
