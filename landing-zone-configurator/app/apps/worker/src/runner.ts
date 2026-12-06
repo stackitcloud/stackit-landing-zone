@@ -49,6 +49,7 @@ import {
   applicationAuditScope,
   auditReplacement,
   openApplicationAudit,
+  writeApplicationFederationConfiguration,
 } from "./application-audit.js";
 import { applicationPlanObservation, watchPlanVersion } from "./observation.js";
 import {
@@ -529,37 +530,7 @@ export async function runWorker(
         applicationBinding.tenantId,
       );
       if (scope) audit = await openApplicationAudit(scope, applying);
-      await writeFile(
-        resolve(work, "lzc_federation_override.tf.json"),
-        JSON.stringify({
-          module: { application: { provision_static_credentials: false } },
-          ...(audit
-            ? {
-                variable: {
-                  lzc_audit_endpoint: { type: "string", ephemeral: true },
-                },
-                provider: {
-                  stackit: {
-                    telemetryrouter_custom_endpoint:
-                      "${var.lzc_audit_endpoint}",
-                    telemetrylink_custom_endpoint: "${var.lzc_audit_endpoint}",
-                  },
-                },
-                resource: {
-                  stackit_telemetrylink: {
-                    audit: {
-                      access_token: null,
-                      access_token_wo:
-                        "${stackit_telemetryrouter_access_token.audit[0].access_token}",
-                      access_token_wo_version: 1,
-                    },
-                  },
-                },
-              }
-            : {}),
-        }),
-        { flag: "wx", mode: 0o600 },
-      );
+      await writeApplicationFederationConfiguration(work, Boolean(audit));
     }
     await startupPhase("source materialized");
     async function configureS3(backend: S3RunnerBackend) {
