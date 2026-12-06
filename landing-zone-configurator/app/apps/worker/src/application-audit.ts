@@ -70,6 +70,23 @@ const linkInfo = z.object({
   telemetryRouterId: z.uuid(),
 });
 
+const origins = {
+  router: "https://telemetry-router.api.stackit.cloud",
+  link: "https://telemetry-link.api.stackit.cloud",
+  project: "https://resource-manager.api.stackit.cloud",
+} as const;
+
+function serviceUrl(
+  service: keyof typeof origins,
+  path: string,
+  query?: URLSearchParams,
+) {
+  const url = new URL(origins[service]);
+  url.pathname = path;
+  if (query) url.search = query.toString();
+  return url;
+}
+
 // The pinned provider's router resource retains the create response in state.
 // Give it an ID receipt and pass the actual ingest credential directly to the
 // matching link. The only destinations are these three STACKIT APIs.
@@ -105,7 +122,7 @@ export async function openApplicationAudit(
         "content-type": "application/json",
       };
       const cloud = async (
-        url: string,
+        url: URL,
         verb: string,
         body?: unknown,
         createOnly = false,
@@ -148,17 +165,10 @@ export async function openApplicationAudit(
           .parse(body);
         if (pending) throw new CloudStatus(409);
         const existing = await readNamedAuditTokens(name, (query) =>
-          cloud(
-            `https://telemetry-router.api.stackit.cloud${base}?${query}`,
-            "GET",
-          ),
+          cloud(serviceUrl("router", base, query), "GET"),
         );
         if (existing.length) throw new CloudStatus(409);
-        const raw = await cloud(
-          "https://telemetry-router.api.stackit.cloud" + path,
-          method,
-          payload,
-        );
+        const raw = await cloud(serviceUrl("router", base), method, payload);
         const info = tokenInfo.parse(raw);
         if (
           info.displayName !== name ||
@@ -176,7 +186,7 @@ export async function openApplicationAudit(
       }
       if (path.startsWith(base + "/") && ["GET", "DELETE"].includes(method)) {
         const id = z.uuid().parse(path.slice(base.length + 1));
-        const url = "https://telemetry-router.api.stackit.cloud" + path;
+        const url = serviceUrl("router", `${base}/${encodeURIComponent(id)}`);
         const info = tokenInfo.parse(await cloud(url, "GET"));
         if (
           info.id !== id ||
@@ -209,11 +219,14 @@ export async function openApplicationAudit(
       });
       projectInfo.parse(
         await cloud(
-          "https://resource-manager.api.stackit.cloud/v2/projects/" + project,
+          serviceUrl("project", `/v2/projects/${encodeURIComponent(project)}`),
           "GET",
         ),
       );
-      const url = "https://telemetry-link.api.stackit.cloud" + path;
+      const url = serviceUrl(
+        "link",
+        `/v1/projects/${encodeURIComponent(project)}/regions/${scope.region}/telemetry-link`,
+      );
       const owned = async () => {
         const info = linkInfo.parse(await cloud(url, "GET"));
         if (
