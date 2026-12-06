@@ -46,7 +46,7 @@ Die Laufzeitüberwachung ermittelt aus demselben State das Projekt und dessen Er
 
 ## Verfügbarkeit und bestehende Profile
 
-Die Föderation wird in Dev erprobt. Ein isolierter lesender OpenTofu-Plan konnte sich nach dem Widerruf seines alten Schlüssels erfolgreich authentifizieren. Für gehostete Applies, Application-Bestellungen und zeitgesteuerte Aktionen steht der Ende-zu-Ende-Test aus. Prüfe bei einer bestehenden Installation das Anmeldeverfahren deines Profils.
+Produktionsreleases ab v2.6.0 erfordern Workload-Föderation. Ein bestehendes Profil kann nach der Migration unterstützte Läufe starten. Auf Dev wurde der Application-Ablauf mit Plan, Apply, aktivem Audit-Link und automatischem Projektrückbau nach Ablauf der Frist geprüft. Prüfe bei einer bestehenden Installation das Anmeldeverfahren deines Profils.
 
 Beim Einrichten der Vertrauensbeziehung bleiben bereits ausgestellte Schlüssel gültig. Zur Migration gehören auch separat vom Deployment erzeugte Zugangsdaten, einschließlich möglicher Kopien im OpenTofu-State und in Sicherungen.
 

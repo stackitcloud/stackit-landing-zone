@@ -58,6 +58,8 @@ if(mode==="backend" && stage.name==="lzc-prod") {
   if(cf?.api_url!=="https://api.system.01.cf.eu01.stackit.cloud" || (stage.name==="lzc-dev" ? cf?.org_id!=="a4514c42-d378-4e36-90eb-a3a1e3017e65" : !/^[a-f0-9-]{36}$/.test(cf?.org_id??"")) || space?.name!=="configurator" || !space.id || !cf.username || !cf.password || !values)throw new Error("Unexpected CF destination or incomplete runtime");
   const keys=["LZC_DATABASE_HOST","LZC_DATABASE_PORT","LZC_DATABASE_NAME","LZC_DATABASE_USER","LZC_DATABASE_PASSWORD","LZC_SECRETS_ADDRESS","LZC_SECRETS_INSTANCE_ID","LZC_SECRETS_USERNAME","LZC_SECRETS_PASSWORD","LZC_MODEL_SERVING_TOKEN"];
   const federationRequired = process.env.LZC_WORKLOAD_FEDERATION_REQUIRED || "false";
+  if (stage.name === "lzc-prod" && federationRequired !== "true")
+    throw new Error("Production requires workload federation");
   const signingPem = process.env.LZC_WORKLOAD_SIGNING_PEM || "";
   if (!["true","false"].includes(federationRequired) ||
       (federationRequired === "true" && (!signingPem || !process.env.LZC_WORKLOAD_PUBLIC_JWKS)) ||
