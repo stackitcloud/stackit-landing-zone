@@ -60,7 +60,7 @@ class AuditBucketLifecycle(unittest.TestCase):
         endpoint = f"http://127.0.0.1:{cls.server.server_port}"
         (cls.directory / "main.tf").write_text('''terraform {
   required_providers {
-    stackit = { source = "stackitcloud/stackit", version = "0.114.0" }
+    stackit = { source = "stackitcloud/stackit" }
   }
 }
 variable "project_id" { type = string }

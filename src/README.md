@@ -12,11 +12,11 @@ The generated technical reference below documents this root module.
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.11 |
 | <a name="requirement_grafana"></a> [grafana](#requirement\_grafana) | 4.57.0 |
 | <a name="requirement_helm"></a> [helm](#requirement\_helm) | 3.3.0 |
-| <a name="requirement_kubernetes"></a> [kubernetes](#requirement\_kubernetes) | 3.2.1 |
+| <a name="requirement_kubernetes"></a> [kubernetes](#requirement\_kubernetes) | 3.6.0 |
 | <a name="requirement_opnsense"></a> [opnsense](#requirement\_opnsense) | 0.26.0 |
 | <a name="requirement_random"></a> [random](#requirement\_random) | 3.9.1 |
-| <a name="requirement_stackit"></a> [stackit](#requirement\_stackit) | 0.114.0 |
-| <a name="requirement_time"></a> [time](#requirement\_time) | 0.14.1 |
+| <a name="requirement_stackit"></a> [stackit](#requirement\_stackit) | 0.124.0 |
+| <a name="requirement_time"></a> [time](#requirement\_time) | 0.14.2 |
 | <a name="requirement_vault"></a> [vault](#requirement\_vault) | 5.14.0 |
 
 ## Providers
@@ -24,8 +24,8 @@ The generated technical reference below documents this root module.
 | Name | Version |
 | ---- | ------- |
 | <a name="provider_helm.platform"></a> [helm.platform](#provider\_helm.platform) | 3.3.0 |
-| <a name="provider_kubernetes.platform"></a> [kubernetes.platform](#provider\_kubernetes.platform) | 3.2.1 |
-| <a name="provider_stackit"></a> [stackit](#provider\_stackit) | 0.114.0 |
+| <a name="provider_kubernetes.platform"></a> [kubernetes.platform](#provider\_kubernetes.platform) | 3.6.0 |
+| <a name="provider_stackit"></a> [stackit](#provider\_stackit) | 0.124.0 |
 | <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
 | <a name="provider_vault"></a> [vault](#provider\_vault) | 5.14.0 |
 
@@ -55,18 +55,18 @@ The generated technical reference below documents this root module.
 | ---- | ---- |
 | [helm_release.demo_envoy_gateway](https://registry.terraform.io/providers/hashicorp/helm/3.3.0/docs/resources/release) | resource |
 | [helm_release.kyverno](https://registry.terraform.io/providers/hashicorp/helm/3.3.0/docs/resources/release) | resource |
-| [kubernetes_manifest.landing_zone_gateway_class](https://registry.terraform.io/providers/hashicorp/kubernetes/3.2.1/docs/resources/manifest) | resource |
-| [kubernetes_manifest.landing_zone_sample_gateway](https://registry.terraform.io/providers/hashicorp/kubernetes/3.2.1/docs/resources/manifest) | resource |
-| [kubernetes_manifest.landing_zone_sample_http_route](https://registry.terraform.io/providers/hashicorp/kubernetes/3.2.1/docs/resources/manifest) | resource |
-| [kubernetes_manifest.landing_zone_secret_enforcement_policy](https://registry.terraform.io/providers/hashicorp/kubernetes/3.2.1/docs/resources/manifest) | resource |
-| [kubernetes_namespace_v1.landing_zone](https://registry.terraform.io/providers/hashicorp/kubernetes/3.2.1/docs/resources/namespace_v1) | resource |
-| [kubernetes_pod_v1.landing_zone_sample_load](https://registry.terraform.io/providers/hashicorp/kubernetes/3.2.1/docs/resources/pod_v1) | resource |
-| [kubernetes_role_binding_v1.landing_zone_user](https://registry.terraform.io/providers/hashicorp/kubernetes/3.2.1/docs/resources/role_binding_v1) | resource |
-| [kubernetes_role_v1.landing_zone_user](https://registry.terraform.io/providers/hashicorp/kubernetes/3.2.1/docs/resources/role_v1) | resource |
-| [kubernetes_secret_v1.landing_zone_user_token](https://registry.terraform.io/providers/hashicorp/kubernetes/3.2.1/docs/resources/secret_v1) | resource |
-| [kubernetes_service_account_v1.landing_zone_user](https://registry.terraform.io/providers/hashicorp/kubernetes/3.2.1/docs/resources/service_account_v1) | resource |
-| [kubernetes_service_v1.landing_zone_sample_load](https://registry.terraform.io/providers/hashicorp/kubernetes/3.2.1/docs/resources/service_v1) | resource |
-| [stackit_telemetrylink.managed_audit](https://registry.terraform.io/providers/stackitcloud/stackit/0.114.0/docs/resources/telemetrylink) | resource |
+| [kubernetes_manifest.landing_zone_gateway_class](https://registry.terraform.io/providers/hashicorp/kubernetes/3.6.0/docs/resources/manifest) | resource |
+| [kubernetes_manifest.landing_zone_sample_gateway](https://registry.terraform.io/providers/hashicorp/kubernetes/3.6.0/docs/resources/manifest) | resource |
+| [kubernetes_manifest.landing_zone_sample_http_route](https://registry.terraform.io/providers/hashicorp/kubernetes/3.6.0/docs/resources/manifest) | resource |
+| [kubernetes_manifest.landing_zone_secret_enforcement_policy](https://registry.terraform.io/providers/hashicorp/kubernetes/3.6.0/docs/resources/manifest) | resource |
+| [kubernetes_namespace_v1.landing_zone](https://registry.terraform.io/providers/hashicorp/kubernetes/3.6.0/docs/resources/namespace_v1) | resource |
+| [kubernetes_pod_v1.landing_zone_sample_load](https://registry.terraform.io/providers/hashicorp/kubernetes/3.6.0/docs/resources/pod_v1) | resource |
+| [kubernetes_role_binding_v1.landing_zone_user](https://registry.terraform.io/providers/hashicorp/kubernetes/3.6.0/docs/resources/role_binding_v1) | resource |
+| [kubernetes_role_v1.landing_zone_user](https://registry.terraform.io/providers/hashicorp/kubernetes/3.6.0/docs/resources/role_v1) | resource |
+| [kubernetes_secret_v1.landing_zone_user_token](https://registry.terraform.io/providers/hashicorp/kubernetes/3.6.0/docs/resources/secret_v1) | resource |
+| [kubernetes_service_account_v1.landing_zone_user](https://registry.terraform.io/providers/hashicorp/kubernetes/3.6.0/docs/resources/service_account_v1) | resource |
+| [kubernetes_service_v1.landing_zone_sample_load](https://registry.terraform.io/providers/hashicorp/kubernetes/3.6.0/docs/resources/service_v1) | resource |
+| [stackit_telemetrylink.managed_audit](https://registry.terraform.io/providers/stackitcloud/stackit/0.124.0/docs/resources/telemetrylink) | resource |
 | [terraform_data.firewall_api_bootstrap](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
 | [vault_kv_secret_v2.firewall_api_credentials](https://registry.terraform.io/providers/hashicorp/vault/5.14.0/docs/resources/kv_secret_v2) | resource |
 
