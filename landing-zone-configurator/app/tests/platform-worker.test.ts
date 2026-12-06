@@ -701,7 +701,7 @@ function applicationInput(
     application: {
       instance_id: applicationBinding.instanceId,
       tenant_id: applicationBinding.tenantId,
-      template_id: applicationBinding.instanceId,
+      template_id: "vm-network",
       target_key: "public-eu01",
       owner_email: "owner@example.com",
       role_assignments: [],

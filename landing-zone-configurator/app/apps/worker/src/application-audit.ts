@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { applicationAuditReceipt } from "@lzc/contracts";
+import {
+  applicationAuditReceipt,
+  applicationContractKeySchema,
+} from "@lzc/contracts";
 import { readNamedAuditTokens } from "@lzc/contracts/recovery";
 import { z } from "zod";
 
@@ -15,7 +18,7 @@ export function applicationAuditScope(
       application: z.object({
         instance_id: z.literal(instance),
         tenant_id: z.literal(tenant),
-        template_id: z.uuid(),
+        template_id: applicationContractKeySchema,
         target_key: z.string(),
       }),
       platform_contract: z.object({

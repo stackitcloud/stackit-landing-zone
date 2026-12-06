@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+export const applicationContractKeySchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9-]{0,47}$/);
+
 export const applicationExecutionCurrentRevision =
   "5de44ce892fe7fb2900b9adf5d51f522eff12059";
 export const applicationExecutionProviderLockSha256 =

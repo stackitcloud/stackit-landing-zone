@@ -1,4 +1,7 @@
-import { applicationExecutionCurrentRevision } from "@lzc/contracts";
+import {
+  applicationExecutionCurrentRevision,
+  applicationContractKeySchema as key,
+} from "@lzc/contracts";
 import { z } from "zod";
 import {
   applicationAccessProfileSchema,
@@ -14,7 +17,6 @@ import {
 } from "./template-parameters.js";
 
 const uuid = z.uuid();
-const key = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
 const targetSchema = z
   .strictObject({
     audit_router: z
