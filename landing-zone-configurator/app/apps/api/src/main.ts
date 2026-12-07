@@ -310,11 +310,7 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
       federation,
     );
   }
-  if (
-    process.env.LZC_RETIREMENTS_ENABLED === "true" &&
-    (!federation ||
-      process.env.LZC_APPLICATION_LIFETIME_RETIREMENT_ENABLED === "true")
-  ) {
+  if (process.env.LZC_RETIREMENTS_ENABLED === "true") {
     if (
       !executionEnabled ||
       !artifactCrypto ||
@@ -492,7 +488,6 @@ const app = buildApp({
   ...(federation ? { workloadFederation: federation } : {}),
   ...(pool &&
   artifactCrypto &&
-  backends &&
   executionEnabled &&
   process.env.LZC_RETIREMENTS_ENABLED === "true"
     ? {

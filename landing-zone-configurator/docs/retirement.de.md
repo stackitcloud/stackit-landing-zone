@@ -10,6 +10,8 @@ Steuerungsinfrastruktur. Die freigegebene Qualifikation verwendet eine neue
 Wegwerf-Landing-Zone in Dev. Lokale Tests ersetzen keine Produktionsabnahme;
 eine Aktivierung in Produktion ist eine gesonderte Entscheidung.
 
+Für eine über Workload Federation ausgerollte Plattform verwendet der Rückbau das Zugangsprofil, mit dem ihr verschlüsselter HTTP-State geschrieben wurde. Öffne **Rückbau** im Workspace der Plattform. Ist der Rückbau einer zugehörigen Application Landing Zone noch offen, meldet der Configurator dies vor dem Start des eigenständigen Plattform-Rückbaus. Während du die zugehörigen Bestellungen prüfst, bleibt die Plattform verfügbar.
+
 ## Ablauf für den Platform Owner
 
 Der Rückbau ist direkt nach einem erfolgreichen Plattform-Apply verfügbar. Weder
