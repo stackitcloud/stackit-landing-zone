@@ -24,7 +24,7 @@ url = args[-1]
 if url.endswith("/index.php"):
     assert "passwordfld@-" in args
     Path(os.environ["LOGIN_INPUT"]).write_bytes(sys.stdin.buffer.read())
-elif url.endswith("/system_usermanager.php"):
+elif url.endswith("/ui/auth/user/"):
     print('X-CSRFToken", "test-token"')
 elif url.endswith("/restart_all"):
     print(json.dumps({"status": os.environ["SYNC_STATUS"], "detail": "private-response-marker"}))

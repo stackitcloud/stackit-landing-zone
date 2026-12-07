@@ -23,8 +23,9 @@ const previousPlatformUpgrade = "a15aa0e94d4e0dba5e1ac1075b063240bbaafb41";
 const previousFederatedPlatform = "aad5071ef50309735e7e133dded8da9b8ae8e163";
 const previousFirewallPlatform = "28762d435a4b1dd12124d3ef3761f2a01c0d40fc";
 const previousVaultPlatform = "da973687eb8966e407e575b1531e0c23a27a1737";
+const previousRuntimePlatform = "fa55fd4772e21c7bb57ad5a09ac14d1cd6fe4f02";
 export const platformUpgradeAcceleratorCommit =
-  "fa55fd4772e21c7bb57ad5a09ac14d1cd6fe4f02";
+  "09c1e8e0e45e0ae2ce1bdf2fdbff5076a6bd8b58";
 
 // These roots serialize the workspace namespace into the approved OpenTofu inputs.
 export const namespacedPlatformRevisions: readonly string[] = [
@@ -35,11 +36,15 @@ export const namespacedPlatformRevisions: readonly string[] = [
   previousFederatedPlatform,
   previousFirewallPlatform,
   previousVaultPlatform,
+  previousRuntimePlatform,
   platformUpgradeAcceleratorCommit,
 ];
 
 export function platformProviderLock(revision: string) {
-  if (revision === platformUpgradeAcceleratorCommit) {
+  if (
+    revision === platformUpgradeAcceleratorCommit ||
+    revision === previousRuntimePlatform
+  ) {
     return "52e4fbeca79a85db53d4f6dc3151f92abefdaa213a6dc62b3fd74c7e2f948117";
   }
   if (revision === previousVaultPlatform) {
@@ -54,8 +59,8 @@ export function platformProviderLock(revision: string) {
     : "a52433c424472d6e618caa3a94579bbcd19b60b759d053cf0d5caf9ac6872888";
 }
 export const platformFirewallImage = {
-  url: "https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.1-amd64-21-05-2026.qcow2",
-  sha256: "5d0fb1cb4375eb258859cafc688f1e5e6f830f54f8d86b9e8bb815611bae1068",
+  url: "https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.10p2-amd64-20261204.qcow2",
+  sha256: "f6578edce5d25748b0163b49c406e5edd05f8c1e24ba9af65fe27a93319e803f",
 } as const;
 export const platformRunnerSourceSchema = z.strictObject({
   schemaVersion: z.literal(1),
@@ -72,6 +77,7 @@ export const platformRunnerSourceSchema = z.strictObject({
     previousFederatedPlatform,
     previousFirewallPlatform,
     previousVaultPlatform,
+    previousRuntimePlatform,
     platformUpgradeAcceleratorCommit,
   ]),
   firewallImageSha256: z.literal(platformFirewallImage.sha256).optional(),

@@ -86,6 +86,8 @@ bleiben. Bei weiteren Löschungen oder einem unerreichbaren privaten Endpunkt st
 und das konkrete Quell-/Abhängigkeitsproblem lösen. Kein Umgehen mit `state rm` oder
 `-refresh=false`. Nach Fehlern den fehlgeschlagenen Nachweis und Teil-State erhalten.
 
+Bei einem OPNsense-HA-Paar mit gelöschten Richtlinien den zweiten Knoten abgleichen und prüfen, solange beide Firewalls erreichbar sind. [Anleitung für HA-Paare](../modules/firewall-config/README.de.md#firewall-richtlinie-entfernen-und-das-ha-paar-weiterbetreiben)
+
 Nach Erfolg unmittelbar zum reduzierten Root unten wechseln und denselben
 maßgeblichen State und dasselbe Backend verwenden. Die aktive Originalkonfiguration
 nicht erneut ausführen: Sie würde die entfernten privaten Ressourcen neu anlegen.

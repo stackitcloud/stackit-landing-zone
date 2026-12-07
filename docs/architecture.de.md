@@ -284,6 +284,14 @@ Eine virtuelle CARP-IP im LAN – standardmäßig `.6` von `lan_network_range` �
 Zwei Dinge werden außerhalb des OPNsense-Providers übertragen, da dieser immer nur mit dem Primary kommuniziert:
 
 - `modules/connectivity/scripts/configure-ha.sh` schreibt während des Apply die knotenspezifische Hälfte auf jede Appliance: CARP-VIP, `advskew`, pfsync-Peer und XMLRPC-Synchronisierungsziel. Das sind genau die Einstellungen, die die Konfigurationssynchronisierung nicht repliziert. Das Skript authentifiziert sich mit der Appliance-Anmeldung und funktioniert daher auch auf dem Backup, das keinen API-Schlüssel hat und nie einen benötigt.
+  Bei einer bestehenden VIP erhöht der Bootstrap den Skew des Knotens kurz um
+  eins, aktiviert ihn und stellt den endgültigen Skew wieder her. OPNsense 26.7
+  berücksichtigt Passwortänderungen nicht beim Vergleich von laufender und
+  gespeicherter VIP. Ohne diese Aktualisierung kann der bisherige CARP-Schlüssel
+  bis zum Neustart im Kernel aktiv bleiben. Beide Primärwerte (0/1) bleiben
+  gegenüber beiden Backup-Werten (100/101) bevorzugt. Aktivierungsfehler brechen
+  den Bootstrap ab; eine Wiederholung stellt nach einer Unterbrechung die
+  endgültige Konfiguration wieder her.
 - `modules/firewall-config/scripts/sync-ha-peer.sh` repliziert die Richtlinie nach jeder Änderung zum Backup. Die XMLRPC-Synchronisierung von OPNsense wird nur beim Speichern in der GUI ausgelöst, nie bei API-Schreibvorgängen. Ohne dies läuft auf dem Backup ein leerer Regelsatz, der Verkehr verschluckt, sobald es CARP-Master wird. Ein Failover-Test ohne Richtliniensynchronisierung maß einen Ausfall von 86 Sekunden, gegenüber etwa einer Sekunde mit Synchronisierung.
 
 Der Alias `fw_cluster` und die Regeln `allow-fw-carp` / `allow-fw-pfsync`, die die Kommunikation der Knoten erlauben, werden bei aktiviertem HA automatisch in `firewall_config` eingefügt, mit Sequenzen 90 und 91 – vor jeder Regel der Beispielrichtlinie. Sie stehen nicht in den `.tfvars`, weil eine darüber platzierte Regel `block-lz-to-lz` die Wahl und die Zustandssynchronisierung unbemerkt unterbricht.

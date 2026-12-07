@@ -78,7 +78,7 @@ async function appliance(
         response.end("");
         return;
       }
-      if (path === "/system_usermanager.php") {
+      if (path === "/ui/auth/user/") {
         response.end('X-CSRFToken", "fixture-api-csrf"');
         return;
       }
