@@ -111,7 +111,8 @@ jobs:
           node --test ../infra/ci/buildpack-source.test.mjs
           node --test ../infra/ci/image-staging.test.mjs
           node --test ../infra/ci/ubuntu-dependencies.test.mjs
-          node --test ../infra/ci/release-lifecycle.test.mjs ../infra/ci/production.test.mjs ../infra/ci/production-readiness.test.mjs
+          node --test ../infra/ci/release-lifecycle.test.mjs ../infra/ci/production.test.mjs ../infra/ci/production-readiness.test.mjs ../infra/ci/retain-runtime.test.mjs
+          python3 ../infra/ci/test_retained_runtime_extract.py
       - name: Test first preparations and stateful platform Plan/Apply broker
         if: steps.scope.outputs.ui_only != 'true'
         run: npm run test:platform-database
@@ -510,6 +511,9 @@ jobs:
           }
           LZC_RUNTIME_FEATURES
           # END GENERATED RUNTIME FEATURE POLICY
+      - name: Preserve deployed OpenTofu runtime and inspection packages
+        if: steps.lifecycle.outputs.parallel == 'true' && !inputs.ui_only
+        run: node infra/ci/retain-runtime.mjs
       - name: Prepare independent component packages and autoscaling
         if: steps.lifecycle.outputs.parallel == 'true'
         env:

@@ -544,3 +544,32 @@ an unavailable observation or any evidence of execution leaves the job blocked;
 an interrupted Apply that already began uses the existing Recovery procedure.
 
 [Database state serialization and S3 locking limits](../../docs/state-locking.md).
+
+## Deployment runtime retention
+
+A deployment keeps the qualified runtime of its first claimed writer. Its
+OpenTofu executable, provider lock file, Accelerator source and firewall image
+remain bound to that deployment for later plans, drift checks and retirement.
+A new release supplies the default runtime for new deployments. It does not
+silently upgrade an existing State. An unexecuted plan can be replaced by a new
+plan; an already claimed writer retains its recorded runtime even if execution
+fails and needs reconciliation.
+
+Each runner template has an immutable fingerprinted name and a qualified current
+droplet. Release deployment preserves the previous API's inspection packages
+before staging any component. The deployment downloads that API droplet through
+the authenticated CF control plane, verifies its SHA-256, extracts only inspection
+inputs and checks their runtime identities. API credentials, application data
+and job directories are not copied. The resulting `retained-runners.json`
+catalogue contains template/droplet IDs, inspection identities, engine version
+and integrity hashes. It contains no customer credentials or State.
+
+The API uses the matching retained package for saved-plan inspection and the
+isolated runner executes the matching retained CF droplet. An unavailable or
+mismatched runtime blocks that operation; it never falls back to the newest
+engine. Reusing an identical qualified runner does not create another runtime.
+Historical templates and inspection packages must remain available while any
+deployment or recoverable writer refers to them. A retention capture failure
+stops deployment before staging. Capacity is bounded to 32 packages; reaching
+that boundary requires an operator review of referenced deployments rather than
+automatic deletion. The API disk quota must accommodate retained packages.

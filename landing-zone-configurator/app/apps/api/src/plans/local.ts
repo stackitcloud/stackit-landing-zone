@@ -37,7 +37,7 @@ import type { PlanRunner } from "./cloud-foundry.js";
 const origin = "http://127.0.0.1:3000";
 const marker = "running.json";
 
-async function fingerprint(
+export async function fingerprint(
   root: string,
   broker: "platform" | "application" = "platform",
 ) {

@@ -247,6 +247,7 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
     ? await retainedRunnerPackages(
         process.env.LZC_RETAINED_RUNNERS,
         runnerConfiguration(),
+        dropletId,
       )
     : { platform: [], application: [], retirement: [] };
   const platformInspection = inspectionRoot

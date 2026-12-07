@@ -370,6 +370,9 @@ jobs:
           }
           LZC_RUNTIME_FEATURES
           # END GENERATED RUNTIME FEATURE POLICY
+      - name: Preserve deployed OpenTofu runtime and inspection packages
+        if: ${{ !inputs.ui_only }}
+        run: node infra/ci/retain-runtime.mjs
       - name: Prepare independent component packages and autoscaling
         env:
           COMPONENTS: ${{ inputs.ui_only && 'ui' || 'prepare' }}

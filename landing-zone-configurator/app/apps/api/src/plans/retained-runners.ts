@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { CloudFoundryPlanRunner } from "./cloud-foundry.js";
@@ -17,17 +18,35 @@ const entrySchema = z.strictObject({
 
 export async function retainedRunnerPackages(
   catalogue: string | undefined,
-  connection: { username: string; password: string; spaceId: string },
+  connection: {
+    username: string;
+    password: string;
+    spaceId: string;
+    templateId?: string;
+  },
+  currentDropletId?: string,
 ) {
   const platform: CloudFoundryPlanRunner[] = [];
   const application: CloudFoundryPlanRunner[] = [];
   const retirement: CloudFoundryPlanRunner[] = [];
+  catalogue ??= await readFile(
+    "/home/vcap/app/retained-runners.json",
+    "utf8",
+  ).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+    return undefined;
+  });
   if (!catalogue) return { platform, application, retirement };
   const entries = z.array(entrySchema).parse(JSON.parse(catalogue));
   if (new Set(entries.map((entry) => entry.dropletId)).size !== entries.length)
     throw new Error("Duplicate retained runner droplet");
 
   for (const entry of entries) {
+    if (entry.dropletId === currentDropletId) {
+      if (entry.templateId !== connection.templateId)
+        throw new Error("Current retained runner template mismatch");
+      continue;
+    }
     const inspection = await LocalPlanRunner.open(
       join("/home/vcap/app/retained-inspection", entry.archiveSha256),
       join("/tmp/lzc-retained-inspection", entry.dropletId),
