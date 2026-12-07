@@ -97,9 +97,10 @@ class Controller:
         if org["name"] != "lzc-dev-runners" or space["name"] != "plans":
             raise RuntimeError("Only the isolated lzc-dev-runners/plans space is supported")
         template = self.api(f"/v3/apps/{self.template}")
-        if template["name"] != "lzc-plan-template" or template["relationships"]["space"]["data"]["guid"] != self.space:
+        if not re.fullmatch(r"lzc-plan-template(?:-[a-f0-9]{64})?", template["name"]) or template["relationships"]["space"]["data"]["guid"] != self.space:
             raise RuntimeError("Runner template binding mismatch")
         self.boundary_verified = True
+        return template["name"]
 
     def apps(self):
         result = self.api(f"/v3/apps?space_guids={self.space}&per_page=100")

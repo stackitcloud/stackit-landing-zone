@@ -25,6 +25,17 @@ import {
   preparationTfvars,
 } from "../apps/api/src/deployments/preparations.js";
 
+import { privateRetirementRevision } from "../apps/api/src/retirements/source-inputs.js";
+
+it("keeps the historically qualified retirement provider update pinned", () => {
+  expect(
+    privateRetirementRevision("0158273593f9c99ec7bc34b46b85facf3e1f7f21"),
+  ).toBe("a15aa0e94d4e0dba5e1ac1075b063240bbaafb41");
+  expect(privateRetirementRevision(platformUpgradeAcceleratorCommit)).toBe(
+    platformUpgradeAcceleratorCommit,
+  );
+});
+
 it("requires a version-bound administration capability before preparing HA without exporting secrets", () => {
   const id = randomUUID();
   let document = createEditorConfiguration("hub-and-spoke-firewall", id);
@@ -295,6 +306,18 @@ it("binds a preparation to the saved configuration, code revision, secret versio
   expect(upgraded.credential).toEqual(manifest.credential);
   expect(upgraded.organization).toEqual(manifest.organization);
   expect(upgraded.tfvarsSha256).not.toBe(manifest.tfvarsSha256);
+  for (const commit of [
+    "aad5071ef50309735e7e133dded8da9b8ae8e163",
+    "28762d435a4b1dd12124d3ef3761f2a01c0d40fc",
+    "da973687eb8966e407e575b1531e0c23a27a1737",
+  ]) {
+    expect(
+      preparationTfvars({
+        ...upgraded,
+        accelerator: { ...upgraded.accelerator, commit },
+      }),
+    ).toBe(preparationTfvars(upgraded));
+  }
   expect(preparationTfvars(upgraded)).toContain(tenantId);
   expect(
     preparationTfvars({

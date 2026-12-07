@@ -44,6 +44,7 @@ import { CloudFoundryPlanRunner } from "./plans/cloud-foundry.js";
 import { ArtifactCrypto } from "./plans/crypto.js";
 import { PlatformExecution } from "./plans/execution.js";
 import { LocalPlanRunner } from "./plans/local.js";
+import { retainedRunnerPackages } from "./plans/retained-runners.js";
 import { RunnerCleanup } from "./plans/runner-cleanup.js";
 import { RunnerPool, runnerPoolSize } from "./plans/runner-pool.js";
 import { Plans } from "./plans/service.js";
@@ -242,6 +243,13 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
   const dropletId = executionEnabled
     ? required("LZC_RUNNER_DROPLET_ID")
     : undefined;
+  const retained = executionEnabled
+    ? await retainedRunnerPackages(
+        process.env.LZC_RETAINED_RUNNERS,
+        runnerConfiguration(),
+        dropletId,
+      )
+    : { platform: [], application: [], retirement: [] };
   const platformInspection = inspectionRoot
     ? await LocalPlanRunner.open(
         inspectionRoot,
@@ -308,6 +316,7 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
         : undefined,
       (session) => new SecretsManagerTokenStore(secretConfig).get(session),
       federation,
+      retained.platform,
     );
   }
   if (process.env.LZC_RETIREMENTS_ENABLED === "true") {
@@ -352,6 +361,7 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
       retirementRunner,
       applicationRunner,
       custody,
+      retained.retirement,
     );
     retirementExecution = new RetirementExecution(
       pool,
@@ -365,6 +375,8 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
       process.env.LZC_APPLICATION_LIFETIME_RETIREMENT_ENABLED === "true",
       federation?.issueAssertion.bind(federation),
       custody,
+      false,
+      retained.retirement,
     );
     retirementAutomation = new RetirementAutomation(
       pool,
@@ -399,7 +411,9 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
       credentials,
       federation ? undefined : credentialSecrets,
       backends,
-      applicationRunner ? { runner: applicationRunner, origin } : undefined,
+      applicationRunner
+        ? { runner: applicationRunner, retained: retained.application, origin }
+        : undefined,
       artifactCrypto,
       artifactCrypto ? plans : undefined,
       {

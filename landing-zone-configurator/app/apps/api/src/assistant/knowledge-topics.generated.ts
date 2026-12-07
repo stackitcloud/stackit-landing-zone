@@ -780,7 +780,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/deployments/preparations.ts",
           sha256:
-            "b296d9907f8312f26f64c2bb8c478be1757096fe04570d6dd50bcf7e9a8deffc",
+            "79042eade2ad5285ddde038b1fe93401baaa52a3bed8970d15ce378f64805115",
         },
         {
           path: "landing-zone-configurator/app/packages/domain/src/initial-plan.ts",

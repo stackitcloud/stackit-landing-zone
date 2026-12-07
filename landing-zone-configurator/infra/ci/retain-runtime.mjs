@@ -1,0 +1,103 @@
+// Preserve the previously deployed runtime before any deployment lane changes CF.
+import { createHash } from "node:crypto";
+import { createWriteStream } from "node:fs";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { pipeline } from "node:stream/promises";
+import { Transform } from "node:stream";
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const digest = /^[0-9a-f]{64}$/;
+export function validateEntry(entry) {
+  const allowed = ["archiveSha256", "templateId", "dropletId", "platformInspectionId", "applicationInspectionId", "engineVersion", "firewallImageSha256"];
+  if (!entry || Object.keys(entry).some(k => !allowed.includes(k)) ||
+      !digest.test(entry.archiveSha256) ||
+      [entry.templateId, entry.dropletId, entry.platformInspectionId].some(v => !uuid.test(v)) ||
+      entry.applicationInspectionId !== undefined && !uuid.test(entry.applicationInspectionId) ||
+      entry.engineVersion !== "1.12.6" ||
+      entry.firewallImageSha256 !== undefined && !digest.test(entry.firewallImageSha256))
+    throw Error("Invalid retained runtime descriptor");
+  return entry;
+}
+export function verifyDownloadLocation(location) {
+  const url = new URL(location);
+  if (url.protocol !== "https:" || url.username || url.password || url.port ||
+      !(url.hostname.endsWith(".cf.eu01.stackit.cloud") || url.hostname === "object.storage.eu01.onstackit.cloud"))
+    throw Error("Unexpected CF droplet download origin");
+  return url;
+}
+export async function retainRuntime({ directory, privateDirectory, spaceId, runnerSpaceId, cf, request = fetch }) {
+  if (!uuid.test(spaceId) || !uuid.test(runnerSpaceId)) throw Error("Invalid retention scope");
+  const apps = cf(["curl", `/v3/apps?names=landing-zone-configurator&space_guids=${spaceId}`]);
+  if (!Array.isArray(apps.resources) || apps.pagination?.total_results !== apps.resources.length || apps.resources.length > 1)
+    throw Error("Runtime retention application lookup failed");
+  const [app] = apps.resources;
+  if (!app) return;
+  if (!uuid.test(app.guid) || app.name !== "landing-zone-configurator" || app.relationships?.space?.data?.guid !== spaceId)
+    throw Error("Unexpected runtime retention application");
+  const current = cf(["curl", `/v3/apps/${app.guid}/environment_variables`]).var;
+  if (!current || typeof current !== "object") throw Error("Runtime environment unavailable");
+  if (current.LZC_EXECUTION_ENABLED !== "true" && !current.LZC_RUNNER_TEMPLATE_ID) return;
+  const templateId = current.LZC_RUNNER_TEMPLATE_ID, dropletId = current.LZC_RUNNER_DROPLET_ID;
+  if (![templateId, dropletId].every(v => uuid.test(v)) || current.LZC_RUNNER_SPACE_ID !== runnerSpaceId)
+    throw Error("Existing runtime scope unavailable; explicit migration required");
+  const droplet = cf(["curl", `/v3/apps/${app.guid}/droplets/current`]);
+  if (!uuid.test(droplet.guid) || droplet.state !== "STAGED" || droplet.checksum?.type !== "sha256" || !digest.test(droplet.checksum?.value))
+    throw Error("Previous CF application has no verified droplet");
+  const token = cf(["oauth-token"], true).trim();
+  if (!/^bearer [^\s]+$/i.test(token)) throw Error("CF authentication unavailable");
+  const scratch = await mkdtemp(join(privateDirectory, "retained-runtime-"));
+  try {
+    const response = await request(`https://api.system.01.cf.eu01.stackit.cloud/v3/droplets/${droplet.guid}/download`, {
+      headers: { Authorization: token }, redirect: "manual", signal: AbortSignal.timeout(30000),
+    });
+    if (![302,303,307].includes(response.status)) throw Error("CF droplet redirect unavailable");
+    const location = verifyDownloadLocation(response.headers.get("location"));
+    const blob = await request(location, { redirect: "error", signal: AbortSignal.timeout(300000) });
+    if (!blob.ok || !blob.body) throw Error("CF droplet download failed");
+    const archive = join(scratch, "droplet.tgz");
+    const hash = createHash("sha256"); let size = 0;
+    await pipeline(blob.body, new Transform({ transform(chunk, encoding, done) {
+      size += chunk.length;
+      if (size > 8 * 1024**3) return done(Error("CF droplet exceeds download budget"));
+      hash.update(chunk); done(null,chunk);
+    }}), createWriteStream(archive, { flags: "wx", mode: 0o600 }));
+    if (hash.digest("hex") !== droplet.checksum.value) throw Error("CF droplet checksum mismatch");
+    execFileSync("python3", [new URL("./retained-runtime-extract.py", import.meta.url).pathname, archive, join(scratch,"extracted")], { stdio: "pipe", timeout: 180000 });
+    const root = join(scratch,"extracted/app");
+    const old = JSON.parse(await readFile(join(root,"retained-runners.json"),"utf8").catch(e => {
+      if(e.code !== "ENOENT") throw e; return "[]";
+    }));
+    if (!Array.isArray(old) || old.length > 32) throw Error("Retained runtime capacity reached; review active deployments before cleanup");
+    const { fingerprint, LocalPlanRunner } = await import(pathToFileURL(resolve(directory,"apps/api/dist/plans/local.js")));
+    const inspection = join(root,"inspection");
+    const metadata = JSON.parse(await readFile(join(inspection,"platform-source.json"),"utf8"));
+    const entry = validateEntry({ archiveSha256: droplet.checksum.value, templateId, dropletId,
+      platformInspectionId: await fingerprint(inspection),
+      applicationInspectionId: await fingerprint(inspection,"application"),
+      engineVersion: "1.12.6", ...(metadata.firewallImageSha256 ? {firewallImageSha256:metadata.firewallImageSha256}: {}) });
+    const catalogue = old.filter(value => validateEntry(value).dropletId !== dropletId);
+    catalogue.push(entry);
+    if(catalogue.length > 32)throw Error("Retained runtime capacity reached; review active deployments before cleanup");
+    if(new Set(catalogue.map(v=>v.dropletId)).size !== catalogue.length)throw Error("Duplicate retained runtime");
+    await mkdir(join(directory,"retained-inspection"),{recursive:true,mode:0o700});
+    for (const item of catalogue) {
+      const source = item === entry ? inspection : join(root,"retained-inspection",item.archiveSha256);
+      await LocalPlanRunner.open(source,join(scratch,"verify",item.dropletId),"platform",{inspectionId:item.platformInspectionId,engineVersion:item.engineVersion,...(item.firewallImageSha256?{firewallImageSha256:item.firewallImageSha256}:{})});
+      if(item.applicationInspectionId)await LocalPlanRunner.open(source,join(scratch,"verify-app",item.dropletId),"application",{inspectionId:item.applicationInspectionId,engineVersion:item.engineVersion});
+      await cp(source,join(directory,"retained-inspection",item.archiveSha256),{recursive:true,errorOnExist:true,force:false,preserveTimestamps:true});
+    }
+    await writeFile(join(directory,"retained-runners.json"),JSON.stringify(catalogue),{mode:0o600,flag:"wx"});
+    console.log(`Preserved ${catalogue.length} verified historical runtime packages`);
+  } finally { await rm(scratch,{recursive:true,force:true}); }
+}
+if(process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.umask(0o077);
+  try {
+    await retainRuntime({directory:resolve(".local/release"),privateDirectory:process.env.LZC_PRIVATE,spaceId:process.env.LZC_CF_SPACE_ID,runnerSpaceId:process.env.LZC_RUNNER_SPACE_ID,cf(args,raw=false){
+      const value=execFileSync("cf",args,{encoding:"utf8",timeout:45000,maxBuffer:4*1024*1024});return raw?value:JSON.parse(value);
+    }});
+  }catch { console.error("Runtime retention failed; deployment stopped before staging. Existing application and runner remain unchanged.");process.exitCode=1; }
+}

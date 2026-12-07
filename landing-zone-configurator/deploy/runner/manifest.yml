@@ -1,6 +1,6 @@
 ---
 applications:
-  - name: lzc-plan-template
+  - name: ((LZC_RUNNER_TEMPLATE_NAME))
     instances: 0
     memory: 1024M
     disk_quota: 6144M

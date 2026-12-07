@@ -6,7 +6,12 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
-function fixture(readyAfter: number, state = "STAGED") {
+function fixture(
+  readyAfter: number,
+  state = "STAGED",
+  templateName = "lzc-plan-template",
+  stale = false,
+) {
   vi.useFakeTimers();
   const space = randomUUID(),
     template = randomUUID(),
@@ -26,7 +31,12 @@ function fixture(readyAfter: number, state = "STAGED") {
       if (path === "token") body = { access_token: "test-private-token" };
       else if (path === `apps/${template}`)
         body = {
-          name: "lzc-plan-template",
+          name: templateName,
+          metadata: {
+            annotations: {
+              "lzc-qualified-runtime": `${template}:${stale ? randomUUID() : source}:${templateName.slice("lzc-plan-template-".length)}`,
+            },
+          },
           relationships: { space: { data: { guid: space } } },
         };
       else if (path === `apps/${template}/droplets/current`)
@@ -118,4 +128,24 @@ it("bounds observation to five minutes without repeating a copy or starting a ta
     ),
   ).toHaveLength(1);
   expect(f.calls.some((c) => c.path.endsWith("/tasks"))).toBe(false);
+});
+
+it("copies the exact pinned droplet from a versioned template", async () => {
+  const f = fixture(0, "STAGED", `lzc-plan-template-${"a".repeat(64)}`);
+  await f.start();
+  expect(f.record).toHaveBeenCalledExactlyOnceWith(f.app, f.source);
+});
+
+it("rejects a malformed versioned template before dispatch", async () => {
+  const f = fixture(0, "STAGED", "lzc-plan-template-latest");
+  await expect(f.start()).rejects.toThrow("Runner template mismatch");
+  expect(f.record).not.toHaveBeenCalled();
+});
+
+it("rejects a stale qualification receipt even for a staged retained droplet", async () => {
+  const f = fixture(0, "STAGED", `lzc-plan-template-${"a".repeat(64)}`, true);
+  await expect(f.start()).rejects.toThrow(
+    "Runner qualification receipt mismatch",
+  );
+  expect(f.record).not.toHaveBeenCalled();
 });

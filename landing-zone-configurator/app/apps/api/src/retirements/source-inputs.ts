@@ -1,7 +1,6 @@
 import {
   applicationExecutionProfiles,
   platformProviderLock,
-  platformUpgradeAcceleratorCommit,
 } from "@lzc/contracts";
 import {
   type RetirementNativePhase,
@@ -20,7 +19,7 @@ import { CredentialError } from "../credentials/profiles.js";
 // retirement plan can use its reviewed provider update under a new approval.
 export function privateRetirementRevision(revision: string) {
   return revision === "0158273593f9c99ec7bc34b46b85facf3e1f7f21"
-    ? platformUpgradeAcceleratorCommit
+    ? "a15aa0e94d4e0dba5e1ac1075b063240bbaafb41"
     : revision;
 }
 
@@ -98,7 +97,11 @@ export function retirementSourceInputs(
       }
     }
 
-    return { variables, revision, lock };
+    const captured = z
+      .object({ runnerPackageId: z.uuid().optional() })
+      .parse(capturedSource);
+    const packageId = captured.runnerPackageId;
+    return { variables, revision, lock, packageId };
   } catch (error) {
     if (error instanceof CredentialError) throw error;
     throw fail("retirement_source_inputs_unavailable");

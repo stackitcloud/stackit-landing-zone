@@ -13,6 +13,7 @@ import { type RetirementActor, withRetirementActor } from "./authority.js";
 import type { CustomerStateAccess } from "./customer-state.js";
 
 const scopeSchema = z.object({
+  runnerPackageId: z.uuid().optional(),
   scopeKey: z.string().min(1).max(1024),
   backendId: z.uuid().nullable(),
   instanceId: z.uuid().optional(),
@@ -66,7 +67,7 @@ export class RetirementCapture {
       async (client) => {
         const row = (
           await client.query(
-            "SELECT lzc_auth.retirement_capture_context($1,$2,$3) AS context,lzc_auth.retirement_capture_digest($1,$2,$3) AS digest",
+            "SELECT lzc_auth.retirement_runtime_context($1,$2,$3) AS context,lzc_auth.retirement_capture_digest($1,$2,$3) AS digest",
             [
               session.id,
               z.uuid().parse(id),

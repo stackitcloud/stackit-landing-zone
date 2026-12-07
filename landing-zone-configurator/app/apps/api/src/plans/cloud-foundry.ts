@@ -321,22 +321,39 @@ export class CloudFoundryPlanRunner implements PlanRunner {
   ) {
     const call = await this.authorized(6 * 60_000);
     const template = await call(`apps/${this.config.templateId}`);
-    const templateSchema = z.object({
-      name: z.string(),
-      relationships: z.object({
-        space: z.object({
-          data: z.object({ guid: z.literal(this.config.spaceId) }),
+    const verifiedTemplate = z
+      .object({
+        name: z
+          .string()
+          .regex(
+            /^lzc-plan-template(?:-[a-f0-9]{64})?$/,
+            "Runner template mismatch",
+          ),
+        metadata: z
+          .object({ annotations: z.record(z.string(), z.string().nullable()) })
+          .optional(),
+        relationships: z.object({
+          space: z.object({
+            data: z.object({ guid: z.literal(this.config.spaceId) }),
+          }),
         }),
-      }),
-    });
-    if (templateSchema.parse(template).name !== "lzc-plan-template")
-      throw new Error("Runner template mismatch");
+      })
+      .parse(template);
     const droplet = await call(
       `apps/${this.config.templateId}/droplets/current`,
     );
     if (droplet.state !== "STAGED") throw new Error("Runner not staged");
     if (this.config.dropletId && droplet.guid !== this.config.dropletId)
       throw new Error("Runner package changed");
+    if (verifiedTemplate.name !== "lzc-plan-template") {
+      const digest = verifiedTemplate.name.slice("lzc-plan-template-".length);
+      const receipt =
+        verifiedTemplate.metadata?.annotations["lzc-qualified-runtime"];
+      if (
+        receipt !== `${this.config.templateId}:${guid(droplet.guid)}:${digest}`
+      )
+        throw new Error("Runner qualification receipt mismatch");
+    }
     const app = await call("apps", "POST", {
       name,
       lifecycle: {

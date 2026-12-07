@@ -25,6 +25,10 @@ if ! cf stage-package landing-zone-configurator --package-guid "$package_id"; th
   mkdir .local/full-release
   tar -xzf .local/release.tar.gz -C .local/full-release
   rm -rf -- .local/full-release/public
+  if [[ -f .local/release/retained-runners.json ]]; then
+    cp -a .local/release/retained-runners.json .local/full-release/
+    cp -a .local/release/retained-inspection .local/full-release/
+  fi
   echo "Dev application: retry staging with full verified package" >> "$GITHUB_STEP_SUMMARY"
   cf create-package landing-zone-configurator -p .local/full-release
   package_id="$(cf curl "/v3/packages?app_guids=$app_id&order_by=-created_at&per_page=1" | jq -er '.resources | if length == 1 and .[0].state == "READY" then .[0].guid else error("Expected ready fallback package") end')"

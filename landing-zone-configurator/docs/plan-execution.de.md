@@ -1062,3 +1062,37 @@ auf eine begonnene Ausführung lassen den Job gesperrt. Ein bereits begonnener,
 unterbrochener Apply verwendet das bestehende Recovery-Verfahren.
 
 [State-Serialisierung in der Datenbank und S3-Locking-Grenzen](../../docs/state-locking.de.md).
+
+## Aufbewahrung der Deployment-Laufzeit
+
+Ein Deployment behält die qualifizierte Laufzeit seines ersten beanspruchten
+Schreibauftrags. OpenTofu-Binärdatei, Provider-Lockdatei, Accelerator-Quellstand
+und Firewall-Image bleiben diesem Deployment für spätere Pläne, Drift-Prüfungen
+und den Rückbau zugeordnet. Ein neues Release stellt die Standardlaufzeit für
+neue Deployments bereit. Es aktualisiert einen bestehenden State nicht
+stillschweigend. Ein noch nicht ausgeführter Plan kann durch einen neuen Plan
+ersetzt werden; ein bereits beanspruchter Schreibauftrag behält seine erfasste
+Laufzeit auch nach einem Fehler mit erforderlicher Abschlussprüfung.
+
+Jede Runner-Vorlage besitzt einen unveränderlichen Namen mit Fingerprint und
+ein qualifiziertes aktuelles Droplet. Das Release-Deployment bewahrt die
+Inspektionspakete der bisherigen API vor dem Staging einer Komponente auf.
+Dafür lädt es deren Droplet über die authentifizierte CF-Control-Plane,
+prüft dessen SHA-256, extrahiert ausschließlich Inspektionsdateien und prüft
+deren Laufzeitidentitäten. API-Zugangsdaten, Anwendungsdaten und
+Auftragsverzeichnisse werden nicht kopiert. Der erzeugte Katalog
+`retained-runners.json` enthält Vorlagen-/Droplet-IDs, Inspektionsidentitäten,
+Engine-Version und Integritätsprüfsummen. Er enthält keine Kundenzugangsdaten
+und keinen State.
+
+Die API verwendet das passende aufbewahrte Paket zur Inspektion gespeicherter
+Pläne; der isolierte Runner führt das zugehörige aufbewahrte CF-Droplet aus.
+Fehlt eine Laufzeit oder stimmt sie nicht überein, bleibt der Vorgang gesperrt.
+Es erfolgt kein Ausweichen auf die neueste Engine. Die Wiederverwendung eines
+identischen qualifizierten Runners erzeugt keine weitere Laufzeit.
+Historische Vorlagen und Inspektionspakete bleiben verfügbar, solange ein
+Deployment oder ein wiederherstellbarer Schreibauftrag auf sie verweist.
+Scheitert die Aufbewahrung, stoppt das Deployment vor dem Staging. Die Kapazität
+ist auf 32 Pakete begrenzt; an dieser Grenze prüft der Betreiber die referenzierten
+Deployments, statt automatisch Pakete zu löschen. Die API-Disk-Quota muss die
+aufbewahrten Pakete aufnehmen können.

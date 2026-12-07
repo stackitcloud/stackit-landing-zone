@@ -291,7 +291,11 @@ export class Applications {
       Partial<Pick<PostgresCredentialProfiles, "verifyDelegated">>,
     private readonly secrets?: Pick<CredentialSecrets, "get">,
     private readonly backends?: RecoveryReplanBackends,
-    private readonly dispatch?: { runner: PlanRunner; origin: string },
+    private readonly dispatch?: {
+      runner: PlanRunner;
+      retained?: readonly PlanRunner[];
+      origin: string;
+    },
     private readonly artifactCrypto?: ArtifactCrypto,
     private readonly platforms?: Pick<Plans, "outputs">,
     private readonly options: {
@@ -311,6 +315,18 @@ export class Applications {
     },
   ) {}
 
+  private jobRunner(identity: string | null) {
+    if (!this.dispatch)
+      throw new ApplicationError(503, "application_dispatch_disabled");
+    if (!identity || this.dispatch.runner.supportsArtifact?.(identity))
+      return this.dispatch.runner;
+    const retained = this.dispatch.retained?.find((runner) =>
+      runner.supportsArtifact?.(identity),
+    );
+    if (!retained)
+      throw new ApplicationError(409, "application_apply_package_changed");
+    return retained;
+  }
   executionCapabilities() {
     return {
       recoveryReviewsEnabled: this.options.recoveryReviewsEnabled,
@@ -2105,7 +2121,9 @@ export class Applications {
       );
       if (
         createHash("sha256").update(bytes).digest("hex") !== row.sha256 ||
-        !runner.supportsArtifact?.(row.runner_package_id)
+        !this.jobRunner(row.runner_package_id).supportsArtifact?.(
+          row.runner_package_id,
+        )
       )
         throw new ApplicationError(409, "application_apply_package_changed");
       return {
@@ -2424,10 +2442,10 @@ export class Applications {
 
   async previewPlan(session: Session, jobId: string) {
     const id = z.uuid().parse(jobId);
-    const runner = this.dispatch?.runner;
-    if (!runner?.preview)
-      throw new ApplicationError(503, "application_preview_unavailable");
     const saved = await this.savedPlan(session, id);
+    const runner = this.jobRunner(saved.identity);
+    if (!runner.preview)
+      throw new ApplicationError(503, "application_preview_unavailable");
     const raw = await runner.preview(saved);
     const summary = {
       ...summarizePlan(
@@ -2920,22 +2938,30 @@ export class Applications {
     z.strictObject({ confirmPlan: z.literal(true) }).parse(input);
     if (!this.dispatch || !this.executionCapabilities().planEnabled)
       throw new ApplicationError(503, "application_dispatch_disabled");
-    const jobSource = await this.work(session, "order", async (client) => {
-      const result = await client.query<{ accelerator_revision: string }>(
-        "SELECT accelerator_revision FROM lzc.application_job_grants WHERE job_id=$1 AND tenant_id=$2",
-        [jobId, session.tenantId],
-      );
-      const revision =
-        applicationRunnerPackageSchema.shape.acceleratorRevision.parse(
-          result.rows[0]?.accelerator_revision,
+    const { revision: jobSource, runner } = await this.work(
+      session,
+      "order",
+      async (client) => {
+        const result = await client.query<{
+          accelerator_revision: string;
+          required_package: string | null;
+        }>(
+          "SELECT accelerator_revision,lzc_auth.application_dispatch_runtime($3,job_id) AS required_package FROM lzc.application_job_grants WHERE job_id=$1 AND tenant_id=$2",
+          [jobId, session.tenantId, session.id],
         );
-      if (this.dispatch?.runner.supportsAccelerator?.(revision) === false)
-        throw new ApplicationError(
-          409,
-          "application_execution_package_unavailable",
-        );
-      return revision;
-    });
+        const revision =
+          applicationRunnerPackageSchema.shape.acceleratorRevision.parse(
+            result.rows[0]?.accelerator_revision,
+          );
+        const runner = this.jobRunner(result.rows[0]?.required_package ?? null);
+        if (runner.supportsAccelerator?.(revision) === false)
+          throw new ApplicationError(
+            409,
+            "application_execution_package_unavailable",
+          );
+        return { revision, runner };
+      },
+    );
     const created = await this.work(session, "order", async (client) => {
       const row = (
         await this.jobQuery<{ created: boolean }>(
@@ -2953,7 +2979,7 @@ export class Applications {
     const ticket = randomBytes(32).toString("base64url");
     let recorded = false;
     try {
-      await this.dispatch.runner.start(
+      await runner.start(
         jobId,
         ticket,
         this.dispatch.origin,

@@ -23,11 +23,28 @@ const previousPlatformUpgrade = "a15aa0e94d4e0dba5e1ac1075b063240bbaafb41";
 const previousFederatedPlatform = "aad5071ef50309735e7e133dded8da9b8ae8e163";
 const previousFirewallPlatform = "28762d435a4b1dd12124d3ef3761f2a01c0d40fc";
 const previousVaultPlatform = "da973687eb8966e407e575b1531e0c23a27a1737";
+const previousRuntimePlatform = "fa55fd4772e21c7bb57ad5a09ac14d1cd6fe4f02";
 export const platformUpgradeAcceleratorCommit =
-  "fa55fd4772e21c7bb57ad5a09ac14d1cd6fe4f02";
+  "09c1e8e0e45e0ae2ce1bdf2fdbff5076a6bd8b58";
+
+// These roots serialize the workspace namespace into the approved OpenTofu inputs.
+export const namespacedPlatformRevisions: readonly string[] = [
+  "6398834bf20a4f24ea81c1f7dd0627025b4a81ce",
+  "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
+  "0158273593f9c99ec7bc34b46b85facf3e1f7f21",
+  previousPlatformUpgrade,
+  previousFederatedPlatform,
+  previousFirewallPlatform,
+  previousVaultPlatform,
+  previousRuntimePlatform,
+  platformUpgradeAcceleratorCommit,
+];
 
 export function platformProviderLock(revision: string) {
-  if (revision === platformUpgradeAcceleratorCommit) {
+  if (
+    revision === platformUpgradeAcceleratorCommit ||
+    revision === previousRuntimePlatform
+  ) {
     return "52e4fbeca79a85db53d4f6dc3151f92abefdaa213a6dc62b3fd74c7e2f948117";
   }
   if (revision === previousVaultPlatform) {
@@ -60,6 +77,7 @@ export const platformRunnerSourceSchema = z.strictObject({
     previousFederatedPlatform,
     previousFirewallPlatform,
     previousVaultPlatform,
+    previousRuntimePlatform,
     platformUpgradeAcceleratorCommit,
   ]),
   firewallImageSha256: z.literal(platformFirewallImage.sha256).optional(),
