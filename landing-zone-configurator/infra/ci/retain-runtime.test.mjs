@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { compressRetainedRuntime, restoreHistoricalArchives } from "../../deploy/cloud-foundry/retained-archives.mjs";
 import { retainRuntime, validateEntry, verifyDownloadLocation } from "./retain-runtime.mjs";
 const id="11111111-1111-4111-a111-111111111111", other="22222222-2222-4222-a222-222222222222";
 const entry={archiveSha256:"a".repeat(64),templateId:id,dropletId:other,platformInspectionId:id,engineVersion:"1.12.6"};
@@ -17,7 +18,7 @@ test("download never follows off-platform, plaintext or credential-bearing redir
  assert.equal(verifyDownloadLocation("https://object.storage.eu01.onstackit.cloud/cf-droplet?signature=x").protocol,"https:");
  for(const value of ["http://blobstore.system.01.cf.eu01.stackit.cloud/x","https://cf.eu01.stackit.cloud.attacker.test/x","https://user:password@blobstore.system.01.cf.eu01.stackit.cloud/x","https://blobstore.system.01.cf.eu01.stackit.cloud:444/x"])assert.throws(()=>verifyDownloadLocation(value));
 });
-for (const deferred of [false,true]) test("previous deployed inspection survives staging; deferred history="+deferred,async()=>{
+for (const deferred of [false,true,"compressed"]) test("previous deployed inspection survives staging; deferred history="+deferred,async()=>{
  const root=await mkdtemp(join(tmpdir(),"lzc-retention-test-"));
  try{
   const tree=join(root,"tree"),directory=join(root,"release");
@@ -38,7 +39,8 @@ for (const deferred of [false,true]) test("previous deployed inspection survives
    const oldRoot=join(tree,"app/retained-inspection",oldArchive);
    await cp(join(tree,"app/inspection"),oldRoot,{recursive:true});
    await rm(join(oldRoot,"accelerator/firewall-image.qcow2"));
-   await writeFile(join(tree,"app/retained-runners.json"),JSON.stringify([{...entry,archiveSha256:oldArchive,dropletId:oldDroplet,firewallImageSha256:imageSha,firewallImageUrl:"https://opnsense.object.storage.eu01.onstackit.cloud/old.qcow2"}]));
+   const inspectionArchiveSha256=deferred==="compressed"?await compressRetainedRuntime(oldRoot):undefined;
+   await writeFile(join(tree,"app/retained-runners.json"),JSON.stringify([{...entry,archiveSha256:oldArchive,dropletId:oldDroplet,firewallImageSha256:imageSha,firewallImageUrl:"https://opnsense.object.storage.eu01.onstackit.cloud/old.qcow2",...(inspectionArchiveSha256?{inspectionArchiveSha256}:{})}]));
   }
   const archive=join(root,"fixture.tgz");execFileSync("tar",["-czf",archive,"-C",tree,"."]);
   const bytes=await readFile(archive),checksum=createHash("sha256").update(bytes).digest("hex");
@@ -59,6 +61,9 @@ for (const deferred of [false,true]) test("previous deployed inspection survives
   assert.equal(catalogue.length,deferred?2:1);assert.equal(captured.platformInspectionId,id);
   assert.equal(captured.firewallImageSha256,imageSha);
   assert.match(captured.firewallImageUrl,/old.qcow2$/);
+  assert.match(captured.inspectionArchiveSha256,/^[a-f0-9]{64}$/);
+  await assert.rejects(readFile(join(directory,"retained-inspection",checksum,"immutable-marker")),{code:"ENOENT"});
+  await restoreHistoricalArchives(directory);
   if(deferred)await assert.rejects(readFile(join(directory,"retained-inspection",oldArchive,"accelerator/firewall-image.qcow2")),{code:"ENOENT"});
   await assert.rejects(readFile(join(directory,"retained-inspection",checksum,"accelerator/firewall-image.qcow2")),{code:"ENOENT"});
   assert.equal(await readFile(join(directory,"retained-inspection",checksum,"immutable-marker"),"utf8"),"original runtime");

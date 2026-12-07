@@ -243,13 +243,6 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
   const dropletId = executionEnabled
     ? required("LZC_RUNNER_DROPLET_ID")
     : undefined;
-  const retained = executionEnabled
-    ? await retainedRunnerPackages(
-        process.env.LZC_RETAINED_RUNNERS,
-        runnerConfiguration(),
-        dropletId,
-      )
-    : { platform: [], application: [], retirement: [] };
   const platformInspection = inspectionRoot
     ? await LocalPlanRunner.open(
         inspectionRoot,
@@ -257,6 +250,14 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
         "platform",
       )
     : undefined;
+  const retained = executionEnabled
+    ? await retainedRunnerPackages(
+        process.env.LZC_RETAINED_RUNNERS,
+        runnerConfiguration(),
+        dropletId,
+        inspectionRoot,
+      )
+    : { platform: [], application: [], retirement: [] };
   if (process.env.LZC_PLANS_ENABLED === "true") {
     runnerCleanup = new RunnerCleanup(
       pool,
