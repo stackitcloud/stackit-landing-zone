@@ -90,7 +90,8 @@ export class Plans {
     private readonly retainedRunners: readonly PlanRunner[] = [],
   ) {}
   private runnerFor(identity?: string): PlanRunner {
-    if (!identity || this.runner.supportsArtifact?.(identity)) return this.runner;
+    if (!identity || this.runner.supportsArtifact?.(identity))
+      return this.runner;
     const retained = this.retainedRunners.find((entry) =>
       entry.supportsArtifact?.(identity),
     );
