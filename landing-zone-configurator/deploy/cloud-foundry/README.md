@@ -141,6 +141,16 @@ and therefore does not restore its unused inspection image.
 This avoids the observed CF API upload failure: HTTP 502 after 900 seconds at
 601.91 of 926.12 MiB without weakening image verification, sharing mutable job
 files or claiming that a larger upload limit was configured.
+API package uploads use Cloud Foundry resource matching for large, unchanged
+runtime files. The cache's SHA-1/size lookup is only a transport optimization:
+after upload, CI downloads the complete assembled package and verifies every
+file against its original SHA-256 inventory, including symlinks and executable
+permissions. Small application files are always uploaded. The CF bearer token
+is never forwarded to the signed Object Storage download. Missing cache entries,
+changed bytes or incomplete packages fail before staging or activation. This
+keeps historical runtimes intact without repeating a full upload that exceeds
+the CF gateway deadline.
+
 The Web/API app uses 6144 MiB of disk: its additional inspection copy exhausted
 the former 4096-MiB staging disk during droplet compression even after removing
 the redundant image cache. The zero-instance Runner template also uses 6144 MiB:

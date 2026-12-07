@@ -16,9 +16,8 @@ else
     cf scale landing-zone-configurator -i "$count"
   fi
 fi
-cf create-package landing-zone-configurator -p .local/release
 app_id="$(cf app landing-zone-configurator --guid)"
-package_id="$(cf curl "/v3/packages?app_guids=$app_id&order_by=-created_at&per_page=1" | jq -er '.resources | if length == 1 and .[0].state == "READY" then .[0].guid else error("Expected a ready application package") end')"
+package_id="$(python3 infra/ci/upload-cf-package.py landing-zone-configurator .local/release)"
 if ! cf stage-package landing-zone-configurator --package-guid "$package_id"; then
   [[ -f .local/release/inspection/dev-provider-transport.json ]] || exit 1
   (cd .local && sha256sum --check release.sha256)
@@ -30,8 +29,7 @@ if ! cf stage-package landing-zone-configurator --package-guid "$package_id"; th
     cp -a .local/release/retained-inspection .local/full-release/
   fi
   echo "Dev application: retry staging with full verified package" >> "$GITHUB_STEP_SUMMARY"
-  cf create-package landing-zone-configurator -p .local/full-release
-  package_id="$(cf curl "/v3/packages?app_guids=$app_id&order_by=-created_at&per_page=1" | jq -er '.resources | if length == 1 and .[0].state == "READY" then .[0].guid else error("Expected ready fallback package") end')"
+  package_id="$(python3 infra/ci/upload-cf-package.py landing-zone-configurator .local/full-release)"
   cf stage-package landing-zone-configurator --package-guid "$package_id"
 fi
 cf curl "/v3/builds?app_guids=$app_id&order_by=-created_at&per_page=1" | jq -ce --arg package "$package_id" --arg app "$app_id" '.resources | if length == 1 and .[0].state == "STAGED" and .[0].package.guid == $package then {app: $app, package: $package, build: .[0].guid, droplet: .[0].droplet.guid} else error("Application build does not match the release package") end' > "$LZC_PRIVATE/app-stage.json"

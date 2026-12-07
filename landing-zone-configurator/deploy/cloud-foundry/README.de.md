@@ -152,6 +152,16 @@ und stellt deshalb ihr ungenutztes Inspektionsimage nicht wieder her.
 Dies vermeidet den beobachteten CF-API-Uploadfehler: HTTP 502 nach 900 Sekunden bei
 601.91 von 926.12 MiB, ohne die Image-Prüfung abzuschwächen, veränderliche Job-Dateien
 zu teilen oder ein konfiguriertes höheres Uploadlimit zu behaupten.
+API-Paket-Uploads verwenden Cloud Foundrys Resource Matching für große,
+unveränderte Runtime-Dateien. Der SHA-1-/Größenabgleich des Caches optimiert nur
+den Transport: Nach dem Upload lädt CI das vollständig zusammengesetzte Paket
+zurück und prüft jede Datei gegen ihr ursprüngliches SHA-256-Inventar, einschließlich
+Symlinks und ausführbarer Dateirechte. Kleine Anwendungsdateien werden immer
+übertragen. Das CF-Bearer-Token wird niemals an den signierten Object-Storage-Download
+weitergereicht. Fehlende Cache-Dateien, veränderte Inhalte oder unvollständige Pakete
+verhindern Staging und Aktivierung. Historische Runtimes bleiben vollständig erhalten,
+ohne einen vollständigen Upload über die Gateway-Zeitgrenze hinaus zu wiederholen.
+
 Die Web-/API-App verwendet 6144 MiB Festplatte: Ihre zusätzliche Inspektionskopie erschöpfte
 bei der Droplet-Komprimierung die vorherigen 4096 MiB Staging-Festplatte selbst nach Entfernung
 des redundanten Image-Caches. Auch das Runner-Template mit null Instanzen verwendet

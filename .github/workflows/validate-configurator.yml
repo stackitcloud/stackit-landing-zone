@@ -118,6 +118,8 @@ jobs:
         run: node --test ../infra/ci/release-lifecycle.test.mjs ../infra/ci/production.test.mjs ../infra/ci/production-readiness.test.mjs ../infra/ci/deploy-components.test.mjs ../infra/ci/retain-runtime.test.mjs
       - name: Test historical runtime archive extraction
         run: python3 ../infra/ci/test_retained_runtime_extract.py
+      - name: Test verified CF resource-matched uploads
+        run: python3 ../infra/ci/test_upload_cf_package.py
       - name: Check release configuration under the explicit Dev exception
         run: node --test ../infra/ci/prepare-release.test.mjs ../infra/ci/runtime-features.test.mjs
         env:

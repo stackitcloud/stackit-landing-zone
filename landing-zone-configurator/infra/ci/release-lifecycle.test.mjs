@@ -83,7 +83,7 @@ test("workflow activation is downstream of all staging lanes, while browser succ
   const workflow = readFileSync(join(root, "../.github/workflows/configurator-release.yml"), "utf8");
   const app = readFileSync(join(import.meta.dirname, "stage-release-application.sh"), "utf8");
   assert.match(app, /cf apply-manifest .*--redact-env/);
-  assert.match(app, /cf create-package landing-zone-configurator/);
+  assert.match(app, /python3 infra\/ci\/upload-cf-package\.py landing-zone-configurator/);
   assert.doesNotMatch(app, /^cf push/m);
   assert.match(app, /cf stage-package .*--package-guid/);
   assert.doesNotMatch(app, /^cf (?:start|restart|set-droplet)/m);
@@ -109,6 +109,12 @@ if (args[0] === 'app') console.log('app-id');
 if (args[0] === 'curl' && args[1].startsWith('/v3/packages?')) console.log(JSON.stringify({resources:[{guid:'new-package', state:'READY'}]}));
 if (args[0] === 'curl' && args[1].startsWith('/v3/builds?')) console.log(JSON.stringify({resources:[{guid:'new-build', state:'STAGED', package:{guid:scenario === 'wrong-package' ? 'other-package' : 'new-package'}, droplet:{guid:'new-droplet'}}]}));
 `, { mode: 0o700 });
+      writeFileSync(join(dir, "python3"), `#!/usr/bin/env node
+const fs = require('node:fs');
+fs.appendFileSync(${JSON.stringify(join(dir, "calls"))}, JSON.stringify(['verified-upload', ...process.argv.slice(2)])+'\\n');
+if (${JSON.stringify(scenario)} === 'upload-failure') process.exit(7);
+console.log('new-package');
+`, { mode: 0o700 });
       const result = spawnSync("bash", [join(import.meta.dirname, "stage-release-application.sh")], {
         env: { ...env, PATH: `${dir}:${env.PATH}`, LZC_PRIVATE: dir }, encoding: "utf8",
       });
@@ -117,10 +123,10 @@ if (args[0] === 'curl' && args[1].startsWith('/v3/builds?')) console.log(JSON.st
       const calls = readFileSync(join(dir, "calls"), "utf8").trim().split("\n").map(JSON.parse);
       assert.ok(calls[0].includes("--redact-env"));
       assert.ok(calls[0].includes(join(dir, "app-stage-vars.json")));
-      assert.deepEqual(calls[1], ["create-package", "landing-zone-configurator", "-p", ".local/release"]);
+      assert.deepEqual(calls[2], ["verified-upload", "infra/ci/upload-cf-package.py", "landing-zone-configurator", ".local/release"]);
       assert.equal(calls.some(call => ["push", "start", "stop", "restart", "set-droplet"].includes(call[0])), false);
       if (success) {
-        assert.deepEqual(calls[4], ["stage-package", "landing-zone-configurator", "--package-guid", "new-package"]);
+        assert.deepEqual(calls[3], ["stage-package", "landing-zone-configurator", "--package-guid", "new-package"]);
         assert.deepEqual(JSON.parse(readFileSync(join(dir, "app-stage.json"))), { app: "app-id", package: "new-package", build: "new-build", droplet: "new-droplet" });
       } else {
         assert.equal(existsSync(join(dir, "app-stage.json")) && statSync(join(dir, "app-stage.json")).size > 0, false);
