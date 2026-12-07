@@ -1366,6 +1366,70 @@ it("reads an applied federated HTTP state without opening legacy backend credent
   await expect(
     capture.capture(owner, entry.id, entry.generation),
   ).resolves.toMatchObject({ scopeCount: 1 });
+  // The SaaS scheduler runs without a browser or tenant session.
+  const grant = randomUUID(),
+    approval = randomUUID();
+  await imported(async () => {
+    await admin.query(
+      "INSERT INTO lzc.retirement_control_grants(id,retirement_id,generation,operator_id,issuer_session_id,credential_profile_id,credential_version,credential_key_id,cleanup_project_id,witness_ciphertext) VALUES($1,$2,$3,$4,$5,$6,1,$7,$8,$9)",
+      [
+        grant,
+        entry.id,
+        entry.generation,
+        owner.userId,
+        owner.id,
+        profile,
+        `wif:${profile}`,
+        randomUUID(),
+        Buffer.alloc(29),
+      ],
+    );
+    await admin.query(
+      "INSERT INTO lzc.retirement_automations(id,retirement_id,tenant_id,organization_id,generation,operator_id,approval_session_id,control_grant_id,snapshot,snapshot_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'{}',$9)",
+      [
+        approval,
+        entry.id,
+        owner.tenantId,
+        entry.organizationId,
+        entry.generation,
+        owner.userId,
+        owner.id,
+        grant,
+        "0".repeat(64),
+      ],
+    );
+  });
+  await expect(
+    runtime.query(
+      "SELECT lzc_auth.retirement_platform_profile_for_tenant($1,$2)",
+      [entry.id, owner.tenantId],
+    ),
+  ).rejects.toMatchObject({ code: "42501" });
+  const claim = async () =>
+    (
+      await runtime.query(
+        "SELECT lzc_auth.federated_retirement_automation_claim($1) AS value",
+        ["a".repeat(43)],
+      )
+    ).rows[0].value;
+  for (const mismatch of [
+    "credential_profile_id='" + randomUUID() + "'",
+    "generation=generation+1",
+  ]) {
+    await imported(async () => {
+      await admin.query(
+        `UPDATE lzc.retirement_control_grants SET ${mismatch} WHERE id=$1`,
+        [grant],
+      );
+    });
+    expect(await claim()).toBeNull();
+    await imported(async () => {
+      await admin.query(
+        "UPDATE lzc.retirement_control_grants SET credential_profile_id=$2,generation=$3 WHERE id=$1",
+        [grant, profile, entry.generation],
+      );
+    });
+  }
   await imported(async () => {
     await admin.query(
       "UPDATE lzc.platform_states SET federated_http=false WHERE state_key=$1",
@@ -1373,6 +1437,24 @@ it("reads an applied federated HTTP state without opening legacy backend credent
     );
   });
   await expect(custody.open(owner, entry.id)).rejects.toBeDefined();
+  expect(await claim()).toBeNull();
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc.platform_states SET federated_http=true WHERE state_key=$1",
+      [f.stateKey],
+    );
+  });
+  expect(await claim()).toMatchObject({
+    id: approval,
+    retirement_id: entry.id,
+  });
+  expect(await claim()).toBeNull();
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc.retirement_automations SET status='revoked' WHERE id=$1",
+      [approval],
+    );
+  });
 });
 
 it("retires an applied platform without Application binding or contract outputs and freezes its native folders", async () => {
