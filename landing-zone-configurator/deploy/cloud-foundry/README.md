@@ -302,11 +302,15 @@ both native roots and probes both broker namespaces with invalid tickets.
 Old plans are not rebound after a droplet change. See [plan execution](../../docs/plan-execution.md).
 
 Historical inspection packages omit their firewall image from the CF upload after
-verifying its original checksum. During staging, the buildpack restores each image from
-the immutable descriptor in that historical package, verifies it again, and preserves
-the original inspection identity. A failed download or checksum aborts staging before
-activation; existing deployments retain their runtime. This avoids uploading the
-historical appliance image through the CF package endpoint.
+verifying its original checksum. Before the API accepts jobs, it restores each
+historical image from the captured public STACKIT Object Storage URL and checksum, then
+verifies the complete original inspection identity. Historical images are absent from
+the staged droplet to stay within the foundation's staging disk limit; qualified
+executor templates keep their full image. A failed download or checksum prevents the new
+API from becoming ready. Existing deployments retain their runtime. Subsequent releases
+restore deferred images during verification and omit them again from the upload.
+Retention remains bounded by the documented package count and available disk capacity;
+operators review active deployments before removing any runtime.
 
 ### Dev Activation Prerequisite (updated 2026-10-14)
 

@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { restore } from "./provider-transport.mjs";
 import { prepareFirewallImage } from "./firewall-image.mjs";
-import { restoreHistoricalImages } from "./retained-images.mjs";
 
 const [build, cache] = process.argv.slice(2);
 if (!build?.startsWith("/") || !cache?.startsWith("/"))
@@ -47,5 +46,3 @@ const result = await prepareFirewallImage(
 console.log(
   `Verified staged firewall image: ${JSON.stringify({ ...result, materialization: "move-to-droplet" })}`,
 );
-
-await restoreHistoricalImages(build, cache);

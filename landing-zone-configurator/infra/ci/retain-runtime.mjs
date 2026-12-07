@@ -7,13 +7,18 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
-import { omitHistoricalImage } from "../../deploy/cloud-foundry/retained-images.mjs";
+import { omitHistoricalImage, restoreHistoricalImages } from "../../deploy/cloud-foundry/retained-images.mjs";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const digest = /^[0-9a-f]{64}$/;
+export function validHistoricalImageUrl(value) {
+  if (typeof value !== "string" || value.length > 2048) return false;
+  try { const url=new URL(value); return url.protocol==='https:' && !url.username && !url.password && !url.port && !url.search && !url.hash && /^[a-z0-9.-]+\.object\.storage\.eu0[12]\.onstackit\.cloud$/.test(url.hostname); } catch { return false; }
+}
 export function validateEntry(entry) {
-  const allowed = ["archiveSha256", "templateId", "dropletId", "platformInspectionId", "applicationInspectionId", "engineVersion", "firewallImageSha256"];
+  const allowed = ["archiveSha256", "templateId", "dropletId", "platformInspectionId", "applicationInspectionId", "engineVersion", "firewallImageSha256", "firewallImageUrl"];
   if (!entry || Object.keys(entry).some(k => !allowed.includes(k)) ||
+      (entry.firewallImageUrl !== undefined && (!entry.firewallImageSha256 || !validHistoricalImageUrl(entry.firewallImageUrl))) ||
       !digest.test(entry.archiveSha256) ||
       [entry.templateId, entry.dropletId, entry.platformInspectionId].some(v => !uuid.test(v)) ||
       entry.applicationInspectionId !== undefined && !uuid.test(entry.applicationInspectionId) ||
@@ -29,7 +34,7 @@ export function verifyDownloadLocation(location) {
     throw Error("Unexpected CF droplet download origin");
   return url;
 }
-export async function retainRuntime({ directory, privateDirectory, spaceId, runnerSpaceId, cf, request = fetch }) {
+export async function retainRuntime({ directory, privateDirectory, spaceId, runnerSpaceId, cf, request = fetch, restoreImages = restoreHistoricalImages }) {
   if (!uuid.test(spaceId) || !uuid.test(runnerSpaceId)) throw Error("Invalid retention scope");
   const apps = cf(["curl", `/v3/apps?names=landing-zone-configurator&space_guids=${spaceId}`]);
   if (!Array.isArray(apps.resources) || apps.pagination?.total_results !== apps.resources.length || apps.resources.length > 1)
@@ -72,6 +77,7 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
       if(e.code !== "ENOENT") throw e; return "[]";
     }));
     if (!Array.isArray(old) || old.length > 32) throw Error("Retained runtime capacity reached; review active deployments before cleanup");
+    await restoreImages(root, join(scratch,"historical-image-cache"));
     const { fingerprint, LocalPlanRunner } = await import(pathToFileURL(resolve(directory,"apps/api/dist/plans/local.js")));
     const inspection = join(root,"inspection");
     const metadata = JSON.parse(await readFile(join(inspection,"platform-source.json"),"utf8"));
@@ -88,6 +94,12 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
       const source = item === entry ? inspection : join(root,"retained-inspection",item.archiveSha256);
       await LocalPlanRunner.open(source,join(scratch,"verify",item.dropletId),"platform",{inspectionId:item.platformInspectionId,engineVersion:item.engineVersion,...(item.firewallImageSha256?{firewallImageSha256:item.firewallImageSha256}:{})});
       if(item.applicationInspectionId)await LocalPlanRunner.open(source,join(scratch,"verify-app",item.dropletId),"application",{inspectionId:item.applicationInspectionId,engineVersion:item.engineVersion});
+      if (item.firewallImageSha256) {
+        const { platformFirewallImage } = await import(pathToFileURL(join(source,"packages/contracts/dist/index.js")));
+        if (platformFirewallImage?.sha256 !== item.firewallImageSha256) throw Error("Historical image descriptor mismatch");
+        item.firewallImageUrl = platformFirewallImage.url;
+        validateEntry(item);
+      }
       const destination = join(directory,"retained-inspection",item.archiveSha256);
       await cp(source,destination,{recursive:true,errorOnExist:true,force:false,preserveTimestamps:true});
       if (item.firewallImageSha256) await omitHistoricalImage(destination,item.firewallImageSha256);

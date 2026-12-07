@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { cp, mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -10,26 +10,36 @@ const id="11111111-1111-4111-a111-111111111111", other="22222222-2222-4222-a222-
 const entry={archiveSha256:"a".repeat(64),templateId:id,dropletId:other,platformInspectionId:id,engineVersion:"1.12.6"};
 test("retained catalogue forbids tenant-controlled paths and unknown engines",()=>{
  assert.deepEqual(validateEntry(entry),entry);
- for(const value of [{...entry,path:"/tmp/job"},{...entry,archiveSha256:"../x"},{...entry,engineVersion:"latest"},{...entry,applicationInspectionId:"wrong"}])assert.throws(()=>validateEntry(value));
+ for(const value of [{...entry,path:"/tmp/job"},{...entry,archiveSha256:"../x"},{...entry,engineVersion:"latest"},{...entry,applicationInspectionId:"wrong"},{...entry,firewallImageUrl:"https://opnsense.object.storage.eu01.onstackit.cloud/x"},{...entry,firewallImageSha256:"d".repeat(64),firewallImageUrl:"https://attacker.test/x"}])assert.throws(()=>validateEntry(value));
 });
 test("download never follows off-platform, plaintext or credential-bearing redirects",()=>{
  assert.equal(verifyDownloadLocation("https://blobstore.system.01.cf.eu01.stackit.cloud/object?signature=x").protocol,"https:");
  assert.equal(verifyDownloadLocation("https://object.storage.eu01.onstackit.cloud/cf-droplet?signature=x").protocol,"https:");
  for(const value of ["http://blobstore.system.01.cf.eu01.stackit.cloud/x","https://cf.eu01.stackit.cloud.attacker.test/x","https://user:password@blobstore.system.01.cf.eu01.stackit.cloud/x","https://blobstore.system.01.cf.eu01.stackit.cloud:444/x"])assert.throws(()=>verifyDownloadLocation(value));
 });
-test("previous deployed inspection package survives staging with exact runtime identity",async()=>{
+for (const deferred of [false,true]) test("previous deployed inspection survives staging; deferred history="+deferred,async()=>{
  const root=await mkdtemp(join(tmpdir(),"lzc-retention-test-"));
  try{
   const tree=join(root,"tree"),directory=join(root,"release");
   await mkdir(join(tree,"app/inspection"),{recursive:true});
   const historicalImage=Buffer.from("verified historical appliance image"),imageSha=createHash("sha256").update(historicalImage).digest("hex");
   await mkdir(join(tree,"app/inspection/accelerator"));
+  await mkdir(join(tree,"app/inspection/packages/contracts/dist"),{recursive:true});
+  await writeFile(join(tree,"app/inspection/package.json"),'{"type":"module"}');
+  await writeFile(join(tree,"app/inspection/packages/contracts/dist/index.js"),`export const platformFirewallImage=${JSON.stringify({url:"https://opnsense.object.storage.eu01.onstackit.cloud/old.qcow2",sha256:imageSha})};`);
   await writeFile(join(tree,"app/inspection/accelerator/firewall-image.qcow2"),historicalImage);
   await writeFile(join(tree,"app/inspection/platform-source.json"),JSON.stringify({firewallImageSha256:imageSha}));
   await writeFile(join(tree,"app/inspection/immutable-marker"),"original runtime");
   await mkdir(join(directory,"apps/api/dist/plans"),{recursive:true});
   await writeFile(join(directory,"package.json"),'{"type":"module"}');
   await writeFile(join(directory,"apps/api/dist/plans/local.js"),`export async function fingerprint(){return ${JSON.stringify(id)}};export class LocalPlanRunner{static async open(root,jobs,broker,expected){if(expected.inspectionId!==${JSON.stringify(id)})throw Error('wrong inspection')}}`);
+  const oldArchive="b".repeat(64), oldDroplet="33333333-3333-4333-a333-333333333333";
+  if(deferred){
+   const oldRoot=join(tree,"app/retained-inspection",oldArchive);
+   await cp(join(tree,"app/inspection"),oldRoot,{recursive:true});
+   await rm(join(oldRoot,"accelerator/firewall-image.qcow2"));
+   await writeFile(join(tree,"app/retained-runners.json"),JSON.stringify([{...entry,archiveSha256:oldArchive,dropletId:oldDroplet,firewallImageSha256:imageSha,firewallImageUrl:"https://opnsense.object.storage.eu01.onstackit.cloud/old.qcow2"}]));
+  }
   const archive=join(root,"fixture.tgz");execFileSync("tar",["-czf",archive,"-C",tree,"."]);
   const bytes=await readFile(archive),checksum=createHash("sha256").update(bytes).digest("hex");
   const calls=[];
@@ -39,12 +49,17 @@ test("previous deployed inspection package survives staging with exact runtime i
    if(args[1].endsWith("environment_variables"))return {var:{LZC_EXECUTION_ENABLED:"true",LZC_RUNNER_TEMPLATE_ID:id,LZC_RUNNER_DROPLET_ID:other,LZC_RUNNER_SPACE_ID:other,PRIVATE_SECRET:"never copied"}};
    return {guid:other,state:"STAGED",checksum:{type:"sha256",value:checksum}};
   };
-  await retainRuntime({directory,privateDirectory:root,spaceId:id,runnerSpaceId:other,cf,request:async(url,options)=>{
+  await retainRuntime({directory,privateDirectory:root,spaceId:id,runnerSpaceId:other,cf,
+   ...(deferred?{restoreImages:async(extracted)=>{await writeFile(join(extracted,"retained-inspection",oldArchive,"accelerator/firewall-image.qcow2"),historicalImage);}}:{}),
+   request:async(url,options)=>{
    calls.push({url:String(url),options});return calls.length===1?new Response(null,{status:302,headers:{location:"https://blobstore.system.01.cf.eu01.stackit.cloud/test"}}):new Response(bytes);
   }});
   const catalogue=JSON.parse(await readFile(join(directory,"retained-runners.json"),"utf8"));
-  assert.equal(catalogue[0].dropletId,other);assert.equal(catalogue[0].platformInspectionId,id);
-  assert.equal(catalogue[0].firewallImageSha256,imageSha);
+  const captured=catalogue.find(x=>x.dropletId===other);
+  assert.equal(catalogue.length,deferred?2:1);assert.equal(captured.platformInspectionId,id);
+  assert.equal(captured.firewallImageSha256,imageSha);
+  assert.match(captured.firewallImageUrl,/old.qcow2$/);
+  if(deferred)await assert.rejects(readFile(join(directory,"retained-inspection",oldArchive,"accelerator/firewall-image.qcow2")),{code:"ENOENT"});
   await assert.rejects(readFile(join(directory,"retained-inspection",checksum,"accelerator/firewall-image.qcow2")),{code:"ENOENT"});
   assert.equal(await readFile(join(directory,"retained-inspection",checksum,"immutable-marker"),"utf8"),"original runtime");
   assert.equal(calls[0].options.headers.Authorization,"bearer private-token");
