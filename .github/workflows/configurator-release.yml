@@ -513,7 +513,7 @@ jobs:
           # END GENERATED RUNTIME FEATURE POLICY
       - name: Preserve deployed OpenTofu runtime and inspection packages
         if: steps.lifecycle.outputs.parallel == 'true' && !inputs.ui_only
-        run: node infra/ci/retain-runtime.mjs
+        run: if [ -f infra/ci/retain-runtime.mjs ]; then node infra/ci/retain-runtime.mjs; fi
       - name: Prepare independent component packages and autoscaling
         if: steps.lifecycle.outputs.parallel == 'true'
         env:
