@@ -70,7 +70,7 @@ printf '%s' "$PASSWORD" | curl "${curl_opts[@]}" -b "$JAR" -c "$JAR" -o /dev/nul
   --data-urlencode "login=1" \
   "$ENDPOINT/index.php"
 
-token="$(curl "${curl_opts[@]}" -b "$JAR" -c "$JAR" "$ENDPOINT/system_usermanager.php" \
+token="$(curl "${curl_opts[@]}" -b "$JAR" -c "$JAR" "$ENDPOINT/ui/auth/user/" \
   | grep -oE 'X-CSRFToken", "[^"]+"' | head -1 | sed -E 's/.*, "([^"]+)"/\1/')"
 
 if [[ -z "$token" ]]; then
