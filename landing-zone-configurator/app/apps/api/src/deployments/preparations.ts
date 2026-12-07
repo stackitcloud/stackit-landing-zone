@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
+  namespacedPlatformRevisions,
   platformUpgradeAcceleratorCommit,
   type S3BackendDescriptor,
 } from "@lzc/contracts";
@@ -106,15 +107,7 @@ export function preparationTfvars(
   >,
 ) {
   const values = recordValues(manifest.configuration);
-  if (
-    [
-      platformUpgradeAcceleratorCommit,
-      "a15aa0e94d4e0dba5e1ac1075b063240bbaafb41",
-      "0158273593f9c99ec7bc34b46b85facf3e1f7f21",
-      "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
-      "6398834bf20a4f24ea81c1f7dd0627025b4a81ce",
-    ].includes(manifest.accelerator.commit)
-  ) {
+  if (namespacedPlatformRevisions.includes(manifest.accelerator.commit)) {
     const namespace = z.uuid().parse(manifest.platformContractNamespace);
     return serializeTfvars({
       ...values,

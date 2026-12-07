@@ -26,6 +26,18 @@ const previousVaultPlatform = "da973687eb8966e407e575b1531e0c23a27a1737";
 export const platformUpgradeAcceleratorCommit =
   "fa55fd4772e21c7bb57ad5a09ac14d1cd6fe4f02";
 
+// These roots serialize the workspace namespace into the approved OpenTofu inputs.
+export const namespacedPlatformRevisions: readonly string[] = [
+  "6398834bf20a4f24ea81c1f7dd0627025b4a81ce",
+  "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
+  "0158273593f9c99ec7bc34b46b85facf3e1f7f21",
+  previousPlatformUpgrade,
+  previousFederatedPlatform,
+  previousFirewallPlatform,
+  previousVaultPlatform,
+  platformUpgradeAcceleratorCommit,
+];
+
 export function platformProviderLock(revision: string) {
   if (revision === platformUpgradeAcceleratorCommit) {
     return "52e4fbeca79a85db53d4f6dc3151f92abefdaa213a6dc62b3fd74c7e2f948117";
