@@ -167,17 +167,23 @@ export class ApplicationRetirementCustody {
     id: string,
     jobId?: string,
     create = false,
-  ): Promise<CustomerStateAccess> {
+  ): Promise<
+    CustomerStateAccess | { platformProfileId: string; crypto: ArtifactCrypto }
+  > {
     const binding = await withRetirementActor(this.pool, actor, async (c) =>
-      bindingSchema.parse(
-        (
-          await c.query(
-            "SELECT lzc_auth.application_retirement_custody($1,$2,$3) AS binding",
-            [actor.id ?? null, jobId ?? null, id],
-          )
-        ).rows[0].binding,
-      ),
+      z
+        .union([bindingSchema, z.strictObject({ platformProfileId: z.uuid() })])
+        .parse(
+          (
+            await c.query(
+              "SELECT lzc_auth.application_retirement_custody($1,$2,$3) AS binding",
+              [actor.id ?? null, jobId ?? null, id],
+            )
+          ).rows[0].binding,
+        ),
     );
+    if ("platformProfileId" in binding)
+      return { ...binding, crypto: this.operator };
     const location = applicationCustodyLocation(
       binding.descriptor,
       actor.tenantId,

@@ -1302,6 +1302,79 @@ it("binds lifetime retirement to one project and cancels an uncommitted handoff 
   ).toBe(null);
 });
 
+it("reads an applied federated HTTP state without opening legacy backend credentials", async () => {
+  const f = await standalonePlatform();
+  const source = new RetirementStartSource(runtime, f.crypto, undefined);
+  await expect(source.read(owner, f.stateKey)).rejects.toMatchObject({
+    code: "legacy_state_migration_required",
+  });
+  const profile = randomUUID();
+  const doc = { ...JSON.parse(f.document.toString("utf8")), outputs: {} };
+  await imported(async () => {
+    await admin.query(
+      "INSERT INTO lzc.credential_profiles(id,tenant_id,owner_user_id,name,service_account,key_id,state) VALUES($1,$2,$3,'Federated writer','retire@sa.stackit.cloud',NULL,'federation_pending')",
+      [profile, owner.tenantId, owner.userId],
+    );
+    await admin.query(
+      "UPDATE lzc.platform_states SET federated_http=true,ciphertext=$2 WHERE state_key=$1",
+      [
+        f.stateKey,
+        f.crypto.encrypt(
+          Buffer.from(JSON.stringify(doc)),
+          owner.tenantId,
+          f.stateKey,
+          `state:${f.stateKey}`,
+        ),
+      ],
+    );
+    await admin.query(
+      "UPDATE lzc.deployment_preparations SET manifest=manifest || jsonb_build_object('credential',jsonb_build_object('id',$2::text,'keyId','wif:'||$2::text)) WHERE id=$1",
+      [f.preparation, profile],
+    );
+  });
+  await expect(source.read(owner, f.stateKey)).resolves.toMatchObject({
+    applyRunId: f.apply,
+    folders: [f.folder],
+  });
+  await expect(source.read(outsider, f.stateKey)).rejects.toMatchObject({
+    code: "42501",
+  });
+  const entry = await new Retirements(runtime, source).start(owner, {
+    stateKey: f.stateKey,
+    reason: "Retire the federated platform",
+    confirmRetirement: true,
+  });
+  const custody = new ApplicationRetirementCustody(
+    runtime,
+    f.crypto,
+    { retirementIdentity: vi.fn() },
+    { stateProject: vi.fn() },
+    [],
+  );
+  await expect(
+    custody.open(owner, entry.id, undefined, true),
+  ).resolves.toMatchObject({ platformProfileId: profile });
+  await expect(custody.open(outsider, entry.id)).rejects.toBeDefined();
+  const capture = new RetirementCapture(
+    runtime,
+    f.crypto,
+    f.backends,
+    undefined,
+    undefined,
+    true,
+  );
+  await expect(
+    capture.capture(owner, entry.id, entry.generation),
+  ).resolves.toMatchObject({ scopeCount: 1 });
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc.platform_states SET federated_http=false WHERE state_key=$1",
+      [f.stateKey],
+    );
+  });
+  await expect(custody.open(owner, entry.id)).rejects.toBeDefined();
+});
+
 it("retires an applied platform without Application binding or contract outputs and freezes its native folders", async () => {
   const f = await standalonePlatform();
   expect(

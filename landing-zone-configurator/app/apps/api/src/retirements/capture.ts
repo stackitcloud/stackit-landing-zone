@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { verifyFederatedState } from "@lzc/contracts";
 import { retirementInventory } from "@lzc/contracts/recovery";
 import type pg from "pg";
 import { z } from "zod";
@@ -56,6 +57,7 @@ export class RetirementCapture {
       binding: NonNullable<ReturnType<typeof applicationAuditTokenBinding>>,
     ) => Promise<void>,
     private readonly customer?: CustomerStateAccess,
+    private readonly federatedPlatform = false,
   ) {}
   async capture(session: RetirementActor, id: string, generation: number) {
     const snapshot = await withRetirementActor(
@@ -96,6 +98,11 @@ export class RetirementCapture {
     let totalBytes = 0;
     for (const scope of scopes) {
       const backendId = scope.backendId;
+      if (
+        this.federatedPlatform &&
+        (backendId || scope.instanceId || scope !== snapshot.context.root)
+      )
+        throw new CredentialError(409, "retirement_backend_changed");
       const registered =
         backendId && !this.customer
           ? await withRetirementActor(this.pool, session, (client) =>
@@ -164,6 +171,7 @@ export class RetirementCapture {
       if (first.bytes.length > stateLimit)
         throw new CredentialError(409, "retirement_state_too_large");
       const state: unknown = JSON.parse(first.bytes.toString("utf8"));
+      if (this.federatedPlatform) verifyFederatedState(state);
       const inventory = retirementInventory(state, { includePrivate: true });
       const projectId = scope.projectId;
       if (projectId) {

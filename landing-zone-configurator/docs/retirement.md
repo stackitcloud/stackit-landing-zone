@@ -9,6 +9,8 @@ Runner package and surviving control infrastructure. The authorized qualificatio
 uses a new disposable Dev landing zone. Local tests are not a production acceptance
 receipt, and production activation is a separate decision.
 
+For a platform applied through workload federation, the retirement uses the access profile that wrote its encrypted HTTP state. Open **Retire** in the platform workspace. An associated Application Landing Zone with an outstanding retirement prevents a standalone platform retirement from starting. The platform remains available while you review its dependent orders.
+
 ## Owner workflow
 
 Retirement is available directly after a successful platform Apply. It requires
