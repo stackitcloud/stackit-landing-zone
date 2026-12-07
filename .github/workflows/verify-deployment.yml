@@ -85,7 +85,8 @@ jobs:
             dir="$RUNNER_TEMP/probe-$version"
             mkdir "$dir"
             cp ci/runtime-acceptance/main.tf "$dir"
-            cp src/.terraform.lock.hcl "$dir"
+            sed -n '/^provider ".*stackitcloud\/stackit" {$/,/^}$/p' src/.terraform.lock.hcl > "$dir/.terraform.lock.hcl"
+            test -s "$dir/.terraform.lock.hcl"
             export TF_VAR_name="lzc-e2e-$GITHUB_RUN_ID-$version"
             "$bin" -chdir="$dir" init -lockfile=readonly -backend-config="bucket=$STATE_BUCKET" -backend-config="key=landing-zone-test/runtime-e2e/$GITHUB_RUN_ID/$version.tfstate" -backend-config="region=$REGION" -backend-config="endpoints={s3=\"https://object.storage.$REGION.onstackit.cloud\"}"
             "$bin" -chdir="$dir" plan -out=create
