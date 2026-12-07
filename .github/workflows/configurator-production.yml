@@ -14,7 +14,7 @@ on:
       version:
         description: Stable GitHub Release tag
         type: string
-        default: v2.1.0
+        default: v2.6.0
         required: true
       release_run_id:
         description: Successful Configurator Release run (with or without Dev deployment); reuse its immutable build
@@ -259,8 +259,12 @@ jobs:
         run: |
           test -n "$LZC_MAILOUT_BINDINGS"
           node infra/ci/prepare-release.mjs application
+          jq -e '(.LZC_WORKLOAD_FEDERATION_REQUIRED == "true") and (.LZC_WORKLOAD_SIGNING_PEM | strings | length > 0) and (.LZC_WORKLOAD_PUBLIC_JWKS | fromjson | .keys | length > 0)' "$RUNNER_TEMP/lzc-release/app-vars.json" >/dev/null
         env:
           LZC_MAILOUT_BINDINGS: ${{ secrets.LZC_MAILOUT_BINDINGS }}
+          LZC_WORKLOAD_FEDERATION_REQUIRED: 'true'
+          LZC_WORKLOAD_PUBLIC_JWKS: ${{ vars.LZC_WORKLOAD_PUBLIC_JWKS }}
+          LZC_WORKLOAD_SIGNING_PEM: ${{ secrets.LZC_WORKLOAD_SIGNING_PEM }}
           LZC_AUTH_ENABLED: 'true'
           LZC_ASSISTANT_ENABLED: 'true'
           LZC_STACKIT_DEVICE_ENABLED: 'true'

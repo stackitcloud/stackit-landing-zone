@@ -40,13 +40,21 @@ try {
     );
   if (provider.includes("prod.sm.") || provider.includes("module.management"))
     throw new Error("Offline Vault isolation substitution failed");
+  const lock = (
+    await readFile(resolve(root, "accelerator/.terraform.lock.hcl"), "utf8")
+  ).match(
+    /provider "registry\.opentofu\.org\/hashicorp\/vault" \{[\s\S]*?\n\}/,
+  )?.[0];
+  if (!lock) throw new Error("Pinned Vault dependency lock missing");
+  const version = lock.match(/^ {2}version\s+= "(\d+\.\d+\.\d+)"$/m)?.[1];
+  if (!version) throw new Error("Pinned Vault version missing");
   await writeFile(
     resolve(work, "main.tf"),
     `terraform {
   required_providers {
     vault = {
       source  = "hashicorp/vault"
-      version = "5.11.0"
+      version = "${version}"
     }
   }
 }
@@ -67,15 +75,9 @@ resource "vault_kv_secret_v2" "fixture" {
 }
 `,
   );
-  const lock = (
-    await readFile(resolve(root, "accelerator/.terraform.lock.hcl"), "utf8")
-  ).match(
-    /provider "registry\.opentofu\.org\/hashicorp\/vault" \{[\s\S]*?\n\}/,
-  )?.[0];
-  if (!lock) throw new Error("Pinned Vault dependency lock missing");
   await writeFile(
     resolve(work, ".terraform.lock.hcl"),
-    `${lock.replace(/constraints = "[^"]+"/, 'constraints = "5.11.0"')}\n`,
+    `${lock.replace(/constraints = "[^"]+"/, `constraints = "${version}"`)}\n`,
   );
   await writeFile(
     resolve(work, "runner.tfrc"),

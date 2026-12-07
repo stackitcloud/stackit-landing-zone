@@ -69,7 +69,7 @@ remains unchanged in either mode. No customer infrastructure Apply is authorized
 
 After the **whole run succeeds**, use its numeric run ID in **Configurator
 Production Release** on the same `main` revision: **publish=true**, a curated
-version tag (currently **v2.1.0**) and the **same release_mode**. Publication and
+version tag (currently **v2.6.0**) and the **same release_mode**. Publication and
 **lzc-prod-release** approval reuse the immutable packages; do not run Configurator
 Release again just to create a Prod-only build. If Dev is not wanted, select
 **build_only=true** in the initial run instead. Production does not rebuild.
@@ -86,7 +86,7 @@ selection. A failed qualification cannot be relabeled as `skip`.
 
 ### Production release and infrastructure
 
-[Configurator Production Release](https://github.com/stackitcloud/stackit-landing-zone/actions/workflows/configurator-production.yml) · [source](../.github/workflows/configurator-production.yml) publishes a stable release and deploys only after manual `lzc-prod-release` approval. It accepts `version` (default `v2.1.0`), `publish` (default `true`), `release_run_id` (required for publication) and `release_mode` (`skip` by default, or `qualified`). Reuse a fully successful **Configurator Release** from the same `main` revision and mode, whether it deployed Dev or used `build_only=true`. A second build is unnecessary. `skip` records skipped Assistant qualification without reinterpreting historical Dev-only artifacts. All non-inference checks remain mandatory.
+[Configurator Production Release](https://github.com/stackitcloud/stackit-landing-zone/actions/workflows/configurator-production.yml) · [source](../.github/workflows/configurator-production.yml) publishes a stable release and deploys only after manual `lzc-prod-release` approval. It accepts `version` (default `v2.6.0`), `publish` (default `true`), `release_run_id` (required for publication) and `release_mode` (`skip` by default, or `qualified`). Reuse a fully successful **Configurator Release** from the same `main` revision and mode, whether it deployed Dev or used `build_only=true`. A second build is unnecessary. `skip` records skipped Assistant qualification without reinterpreting historical Dev-only artifacts. All non-inference checks remain mandatory.
 
 A published stable GitHub Release with the required source-bound assets also triggers this workflow. Publication with `GITHUB_TOKEN` continues within the same run, avoiding reliance on another event. `publish=false` redeploys an existing compatible published release under a fresh manual approval. Pre-releases and arbitrary artifacts are rejected. The current production release maintains four shared one-shot warm Runner reserves for Platform, Application and Retirement jobs; redeploying older releases retains their reviewed source-bound capacity. Production uses immutable attached application/Runner assets, scoped CF credentials and rolling deployment of three web replicas.
 
@@ -148,7 +148,7 @@ it reports a result for every relevant PR.
 | Configurator Platform | `root=platform`; `apply=false` by default. Requires the platform operator switch above; `environment=lzc-dev\|lzc-prod`; Apply uses the matching platform-apply Environment. |
 | Configurator Runtime | `root=runtime`; `apply=false` by default. Requires the runtime operator switch above; `environment=lzc-dev\|lzc-prod`; Apply uses the matching runtime-apply Environment. |
 | Configurator Release | `release_mode=skip` and `build_only=false` by default; `release_run_id` empty means a fresh build under the selected mode. Set `build_only=true` to build without CF deployment; protected tag publication still occurs; live-model calls run in `qualified` mode. To promote an existing skip/qualified build, leave build-only unchecked and enter its numeric run ID; the retained artifact/tag must remain valid. |
-| Configurator Production Release | `publish=true`, `version=v2.1.0`, `release_run_id` of the fully successful Configurator Release run; `release_mode=skip` by default (or `qualified`, matching the build). The same build may already have deployed Dev; no extra build-only run. `publish=false` uses an existing compatible release without rebuilding. Production activation requires `lzc-prod-release` approval. |
+| Configurator Production Release | `publish=true`, `version=v2.6.0`, `release_run_id` of the fully successful Configurator Release run; `release_mode=skip` by default (or `qualified`, matching the build). The same build may already have deployed Dev; no extra build-only run. `publish=false` uses an existing compatible release without rebuilding. Production activation requires `lzc-prod-release` approval. |
 
 Release build browser acceptance and native packaging run concurrently; deployment
 stages Runner, the minimal migration payload and Web/API concurrently with isolated

@@ -1486,11 +1486,13 @@ it.each(["initial-plan-only", "platform-plan", "platform-apply"])(
     const test = await fixture(mode);
     if (test.input.backend)
       (test.input.backend as { kind: string }).kind = "federated-http";
-    await copyFile(
-      fileURLToPath(
-        new URL("../../../src/.terraform.lock.hcl", import.meta.url),
-      ),
+    const { stdout: pinnedLock } = await promisify(execFile)("git", [
+      "show",
+      `${platformUpgradeAcceleratorCommit}:src/.terraform.lock.hcl`,
+    ]);
+    await writeFile(
       join(test.root, "accelerator/.terraform.lock.hcl"),
+      pinnedLock,
     );
     await writeFile(
       join(test.root, "platform-source.json"),
