@@ -9,6 +9,7 @@ import {
   platformProviderLock,
   platformUpgradeAcceleratorCommit,
   runnerArtifactSchema,
+  verifyFederatedState,
 } from "@lzc/contracts";
 import {
   initialPlanIssues,
@@ -218,8 +219,44 @@ export class Plans {
     }
     return rows;
   }
+  private async checkCheckpointBackend(client: pg.PoolClient, id: string) {
+    const { rows } = await client.query(
+      `SELECT s.federated_http, s.stable_aad, s.backend_id, s.pending_backend_id,
+              s.runner_key_ciphertext IS NOT NULL AS has_runner_key,
+              p.manifest#>>'{credential,keyId}' = 'wif:' || (p.manifest#>>'{credential,id}') AS federated_profile,
+              r.runner_app_id,r.runner_droplet_id,r.cleaned
+       FROM lzc.plan_runs r
+       JOIN lzc.platform_states s ON s.tenant_id=r.tenant_id AND s.state_key=r.state_key
+       JOIN lzc.deployment_preparations p ON p.tenant_id=r.tenant_id AND p.id=r.preparation_id
+       WHERE r.id=$1 FOR SHARE OF s`,
+      [id],
+    );
+    const state = rows[0];
+    if (!state || state.federated_http !== Boolean(this.federation))
+      throw invalid("legacy_state_migration_required");
+    if (!this.federation) return;
+    if (
+      !state.stable_aad ||
+      !state.federated_profile ||
+      state.backend_id ||
+      state.pending_backend_id ||
+      state.has_runner_key
+    )
+      throw invalid("legacy_state_migration_required");
+    if (
+      !state.cleaned &&
+      (!state.runner_app_id ||
+        !state.runner_droplet_id ||
+        !(await this.runnerFor(state.runner_droplet_id).isStopped?.(
+          id,
+          state.runner_app_id,
+          state.runner_droplet_id,
+        )))
+    )
+      throw invalid("runner_not_stopped");
+  }
+
   async checkpoint(session: Session, id: string) {
-    if (this.federation) throw invalid("legacy_state_migration_required");
     z.uuid().parse(id);
     const execution = this.execution;
     if (!execution) throw invalid("checkpoint_unavailable", 503);
@@ -238,6 +275,7 @@ export class Plans {
       if (!run) throw invalid("plan_not_found", 404);
       if (run.operation !== "apply" || run.status !== "recovery_required")
         throw invalid("checkpoint_not_available");
+      await this.checkCheckpointBackend(client, id);
       const state = (
         await client.query(
           "SELECT * FROM lzc.platform_states WHERE state_key=$1 FOR SHARE",
@@ -251,6 +289,7 @@ export class Plans {
         : undefined;
       const bytes = remote?.bytes ?? execution.bootstrap(session, state);
       const document = stateDocument(bytes);
+      if (this.federation) verifyFederatedState(document);
       const resources = new Map<
         string,
         {
@@ -376,7 +415,6 @@ export class Plans {
     return backends.current(backend, true);
   }
   async reconcile(session: Session, id: string, raw: unknown) {
-    if (this.federation) throw invalid("legacy_state_migration_required");
     z.uuid().parse(id);
     const input = z
       .union([
@@ -401,6 +439,8 @@ export class Plans {
       .parse(raw);
     const execution = this.execution;
     if (!execution) throw invalid("checkpoint_unavailable", 503);
+    if (this.federation && !("confirmRetainState" in input))
+      throw invalid("legacy_state_migration_required");
     const completingMigration = "confirmCompleteMigration" in input;
     return withTenant(this.pool, session, async (client) => {
       const roles = await client.query(
@@ -415,6 +455,7 @@ export class Plans {
         )
       ).rows[0];
       if (!run) throw invalid("plan_not_found", 404);
+      await this.checkCheckpointBackend(client, id);
       const receipt = (
         await client.query(
           "SELECT state_version,checkpoint_sha256 FROM lzc.platform_reconciliations WHERE run_id=$1",
@@ -525,7 +566,8 @@ export class Plans {
         )
           throw invalid("reconciliation_not_available");
         const bytes = execution.bootstrap(session, state);
-        stateDocument(bytes);
+        const document = stateDocument(bytes);
+        if (this.federation) verifyFederatedState(document);
         if (
           String(state.version) !== input.stateVersion ||
           sha256(bytes) !== input.checkpointSha256

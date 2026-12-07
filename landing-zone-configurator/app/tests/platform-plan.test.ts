@@ -1094,151 +1094,200 @@ describe.skipIf(!enabled)(
       expect(customerFirewall).toHaveBeenCalledTimes(1);
     });
 
-    it("issues renewable assertions only to a live, claimed, federated plan", async () => {
-      const test = await fixture(false, true);
-      test.runner.supportsAccelerator.mockImplementation(
-        (commit) => commit === platformUpgradeAcceleratorCommit,
-      );
-      const check = (await test.profiles.verifyForPreparation()).check;
-      const identity = {
-        issueAssertion: vi.fn(async () => "header.payload.signature"),
-      };
-      const profiles = new PostgresCredentialProfiles(
-        pool,
-        test.secrets,
-        undefined,
-        { checkOrganization: vi.fn(async () => check) },
-      );
-      const id = await profiles.createFederated(
-        test.owner,
-        "Federated",
-        "test@sa.stackit.cloud",
-      );
-      const preparations = new Preparations(pool, test.repositories, profiles);
-      const prepared = await preparations.create(test.owner, null, {
-        source: "database",
-        configurationId: test.configurationId,
-        revision: 1,
-        credentialId: id,
-      });
-      const plans = new Plans(
-        pool,
-        profiles,
-        test.secrets,
-        test.repositories,
-        test.runner,
-        "https://configurator.example",
-        test.execution,
-        undefined,
-        identity,
-      );
-      const run = await plans.start(test.owner, test.token, prepared.id);
-      const ticket = test.tickets.get(run.id)!;
-      await waitForRunnerBinding(ticket);
-      await expect(plans.workloadIdentity(ticket)).rejects.toMatchObject({
-        status: 403,
-      });
-      const input = await plans.input(ticket);
-      expect(input.mode).toBe("platform-plan");
-      expect(input.backend?.kind).toBe("federated-http");
-      expect(input.acceleratorCommit).toBe(platformUpgradeAcceleratorCommit);
-      expect(input.key).toBeUndefined();
-      expect(test.secrets.get).not.toHaveBeenCalled();
-      expect(await plans.workloadIdentity(ticket)).toEqual({
-        serviceAccount: "test@sa.stackit.cloud",
-        assertion: "header.payload.signature",
-      });
-      expect(identity.issueAssertion).toHaveBeenLastCalledWith(
-        test.owner.tenantId,
-        id,
-      );
-      await plans.stage(ticket, "validating");
-      await plans.stage(ticket, "planning");
-      const bytes = Buffer.from("synthetic reviewed plan");
-      const artifact = await plans.artifact(ticket, {
-        data: bytes.toString("base64"),
-        summary,
-      });
-      await plans.result(ticket, {
-        status: "succeeded",
-        summary,
-        artifactSha256: artifact.sha256,
-      });
-      const apply = await plans.apply(
-        test.owner,
-        test.token,
-        run.id,
-        test.approval(artifact.sha256),
-      );
-      const applyTicket = test.tickets.get(apply.id)!;
-      await waitForRunnerBinding(applyTicket);
-      const applyInput = await plans.input(applyTicket);
-      expect(applyInput.plan?.sha256).toBe(artifact.sha256);
-      expect(applyInput.backend?.kind).toBe("federated-http");
-      expect(applyInput.key).toBeUndefined();
-      await plans.stage(applyTicket, "validating");
-      await plans.stage(applyTicket, "applying");
-      const lock = randomUUID();
-      await plans.state(applyTicket, "lock", undefined, lock);
-      const state = {
-        version: 4,
-        lineage: randomUUID(),
-        serial: 1,
-        resources: [],
-        outputs: {},
-      };
-      await plans.state(applyTicket, "write", state, lock);
-      await plans.state(applyTicket, "unlock", undefined, lock);
-      await plans.result(applyTicket, { status: "succeeded" });
-      await expect(plans.workloadIdentity(applyTicket)).rejects.toBeDefined();
-      expect(test.secrets.get).not.toHaveBeenCalled();
-      await expect(plans.workloadIdentity(ticket)).rejects.toBeDefined();
-      expect(identity.issueAssertion).toHaveBeenCalledTimes(3);
+    it.each(["succeeded", "failed"] as const)(
+      "issues assertions to a live federated run and handles a %s Apply",
+      async (outcome) => {
+        const test = await fixture(false, true);
+        test.runner.supportsAccelerator.mockImplementation(
+          (commit) => commit === platformUpgradeAcceleratorCommit,
+        );
+        const check = (await test.profiles.verifyForPreparation()).check;
+        const identity = {
+          issueAssertion: vi.fn(async () => "header.payload.signature"),
+        };
+        const profiles = new PostgresCredentialProfiles(
+          pool,
+          test.secrets,
+          undefined,
+          { checkOrganization: vi.fn(async () => check) },
+        );
+        const id = await profiles.createFederated(
+          test.owner,
+          "Federated",
+          "test@sa.stackit.cloud",
+        );
+        const preparations = new Preparations(
+          pool,
+          test.repositories,
+          profiles,
+        );
+        const prepared = await preparations.create(test.owner, null, {
+          source: "database",
+          configurationId: test.configurationId,
+          revision: 1,
+          credentialId: id,
+        });
+        const plans = new Plans(
+          pool,
+          profiles,
+          test.secrets,
+          test.repositories,
+          test.runner,
+          "https://configurator.example",
+          test.execution,
+          undefined,
+          identity,
+        );
+        const run = await plans.start(test.owner, test.token, prepared.id);
+        const ticket = test.tickets.get(run.id)!;
+        await waitForRunnerBinding(ticket);
+        await expect(plans.workloadIdentity(ticket)).rejects.toMatchObject({
+          status: 403,
+        });
+        const input = await plans.input(ticket);
+        expect(input.mode).toBe("platform-plan");
+        expect(input.backend?.kind).toBe("federated-http");
+        expect(input.acceleratorCommit).toBe(platformUpgradeAcceleratorCommit);
+        expect(input.key).toBeUndefined();
+        expect(test.secrets.get).not.toHaveBeenCalled();
+        expect(await plans.workloadIdentity(ticket)).toEqual({
+          serviceAccount: "test@sa.stackit.cloud",
+          assertion: "header.payload.signature",
+        });
+        expect(identity.issueAssertion).toHaveBeenLastCalledWith(
+          test.owner.tenantId,
+          id,
+        );
+        await plans.stage(ticket, "validating");
+        await plans.stage(ticket, "planning");
+        const bytes = Buffer.from("synthetic reviewed plan");
+        const artifact = await plans.artifact(ticket, {
+          data: bytes.toString("base64"),
+          summary,
+        });
+        await plans.result(ticket, {
+          status: "succeeded",
+          summary,
+          artifactSha256: artifact.sha256,
+        });
+        const apply = await plans.apply(
+          test.owner,
+          test.token,
+          run.id,
+          test.approval(artifact.sha256),
+        );
+        const applyTicket = test.tickets.get(apply.id)!;
+        await waitForRunnerBinding(applyTicket);
+        const applyInput = await plans.input(applyTicket);
+        expect(applyInput.plan?.sha256).toBe(artifact.sha256);
+        expect(applyInput.backend?.kind).toBe("federated-http");
+        expect(applyInput.key).toBeUndefined();
+        await plans.stage(applyTicket, "validating");
+        await plans.stage(applyTicket, "applying");
+        const lock = randomUUID();
+        await plans.state(applyTicket, "lock", undefined, lock);
+        const state = {
+          version: 4,
+          lineage: randomUUID(),
+          serial: 1,
+          resources: [],
+          outputs: {},
+        };
+        await plans.state(applyTicket, "write", state, lock);
+        await plans.state(applyTicket, "unlock", undefined, lock);
+        if (outcome === "failed") {
+          await plans.result(applyTicket, {
+            status: "failed",
+            errorCode: "apply_failed",
+          });
+          await migration!.query(
+            "UPDATE lzc.plan_runs SET cleaned=false WHERE id=$1",
+            [apply.id],
+          );
+          await expect(
+            plans.checkpoint(test.owner, apply.id),
+          ).rejects.toMatchObject({ code: "runner_not_stopped" });
+          await migration!.query(
+            "UPDATE lzc.plan_runs SET cleaned=true WHERE id=$1",
+            [apply.id],
+          );
+          const cp = await plans.checkpoint(test.owner, apply.id);
+          expect(cp.canResume).toBe(true);
+          expect(cp.resources).toEqual([]);
+          const evidence = {
+            stateVersion: cp.stateVersion,
+            checkpointSha256: cp.checkpointSha256,
+          };
+          await expect(
+            plans.reconcile(test.owner, apply.id, {
+              ...evidence,
+              confirmRemoteState: true,
+              remoteIdentity: "other",
+            }),
+          ).rejects.toMatchObject({ code: "legacy_state_migration_required" });
+          await expect(
+            plans.reconcile(test.owner, apply.id, {
+              ...evidence,
+              confirmRetainState: true,
+            }),
+          ).resolves.toMatchObject({ reconciled: true });
+          return;
+        }
+        await plans.result(applyTicket, { status: "succeeded" });
+        await expect(plans.workloadIdentity(applyTicket)).rejects.toBeDefined();
+        expect(test.secrets.get).not.toHaveBeenCalled();
+        await expect(plans.workloadIdentity(ticket)).rejects.toBeDefined();
+        expect(identity.issueAssertion).toHaveBeenCalledTimes(3);
 
-      // A second platform engineer continues the applied configuration with
-      // their own job and grant, on the same workspace state.
-      const peer = await session();
-      expect(await profiles.list(peer)).toEqual([]);
-      await migration!.query(
-        "INSERT INTO lzc.memberships(tenant_id,user_id,role,product_roles) VALUES($1,$2,'viewer',ARRAY['platform-engineer'])",
-        [test.owner.tenantId, peer.userId],
-      );
-      await new PostgresOrganisations(pool).switch(peer, test.owner.tenantId);
-      const engineer = { ...peer, tenantId: test.owner.tenantId };
-      expect((await profiles.list(engineer)).map((item) => item.id)).toEqual([
-        id,
-      ]);
-      expect(await preparations.list(engineer)).toEqual(
-        expect.arrayContaining([expect.objectContaining({ id: prepared.id })]),
-      );
-      expect(await plans.list(engineer)).toEqual(
-        expect.arrayContaining([expect.objectContaining({ id: apply.id })]),
-      );
-      const next = await preparations.create(engineer, null, {
-        source: "database",
-        configurationId: test.configurationId,
-        revision: 1,
-        credentialId: id,
-      });
-      expect(next.id).toBeTruthy();
-      const second = await plans.start(engineer, test.token, prepared.id);
-      const secondTicket = test.tickets.get(second.id)!;
-      await waitForRunnerBinding(secondTicket);
-      await plans.input(secondTicket);
-      expect(await plans.workloadIdentity(secondTicket)).toMatchObject({
-        serviceAccount: "test@sa.stackit.cloud",
-      });
-      expect(await plans.state(secondTicket, "read")).toMatchObject({
-        lineage: state.lineage,
-      });
-      await migration!.query(
-        "UPDATE lzc.memberships SET product_roles=ARRAY['application-owner'] WHERE tenant_id=$1 AND user_id=$2",
-        [engineer.tenantId, engineer.userId],
-      );
-      expect(await profiles.list(engineer)).toEqual([]);
-      expect(await plans.list(engineer)).toEqual([]);
-      await expect(plans.workloadIdentity(secondTicket)).rejects.toBeDefined();
-    });
+        // A second platform engineer continues the applied configuration with
+        // their own job and grant, on the same workspace state.
+        const peer = await session();
+        expect(await profiles.list(peer)).toEqual([]);
+        await migration!.query(
+          "INSERT INTO lzc.memberships(tenant_id,user_id,role,product_roles) VALUES($1,$2,'viewer',ARRAY['platform-engineer'])",
+          [test.owner.tenantId, peer.userId],
+        );
+        await new PostgresOrganisations(pool).switch(peer, test.owner.tenantId);
+        const engineer = { ...peer, tenantId: test.owner.tenantId };
+        expect((await profiles.list(engineer)).map((item) => item.id)).toEqual([
+          id,
+        ]);
+        expect(await preparations.list(engineer)).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ id: prepared.id }),
+          ]),
+        );
+        expect(await plans.list(engineer)).toEqual(
+          expect.arrayContaining([expect.objectContaining({ id: apply.id })]),
+        );
+        const next = await preparations.create(engineer, null, {
+          source: "database",
+          configurationId: test.configurationId,
+          revision: 1,
+          credentialId: id,
+        });
+        expect(next.id).toBeTruthy();
+        const second = await plans.start(engineer, test.token, prepared.id);
+        const secondTicket = test.tickets.get(second.id)!;
+        await waitForRunnerBinding(secondTicket);
+        await plans.input(secondTicket);
+        expect(await plans.workloadIdentity(secondTicket)).toMatchObject({
+          serviceAccount: "test@sa.stackit.cloud",
+        });
+        expect(await plans.state(secondTicket, "read")).toMatchObject({
+          lineage: state.lineage,
+        });
+        await migration!.query(
+          "UPDATE lzc.memberships SET product_roles=ARRAY['application-owner'] WHERE tenant_id=$1 AND user_id=$2",
+          [engineer.tenantId, engineer.userId],
+        );
+        expect(await profiles.list(engineer)).toEqual([]);
+        expect(await plans.list(engineer)).toEqual([]);
+        await expect(
+          plans.workloadIdentity(secondTicket),
+        ).rejects.toBeDefined();
+      },
+    );
 
     it("prepares and dispatches saved initial service inputs without bypassing tenant, ticket or approval gates", async () => {
       const test = await fixture(false, true);
