@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
+import { omitHistoricalImage } from "../../deploy/cloud-foundry/retained-images.mjs";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const digest = /^[0-9a-f]{64}$/;
@@ -87,7 +88,9 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
       const source = item === entry ? inspection : join(root,"retained-inspection",item.archiveSha256);
       await LocalPlanRunner.open(source,join(scratch,"verify",item.dropletId),"platform",{inspectionId:item.platformInspectionId,engineVersion:item.engineVersion,...(item.firewallImageSha256?{firewallImageSha256:item.firewallImageSha256}:{})});
       if(item.applicationInspectionId)await LocalPlanRunner.open(source,join(scratch,"verify-app",item.dropletId),"application",{inspectionId:item.applicationInspectionId,engineVersion:item.engineVersion});
-      await cp(source,join(directory,"retained-inspection",item.archiveSha256),{recursive:true,errorOnExist:true,force:false,preserveTimestamps:true});
+      const destination = join(directory,"retained-inspection",item.archiveSha256);
+      await cp(source,destination,{recursive:true,errorOnExist:true,force:false,preserveTimestamps:true});
+      if (item.firewallImageSha256) await omitHistoricalImage(destination,item.firewallImageSha256);
     }
     await writeFile(join(directory,"retained-runners.json"),JSON.stringify(catalogue),{mode:0o600,flag:"wx"});
     console.log(`Preserved ${catalogue.length} verified historical runtime packages`);

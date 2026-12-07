@@ -22,7 +22,10 @@ test("previous deployed inspection package survives staging with exact runtime i
  try{
   const tree=join(root,"tree"),directory=join(root,"release");
   await mkdir(join(tree,"app/inspection"),{recursive:true});
-  await writeFile(join(tree,"app/inspection/platform-source.json"),"{}");
+  const historicalImage=Buffer.from("verified historical appliance image"),imageSha=createHash("sha256").update(historicalImage).digest("hex");
+  await mkdir(join(tree,"app/inspection/accelerator"));
+  await writeFile(join(tree,"app/inspection/accelerator/firewall-image.qcow2"),historicalImage);
+  await writeFile(join(tree,"app/inspection/platform-source.json"),JSON.stringify({firewallImageSha256:imageSha}));
   await writeFile(join(tree,"app/inspection/immutable-marker"),"original runtime");
   await mkdir(join(directory,"apps/api/dist/plans"),{recursive:true});
   await writeFile(join(directory,"package.json"),'{"type":"module"}');
@@ -41,6 +44,8 @@ test("previous deployed inspection package survives staging with exact runtime i
   }});
   const catalogue=JSON.parse(await readFile(join(directory,"retained-runners.json"),"utf8"));
   assert.equal(catalogue[0].dropletId,other);assert.equal(catalogue[0].platformInspectionId,id);
+  assert.equal(catalogue[0].firewallImageSha256,imageSha);
+  await assert.rejects(readFile(join(directory,"retained-inspection",checksum,"accelerator/firewall-image.qcow2")),{code:"ENOENT"});
   assert.equal(await readFile(join(directory,"retained-inspection",checksum,"immutable-marker"),"utf8"),"original runtime");
   assert.equal(calls[0].options.headers.Authorization,"bearer private-token");
   assert.equal(calls[1].options.headers,undefined);
@@ -56,4 +61,30 @@ test("an ambiguous application or changed runner scope fails before downloading"
   },request(){requested=true;throw Error("Unexpected download");}}));
   assert.equal(requested,false);
  }
+});
+
+test("historical image transport restores original bytes and rejects changed provenance", async () => {
+ const { omitHistoricalImage, restoreHistoricalImages } = await import("../../deploy/cloud-foundry/retained-images.mjs");
+ const root=await mkdtemp(join(tmpdir(),"lzc-retained-image-"));
+ try {
+  const archive="c".repeat(64), pkg=join(root,"retained-inspection",archive),cache=join(root,"cache/lzc-firewall-images");
+  await mkdir(join(pkg,"accelerator"),{recursive:true});
+  await mkdir(join(pkg,"packages/contracts/dist"),{recursive:true});
+  await mkdir(cache,{recursive:true});
+  const image=Buffer.from("qualified historical image; deliberately different from current image"),sha=createHash("sha256").update(image).digest("hex"),file=join(pkg,"accelerator/firewall-image.qcow2");
+  await writeFile(join(pkg,"package.json"),'{"type":"module"}');
+  await writeFile(join(pkg,"packages/contracts/dist/index.js"),`export const platformFirewallImage=${JSON.stringify({url:"https://image.invalid/previous.qcow2",sha256:sha})};`);
+  await writeFile(join(pkg,"platform-source.json"),JSON.stringify({firewallImageSha256:sha}));
+  await writeFile(join(root,"retained-runners.json"),JSON.stringify([{...entry,archiveSha256:archive,firewallImageSha256:sha}]));
+  await writeFile(file,image);await writeFile(join(cache,sha+".qcow2"),image);
+  await assert.rejects(omitHistoricalImage(pkg,"d".repeat(64)),/checksum/);
+  assert.deepEqual(await readFile(file),image);
+  await omitHistoricalImage(pkg,sha);await assert.rejects(readFile(file),{code:"ENOENT"});
+  await restoreHistoricalImages(root,join(root,"cache"));assert.deepEqual(await readFile(file),image);
+  await omitHistoricalImage(pkg,sha);
+  await writeFile(join(pkg,"platform-source.json"),JSON.stringify({firewallImageSha256:"d".repeat(64)}));
+  await assert.rejects(restoreHistoricalImages(root,join(root,"cache")),/retained source/);
+  await writeFile(join(root,"retained-runners.json"),JSON.stringify([{archiveSha256:"../escape"}]));
+  await assert.rejects(restoreHistoricalImages(root,join(root,"cache")),/package path/);
+ } finally {await rm(root,{recursive:true,force:true});}
 });
