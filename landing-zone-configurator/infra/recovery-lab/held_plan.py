@@ -180,7 +180,7 @@ def main():
         if args.instance != args.confirm_disposable_hold: raise ValueError("Exact disposable-instance confirmation required")
         # Reuse the stop controller's private login and fixed Runner boundary checks.
         guard = Controller(args.cf, args.cf_home, args.runner_space, args.runner_template, args.instance)
-        guard.boundary()
+        template_name = guard.boundary()
         runner, manager = Client(args.cf, args.cf_home), Client(args.cf, args.app_cf_home)
         if runner.space != args.runner_space: raise ValueError("Runner space mismatch")
         manager.boundary("lzc-dev", "configurator")
@@ -199,7 +199,7 @@ def main():
             if variables[key] != runtime[key]: raise ValueError("Dev database target mismatch")
         # Capability preflight has no job ticket, native process or State access.
         code = 'import {devPlanHoldMilliseconds} from "./apps/worker/dist/recovery-hold.js";if(devPlanHoldMilliseconds!==30000)throw Error("hold-capability-mismatch");'
-        runner.call(["run-task", "lzc-plan-template", "--command", "./runtime/bin/node --input-type=module -e " + shlex.quote(code), "--name", "hold-capability-" + uuid.uuid4().hex[:8], "-m", "128M", "-k", "4096M", "--wait"])
+        runner.call(["run-task", template_name, "--command", "./runtime/bin/node --input-type=module -e " + shlex.quote(code), "--name", "hold-capability-" + uuid.uuid4().hex[:8], "-m", "128M", "-k", "4096M", "--wait"])
         from hosted_plan import Receipt
         with Receipt(args.receipt) as receipt, OperatorTask(manager, app, variables) as task:
             arm(runner, manager, task, args.instance, args.runner_space, args.runner_template, source, receipt.write)

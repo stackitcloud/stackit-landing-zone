@@ -534,7 +534,9 @@ jobs:
         if: failure() && steps.stage_runner.outcome == 'failure'
         run: |
           export CF_HOME="${LZC_PRIVATE:-/tmp}/cf-runner"
-          app_id="$(cf app lzc-plan-template --guid)"
+          template=lzc-plan-template
+          if [[ -f "$LZC_PRIVATE/staged-template-name" ]]; then template=$(cat "$LZC_PRIVATE/staged-template-name"); fi
+          app_id="$(cf app "$template" --guid)"
           build="$(cf curl "/v3/builds?app_guids=$app_id&order_by=-created_at&per_page=1" | jq -ce '.resources | if length == 1 then .[0] else error("Expected one latest build") end')"
           printf '%s\n' "$build" | jq '{guid, state, error, created_at, updated_at, staging_disk_in_mb, staging_memory_in_mb}'
           droplet_id="$(printf '%s\n' "$build" | jq -r '.droplet.guid // empty')"
@@ -543,7 +545,7 @@ jobs:
           else
             echo "Latest build has no associated droplet; no droplet diagnostics available." >&2
           fi
-          cf logs lzc-plan-template --recent
+          cf logs "$template" --recent
       - name: Sanitized application staging failure diagnostics
         if: failure() && steps.stage_runner.outcome == 'failure'
         run: |
@@ -584,7 +586,7 @@ jobs:
           cf target -o lzc-dev-runners -s plans
           test "$(cf org lzc-dev-runners --guid)" = "$LZC_RUNNER_ORG_ID"
           test "$(cf space plans --guid)" = "$LZC_RUNNER_SPACE_ID"
-          cf push --task -f deploy/runner/manifest.yml -p .local/runner --vars-file "$LZC_PRIVATE/runner-vars.json" --redact-env
+          cf push --task -f deploy/runner/manifest.yml -p .local/runner --var LZC_RUNNER_TEMPLATE_NAME=lzc-plan-template --vars-file "$LZC_PRIVATE/runner-vars.json" --redact-env
           export LZC_RUNNER_TEMPLATE_ID="$(cf app lzc-plan-template --guid)"
           export LZC_RUNNER_DROPLET_ID="$(cf curl "/v3/apps/$LZC_RUNNER_TEMPLATE_ID/droplets/current" | jq -er '.guid')"
           node infra/ci/prepare-release.mjs runner
