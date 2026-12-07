@@ -197,7 +197,7 @@ jobs:
         run: |
           set -euo pipefail
           tofu -chdir=src state list
-          tofu -chdir=src plan -destroy -exclude=module.governance -input=false -no-color -var-file="${{ steps.render.outputs.file }}" -out=sna-cleanup.plan
+          tofu -chdir=src plan -destroy '-target=module.connectivity[0].stackit_network_area.this["default"]' '-target=module.connectivity[0].stackit_network_area_region.this["default"]' -input=false -no-color -var-file="${{ steps.render.outputs.file }}" -out=sna-cleanup.plan
           tofu -chdir=src show -json sna-cleanup.plan | jq -e --arg sna '1a01d2ce-86ee-4597-af08-40b3e539df9f' '
             all(.resource_changes[]?;
               .change.actions == ["no-op"] or
@@ -208,4 +208,4 @@ jobs:
           tofu -chdir=src apply -input=false -no-color sna-cleanup.plan
           remaining=$(tofu -chdir=src state list)
           printf '%s\n' "$remaining"
-          if grep -Ev '^(module\.governance\.stackit_resourcemanager_folder\.this\[|$)' <<<"$remaining"; then exit 1; fi
+          if grep -E '^module\.connectivity\[0\]\.stackit_network_area(_region)?\.this\["default"\]$' <<<"$remaining"; then exit 1; fi
