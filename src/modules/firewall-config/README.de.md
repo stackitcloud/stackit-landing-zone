@@ -176,6 +176,19 @@ eine Bastion im Hub, eine Landing Zone oder das Site-to-Site-VPN. Ein Runner im
 ist; genau das entfernt die Blockregel.
 
 <a id="provider-choice"></a>
+## Firewall-Richtlinie entfernen und das HA-Paar weiterbetreiben
+
+OpenTofu verwaltet die Firewall-Richtlinie auf dem primären Knoten. Beim vollständigen Rückbau des Richtlinienmoduls entfernt OpenTofu auch den Auslöser für die Synchronisation. Ein gelöschter Alias kann deshalb bei leerem Richtlinien-State noch auf dem zweiten Knoten vorhanden sein.
+
+Prüfe bei erreichbaren Firewalls die Konfiguration des primären Knotens, die auf den zweiten Knoten übertragen wird. Führe im Accelerator-Checkout den folgenden Befehl aus. Übergib das Administrationspasswort aus deinem Secrets Manager über die Prozessvariable `OPNSENSE_PASSWORD` und den zugehörigen Benutzernamen über `OPNSENSE_USERNAME`.
+
+```sh
+OPNSENSE_PIN_DIRECTORY="$appliance_certificate_directory" \
+  bash src/modules/firewall-config/scripts/sync-ha-peer.sh "$primary_https_url"
+```
+
+Verwende dasselbe Verzeichnis mit geprüften Zertifikaten und dieselbe primäre HTTPS-URL wie bei der Einrichtung. Die Synchronisation konfiguriert Dienste auf dem zweiten Knoten neu. Prüfe dort vor einem Failover, dass die entfernten Objekte verschwunden und die weiterhin gewünschten Regeln vorhanden sind.
+
 ## Provider-Auswahl
 
 Der generische Provider

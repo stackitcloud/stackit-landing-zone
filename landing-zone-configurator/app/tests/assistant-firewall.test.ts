@@ -602,7 +602,7 @@ it("keeps native primary and HA IP defaults out of a metro-zone HA response sche
     ...firewall,
     zone: "eu01-m",
     flavor: "c1.2",
-    name: "opnsense-26.1",
+    name: "opnsense",
     lan_network_range: "10.0.2.0/28",
     wan_network_range: "10.0.2.16/28",
   };

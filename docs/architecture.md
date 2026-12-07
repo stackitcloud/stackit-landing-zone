@@ -264,6 +264,13 @@ A CARP virtual IP on the LAN — `.6` of `lan_network_range` by default — repl
 Two things are pushed outside the OPNsense provider, because it only ever talks to the primary:
 
 - `modules/connectivity/scripts/configure-ha.sh` writes the node-local half into each appliance during apply: the CARP VIP, `advskew`, the pfsync peer, and the XMLRPC sync target. These are exactly the settings the config sync does not replicate. It authenticates with the appliance login, so it works on the backup, which has no API key and never needs one.
+  For an existing VIP, bootstrap temporarily increases that node's skew by one,
+  activates it and restores the final skew. OPNsense 26.7's live/model comparison
+  omits password changes; saving a new CARP key without this refresh can leave
+  the previous kernel key active until reboot. Both primary values (0/1) remain
+  preferred to both backup values (100/101). Activation errors stop bootstrap;
+  rerunning restores the final configuration after an interruption.
+
 - `modules/firewall-config/scripts/sync-ha-peer.sh` replicates the policy to the backup after every change. OPNsense's XMLRPC sync only fires on GUI saves, never on API writes, so without this the backup runs an empty ruleset and black-holes traffic the moment it becomes CARP master. A failover test without the policy sync measured an 86 second outage, against about one second with it.
 
 The `fw_cluster` alias and the `allow-fw-carp` / `allow-fw-pfsync` rules that let the two nodes talk are injected into `firewall_config` automatically when HA is on, sequenced at 90 and 91 — ahead of every rule the example policy ships. They are not in the `.tfvars` because a `block-lz-to-lz` rule placed above them silently kills the election and the state sync.

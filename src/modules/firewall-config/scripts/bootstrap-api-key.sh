@@ -61,7 +61,7 @@ printf '%s' "$PASSWORD" | curl "${curl_opts[@]}" -b "$JAR" -c "$JAR" -o /dev/nul
 
 # 3) Grab a fresh CSRF token from an authenticated page. It rotates per request and is
 #    mandatory for every API POST made with a session; without it the API returns 403.
-token="$(curl "${curl_opts[@]}" -b "$JAR" -c "$JAR" "$ENDPOINT/system_usermanager.php" \
+token="$(curl "${curl_opts[@]}" -b "$JAR" -c "$JAR" "$ENDPOINT/ui/auth/user/" \
   | grep -oE 'X-CSRFToken", "[^"]+"' | head -1 | sed -E 's/.*, "([^"]+)"/\1/')"
 
 if [[ -z "$token" ]]; then

@@ -194,9 +194,9 @@ and provider reachability; this check does not replace live acceptance.
   without `firewall-image.qcow2`.
   Therefore, through `scripts/prepare-firewall-image.mjs`, `package.sh` includes
   exactly the public image already pinned in `.github/workflows/verify-deployment.yml`:
-  `https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.1-amd64-21-05-2026.qcow2`,
-  SHA256 `5d0fb1cb4375eb258859cafc688f1e5e6f830f54f8d86b9e8bb815611bae1068`
-  (993525760 bytes, around 948 MiB).
+  `https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.10p2-amd64-20261204.qcow2`,
+  SHA256 `f6578edce5d25748b0163b49c406e5edd05f8c1e24ba9af65fe27a93319e803f`
+  (799612928 bytes, around 763 MiB).
   The private, ignored cache resides under `.local/firewall-images/<sha256>.qcow2`.
   The download, existing cache and every immutable root copy are
   verified through streaming; incorrect bytes or symlinks abort.

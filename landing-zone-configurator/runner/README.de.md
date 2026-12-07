@@ -195,9 +195,9 @@ und Provider-Erreichbarkeit; diese Prüfung ersetzt keine Live-Abnahme.
   Deshalb übernimmt `package.sh` über `scripts/prepare-firewall-image.mjs`
   genau das bereits in `.github/workflows/verify-deployment.yml` gepinnte
   öffentliche Image:
-  `https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.1-amd64-21-05-2026.qcow2`,
-  SHA256 `5d0fb1cb4375eb258859cafc688f1e5e6f830f54f8d86b9e8bb815611bae1068`
-  (993525760 Bytes, rund 948 MiB).
+  `https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.10p2-amd64-20261204.qcow2`,
+  SHA256 `f6578edce5d25748b0163b49c406e5edd05f8c1e24ba9af65fe27a93319e803f`
+  (799612928 Bytes, rund 763 MiB).
   Der private, ignorierte Cache liegt unter `.local/firewall-images/<sha256>.qcow2`.
   Download, vorhandener Cache und jede immutable Root-Kopie werden
   streaming-basiert geprüft; falsche Bytes oder Symlinks brechen ab.
