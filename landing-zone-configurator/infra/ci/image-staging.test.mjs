@@ -147,6 +147,11 @@ for (const kind of ["runner", "inspection"]) {
         metadata,
         JSON.stringify({ firewallImageSha256: image.sha256 }),
       );
+      const historical=resolve(build,"retained-inspection", "b".repeat(64),"accelerator/firewall-image.qcow2");
+      if(kind === "inspection") {
+        await mkdir(resolve(historical,".."),{recursive:true});
+        await writeFile(resolve(build,"retained-runners.json"),JSON.stringify([{archiveSha256:"b".repeat(64),firewallImageSha256:"a".repeat(64)}]));
+      }
       await mkdir(commands);
       const fixture = resolve(work, "fixture");
       const calls = resolve(work, "downloads");
@@ -188,6 +193,7 @@ for (const kind of ["runner", "inspection"]) {
       const cachedInfo = await lstat(cached);
       const warm = finalize();
       assert.equal(warm.status, 0, warm.stderr);
+      if(kind === "inspection") await assert.rejects(lstat(historical),{code:"ENOENT"});
       assert.match(warm.stdout, /"cacheHit":true/);
       assert.equal((await lstat(target)).ino, cachedInfo.ino);
       await assert.rejects(lstat(cached), { code: "ENOENT" });

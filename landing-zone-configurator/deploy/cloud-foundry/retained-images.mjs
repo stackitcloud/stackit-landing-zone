@@ -37,6 +37,10 @@ export async function restoreHistoricalImages(build, cache, prepare = prepareFir
     const root = resolve(build, "retained-inspection", entry.archiveSha256);
     const info = await lstat(root);
     if (!info.isDirectory() || info.isSymbolicLink()) throw Error("Invalid historical package directory");
+    const present = await lstat(resolve(root,"accelerator/firewall-image.qcow2")).catch(error => {
+      if (error.code !== "ENOENT") throw error; return null;
+    });
+    if (present) continue; // Full fingerprint validation follows in the release verifier.
     const { platformFirewallImage } = await import(pathToFileURL(resolve(root, "packages/contracts/dist/index.js")));
     const source = JSON.parse(await readFile(resolve(root, "platform-source.json"), "utf8"));
     if (platformFirewallImage?.sha256 !== entry.firewallImageSha256 || source.firewallImageSha256 !== entry.firewallImageSha256)

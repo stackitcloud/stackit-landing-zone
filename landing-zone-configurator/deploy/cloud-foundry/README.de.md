@@ -317,12 +317,17 @@ beide nativen Roots und prüft beide Broker-Namensräume mit ungültigen Tickets
 Alte Pläne werden nach einem Droplet-Wechsel nicht neu gebunden. Siehe [Plan-Ausführung](../../docs/plan-execution.de.md).
 
 Historische Inspektionspakete lassen ihr Firewall-Image nach Prüfung der ursprünglichen
-Prüfsumme beim CF-Upload aus. Das Buildpack stellt jedes Image beim Staging anhand des
-unveränderlichen Deskriptors im jeweiligen historischen Paket wieder her und prüft es
-erneut. Die ursprüngliche Inspektionsidentität bleibt erhalten. Ein fehlgeschlagener
-Download oder eine falsche Prüfsumme bricht das Staging vor der Aktivierung ab;
-bestehende Deployments behalten ihre Laufzeit. Dadurch wird das historische Appliance-
-Image nicht durch den CF-Paket-Endpunkt hochgeladen.
+Prüfsumme beim CF-Upload aus. Bevor die API Aufträge annimmt, stellt sie jedes
+historische Image anhand der erfassten öffentlichen STACKIT-Object-Storage-URL und
+Prüfsumme wieder her und prüft danach die vollständige ursprüngliche
+Inspektionsidentität. Historische Images fehlen im gestagten Droplet, damit das Staging
+innerhalb des Festplattenlimits bleibt. Die qualifizierten Ausführungs-Templates
+enthalten weiterhin ihr vollständiges Image. Ein fehlgeschlagener Download oder eine
+falsche Prüfsumme verhindert die Betriebsbereitschaft der neuen API. Bestehende
+Deployments behalten ihre Laufzeit. Folgereleases stellen ausgelassene Images zur
+Prüfung wieder her und lassen sie beim Upload erneut aus. Die Aufbewahrung ist durch die
+dokumentierte Paketanzahl und den verfügbaren Festplattenplatz begrenzt; Betreiber
+prüfen aktive Deployments, bevor sie eine Laufzeit entfernen.
 
 <a id="dev-activation-prerequisite-updated-2026-10-14"></a>
 
