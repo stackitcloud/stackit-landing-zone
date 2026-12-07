@@ -26,6 +26,8 @@ const messages: Record<string, string> = {
     "Der Rückbaustand hat sich geändert. Aktualisiere den Status und prüfe die Auswahl erneut.",
   retirement_access_denied:
     "Für diese Aktion fehlen die aktuelle Plattformberechtigung oder der Organisationsnachweis.",
+  retirement_dependent_applications_require_cleanup:
+    "Der föderierte Plattform-Rückbau kann die zugehörigen Application Landing Zones noch nicht gemeinsam zurückbauen. Prüfe deren Rückbaustatus vor dem Start.",
   retirement_transition_unavailable:
     "Diese Aktion ist im aktuellen Rückbaustand nicht verfügbar. Prüfe laufende Ausführungen und Wiederherstellungsschritte.",
   "retirement-platform-writer-unresolved":

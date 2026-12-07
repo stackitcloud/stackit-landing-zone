@@ -193,6 +193,8 @@ export class RetirementPreparation {
         binding: checked.keyId,
       };
     }
+    if (this.custody)
+      throw new CredentialError(409, "retirement_cleanup_identity_unverified");
     const secret = await this.secrets.get(session, profileId);
     if (
       secret.version !== checked.version ||
@@ -210,8 +212,19 @@ export class RetirementPreparation {
     z.uuid().parse(id);
     await this.stopped(session, id, input.generation);
     const customer = await this.custody?.open(session, id, undefined, true);
-    const crypto = customer?.crypto ?? this.crypto;
-    return this.prepareWithState(session, id, input, crypto, customer);
+    if (
+      customer &&
+      "platformProfileId" in customer &&
+      customer.platformProfileId !== input.credentialProfileId
+    )
+      throw new CredentialError(409, "retirement_cleanup_identity_unverified");
+    return this.prepareWithState(
+      session,
+      id,
+      input,
+      customer?.crypto ?? this.crypto,
+      customer && "read" in customer ? customer : undefined,
+    );
   }
   private async prepareWithState(
     session: RetirementActor,
@@ -255,6 +268,7 @@ export class RetirementPreparation {
         await this.cloud.verifyApplicationAuditBinding(binding, identity);
       },
       customer,
+      Boolean(this.custody && !customer),
     );
     if (!context.scopes.length)
       await capture.capture(session, id, input.generation);
