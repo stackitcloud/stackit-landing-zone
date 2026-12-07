@@ -156,6 +156,19 @@ Whatever runs OpenTofu has to reach it from there — a bastion in the hub, a la
 or the site-to-site VPN. A runner on the public internet only works while the GUI is
 still exposed, which is exactly what the block rule removes.
 
+## Keeping an HA pair after removing its policy
+
+OpenTofu manages firewall policy on the primary. When you destroy the policy module, the final deletion also removes its synchronization trigger. The backup can still hold a deleted alias even when the policy state is empty.
+
+While both appliances are reachable, review the primary configuration that will be copied to the backup. From the Accelerator checkout, run the following command using the primary's administrator credentials from your secret manager. Supply the password in the process environment as `OPNSENSE_PASSWORD`. Set `OPNSENSE_USERNAME` to the corresponding account.
+
+```sh
+OPNSENSE_PIN_DIRECTORY="$appliance_certificate_directory" \
+  bash src/modules/firewall-config/scripts/sync-ha-peer.sh "$primary_https_url"
+```
+
+Use the same verified certificate directory and primary HTTPS URL as for setup. Synchronization reconfigures services on the backup. Check on the backup that the removed policy objects have disappeared and that any policy you intend to retain is present before allowing a failover.
+
 ## Provider choice
 
 The generic [`Mastercard/restapi`](https://registry.terraform.io/providers/Mastercard/restapi/latest/docs)

@@ -82,6 +82,8 @@ includes other deletions or cannot reach a private endpoint, stop and resolve th
 specific source/dependency problem. Do not bypass it with `state rm` or `-refresh=false`.
 Retain the failed evidence and partial State after any error.
 
+If this phase removed policy from an OPNsense HA pair, synchronize and check the backup while both appliances are reachable. [HA policy removal](../modules/firewall-config/README.md#keeping-an-ha-pair-after-removing-its-policy)
+
 After success, switch directly to the reduced root below using the same authoritative
 State/backend. Do not run the active original configuration again: it would recreate
 the removed private resources. Python is optional if the same checks are performed
