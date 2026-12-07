@@ -1094,9 +1094,13 @@ describe.skipIf(!enabled)(
       expect(customerFirewall).toHaveBeenCalledTimes(1);
     });
 
-    it.each(["succeeded", "failed"] as const)(
-      "issues assertions to a live federated run and handles a %s Apply",
-      async (outcome) => {
+    it.each([
+      { outcome: "succeeded", retained: false },
+      { outcome: "failed", retained: false },
+      { outcome: "succeeded", retained: true },
+    ] as const)(
+      "issues assertions to a live federated run: $outcome, retained $retained",
+      async ({ outcome, retained }) => {
         const test = await fixture(false, true);
         test.runner.supportsAccelerator.mockImplementation(
           (commit) => commit === platformUpgradeAcceleratorCommit,
@@ -1239,6 +1243,21 @@ describe.skipIf(!enabled)(
         await expect(plans.workloadIdentity(ticket)).rejects.toBeDefined();
         expect(identity.issueAssertion).toHaveBeenCalledTimes(3);
 
+        const historical = "fa55fd4772e21c7bb57ad5a09ac14d1cd6fe4f02";
+        if (retained) {
+          // Simulate the recorded successful writer from the previous release.
+          // The fresh preparation must inherit that source and immutable droplet.
+          await migration!.query(
+            "UPDATE lzc.deployment_preparations SET manifest=jsonb_set(manifest,'{accelerator,commit}',to_jsonb($2::text)) WHERE id=$1",
+            [prepared.id, historical],
+          );
+          test.runner.supportsAccelerator.mockImplementation(
+            (commit) =>
+              commit === historical ||
+              commit === platformUpgradeAcceleratorCommit,
+          );
+        }
+
         // A second platform engineer continues the applied configuration with
         // their own job and grant, on the same workspace state.
         const peer = await session();
@@ -1267,10 +1286,13 @@ describe.skipIf(!enabled)(
           credentialId: id,
         });
         expect(next.id).toBeTruthy();
-        const second = await plans.start(engineer, test.token, prepared.id);
+        const second = await plans.start(engineer, test.token, next.id);
         const secondTicket = test.tickets.get(second.id)!;
         await waitForRunnerBinding(secondTicket);
-        await plans.input(secondTicket);
+        const secondInput = await plans.input(secondTicket);
+        expect(secondInput.acceleratorCommit).toBe(
+          retained ? historical : platformUpgradeAcceleratorCommit,
+        );
         expect(await plans.workloadIdentity(secondTicket)).toMatchObject({
           serviceAccount: "test@sa.stackit.cloud",
         });

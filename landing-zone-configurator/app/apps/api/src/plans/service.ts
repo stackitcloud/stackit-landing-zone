@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { EventEmitter, once } from "node:events";
 import { isIP } from "node:net";
 import {
+  federatedPlatformRevisions,
   namespacedPlatformRevisions,
   planResultSchema,
   planStageSchema,
@@ -1197,7 +1198,7 @@ export class Plans {
     await this.verify(session, manifest);
     if (this.federation) {
       if (
-        manifest.accelerator.commit !== platformUpgradeAcceleratorCommit ||
+        !federatedPlatformRevisions.includes(manifest.accelerator.commit) ||
         initialPlanRequiresFirewallImage(manifest.configuration) ||
         manifest.credential.keyId !== `wif:${manifest.credential.id}` ||
         initialPlanRequiresFirewallAdministration(manifest.configuration)
