@@ -1480,6 +1480,15 @@ it("executes exactly the approved saved plan, without planning, and cleans priva
   expect(await stat(calls[0]?.work as string).catch(() => null)).toBeNull();
 });
 
+it("pins the hosted platform source to accepted main history", async () => {
+  await promisify(execFile)("git", [
+    "merge-base",
+    "--is-ancestor",
+    platformUpgradeAcceleratorCommit,
+    "refs/remotes/origin/main",
+  ]);
+});
+
 it.each(["initial-plan-only", "platform-plan", "platform-apply"])(
   "runs federated %s without creating a customer key file",
   async (mode) => {

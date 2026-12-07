@@ -20,6 +20,13 @@ CF-Isolation vor der Abnahme; aktueller Status steht im Abnahmedokument. Der opn
 Provider wurde vom Registry-Download ohne GPG-Signatur angeboten; Checksummen sind
 gepinnt, dies ist kein Signaturnachweis dieses Providers.
 
+Gehostete Plattform-Upgrade-Pakete verwenden `platformUpgradeAcceleratorCommit`
+aus dem Vertragsregister anstelle des oben beschriebenen Legacy-Stands. Neue
+Quellpins stammen aus der akzeptierten `main`-Historie. Ein Regressionstest prüft
+diese Abstammung vor dem Release. Ein Squash-Merge oder das Löschen eines Branches
+entfernt dadurch keine benötigte Quelle aus einem frischen Main-Checkout. Der
+Provider-Lock bleibt an diesen Quellstand gebunden.
+
 Die Kompatibilitätsprüfung der Application-Quellen verwendet eine explizit geprüfte
 Quellanzahl. Ihr schneller Paketierungstest gleicht diese Schutzprüfung mit dem
 tatsächlichen Vertragsregister ab und prüft abgeschnittene, doppelte, leere und

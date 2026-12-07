@@ -20,6 +20,12 @@ CF isolation before acceptance; the acceptance document records the current stat
 The opnsense provider was offered by the registry download without a GPG signature;
 checksums are pinned, but this is not proof of that provider's signature.
 
+Hosted platform-upgrade packages use `platformUpgradeAcceleratorCommit` from the
+contracts registry instead of the legacy baseline above. New source pins are
+selected from accepted `main` history. A regression checks this ancestry before
+release, so a squash merge or branch deletion cannot remove a required source
+from a fresh main-only checkout. The provider lock remains bound to that source.
+
 The Application source compatibility check keeps an explicit reviewed source count.
 Its fast packaging regression compares that guard with the actual contracts registry
 and exercises truncated, duplicate, empty and failed enumeration before native tests.
