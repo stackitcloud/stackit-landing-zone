@@ -122,7 +122,27 @@ vip_payload="$(printf '%s' "$carp_secret" | jq -Rs \
           peer: $peer, nosync: "1",
           descr: "ha-lan-vip (managed by configure-ha.sh)"}}')"
 
+activate_vip() {
+  local response
+  response="$(api /api/interfaces/vip_settings/reconfigure -d '{}')"
+  if [[ "$(jqr '.status' <<<"$response")" != "ok" ]]; then
+    echo "FATAL: VIP activation failed" >&2
+    exit 1
+  fi
+}
+
 if [[ -n "$existing_uuid" ]]; then
+  # OPNsense's live/model diff ignores the CARP password. A reboot otherwise loads
+  # a new password while its peer keeps the old kernel key. Change the skew by one
+  # before restoring the final value, forcing both activations through the API.
+  # Both primary skews (0/1) remain preferred to either backup skew (100/101).
+  result="$(printf '%s' "$vip_payload" | jq '.vip.advskew = ((.vip.advskew | tonumber) + 1 | tostring)' |
+    api "/api/interfaces/vip_settings/set_item/$existing_uuid" --data-binary @-)"
+  if [[ "$(jqr '.result' <<<"$result")" != "saved" ]]; then
+    echo "FATAL: VIP refresh save failed" >&2
+    exit 1
+  fi
+  activate_vip
   result="$(printf '%s' "$vip_payload" | api "/api/interfaces/vip_settings/set_item/$existing_uuid" --data-binary @-)"
 else
   result="$(printf '%s' "$vip_payload" | api /api/interfaces/vip_settings/add_item --data-binary @-)"
@@ -131,7 +151,7 @@ if [[ "$(jqr '.result' <<<"$result")" != "saved" ]]; then
   echo "FATAL: VIP save failed" >&2
   exit 1
 fi
-api /api/interfaces/vip_settings/reconfigure -d '{}' >/dev/null
+activate_vip
 
 # 3) hasync: pfsync over the LAN (unicast peer), XMLRPC target on the primary only.
 #    Field names differ slightly across releases; discover what exists and set only that.
@@ -190,8 +210,8 @@ expected="MASTER"; [[ "$ROLE" == "backup" ]] && expected="BACKUP"
 echo "vip status on $ENDPOINT: vhid=$VHID status=${status:-unknown} (expected $expected)"
 if [[ "${status^^}" != "$expected" ]]; then
   # Not fatal: right after configuring the backup the primary does not exist yet, and
-  # the pair converges once both sides run. The OpenTofu ordering (backup first,
-  # primary last) makes the primary's check the authoritative one.
+  # the pair converges once both sides run. The separate two-node election check
+  # in 5-firewall.tf is authoritative after both configurations complete.
   echo "warning: CARP state on $ENDPOINT is '${status:-unknown}', expected $expected for role $ROLE" >&2
   [[ "$ROLE" == "primary" ]] && exit 1
 fi
