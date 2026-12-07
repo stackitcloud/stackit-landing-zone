@@ -188,27 +188,7 @@ jobs:
             -backend-config="region=$REGION" \
             -backend-config="endpoints={s3=\"https://object.storage.$REGION.onstackit.cloud\"}"
 
-      - name: Create plan
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_EC2_METADATA_DISABLED: "true"
-        run: |
-          tofu -chdir=src plan \
-            -input=false \
-            -no-color \
-            -var-file="${{ steps.render.outputs.file }}" \
-            -out=tfplan
-
-      - name: Apply the plan
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_EC2_METADATA_DISABLED: "true"
-        run: tofu -chdir=src apply -input=false -no-color -auto-approve -parallelism=2 tfplan
-
-      - name: Destroy everything except the folder skeleton
-        if: always() && steps.init.outcome == 'success'
+      - name: Reconcile the remaining verification network area
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -216,27 +196,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tofu -chdir=src destroy \
-            -input=false \
-            -no-color \
-            -auto-approve \
-            -parallelism=2 \
-            -exclude=module.governance \
-            -var-file="${{ steps.render.outputs.file }}"
-
-      - name: Report what is left behind
-        if: failure() && steps.init.outcome == 'success'
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_EC2_METADATA_DISABLED: "true"
-        shell: bash
-        run: |
-          set -euo pipefail
-          {
-            echo "## Resources still present in the test organization"
-            echo
-            echo '```'
-            tofu -chdir=src state list || echo "State could not be read."
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          tofu -chdir=src state list
+          tofu -chdir=src plan -destroy -exclude=module.governance -input=false -no-color -var-file="${{ steps.render.outputs.file }}" -out=sna-cleanup.plan
+          tofu -chdir=src show -json sna-cleanup.plan | jq -e --arg sna '1a01d2ce-86ee-4597-af08-40b3e539df9f' '
+            all(.resource_changes[]?;
+              .change.actions == ["no-op"] or
+              (.change.actions == ["delete"] and
+                (.address == "module.connectivity[0].stackit_network_area_region.this[\"default\"]" or
+                 .address == "module.connectivity[0].stackit_network_area.this[\"default\"]") and
+                .change.before.network_area_id == $sna))'
+          tofu -chdir=src apply -input=false -no-color sna-cleanup.plan
+          remaining=$(tofu -chdir=src state list)
+          printf '%s\n' "$remaining"
+          if grep -Ev '^(module\.governance\.stackit_resourcemanager_folder\.this\[|$)' <<<"$remaining"; then exit 1; fi
