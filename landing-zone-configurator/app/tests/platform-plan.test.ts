@@ -3032,6 +3032,61 @@ describe.skipIf(!enabled)(
       };
     }
 
+    it("replans a partially applied platform with its retained droplet after the active runner changes", async () => {
+      const t = await failedCheckpoint();
+      await t.plans.reconcile(t.owner, t.run.id, {
+        confirmRetainState: true,
+        stateVersion: t.checkpoint.stateVersion,
+        checkpointSha256: t.checkpoint.checkpointSha256,
+      });
+      const preparation = await new Preparations(
+        pool,
+        t.repositories,
+        t.profiles,
+      ).create(t.owner, null, {
+        source: "database",
+        configurationId: t.configurationId,
+        revision: 1,
+        credentialId: t.credentialId,
+      });
+      const active = {
+        ...t.runner,
+        supportsArtifact: () => false,
+        start: vi.fn(),
+      };
+      const broker = (retained: (typeof t.runner)[]) =>
+        new Plans(
+          pool,
+          t.profiles,
+          t.secrets,
+          t.repositories,
+          active,
+          "https://configurator.example",
+          t.execution,
+          t.token,
+          undefined,
+          retained,
+        );
+      await expect(
+        broker([]).start(t.owner, t.token, preparation.id),
+      ).rejects.toMatchObject({ code: "runner_package_changed" });
+      const run = await broker([t.runner]).start(
+        t.owner,
+        t.token,
+        preparation.id,
+      );
+      await waitForRunnerBinding(t.tickets.get(run.id)!);
+      const read = await migration!.query(
+        "SELECT runner_droplet_id FROM lzc.plan_runs WHERE id=ANY($1::uuid[])",
+        [[t.run.id, run.id]],
+      );
+      expect(read.rows).toHaveLength(2);
+      expect(read.rows[0].runner_droplet_id).toBe(
+        read.rows[1].runner_droplet_id,
+      );
+      expect(active.start).not.toHaveBeenCalled();
+    });
+
     it.each(["bootstrap", "migration"])(
       "requires owner session, origin, CSRF, current tenant and explicit snapshot confirmation for checkpoint HTTP recovery: %s",
       async (kind) => {

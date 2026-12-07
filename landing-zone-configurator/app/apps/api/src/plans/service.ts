@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { EventEmitter, once } from "node:events";
 import { isIP } from "node:net";
 import {
+  namespacedPlatformRevisions,
   planResultSchema,
   planStageSchema,
   platformApplySchema,
@@ -31,6 +32,7 @@ import {
 import type { CredentialSecrets } from "../credentials/secrets.js";
 import type { WorkloadFederation } from "../credentials/workload-federation.js";
 import { stateDocument, stateForSource } from "../deployments/backends.js";
+import { platformWriterRuntime } from "../deployments/platform-runtime.js";
 import {
   acceleratorCommit,
   type PreparationManifest,
@@ -85,7 +87,44 @@ export class Plans {
     private readonly execution?: PlatformExecution,
     private readonly repositoryToken?: (session: Session) => Promise<string>,
     private readonly federation?: Pick<WorkloadFederation, "issueAssertion">,
+    private readonly retainedRunners: readonly PlanRunner[] = [],
   ) {}
+  private runnerFor(identity?: string): PlanRunner {
+    if (!identity || this.runner.supportsArtifact?.(identity)) return this.runner;
+    const retained = this.retainedRunners.find((entry) =>
+      entry.supportsArtifact?.(identity),
+    );
+    if (!retained) throw invalid("runner_package_changed");
+    return retained;
+  }
+  private async checkRuntime(
+    client: pg.PoolClient,
+    session: Session,
+    manifest: PreparationManifest,
+    key: string,
+    version: string,
+  ) {
+    const bound = await platformWriterRuntime(client, session.tenantId, key);
+    const expected = manifest.runtime ?? manifest.upgradeFromRuntime;
+    if (
+      bound &&
+      !expected &&
+      bound.revision === manifest.accelerator.commit &&
+      bound.lock === platformProviderLock(bound.revision) &&
+      this.runner.supportsArtifact?.(bound.droplet)
+    )
+      return;
+    if (expected || bound) {
+      if (
+        !bound ||
+        !expected ||
+        canonicalJson(bound) !== canonicalJson(expected)
+      )
+        throw invalid("runner_package_changed");
+    } else if (Number(version) > 0 && !manifest.backend) {
+      throw invalid("runner_package_changed");
+    }
+  }
   get acceleratorCommit() {
     return this.runner.acceleratorCommit ?? acceleratorCommit;
   }
@@ -166,11 +205,7 @@ export class Plans {
             row.artifactSha256,
             session,
           );
-          if (
-            this.runner.supportsArtifact &&
-            !this.runner.supportsArtifact(artifact.runner_droplet_id)
-          )
-            throw invalid("runner_package_changed");
+          this.runnerFor(artifact.runner_droplet_id);
           this.execution!.bytes(session, artifact);
         });
         row.applyAllowed = true;
@@ -596,9 +631,10 @@ export class Plans {
       };
     });
     if (input.recorded) return input.recorded;
-    if (!this.runner.output) throw invalid("plan_output_unavailable", 503);
+    const runner = this.runnerFor(input.saved?.identity);
+    if (!runner.output) throw invalid("plan_output_unavailable", 503);
     try {
-      return await this.runner.output(id, input.appId, input.saved);
+      return await runner.output(id, input.appId, input.saved);
     } catch {
       throw invalid("plan_output_unavailable", 503);
     } finally {
@@ -645,15 +681,19 @@ export class Plans {
       ).rows[0];
       if (!row?.credential_id) throw invalid("credential_not_found", 404);
       const manifest = row.manifest as PreparationManifest;
+      const runner = this.runnerFor(manifest.runtime?.droplet);
+      const revision = manifest.accelerator.commit;
       if (
-        (manifest.accelerator.commit !== acceleratorCommit &&
-          manifest.accelerator.commit !== platformUpgradeAcceleratorCommit) ||
-        (manifest.accelerator.commit === platformUpgradeAcceleratorCommit &&
+        (manifest.runtime &&
+          (manifest.runtime.revision !== revision ||
+            manifest.runtime.lock !== platformProviderLock(revision))) ||
+        (!manifest.runtime &&
+          revision !== acceleratorCommit &&
+          revision !== platformUpgradeAcceleratorCommit) ||
+        (namespacedPlatformRevisions.includes(revision) &&
           (manifest.platformContractNamespace !== session.tenantId ||
-            this.runner.supportsAccelerator?.(manifest.accelerator.commit) !==
-              true)) ||
-        (this.runner.supportsAccelerator !== undefined &&
-          !this.runner.supportsAccelerator(manifest.accelerator.commit))
+            runner.supportsAccelerator?.(revision) !== true)) ||
+        (runner.supportsAccelerator && !runner.supportsAccelerator(revision))
       )
         throw invalid("preparation_accelerator_mismatch");
       if (manifest.credential.id !== row.credential_id)
@@ -665,7 +705,7 @@ export class Plans {
         throw invalid("configuration_execution_not_supported");
       if (
         initialPlanRequiresFirewallImage(configuration) &&
-        this.runner.firewallPlansEnabled !== true
+        runner.firewallPlansEnabled !== true
       )
         throw invalid("runner_firewall_image_unavailable");
       return { ...manifest, configuration };
@@ -843,6 +883,8 @@ export class Plans {
       const state = execution
         ? await execution.capture(c, session, manifest)
         : undefined;
+      if (state)
+        await this.checkRuntime(c, session, manifest, state.key, state.version);
       if (execution) await this.checkCurrent(c, session, manifest);
       await c.query(
         "INSERT INTO lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,mode,state_key,state_version,provider_lock_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
@@ -860,7 +902,12 @@ export class Plans {
       );
       await this.issueCredentialGrant(c, session, id, manifest);
     });
-    this.dispatch(session, id, ticket);
+    this.dispatch(
+      session,
+      id,
+      ticket,
+      this.runnerFor(manifest.runtime?.droplet),
+    );
     return { id };
   }
   private async issueCredentialGrant(
@@ -882,16 +929,25 @@ export class Plans {
       ],
     );
   }
-  private dispatch(session: Session, id: string, ticket: string) {
-    void this.runner
+  private dispatch(
+    session: Session,
+    id: string,
+    ticket: string,
+    runner: PlanRunner,
+  ) {
+    void runner
       .start(id, ticket, this.origin, async (appId, sourceDropletId) => {
         await withTenant(this.pool, session, async (c) => {
           const run = (
             await c.query(
-              "SELECT operation,plan_id FROM lzc.plan_runs WHERE id=$1",
+              `SELECT r.operation,r.plan_id,p.manifest#>>'{runtime,droplet}' AS pinned_droplet
+               FROM lzc.plan_runs r JOIN lzc.deployment_preparations p
+                 ON p.id=r.preparation_id AND p.tenant_id=r.tenant_id WHERE r.id=$1`,
               [id],
             )
           ).rows[0];
+          if (run?.pinned_droplet && run.pinned_droplet !== sourceDropletId)
+            throw invalid("runner_package_changed");
           if (run?.operation === "apply") {
             const artifact = (
               await c.query(
@@ -969,11 +1025,14 @@ export class Plans {
         request.artifactSha256,
         session,
       );
-      if (
-        this.runner.supportsArtifact &&
-        !this.runner.supportsArtifact(artifact.runner_droplet_id)
-      )
-        throw invalid("runner_package_changed");
+      this.runnerFor(artifact.runner_droplet_id);
+      await this.checkRuntime(
+        client,
+        session,
+        manifest,
+        artifact.state_key,
+        String(artifact.state_version),
+      );
       this.execution!.bytes(session, artifact);
       const active = await client.query(
         `SELECT id FROM lzc.plan_runs WHERE status IN ${live} OR status='recovery_required'`,
@@ -996,7 +1055,7 @@ export class Plans {
       );
       await this.issueCredentialGrant(client, session, id, manifest);
     });
-    this.dispatch(session, id, ticket);
+    this.dispatch(session, id, ticket, this.runnerFor(plan.runner_droplet_id));
     return { id };
   }
   private async resolve(ticket: string) {

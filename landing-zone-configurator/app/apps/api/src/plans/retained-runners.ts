@@ -1,0 +1,74 @@
+import { join } from "node:path";
+import { z } from "zod";
+import { CloudFoundryPlanRunner } from "./cloud-foundry.js";
+import { LocalPlanRunner } from "./local.js";
+
+const digest = z.string().regex(/^[0-9a-f]{64}$/);
+// Only release operators supply this catalogue. Workspace requests carry no paths or runner credentials.
+const entrySchema = z.strictObject({
+  archiveSha256: digest,
+  templateId: z.uuid(),
+  dropletId: z.uuid(),
+  platformInspectionId: z.uuid(),
+  applicationInspectionId: z.uuid().optional(),
+  engineVersion: z.literal("1.12.6"),
+  firewallImageSha256: digest.optional(),
+});
+
+export async function retainedRunnerPackages(
+  catalogue: string | undefined,
+  connection: { username: string; password: string; spaceId: string },
+) {
+  const platform: CloudFoundryPlanRunner[] = [];
+  const application: CloudFoundryPlanRunner[] = [];
+  const retirement: CloudFoundryPlanRunner[] = [];
+  if (!catalogue) return { platform, application, retirement };
+  const entries = z.array(entrySchema).parse(JSON.parse(catalogue));
+  if (new Set(entries.map((entry) => entry.dropletId)).size !== entries.length)
+    throw new Error("Duplicate retained runner droplet");
+
+  for (const entry of entries) {
+    const inspection = await LocalPlanRunner.open(
+      join("/home/vcap/app/retained-inspection", entry.archiveSha256),
+      join("/tmp/lzc-retained-inspection", entry.dropletId),
+      "platform",
+      {
+        inspectionId: entry.platformInspectionId,
+        engineVersion: entry.engineVersion,
+        ...(entry.firewallImageSha256
+          ? { firewallImageSha256: entry.firewallImageSha256 }
+          : {}),
+      },
+    );
+    const config = {
+      ...connection,
+      templateId: entry.templateId,
+      dropletId: entry.dropletId,
+      inspection,
+    };
+    platform.push(new CloudFoundryPlanRunner(config));
+    if (inspection.retirementEnabled)
+      retirement.push(
+        new CloudFoundryPlanRunner({ ...config, broker: "retirement" }),
+      );
+    if (entry.applicationInspectionId) {
+      const app = await LocalPlanRunner.open(
+        join("/home/vcap/app/retained-inspection", entry.archiveSha256),
+        join("/tmp/lzc-retained-application-inspection", entry.dropletId),
+        "application",
+        {
+          inspectionId: entry.applicationInspectionId,
+          engineVersion: entry.engineVersion,
+        },
+      );
+      application.push(
+        new CloudFoundryPlanRunner({
+          ...config,
+          inspection: app,
+          broker: "application",
+        }),
+      );
+    }
+  }
+  return { platform, application, retirement };
+}

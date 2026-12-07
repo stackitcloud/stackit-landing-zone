@@ -34,6 +34,10 @@ import {
 } from "../github/repositories.js";
 import { withTenant } from "../storage/database.js";
 import { bindStateSource, stateForSource } from "./backends.js";
+import {
+  type PlatformRuntime,
+  platformWriterRuntime,
+} from "./platform-runtime.js";
 
 // Explicit reviewed code reference. Never take Accelerator code/version from a customer fork.
 export const acceleratorCommit = supportedAcceleratorRevision;
@@ -91,6 +95,8 @@ export type PreparationManifest = {
   };
   organization: { id: string; name: string };
   platformContractNamespace?: string;
+  runtime?: PlatformRuntime;
+  upgradeFromRuntime?: PlatformRuntime;
   check: CredentialCheck;
   limitations: readonly string[];
   backend?: {
@@ -409,6 +415,25 @@ export class Preparations {
               409,
               "platform_upgrade_state_unavailable",
             );
+        }
+      }
+      if (bound) {
+        const writer = await platformWriterRuntime(
+          c,
+          session.tenantId,
+          bound.state_key,
+        );
+        if (writer && input.platformUpgrade) {
+          manifest.upgradeFromRuntime = writer;
+        } else if (writer) {
+          manifest.runtime = writer;
+          manifest.accelerator.commit = writer.revision;
+          if (namespacedPlatformRevisions.includes(writer.revision))
+            manifest.platformContractNamespace = session.tenantId;
+          else delete manifest.platformContractNamespace;
+          manifest.tfvarsSha256 = createHash("sha256")
+            .update(preparationTfvars(manifest))
+            .digest("hex");
         }
       }
       if (input.backendId && bound && input.backendId !== bound.backend_id)

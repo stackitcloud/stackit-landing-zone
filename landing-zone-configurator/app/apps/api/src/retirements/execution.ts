@@ -197,6 +197,7 @@ export class RetirementExecution {
     ) => Promise<string>,
     private readonly custody?: ApplicationRetirementCustody,
     private readonly customerCipher = false,
+    private readonly retained: readonly PlanRunner[] = [],
   ) {
     z.array(z.uuid()).min(1).max(32).parse(controlProjectIds);
     if (
@@ -207,6 +208,15 @@ export class RetirementExecution {
       !runner.isStopped
     )
       throw Error("Qualified retirement runner required");
+  }
+  private jobRunner(identity?: string | null) {
+    if (!identity || this.runner.supportsArtifact?.(identity))
+      return this.runner;
+    const retained = this.retained.find((runner) =>
+      runner.supportsArtifact?.(identity),
+    );
+    if (!retained) throw fail("retirement_source_unavailable");
+    return retained;
   }
   private async forScope(
     actor: Pick<RetirementActor, "tenantId" | "userId"> & {
@@ -231,6 +241,7 @@ export class RetirementExecution {
       this.issueAssertion,
       undefined,
       true,
+      this.retained,
     );
   }
   // Share one customer key read across progress updates for an active ticket.
@@ -528,7 +539,12 @@ export class RetirementExecution {
             Boolean(scope.instanceId),
             phase,
           );
-          if (!this.runner.supportsRetirement?.(inputs.revision, phase))
+          if (
+            !this.jobRunner(inputs.packageId).supportsRetirement?.(
+              inputs.revision,
+              phase,
+            )
+          )
             throw fail("retirement_source_unavailable");
           return {
             phase,
@@ -651,7 +667,9 @@ export class RetirementExecution {
     if (
       saved.artifact_sha256 !== request.artifactSha256 ||
       !saved.runner_package_id ||
-      !this.runner.supportsArtifact?.(saved.runner_package_id)
+      !this.jobRunner(saved.runner_package_id).supportsArtifact?.(
+        saved.runner_package_id,
+      )
     )
       throw fail("retirement_artifact_changed");
     if (!saved.projection) throw fail("retirement_plan_unavailable");
@@ -688,12 +706,13 @@ export class RetirementExecution {
     if (scope.stage === "complete") throw fail("retirement_changed");
     const opened = this.opened(session, context),
       secret = await this.credential(session, context);
-    const { variables, revision, lock } = retirementSourceInputs(
+    const { variables, revision, lock, packageId } = retirementSourceInputs(
       opened.source,
       Boolean(scope.instance_id),
       scope.stage,
     );
-    if (!this.runner.supportsRetirement?.(revision, scope.stage))
+    const runner = this.jobRunner(saved?.runner_package_id ?? packageId);
+    if (!runner.supportsRetirement?.(revision, scope.stage))
       throw fail("retirement_source_unavailable");
     const id = randomUUID(),
       ticket = randomBytes(32).toString("base64url");
@@ -838,7 +857,7 @@ export class RetirementExecution {
         ],
       ),
     );
-    void this.runner
+    void runner
       .start(id, ticket, this.origin, async (app, pack) => {
         await withRetirementActor(
           this.pool,
@@ -929,8 +948,13 @@ export class RetirementExecution {
     if (
       input.beforeStateSha256 !== context.scope.current_state_sha256 ||
       !job.runner_package_id ||
-      !this.runner.supportsArtifact?.(job.runner_package_id) ||
-      !this.runner.supportsRetirement?.(job.source_revision, job.phase)
+      !this.jobRunner(job.runner_package_id).supportsArtifact?.(
+        job.runner_package_id,
+      ) ||
+      !this.jobRunner(job.runner_package_id).supportsRetirement?.(
+        job.source_revision,
+        job.phase,
+      )
     )
       throw fail("retirement_state_changed");
     let plan: { data: string; sha256: string } | undefined;
@@ -1134,7 +1158,7 @@ export class RetirementExecution {
     const artifact = canonicalBase64(request.data, 16 * 1024 * 1024);
     if (sha(artifact) !== request.sha256 || !job.runner_package_id)
       throw fail("retirement_artifact_changed");
-    const preview = await this.runner.preview?.({
+    const preview = await this.jobRunner(job.runner_package_id).preview?.({
       bytes: artifact,
       sha256: request.sha256,
       identity: job.runner_package_id,
@@ -1578,18 +1602,19 @@ export class RetirementExecution {
     // A confirmed stop fences this ticket's state writes in the database.
     // Cloud Foundry can garbage collect the one-shot app during a long deletion.
     if (!job.stopped_at) {
-      let stopped = await this.runner.isStopped?.(
+      const runner = this.jobRunner(job.runner_package_id);
+      let stopped = await runner.isStopped?.(
         job.id,
         job.runner_app_id,
         job.runner_package_id,
       );
-      if (!stopped && job.native_status && this.runner.stopReportedFailure) {
-        await this.runner.stopReportedFailure(
+      if (!stopped && job.native_status && runner.stopReportedFailure) {
+        await runner.stopReportedFailure(
           job.id,
           job.runner_app_id,
           job.runner_package_id,
         );
-        stopped = await this.runner.isStopped?.(
+        stopped = await runner.isStopped?.(
           job.id,
           job.runner_app_id,
           job.runner_package_id,

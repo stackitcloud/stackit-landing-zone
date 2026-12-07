@@ -97,7 +97,14 @@ export function retirementSourceInputs(
       }
     }
 
-    return { variables, revision, lock };
+    const captured = z
+      .object({ runnerPackageId: z.uuid().optional() })
+      .parse(capturedSource);
+    const packageId =
+      phase === "remove_application" || phase === "private_workloads"
+        ? captured.runnerPackageId
+        : undefined;
+    return { variables, revision, lock, packageId };
   } catch (error) {
     if (error instanceof CredentialError) throw error;
     throw fail("retirement_source_inputs_unavailable");

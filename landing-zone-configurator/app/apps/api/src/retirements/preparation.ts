@@ -91,10 +91,11 @@ export class RetirementPreparation {
     private readonly controlProjectIds: readonly string[],
     private readonly executionRunner: Pick<
       PlanRunner,
-      "retirementEnabled" | "supportsRetirement"
+      "retirementEnabled" | "supportsRetirement" | "supportsArtifact"
     >,
     private readonly applicationRunner?: PlanRunner,
     private readonly custody?: ApplicationRetirementCustody,
+    private readonly retained: readonly PlanRunner[] = [],
   ) {
     z.array(z.uuid()).min(1).max(32).parse(controlProjectIds);
     if (
@@ -362,7 +363,19 @@ export class RetirementPreparation {
       const phase = scope.row.instance_id
         ? "remove_application"
         : "remove_projects";
-      if (!this.executionRunner.supportsRetirement?.(revision, phase))
+      const originalPackage = z
+        .uuid()
+        .optional()
+        .parse(scope.source.runnerPackageId);
+      const originalRunner = originalPackage
+        ? [this.executionRunner, ...this.retained].find((r) =>
+            r.supportsArtifact?.(originalPackage),
+          )
+        : this.executionRunner;
+      const runner = scope.row.instance_id
+        ? originalRunner
+        : this.executionRunner;
+      if (!runner?.supportsRetirement?.(revision, phase))
         throw new CredentialError(409, "retirement_source_unavailable");
       if (
         !scope.row.instance_id &&
@@ -372,7 +385,7 @@ export class RetirementPreparation {
           .object({ accelerator: z.object({ commit: z.string() }) })
           .parse(scope.source.manifest);
         if (
-          !this.executionRunner.supportsRetirement?.(
+          !originalRunner?.supportsRetirement?.(
             privateRetirementRevision(manifest.accelerator.commit),
             "private_workloads",
           )

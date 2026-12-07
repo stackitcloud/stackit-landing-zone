@@ -155,12 +155,25 @@ export class LocalPlanRunner implements PlanRunner {
     root: string,
     jobs: string,
     broker: "platform" | "application" = "platform",
+    retained?: {
+      inspectionId: string;
+      engineVersion: string;
+      firewallImageSha256?: string;
+    },
   ) {
     z.enum(["platform", "application"]).parse(broker);
     const packageRoot = await realpath(root);
     const info = await lstat(packageRoot);
     if ((info.mode & 0o022) !== 0)
       throw new Error("Runner package is writable by other users");
+    const originalIdentity = retained
+      ? await fingerprint(packageRoot, broker)
+      : undefined;
+    if (retained && originalIdentity !== retained.inspectionId)
+      throw new Error("Retained runner inspection package mismatch");
+    const expectedEngine = retained?.engineVersion ?? "1.12.6";
+    const expectedImage =
+      retained?.firewallImageSha256 ?? platformFirewallImage.sha256;
     const engine = await promisify(execFile)(
       join(packageRoot, "tools/tofu"),
       ["version", "-json"],
@@ -170,8 +183,8 @@ export class LocalPlanRunner implements PlanRunner {
         maxBuffer: 65536,
       },
     );
-    if (JSON.parse(engine.stdout).terraform_version !== "1.12.6")
-      throw new Error("Local runner requires OpenTofu 1.12.6");
+    if (JSON.parse(engine.stdout).terraform_version !== expectedEngine)
+      throw new Error(`Local runner requires OpenTofu ${expectedEngine}`);
     let maintenanceEnabled = false;
     let firewallPlansEnabled = false;
     const execution =
@@ -191,11 +204,15 @@ export class LocalPlanRunner implements PlanRunner {
             "utf8",
           ).then(
             (value) => {
-              const metadata = platformRunnerSourceSchema.parse(
-                JSON.parse(value),
-              );
+              const metadata = (
+                retained
+                  ? platformRunnerSourceSchema.extend({
+                      firewallImageSha256: z.literal(expectedImage).optional(),
+                    })
+                  : platformRunnerSourceSchema
+              ).parse(JSON.parse(value));
               firewallPlansEnabled =
-                metadata.firewallImageSha256 === platformFirewallImage.sha256;
+                metadata.firewallImageSha256 === expectedImage;
               return metadata.acceleratorCommit;
             },
             (error: NodeJS.ErrnoException) => {
@@ -226,14 +243,15 @@ export class LocalPlanRunner implements PlanRunner {
         throw new Error("Invalid packaged firewall image");
       const hash = createHash("sha256");
       for await (const chunk of createReadStream(image)) hash.update(chunk);
-      if (hash.digest("hex") !== platformFirewallImage.sha256)
+      if (hash.digest("hex") !== expectedImage)
         throw new Error("Packaged firewall image checksum mismatch");
     }
     const retirement = await readRetirementSource(packageRoot);
     const retirementApplications = retirement
       ? (execution ?? (await readApplicationExecutionManifest(packageRoot)))
       : null;
-    const identity = await fingerprint(packageRoot, broker);
+    const identity =
+      originalIdentity ?? (await fingerprint(packageRoot, broker));
     await mkdir(jobs, { recursive: true, mode: 0o700 });
     await chmod(jobs, 0o700);
     return new LocalPlanRunner(
