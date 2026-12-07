@@ -87,7 +87,7 @@ jobs:
             cp ci/runtime-acceptance/main.tf "$dir"
             sed -n '/^provider ".*stackitcloud\/stackit" {$/,/^}$/p' src/.terraform.lock.hcl > "$dir/.terraform.lock.hcl"
             test -s "$dir/.terraform.lock.hcl"
-            export TF_VAR_name="lzc-e2e-$GITHUB_RUN_ID-$version"
+            export TF_VAR_name="lzc-e2e-$GITHUB_RUN_ID-${version//./-}"
             "$bin" -chdir="$dir" init -lockfile=readonly -backend-config="bucket=$STATE_BUCKET" -backend-config="key=landing-zone-test/runtime-e2e/$GITHUB_RUN_ID/$version.tfstate" -backend-config="region=$REGION" -backend-config="endpoints={s3=\"https://object.storage.$REGION.onstackit.cloud\"}"
             "$bin" -chdir="$dir" plan -out=create
             "$bin" -chdir="$dir" show -json create | jq -e '[.resource_changes[] | [.address,.change.actions]] == [["stackit_resourcemanager_folder.probe",["create"]]]'
@@ -107,7 +107,7 @@ jobs:
           for version in 1.12.5 1.12.6; do
             dir="$RUNNER_TEMP/probe-$version"
             [[ -f "$dir/.terraform/terraform.tfstate" ]] || continue
-            export TF_VAR_name="lzc-e2e-$GITHUB_RUN_ID-$version"
+            export TF_VAR_name="lzc-e2e-$GITHUB_RUN_ID-${version//./-}"
             bin="$RUNNER_TEMP/tofu-$version"
             "$bin" -chdir="$dir" plan -detailed-exitcode || result=1
             if ! "$bin" -chdir="$dir" plan -destroy -out=remove; then result=1; continue; fi
