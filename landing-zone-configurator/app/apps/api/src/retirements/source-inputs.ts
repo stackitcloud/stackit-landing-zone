@@ -100,10 +100,7 @@ export function retirementSourceInputs(
     const captured = z
       .object({ runnerPackageId: z.uuid().optional() })
       .parse(capturedSource);
-    const packageId =
-      phase === "remove_application" || phase === "private_workloads"
-        ? captured.runnerPackageId
-        : undefined;
+    const packageId = captured.runnerPackageId;
     return { variables, revision, lock, packageId };
   } catch (error) {
     if (error instanceof CredentialError) throw error;

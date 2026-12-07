@@ -386,9 +386,7 @@ export class RetirementPreparation {
             r.supportsArtifact?.(originalPackage),
           )
         : this.executionRunner;
-      const runner = scope.row.instance_id
-        ? originalRunner
-        : this.executionRunner;
+      const runner = originalRunner;
       if (!runner?.supportsRetirement?.(revision, phase))
         throw new CredentialError(409, "retirement_source_unavailable");
       if (
