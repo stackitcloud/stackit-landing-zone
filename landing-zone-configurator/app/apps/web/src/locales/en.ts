@@ -4112,6 +4112,8 @@ export const englishMessages: Record<string, string> = {
     "The retirement has changed. Refresh the status and review your selection.",
   "Für diese Aktion fehlen die aktuelle Plattformberechtigung oder der Organisationsnachweis.":
     "This action requires current platform authorization and organization verification.",
+  "Der föderierte Plattform-Rückbau kann die zugehörigen Application Landing Zones noch nicht gemeinsam zurückbauen. Prüfe deren Rückbaustatus vor dem Start.":
+    "Federated platform retirement cannot yet retire the associated Application Landing Zones together. Check their retirement status before starting.",
   "Diese Aktion ist im aktuellen Rückbaustand nicht verfügbar. Prüfe laufende Ausführungen und Wiederherstellungsschritte.":
     "This action is unavailable at the current retirement stage. Review running executions and recovery steps.",
   "Eine Plattformausführung oder Wiederherstellung ist noch ungeklärt.":

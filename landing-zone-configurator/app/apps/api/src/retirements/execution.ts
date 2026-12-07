@@ -7,6 +7,7 @@ import {
   retirementOutputSchema,
   retirementPlanFailureCodeSchema,
   retirementPlanRequestSchema,
+  verifyFederatedState,
 } from "@lzc/contracts";
 import {
   assertRetirementProtectedResources,
@@ -198,6 +199,7 @@ export class RetirementExecution {
     private readonly custody?: ApplicationRetirementCustody,
     private readonly customerCipher = false,
     private readonly retained: readonly PlanRunner[] = [],
+    private readonly federatedPlatform = false,
   ) {
     z.array(z.uuid()).min(1).max(32).parse(controlProjectIds);
     if (
@@ -227,10 +229,10 @@ export class RetirementExecution {
     jobId?: string,
   ) {
     if (!this.custody) return this;
-    const { crypto } = await this.custody.open(actor, id, jobId);
+    const access = await this.custody.open(actor, id, jobId);
     return new RetirementExecution(
       this.pool,
-      crypto,
+      access.crypto,
       this.profiles,
       this.secrets,
       this.cloud,
@@ -242,6 +244,7 @@ export class RetirementExecution {
       undefined,
       true,
       this.retained,
+      "platformProfileId" in access,
     );
   }
   // Share one customer key read across progress updates for an active ticket.
@@ -383,6 +386,8 @@ export class RetirementExecution {
         grant.credential_profile_id,
       );
     }
+    if (this.issueAssertion)
+      throw fail("retirement_cleanup_identity_unverified");
     const secret = await this.secrets.get(session, grant.credential_profile_id);
     const check =
       "approvalId" in session
@@ -1214,6 +1219,7 @@ export class RetirementExecution {
     let ciphertext: Buffer | null = null,
       stateHash: string | null = null;
     if (action === "write") {
+      if (this.federatedPlatform) verifyFederatedState(raw);
       const input = this.template(identity, job),
         after = retirementInventory(raw, { includePrivate: true });
       verifyRetirementState(after, input.before);
@@ -1359,9 +1365,9 @@ export class RetirementExecution {
         .parse(raw),
       state = canonicalBase64(request.data, 16 * 1024 * 1024);
     if (sha(state) !== request.sha256) throw fail("retirement_state_changed");
-    const after = retirementInventory(JSON.parse(state.toString("utf8")), {
-        includePrivate: true,
-      }),
+    const document = JSON.parse(state.toString("utf8"));
+    if (this.federatedPlatform) verifyFederatedState(document);
+    const after = retirementInventory(document, { includePrivate: true }),
       input = this.template(identity, job);
     if (!context.plan?.projection) throw fail("retirement_artifact_changed");
     verifyRetirementApply(
