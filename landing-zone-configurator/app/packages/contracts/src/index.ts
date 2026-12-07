@@ -166,6 +166,7 @@ export {
   applicationPlanPreview,
   applicationPlanPreviewSchema,
   applicationRunnerSourceSchema,
+  federatedPlatformRevisions,
   InvalidPlan,
   namespacedPlatformRevisions,
   platformFirewallImage,

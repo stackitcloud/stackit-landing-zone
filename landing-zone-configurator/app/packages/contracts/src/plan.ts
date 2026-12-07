@@ -27,6 +27,15 @@ const previousRuntimePlatform = "fa55fd4772e21c7bb57ad5a09ac14d1cd6fe4f02";
 export const platformUpgradeAcceleratorCommit =
   "50addb748f0623f69d501b2c7912da0a64d3c083";
 
+// These qualified roots support service-account federation without a stored key.
+export const federatedPlatformRevisions: readonly string[] = [
+  previousFederatedPlatform,
+  previousFirewallPlatform,
+  previousVaultPlatform,
+  previousRuntimePlatform,
+  platformUpgradeAcceleratorCommit,
+];
+
 // These roots serialize the workspace namespace into the approved OpenTofu inputs.
 export const namespacedPlatformRevisions: readonly string[] = [
   "6398834bf20a4f24ea81c1f7dd0627025b4a81ce",
