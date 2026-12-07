@@ -316,6 +316,14 @@ verwendet für diese Inspektion 1024 MiB Speicher und 4096 MiB Festplatte; der R
 beide nativen Roots und prüft beide Broker-Namensräume mit ungültigen Tickets.
 Alte Pläne werden nach einem Droplet-Wechsel nicht neu gebunden. Siehe [Plan-Ausführung](../../docs/plan-execution.de.md).
 
+Historische Inspektionspakete lassen ihr Firewall-Image nach Prüfung der ursprünglichen
+Prüfsumme beim CF-Upload aus. Das Buildpack stellt jedes Image beim Staging anhand des
+unveränderlichen Deskriptors im jeweiligen historischen Paket wieder her und prüft es
+erneut. Die ursprüngliche Inspektionsidentität bleibt erhalten. Ein fehlgeschlagener
+Download oder eine falsche Prüfsumme bricht das Staging vor der Aktivierung ab;
+bestehende Deployments behalten ihre Laufzeit. Dadurch wird das historische Appliance-
+Image nicht durch den CF-Paket-Endpunkt hochgeladen.
+
 <a id="dev-activation-prerequisite-updated-2026-10-14"></a>
 
 ### Voraussetzung für Dev-Aktivierung (aktualisiert 2026-10-14)

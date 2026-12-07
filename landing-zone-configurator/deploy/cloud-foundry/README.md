@@ -301,6 +301,13 @@ uses 1024 MiB memory and 4096 MiB disk for this inspection; the release validate
 both native roots and probes both broker namespaces with invalid tickets.
 Old plans are not rebound after a droplet change. See [plan execution](../../docs/plan-execution.md).
 
+Historical inspection packages omit their firewall image from the CF upload after
+verifying its original checksum. During staging, the buildpack restores each image from
+the immutable descriptor in that historical package, verifies it again, and preserves
+the original inspection identity. A failed download or checksum aborts staging before
+activation; existing deployments retain their runtime. This avoids uploading the
+historical appliance image through the CF package endpoint.
+
 ### Dev Activation Prerequisite (updated 2026-10-14)
 
 The sole target origin is
