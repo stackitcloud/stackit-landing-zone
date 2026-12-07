@@ -103,6 +103,13 @@ class Appliance:
 
 
 class InitializationTests(unittest.TestCase):
+    def test_untrusted_certificate_fails_without_retry(self):
+        for error in (ssl.SSLCertVerificationError(), urllib.error.URLError(ssl.SSLCertVerificationError())):
+            with self.subTest(error=type(error)), patch.object(initializer, "authenticated", side_effect=error), patch.object(initializer.time, "sleep") as sleep:
+                with self.assertRaisesRegex(initializer.InitializationError, "appliance-certificate-not-trusted"):
+                    initializer.initialize(self.env)
+                sleep.assert_not_called()
+
     def setUp(self):
         self.appliance = Appliance()
         self.env = {"OPNSENSE_ENDPOINT": self.appliance.endpoint, "OPNSENSE_USERNAME": "root", "OPNSENSE_PASSWORD": 'desired-<&"password', "OPNSENSE_BOOTSTRAP_PASSWORD": "image-password"}
