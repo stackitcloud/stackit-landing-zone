@@ -181,7 +181,10 @@ def initialize(env):
         try:
             desired = authenticated(endpoint, username, password)
             break
-        except (urllib.error.URLError, TimeoutError):
+        except (urllib.error.URLError, TimeoutError, ssl.SSLCertVerificationError) as error:
+            reason = getattr(error, "reason", error) if isinstance(error, urllib.error.URLError) else error
+            if isinstance(reason, ssl.SSLCertVerificationError):
+                raise InitializationError("appliance-certificate-not-trusted") from None
             if time.monotonic() >= deadline:
                 raise InitializationError("appliance-startup-timeout") from None
             time.sleep(15)
