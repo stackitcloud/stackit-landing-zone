@@ -1,5 +1,5 @@
 {
-  "acceleratorRevision": "03a34bc939646f4f423df1edadd116ec862918fb",
+  "acceleratorRevision": "c033b2be7da4a080562da78ae6780e2045bae062",
   "files": {
     "src/main.tf": "8b2c5774221dd8328fc3f13b6e9ad7cfd526840a38d1d11562eff995357cf0dc",
     "src/variables.tf": "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
