@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmod,
@@ -22,8 +22,13 @@ import {
   applicationMvpAcceleratorCommit,
   platformFirewallImage,
 } from "@lzc/contracts";
-import { applicationSourcePayloadSha256 } from "@lzc/contracts/recovery";
+import {
+  applicationSourcePayloadSha256,
+  retirementAdapterCommit,
+  retirementProviderLockSha256,
+} from "@lzc/contracts/recovery";
 import { afterEach, expect, it, vi } from "vitest";
+import { CloudFoundryPlanRunner } from "../apps/api/src/plans/cloud-foundry.js";
 import { approvableSummary } from "../apps/api/src/plans/execution.js";
 import { fingerprint, LocalPlanRunner } from "../apps/api/src/plans/local.js";
 import { summarizePlan } from "../apps/worker/src/plans/summary.js";
@@ -342,6 +347,94 @@ it("inspects saved plans without duplicating immutable firewall image payloads",
   expect((await LocalPlanRunner.open(root, jobs)).packageId).toBe(
     runner.packageId,
   );
+  expect(
+    (await readdir(jobs)).some((name) => name.startsWith("inspect-")),
+  ).toBe(false);
+});
+
+it("inspects retirement artifacts with their qualified source and exact provider lock, including through CF and output caching", async () => {
+  const { root, jobs } = await fixture();
+  const source = join(root, "retirement-src");
+  await mkdir(source);
+  const repo = fileURLToPath(new URL("../../../", import.meta.url));
+  const archive = execFileSync("git", [
+    "-C",
+    repo,
+    "archive",
+    retirementAdapterCommit,
+    "src/retirement",
+    "src/modules/governance",
+  ]);
+  execFileSync("tar", ["-x", "--strip-components=1", "-C", source], {
+    input: archive,
+  });
+  await writeFile(
+    join(root, "retirement-source.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      revision: retirementAdapterCommit,
+      providerLockSha256: retirementProviderLockSha256,
+      payloadSha256: await applicationSourcePayloadSha256(source),
+    }),
+  );
+  await writeFile(join(root, "accelerator/platform-context"), "platform");
+  await writeFile(
+    join(root, "run-plan.sh"),
+    `test "$1:$2" = initializing:initial-plan-only\nif [ -d ../modules/governance ]; then test "$(sha256sum .terraform.lock.hcl | cut -d' ' -f1)" = '${retirementProviderLockSha256}'; else test -f platform-context; fi\n`,
+  );
+  await writeFile(
+    join(root, "tools/tofu"),
+    '#!/bin/sh\nif [ "$1" = version ]; then echo \'{"terraform_version":"1.12.6"}\'; elif [ -d ../modules/governance ]; then echo \'{"format_version":"1.0","fixtureContext":"retirement"}\'; else echo \'{"format_version":"1.0","fixtureContext":"platform"}\'; fi\n',
+    { mode: 0o700 },
+  );
+  const runner = await LocalPlanRunner.open(root, jobs);
+  const bytes = Buffer.from("saved-plan");
+  const saved = {
+    bytes,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    identity: runner.packageId,
+  };
+  expect(await runner.preview(saved)).toMatchObject({
+    fixtureContext: "platform",
+  });
+  for (const phase of ["remove_projects", "finalize_folders"] as const) {
+    const retirement = {
+      phase,
+      sourceRevision: retirementAdapterCommit,
+      providerLockSha256: retirementProviderLockSha256,
+    };
+    expect(await runner.preview({ ...saved, retirement })).toMatchObject({
+      fixtureContext: "retirement",
+    });
+    await expect(
+      runner.preview({
+        ...saved,
+        retirement: { ...retirement, providerLockSha256: "0".repeat(64) },
+      }),
+    ).rejects.toMatchObject({ reason: "integrity" });
+    await expect(
+      runner.preview({
+        ...saved,
+        retirement: { ...retirement, sourceRevision: "0".repeat(40) },
+      }),
+    ).rejects.toMatchObject({ reason: "integrity" });
+    const cf = new CloudFoundryPlanRunner({
+      username: "public-fixture",
+      password: "unused",
+      spaceId: id,
+      templateId: id,
+      dropletId: id,
+      inspection: runner,
+    });
+    expect(
+      await cf.preview!({ ...saved, identity: id, retirement }),
+    ).toMatchObject({ fixtureContext: "retirement" });
+    expect((await runner.output(id, id, saved)).text).toContain('"platform"');
+    expect(
+      (await runner.output(id, id, { ...saved, retirement })).text,
+    ).toContain('"retirement"');
+  }
+  expect(await fingerprint(root)).toBe(runner.packageId);
   expect(
     (await readdir(jobs)).some((name) => name.startsWith("inspect-")),
   ).toBe(false);

@@ -16,8 +16,10 @@ import {
   sealFirewallRunAccess,
 } from "@lzc/contracts";
 import {
+  retirementAdapterCommit,
   retirementInventory,
   retirementPlanProjection,
+  retirementProviderLockSha256,
   retirementStateSha256,
   verifyRetirementApply,
   verifyRetirementPlan,
@@ -699,7 +701,11 @@ it.each([
       retirementEnabled: true,
       supportsRetirement: () => true,
       supportsArtifact: () => true,
-      preview: async () => native,
+      preview: async (saved) => {
+        expect(saved.retirement?.phase).toBe("remove_application");
+        expect(saved.retirement?.providerLockSha256).toMatch(/^[a-f0-9]{64}$/);
+        return native;
+      },
       isStopped: async () => true,
     };
     let custody: ApplicationRetirementCustody | undefined;
@@ -2655,7 +2661,14 @@ it("transfers only a captured same-State scope to independent encrypted custody 
       supportsRetirement: () => true,
       supportsArtifact: (id) => id === pack,
       isStopped: async () => true,
-      preview: async () => {
+      preview: async (saved) => {
+        expect(saved.retirement?.sourceRevision).toBe(retirementAdapterCommit);
+        expect(saved.retirement?.providerLockSha256).toBe(
+          retirementProviderLockSha256,
+        );
+        expect(["remove_projects", "finalize_folders"]).toContain(
+          saved.retirement?.phase,
+        );
         if (previewFailure) throw previewFailure;
         return nativePlan;
       },
@@ -3129,6 +3142,16 @@ it("transfers only a captured same-State scope to independent encrypted custody 
         input.phase,
       ).planSha256,
     };
+    await expect(
+      execution.artifact(ticket, {
+        ...submission,
+        retirement: {
+          phase: "remove_projects",
+          sourceRevision: "0".repeat(40),
+          providerLockSha256: "0".repeat(64),
+        },
+      }),
+    ).rejects.toThrow();
     previewFailure = Error("PRIVATE_INSPECTOR_SENTINEL");
     await expect(execution.artifact(ticket, submission)).rejects.toMatchObject({
       status: 503,

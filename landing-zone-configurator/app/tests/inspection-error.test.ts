@@ -16,6 +16,13 @@ it.each([
   [
     {
       stderr:
+        "Failed to marshal plan to json: error decoding 'before' value: an object with 20 attributes is required (19 given)",
+    },
+    "schema",
+  ],
+  [
+    {
+      stderr:
         "plan file was created by a different version of OpenTofu PRIVATE_SENTINEL",
     },
     "engine",

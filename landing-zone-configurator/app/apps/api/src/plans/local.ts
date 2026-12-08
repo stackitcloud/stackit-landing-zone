@@ -34,7 +34,7 @@ import {
   retirementAdapterCommit,
 } from "@lzc/contracts/recovery";
 import { z } from "zod";
-import type { PlanRunner } from "./cloud-foundry.js";
+import type { PlanRunner, SavedPlanArtifact } from "./cloud-foundry.js";
 import {
   type InspectionFailure,
   inspectionFailure,
@@ -330,7 +330,7 @@ export class LocalPlanRunner implements PlanRunner {
   async output(
     id: string,
     appId: string | null,
-    saved?: { bytes: Buffer; sha256: string; identity: string },
+    saved?: SavedPlanArtifact,
   ): Promise<{
     text: string;
     truncated: boolean;
@@ -347,15 +347,17 @@ export class LocalPlanRunner implements PlanRunner {
         createHash("sha256").update(saved.bytes).digest("hex") !== saved.sha256
       )
         throw new Error("Plan artifact invalid");
-      const key = `${id}:${saved.sha256}`;
+      const key = JSON.stringify([id, saved.sha256, saved.retirement ?? null]);
       const cached = this.outputs.get(key);
       if (cached) return cached;
       if (this.outputs.size >= 8)
         this.outputs.delete(this.outputs.keys().next().value as string);
-      const result = this.inspect(saved.bytes).catch((error) => {
-        this.outputs.delete(key);
-        throw error;
-      });
+      const result = this.inspect(saved.bytes, false, saved.retirement).catch(
+        (error) => {
+          this.outputs.delete(key);
+          throw error;
+        },
+      );
       this.outputs.set(key, result);
       return result;
     }
@@ -468,14 +470,14 @@ export class LocalPlanRunner implements PlanRunner {
     return { text, truncated, kind: "live" };
   }
 
-  async preview(saved: { bytes: Buffer; sha256: string; identity: string }) {
+  async preview(saved: SavedPlanArtifact) {
     if (
       saved.identity !== this.identity ||
       saved.bytes.length > 16 * 1024 * 1024 ||
       createHash("sha256").update(saved.bytes).digest("hex") !== saved.sha256
     )
       throw new Error("Plan artifact invalid");
-    const result = await this.inspect(saved.bytes, true);
+    const result = await this.inspect(saved.bytes, true, saved.retirement);
     try {
       return JSON.parse(result.text) as unknown;
     } catch {
@@ -486,6 +488,7 @@ export class LocalPlanRunner implements PlanRunner {
   private async inspect(
     bytes: Buffer,
     json = false,
+    retirement?: SavedPlanArtifact["retirement"],
   ): Promise<{ text: string; truncated: boolean; kind: "saved-plan" }> {
     if (this.inspecting >= 2) throw new PlanInspectionError("busy");
     this.inspecting++;
@@ -496,27 +499,54 @@ export class LocalPlanRunner implements PlanRunner {
     try {
       if ((await fingerprint(this.root, this.broker)) !== this.identity)
         throw new Error("Local runner package changed");
+      let source =
+        this.broker === "application" ? "application-src" : "accelerator";
+      let relative = this.broker === "application" ? "application" : "";
+      if (retirement) {
+        if (
+          !this.supportsRetirement(retirement.sourceRevision, retirement.phase)
+        )
+          throw new PlanInspectionError("integrity");
+        if (retirement.phase === "remove_application") {
+          const manifest = await readApplicationExecutionManifest(this.root);
+          if (!manifest) throw new PlanInspectionError("integrity");
+          const profile = applicationExecutionProfile(
+            manifest,
+            retirement.sourceRevision,
+          );
+          if (!profile.maintenanceEnabled)
+            throw new PlanInspectionError("integrity");
+          source = profile.sourcePath;
+          relative = "application";
+        } else if (retirement.phase === "private_workloads") {
+          if (this.broker !== "platform")
+            throw new PlanInspectionError("integrity");
+          source = "accelerator";
+          relative = "";
+        } else {
+          source = "retirement-src";
+          relative = "retirement";
+        }
+        const lock = await readFile(
+          join(this.root, source, relative, ".terraform.lock.hcl"),
+        );
+        if (
+          createHash("sha256").update(lock).digest("hex") !==
+          retirement.providerLockSha256
+        )
+          throw new PlanInspectionError("integrity");
+      }
       phase = "prepare";
       workContainer = await mkdtemp(join(this.jobs, "inspect-"));
-      work =
-        this.broker === "application"
-          ? join(workContainer, "application")
-          : workContainer;
+      work = relative ? join(workContainer, relative) : workContainer;
       sockets = await mkdtemp("/tmp/lzc-view-");
-      await cp(
-        join(
-          this.root,
-          this.broker === "application" ? "application-src" : "accelerator",
-        ),
-        workContainer,
-        {
-          recursive: true,
-          // Saved-plan inspection needs configuration/provider schemas, not image
-          // payloads. The original complete package is fingerprinted above.
-          filter: (source) =>
-            source !== join(this.root, "accelerator/firewall-image.qcow2"),
-        },
-      );
+      await cp(join(this.root, source), workContainer, {
+        recursive: true,
+        // Saved-plan inspection needs configuration/provider schemas, not image
+        // payloads. The original complete package is fingerprinted above.
+        filter: (source) =>
+          source !== join(this.root, "accelerator/firewall-image.qcow2"),
+      });
       await writeFile(
         join(work, "saved-plan.bin"),
         decodeProjectIamPlan(bytes).native,

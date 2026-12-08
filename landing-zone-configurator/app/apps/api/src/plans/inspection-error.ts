@@ -49,7 +49,7 @@ export function inspectionFailure(
             text,
           )
         ? "providers"
-        : /unsupported attribute|unsupported checkable object kind|failed to decode resource/i.test(
+        : /unsupported attribute|unsupported checkable object kind|failed to decode resource|failed to marshal plan to json/i.test(
               text,
             )
           ? "schema"

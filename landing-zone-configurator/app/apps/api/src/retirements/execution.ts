@@ -1318,6 +1318,7 @@ export class RetirementExecution {
     const artifact = canonicalBase64(request.data, 16 * 1024 * 1024);
     if (sha(artifact) !== request.sha256 || !job.runner_package_id)
       throw fail("retirement_artifact_changed");
+    const input = this.template(identity, job);
     // Keep diagnostics bounded: native inspector/provider errors may contain
     // configuration or State. Return only the failed verification boundary.
     let preview: unknown;
@@ -1326,6 +1327,11 @@ export class RetirementExecution {
         bytes: artifact,
         sha256: request.sha256,
         identity: job.runner_package_id,
+        retirement: {
+          phase: input.phase,
+          sourceRevision: input.sourceRevision,
+          providerLockSha256: input.providerLockSha256,
+        },
       });
     } catch (error) {
       if (
@@ -1354,7 +1360,6 @@ export class RetirementExecution {
       }
       throw fail("retirement_artifact_inspection_failed", 503);
     }
-    const input = this.template(identity, job);
     let checked: ReturnType<typeof verifyRetirementPlan>;
     let projection: ReturnType<typeof retirementPlanProjection>;
     try {
