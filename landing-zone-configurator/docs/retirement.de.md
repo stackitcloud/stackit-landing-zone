@@ -12,6 +12,24 @@ eine Aktivierung in Produktion ist eine gesonderte Entscheidung.
 
 Für eine über Workload Federation ausgerollte Plattform verwendet der Rückbau das Zugangsprofil, mit dem ihr verschlüsselter HTTP-State geschrieben wurde. Öffne **Rückbau** im Workspace der Plattform. Ist der Rückbau einer zugehörigen Application Landing Zone noch offen, meldet der Configurator dies vor dem Start des eigenständigen Plattform-Rückbaus. Während du die zugehörigen Bestellungen prüfst, bleibt die Plattform verfügbar.
 
+## Native Laufzeit und Ressourcenprüfung
+
+Ein gespeicherter Rückbauplan und sein Apply verwenden dasselbe unveränderliche
+Runner-Paket. Ein neuer Plattformplan für Projekte oder Ordner kann den gewarteten
+Worker verwenden, wenn OpenTofu-Version, geprüfte Rückbauquelle und Provider-Lock
+exakt zur ursprünglichen Laufzeit passen. Die Bereinigung privater Control Planes
+behält ihre ursprüngliche Quelle und die qualifizierten Firewall-Fähigkeiten.
+Ein neuerer Standardquellstand macht ältere unterstützte HA-Installationen nicht
+ungültig. Ein Wechsel der Engine benötigt eine separate Prüfung.
+
+Boot-Volumes werden vor ihren Servern angelegt. Erst beim Refresh kann deshalb
+die berechnete Zuordnung zu einem bereits geprüften Server desselben Projekts
+sichtbar werden. Diese Metadatenänderung wird akzeptiert; Volume-Identität und
+freigegebener Ressourcenumfang bleiben gleich. Ein ungeprüfter Server sowie eine
+geänderte Zuordnung, Projekt- oder Volume-ID bleiben gesperrt. Eine gelöste
+Zuordnung wird nur akzeptiert, wenn der geprüfte Server beim teilweisen Rückbau
+bereits aus dem maßgeblichen State entfernt wurde.
+
 ## Ablauf für den Platform Owner
 
 Der Rückbau ist direkt nach einem erfolgreichen Plattform-Apply verfügbar. Weder

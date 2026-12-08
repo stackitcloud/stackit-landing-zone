@@ -11,6 +11,22 @@ receipt, and production activation is a separate decision.
 
 For a platform applied through workload federation, the retirement uses the access profile that wrote its encrypted HTTP state. Open **Retire** in the platform workspace. An associated Application Landing Zone with an outstanding retirement prevents a standalone platform retirement from starting. The platform remains available while you review its dependent orders.
 
+## Native runtime and resource checks
+
+Each saved retirement Plan and its Apply use the same immutable Runner package.
+A fresh platform project/folder Plan can use the maintained worker when its
+OpenTofu version, reviewed retirement source and provider lock match the original
+runtime exactly. Private control-plane cleanup keeps its original source and
+qualified firewall capabilities; a newer default source does not invalidate an
+older supported HA installation. A change of engine requires separate review.
+
+Boot volumes are created before their servers. Refresh can therefore first reveal
+the computed attachment to an already reviewed server in the same project. This
+metadata update is accepted without changing the approved volume identity or
+resource scope. An unreviewed server, changed attachment, project or volume ID
+remains a blocker. Detachment is accepted only after the reviewed server has
+already been removed from the authoritative State during a partial teardown.
+
 ## Owner workflow
 
 Retirement is available directly after a successful platform Apply. It requires
