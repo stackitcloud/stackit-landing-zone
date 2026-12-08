@@ -150,6 +150,10 @@ is never forwarded to the signed Object Storage download. Missing cache entries,
 changed bytes or incomplete packages fail before staging or activation. This
 keeps historical runtimes intact without repeating a full upload that exceeds
 the CF gateway deadline.
+The verified delta upload uses a size-based deadline of 10–30 minutes, allowing
+512 KiB/s plus setup time within that cap. Socket timeouts, byte limits, redirect
+restrictions and full assembled-package SHA-256 verification remain mandatory.
+A failed upload cannot stage or activate an application.
 
 The Web/API app uses the platform limits of 6144 MiB disk and a 300-second
 readiness timeout. Historical runtime identities remain intact. Restoration shares regular

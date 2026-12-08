@@ -3,6 +3,7 @@
 import hashlib
 import http.client
 import json
+import math
 import os
 import posixpath
 import re
@@ -173,7 +174,17 @@ class CfClient:
         return result
 
 
+def upload_deadline(size):
+    if type(size) is not int or size <= 0 or size > MAX_ZIP:
+        raise UploadError('Invalid upload size')
+    # Historical runtime changes can legitimately grow the delta. Allow a
+    # bounded transfer at 512 KiB/s plus setup, rather than a fixed ten minutes.
+    return min(1800, max(600, 120 + math.ceil(size / (512 * 1024))))
+
+
 def upload_multipart(package, archive, resources, token):
+    size = Path(archive).stat().st_size
+    deadline = upload_deadline(size)
     boundary = 'lzc-' + uuid.uuid4().hex
     before = ('--'+boundary+'\r\nContent-Disposition: form-data; name="resources"\r\nContent-Type: application/json\r\n\r\n'+json.dumps(resources)+'\r\n--'+boundary+'\r\nContent-Disposition: form-data; name="bits"; filename="bits.zip"\r\nContent-Type: application/zip\r\n\r\n').encode()
     after = ('\r\n--'+boundary+'--\r\n').encode()
@@ -183,11 +194,11 @@ def upload_multipart(package, archive, resources, token):
         connection.putrequest('POST', '/v3/packages/'+package+'/upload')
         connection.putheader('Authorization', token)
         connection.putheader('Content-Type', 'multipart/form-data; boundary='+boundary)
-        connection.putheader('Content-Length', str(len(before)+Path(archive).stat().st_size+len(after)))
+        connection.putheader('Content-Length', str(len(before)+size+len(after)))
         connection.endheaders(); connection.send(before)
         with open(archive, 'rb') as stream:
             for block in iter(lambda: stream.read(1024 * 1024), b''):
-                if time.monotonic()-started > 600:
+                if time.monotonic()-started > deadline:
                     raise UploadError('CF delta upload deadline exceeded')
                 connection.send(block)
         connection.send(after)
