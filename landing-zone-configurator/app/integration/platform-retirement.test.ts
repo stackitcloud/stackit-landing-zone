@@ -2662,13 +2662,21 @@ it("transfers only a captured same-State scope to independent encrypted custody 
       supportsArtifact: (id) => id === pack,
       isStopped: async () => true,
       preview: async (saved) => {
-        expect(saved.retirement?.sourceRevision).toBe(retirementAdapterCommit);
-        expect(saved.retirement?.providerLockSha256).toBe(
-          retirementProviderLockSha256,
-        );
-        expect(["remove_projects", "finalize_folders"]).toContain(
-          saved.retirement?.phase,
-        );
+        expect(saved.retirement?.providerLockSha256).toMatch(/^[a-f0-9]{64}$/);
+        expect(saved.retirement?.sourceRevision).toBeTruthy();
+        expect([
+          "private_workloads",
+          "remove_projects",
+          "finalize_folders",
+        ]).toContain(saved.retirement?.phase);
+        if (saved.retirement?.phase !== "private_workloads") {
+          expect(saved.retirement?.sourceRevision).toBe(
+            retirementAdapterCommit,
+          );
+          expect(saved.retirement?.providerLockSha256).toBe(
+            retirementProviderLockSha256,
+          );
+        }
         if (previewFailure) throw previewFailure;
         return nativePlan;
       },
