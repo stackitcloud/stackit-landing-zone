@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
 import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "modules/connectivity/scripts/configure-ha.sh"
@@ -56,6 +57,18 @@ class CarpReactivationTest(unittest.TestCase):
                 path = Path(temp) / name
                 path.write_text(body)
                 path.chmod(0o700)
+            python = Path(temp) / "python3"
+            python.write_text("#!" + sys.executable + "\n" + r"""import os,sys,json
+from pathlib import Path
+if len(sys.argv)>2 and sys.argv[2]=='prepare-ha-network':
+ assert os.environ['OPNSENSE_PASSWORD']=='private-fixture-admin'
+ assert 'CARP_PASSWORD' not in os.environ
+ path=Path(os.environ['EVENTS']);events=json.loads(path.read_text()) if path.exists() else []
+ events.append({'kind':'ha-network'});path.write_text(json.dumps(events))
+ sys.exit(0)
+os.execv(sys.executable,[sys.executable,*sys.argv[1:]])
+""")
+            python.chmod(0o700)
             events = Path(temp) / "events.json"
             result = subprocess.run(
                 ["bash", str(SCRIPT), "https://firewall.invalid", role],
@@ -76,13 +89,13 @@ class CarpReactivationTest(unittest.TestCase):
                 result, events = self.run_bootstrap(role, True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual([e["skew"] for e in events if e["kind"] == "save"], [str(final + 1), str(final)])
-                self.assertEqual([e["kind"] for e in events[:4]], ["save", "activate", "save", "activate"])
+                self.assertEqual([e["kind"] for e in events[:5]], ["ha-network", "save", "activate", "save", "activate"])
 
     def test_new_vip_is_activated_once_without_temporary_skew(self):
         result, events = self.run_bootstrap("primary", False)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([e["kind"] for e in events], ["save", "activate", "hasync"])
-        self.assertEqual(events[0]["skew"], "0")
+        self.assertEqual([e["kind"] for e in events], ["ha-network", "save", "activate", "hasync"])
+        self.assertEqual(events[1]["skew"], "0")
 
     def test_activation_failure_stops_before_sync_or_success(self):
         for activation in ("1", "2"):

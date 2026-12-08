@@ -294,6 +294,8 @@ Zwei Dinge werden außerhalb des OPNsense-Providers übertragen, da dieser immer
   endgültige Konfiguration wieder her.
 - `modules/firewall-config/scripts/sync-ha-peer.sh` repliziert die Richtlinie nach jeder Änderung zum Backup. Die XMLRPC-Synchronisierung von OPNsense wird nur beim Speichern in der GUI ausgelöst, nie bei API-Schreibvorgängen. Ohne dies läuft auf dem Backup ein leerer Regelsatz, der Verkehr verschluckt, sobald es CARP-Master wird. Ein Failover-Test ohne Richtliniensynchronisierung maß einen Ausfall von 86 Sekunden, gegenüber etwa einer Sekunde mit Synchronisierung.
 
+Vor der Aktivierung einer VIP richtet der Bootstrap zustandslose CARP- und pfsync-Regeln in beiden Richtungen zwischen den exakten LAN-Adressen der zwei Knoten ein. Diese lokalen Regeln verwenden das reservierte Beschreibungspräfix `lza-ha-control-<VHID>-`, deaktivieren automatisches `reply-to` und bleiben außerhalb der XMLRPC-Synchronisierung. Außerdem entfernt der Bootstrap vorhandene CARP-/pfsync-Zustände für genau dieses Adresspaar anhand ihrer einzelnen State- und Creator-IDs. Damit leitet ein per DHCP gelerntes LAN-Gateway die Ankündigungen beim zuerst startenden Backup nicht um. Andere Verbindungen und globale Routing-Einstellungen bleiben unverändert. Die Kontrollregeln sind auch ohne Anwendungs-Firewall-Policy vorhanden.
+
 Der Alias `fw_cluster` und die Regeln `allow-fw-carp` / `allow-fw-pfsync`, die die Kommunikation der Knoten erlauben, werden bei aktiviertem HA automatisch in `firewall_config` eingefügt, mit Sequenzen 90 und 91 – vor jeder Regel der Beispielrichtlinie. Sie stehen nicht in den `.tfvars`, weil eine darüber platzierte Regel `block-lz-to-lz` die Wahl und die Zustandssynchronisierung unbemerkt unterbricht.
 
 ### Landing Zone

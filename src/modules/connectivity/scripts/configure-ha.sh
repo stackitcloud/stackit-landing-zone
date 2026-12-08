@@ -104,6 +104,12 @@ fi
 network="${LAN_VIP_CIDR%/*}"
 prefix="${LAN_VIP_CIDR#*/}"
 
+# Stateless, peer-scoped control rules must precede the first advertisement.
+# Otherwise a DHCP LAN gateway can create a reply-to state that redirects the
+# other node's CARP advertisements and leaves both nodes MASTER.
+OPNSENSE_ENDPOINT="$ENDPOINT" OPNSENSE_USERNAME="$USERNAME" OPNSENSE_PASSWORD="$PASSWORD" \
+  python3 "$(dirname "${BASH_SOURCE[0]}")/initialize-admin.py" prepare-ha-network
+
 # 2) Upsert the CARP VIP, matched by vhid. nosync keeps it out of the XMLRPC sync: each
 #    node's VIP carries its own advskew and unicast peer, replication would clobber both.
 existing_uuid="$(api /api/interfaces/vip_settings/search_item -d '{"current":1,"rowCount":500}' \
