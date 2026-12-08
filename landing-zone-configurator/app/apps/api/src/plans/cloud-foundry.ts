@@ -40,6 +40,7 @@ export interface PlanRunner {
     evidence?: "historical-writer",
   ): Promise<boolean>;
   readonly firewallPlansEnabled?: boolean;
+  readonly firewallAccessEnabled?: boolean;
   readonly acceleratorCommit?: string;
   readonly applicationMaintenanceEnabled?: boolean;
   preview?(saved: {
@@ -75,6 +76,7 @@ export interface WarmRunnerDispatch {
 export class CloudFoundryPlanRunner implements PlanRunner {
   readonly engineVersion?: string;
   readonly firewallPlansEnabled: boolean;
+  readonly firewallAccessEnabled: boolean;
   readonly retirementEnabled: boolean;
   readonly acceleratorCommit?: string;
   readonly applicationMaintenanceEnabled?: boolean;
@@ -96,6 +98,8 @@ export class CloudFoundryPlanRunner implements PlanRunner {
     if (config.inspection?.engineVersion)
       this.engineVersion = config.inspection.engineVersion;
     this.retirementEnabled = config.inspection?.retirementEnabled === true;
+    this.firewallAccessEnabled =
+      config.inspection?.firewallAccessEnabled === true;
     this.firewallPlansEnabled =
       config.inspection?.firewallPlansEnabled === true;
     if (config.broker === "retirement" && !this.retirementEnabled)

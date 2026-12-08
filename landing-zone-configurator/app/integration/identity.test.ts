@@ -11240,6 +11240,15 @@ it.each([false, true])(
     expect(runner.remove).toHaveBeenCalledWith(run.id, expect.any(String));
     // Expiry prevents another input delivery and releases the user's single active slot.
     const second = await plans.start(alice, "ghu_alice", preparationId);
+    // Exercise expiry of an abandoned, dispatched runner. Expiring before the
+    // asynchronous dispatch receipt instead tests rejection of a late start.
+    await vi.waitFor(async () => {
+      const dispatched = await migration.query(
+        "SELECT runner_app_id IS NOT NULL AS ready FROM lzc.plan_runs WHERE id=$1",
+        [second.id],
+      );
+      expect(dispatched.rows[0]?.ready).toBe(true);
+    });
     await migration.query(
       "UPDATE lzc.plan_runs SET expires_at=now()-interval '1 second' WHERE id=$1",
       [second.id],

@@ -1,5 +1,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
+  firewallRunChallengeSchema,
+  firewallStateAppliances,
+  platformUpgradeAcceleratorCommit,
   type RetirementAutomationSnapshot,
   retirementApplyRequestSchema,
   retirementAutomationSnapshotSchema,
@@ -7,6 +10,7 @@ import {
   retirementOutputSchema,
   retirementPlanFailureCodeSchema,
   retirementPlanRequestSchema,
+  sealedFirewallRunAccessSchema,
   verifyFederatedState,
 } from "@lzc/contracts";
 import {
@@ -34,6 +38,7 @@ import {
 import type { CredentialSecrets } from "../credentials/secrets.js";
 import type { PlanRunner } from "../plans/cloud-foundry.js";
 import { type ArtifactCrypto, canonicalBase64 } from "../plans/crypto.js";
+import { FirewallRelay } from "../plans/firewall-relay.js";
 import { type RetirementActor, withRetirementActor } from "./authority.js";
 import type { ApplicationRetirementCustody } from "./customer-state.js";
 import { retirementSourceInputs } from "./source-inputs.js";
@@ -801,7 +806,30 @@ export class RetirementExecution {
           throw fail("retirement_project_compliance_locked");
       }
     }
+    const appliances = firewallStateAppliances(opened.state);
+    const policy =
+      scope.stage === "private_workloads" &&
+      appliances.some((item) => item.policy);
+    const primary = appliances.filter((item) => item.primary);
+    if (
+      policy &&
+      (revision !== platformUpgradeAcceleratorCommit ||
+        primary.length !== 1 ||
+        appliances.length > 2)
+    )
+      throw fail("retirement_source_unavailable");
     const input = templateSchema.parse({
+      ...(policy
+        ? {
+            firewallAccess: {
+              version: 1,
+              policyEndpoint: primary[0]!.endpoint,
+              policyPeers: appliances
+                .filter((item) => !item.primary)
+                .map((item) => item.endpoint),
+            },
+          }
+        : {}),
       id,
       bucketCleanupPolicy: 1,
       ...strategy,
@@ -914,6 +942,125 @@ export class RetirementExecution {
       ),
     );
     return { identity, context };
+  }
+  private firewallRelay(key = "", certificates = false) {
+    return new FirewallRelay(
+      this.pool,
+      { purpose: certificates ? "certificates" : "credentials", key },
+      this.crypto,
+      true,
+    );
+  }
+  async firewallReview(
+    session: Session,
+    id: string,
+    jobId: string,
+    certificates = false,
+  ) {
+    const scoped = await this.forScope(session, id, jobId);
+    const job = await scoped.job(session, id, jobId);
+    const binding = scoped.template(session, job).firewallAccess;
+    if (!binding)
+      return certificates
+        ? { requests: [] }
+        : { challenge: null, appliances: [] };
+    if (certificates)
+      return {
+        requests: await scoped.firewallRelay("", true).pending(session, jobId),
+      };
+    return {
+      challenge: await scoped.firewallRelay().challenge(session, jobId),
+      appliances: [binding.policyEndpoint, ...binding.policyPeers].map(
+        (endpoint) => ({ endpoint }),
+      ),
+    };
+  }
+  async provideFirewallInput(
+    session: Session,
+    id: string,
+    jobId: string,
+    raw: unknown,
+    certificates = false,
+  ) {
+    const scoped = await this.forScope(session, id, jobId);
+    const job = await scoped.job(session, id, jobId);
+    const binding = scoped.template(session, job).firewallAccess;
+    if (!binding) throw fail("firewall_access_unavailable");
+    if (!certificates)
+      return scoped.firewallRelay().submit(session, jobId, raw);
+    const request = z
+      .strictObject({
+        endpoint: z.string().max(512),
+        sealed: sealedFirewallRunAccessSchema,
+        confirmFingerprint: z.literal(true),
+      })
+      .parse(raw);
+    if (
+      ![binding.policyEndpoint, ...binding.policyPeers].includes(
+        request.endpoint,
+      )
+    )
+      throw fail("firewall_access_unavailable");
+    const relay = scoped.firewallRelay(request.endpoint, true);
+    const pending = await relay.pending(session, jobId);
+    if (
+      !pending.some(
+        (item) =>
+          item.endpoint === request.endpoint &&
+          item.challenge.id === request.sealed.challengeId,
+      )
+    )
+      throw fail("firewall_access_unavailable");
+    await relay.submit(session, jobId, request.sealed);
+  }
+  async runnerFirewallInput(
+    ticket: string,
+    raw: unknown,
+    certificates = false,
+  ) {
+    const scoped = await this.forTicket(ticket);
+    const { identity, context } = await this.resolve(ticket);
+    const job = context.job;
+    const binding = scoped.template(identity, job).firewallAccess;
+    if (!binding) throw fail("firewall_access_unavailable");
+    const actor = {
+      ...identity,
+      id: job.issuer_session_id,
+      approvalId: job.issuer_session_id,
+    };
+    const request = z
+      .discriminatedUnion("action", [
+        z.strictObject({
+          action: z.literal("register"),
+          challenge: firewallRunChallengeSchema,
+          ...(certificates
+            ? { endpoint: z.string().max(512), hint: z.unknown() }
+            : {}),
+        }),
+        z.strictObject({
+          action: z.literal("consume"),
+          challengeId: z.uuid(),
+          ...(certificates ? { endpoint: z.string().max(512) } : {}),
+        }),
+      ])
+      .parse(raw);
+    const endpoint = "endpoint" in request ? String(request.endpoint) : "";
+    if (
+      certificates &&
+      ![binding.policyEndpoint, ...binding.policyPeers].includes(endpoint)
+    )
+      throw fail("firewall_access_unavailable");
+    const relay = scoped.firewallRelay(endpoint, certificates);
+    if (request.action === "register") {
+      await relay.register(
+        actor,
+        job.id,
+        request.challenge,
+        "hint" in request ? request.hint : undefined,
+      );
+      return {};
+    }
+    return { sealed: await relay.consume(actor, job.id, request.challengeId) };
   }
   async input(ticket: string) {
     const scoped = await this.forTicket(ticket);

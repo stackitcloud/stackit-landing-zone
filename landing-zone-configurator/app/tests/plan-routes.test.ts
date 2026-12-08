@@ -41,6 +41,7 @@ it("requires session, CSRF and explicit new-deployment confirmation; exposes no 
     })),
     start: vi.fn(async () => ({ id: randomUUID() })),
     cancel: vi.fn(),
+    cancelFirewallAccess: vi.fn(async () => {}),
     input: vi.fn(),
     stage: vi.fn(),
     result: vi.fn(),
@@ -53,6 +54,21 @@ it("requires session, CSRF and explicit new-deployment confirmation; exposes no 
   };
   const payload = { preparationId: randomUUID(), confirmNewDeployment: true };
   try {
+    const rateRunId = randomUUID();
+    for (let attempt = 0; attempt < 11; attempt++) {
+      const response = await app.inject({
+        method: "POST",
+        url: `/api/v1/plans/${rateRunId}/firewall-access/cancel`,
+        headers: { ...headers, "x-lzc-tenant": session.tenantId },
+        payload: {},
+      });
+      expect(response.statusCode).toBe(attempt < 10 ? 204 : 429);
+      if (attempt === 10)
+        expect(response.json()).toMatchObject({
+          error: "firewall_access_rate_limited",
+        });
+    }
+    expect(plans.cancelFirewallAccess).toHaveBeenCalledTimes(10);
     expect((await app.inject("/api/v1/plans")).statusCode).toBe(401);
     const outputId = randomUUID();
     expect(

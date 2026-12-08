@@ -57,7 +57,7 @@ if [[ "${LZC_LOCAL_RUNNER_PACKAGE:-false}" != "true" && -f "$runner_dir/accelera
 	"$runner_dir/tools/python3" "$runner_dir/accelerator/tests/test_firewall_initialization.py"
 fi
 node scripts/prepare-firewall-image.mjs "$(cd "$runner_dir/accelerator" && pwd)"
-node --input-type=module -e 'import {writeFileSync} from "node:fs"; import {platformFirewallImage,platformRunnerSourceSchema} from "./packages/contracts/dist/index.js"; writeFileSync(process.argv[1], JSON.stringify(platformRunnerSourceSchema.parse({schemaVersion:1,acceleratorCommit:process.argv[2],firewallImageSha256:platformFirewallImage.sha256})), {flag:"wx",mode:0o600})' "$runner_dir/platform-source.json" "$platform_commit"
+node --input-type=module -e 'import {writeFileSync} from "node:fs"; import {platformFirewallImage,platformRunnerSourceSchema,platformUpgradeAcceleratorCommit} from "./packages/contracts/dist/index.js"; writeFileSync(process.argv[1], JSON.stringify(platformRunnerSourceSchema.parse({schemaVersion:1,acceleratorCommit:process.argv[2],firewallImageSha256:platformFirewallImage.sha256,...(process.argv[2]===platformUpgradeAcceleratorCommit?{ephemeralFirewallAccess:1}:{})})), {flag:"wx",mode:0o600})' "$runner_dir/platform-source.json" "$platform_commit"
 if [[ "${LZC_PACKAGE_PLATFORM_UPGRADE_ROOT:-false}" != "true" ]]; then
   cp ../deploy/runner/accelerator.lock.hcl "$runner_dir/accelerator/.terraform.lock.hcl"
 fi

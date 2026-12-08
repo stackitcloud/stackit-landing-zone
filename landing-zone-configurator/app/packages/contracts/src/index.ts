@@ -6,6 +6,8 @@ export * from "./assistant.js";
 export * from "./backend.js";
 export * from "./cloud-catalogue-fields.js";
 export * from "./engine.js";
+export * from "./firewall-run-access.js";
+export * from "./firewall-state.js";
 export * from "./retirement.js";
 export * from "./retirement-automation.js";
 
@@ -15,26 +17,7 @@ import {
   applicationUpgradeSafetySchema,
 } from "./application-upgrades.js";
 
-export const firewallAdministrationSchema = z.strictObject({
-  username: z
-    .string()
-    .min(1)
-    .max(64)
-    .regex(/^[a-zA-Z0-9_.@-]+$/),
-  password: z
-    .string()
-    .min(1)
-    .max(1024)
-    .refine((value) =>
-      [...value].every(
-        (character) =>
-          character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127,
-      ),
-    ),
-});
-export type FirewallAdministration = z.infer<
-  typeof firewallAdministrationSchema
->;
+export * from "./firewall-administration.js";
 
 export const runnerPoolAssignmentSchema = z.strictObject({
   id: z.uuid(),

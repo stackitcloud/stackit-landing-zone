@@ -1,3 +1,4 @@
+import rateLimit from "@fastify/rate-limit";
 import { platformApplySchema } from "@lzc/contracts";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -18,6 +19,13 @@ export type PlanRoutesServices = Pick<
   Partial<
     Pick<
       Plans,
+      | "firewallCertificates"
+      | "provideFirewallCertificates"
+      | "runnerFirewallCertificates"
+      | "cancelFirewallAccess"
+      | "firewallChallenge"
+      | "provideFirewallAccess"
+      | "runnerFirewallAccess"
       | "workloadIdentity"
       | "apply"
       | "applicationImpact"
@@ -88,6 +96,14 @@ export function registerPlans(
       return reply.code(503).send({ error: "plan_request_failed" });
     });
     routes.register(async (user) => {
+      await user.register(rateLimit, {
+        global: false,
+        hook: "preHandler",
+        keyGenerator: async (request) =>
+          (await authenticatedSession(request, auth))?.userId ?? request.ip,
+        errorResponseBuilder: () =>
+          new CredentialError(429, "firewall_access_rate_limited"),
+      });
       user.addHook("preHandler", async (request, reply) => {
         const session = await authenticatedSession(request, auth);
         if (!session)
@@ -200,6 +216,87 @@ export function registerPlans(
           },
         );
       }
+      if (plans.firewallChallenge && plans.provideFirewallAccess) {
+        user.get(
+          "/api/v1/plans/:id/firewall-access",
+          { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } },
+          async (request, reply) => {
+            const session = (await authenticatedSession(request, auth))!;
+            const { id } = z
+              .strictObject({ id: z.uuid() })
+              .parse(request.params);
+            reply.header("Cache-Control", "private, no-store");
+            return plans.firewallChallenge!(session, id);
+          },
+        );
+        user.post(
+          "/api/v1/plans/:id/firewall-access",
+          {
+            bodyLimit: 850000,
+            config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+          },
+          async (request, reply) => {
+            const session = (await authenticatedSession(request, auth))!;
+            if (request.headers["x-lzc-tenant"] !== session.tenantId)
+              return reply.code(409).send({ error: "stale_tenant_context" });
+            const { id } = z
+              .strictObject({ id: z.uuid() })
+              .parse(request.params);
+            await plans.provideFirewallAccess!(session, id, request.body);
+            return reply.code(204).send();
+          },
+        );
+      }
+      if (plans.cancelFirewallAccess)
+        user.post(
+          "/api/v1/plans/:id/firewall-access/cancel",
+          {
+            bodyLimit: 1024,
+            config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+          },
+          async (request, reply) => {
+            const session = (await authenticatedSession(request, auth))!;
+            if (request.headers["x-lzc-tenant"] !== session.tenantId)
+              return reply.code(409).send({ error: "stale_tenant_context" });
+            const { id } = z
+              .strictObject({ id: z.uuid() })
+              .parse(request.params);
+            z.strictObject({}).parse(request.body);
+            await plans.cancelFirewallAccess!(session, id);
+            return reply.code(204).send();
+          },
+        );
+      if (plans.firewallCertificates && plans.provideFirewallCertificates) {
+        user.get(
+          "/api/v1/plans/:id/firewall-certificates",
+          { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } },
+          async (request, reply) => {
+            const session = (await authenticatedSession(request, auth))!;
+            const { id } = z
+              .strictObject({ id: z.uuid() })
+              .parse(request.params);
+            reply.header("Cache-Control", "private, no-store");
+            return plans.firewallCertificates!(session, id);
+          },
+        );
+        user.post(
+          "/api/v1/plans/:id/firewall-certificates",
+          {
+            bodyLimit: 850000,
+            config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+          },
+          async (request, reply) => {
+            const session = (await authenticatedSession(request, auth))!;
+            if (request.headers["x-lzc-tenant"] !== session.tenantId)
+              return reply.code(409).send({ error: "stale_tenant_context" });
+            const { id } = z
+              .strictObject({ id: z.uuid() })
+              .parse(request.params);
+            await plans.provideFirewallCertificates!(session, id, request.body);
+            return reply.code(204).send();
+          },
+        );
+      }
       user.post("/api/v1/plans", async (request, reply) => {
         const session = await authenticatedSession(request, auth);
         if (!session) return reply.code(401).send();
@@ -277,6 +374,30 @@ export function registerPlans(
         throw new CredentialError(401, "invalid_runner_ticket");
       return authorization.slice(7);
     };
+    if (plans.runnerFirewallAccess)
+      routes.post(
+        "/api/runner/firewall-access",
+        { bodyLimit: 850000 },
+        async (request, reply) => {
+          reply.header("Cache-Control", "no-store");
+          return plans.runnerFirewallAccess!(
+            ticket(request.headers.authorization),
+            request.body,
+          );
+        },
+      );
+    if (plans.runnerFirewallCertificates)
+      routes.post(
+        "/api/runner/firewall-certificate",
+        { bodyLimit: 32768 },
+        async (request, reply) => {
+          reply.header("Cache-Control", "no-store");
+          return plans.runnerFirewallCertificates!(
+            ticket(request.headers.authorization),
+            request.body,
+          );
+        },
+      );
     routes.post("/api/runner/input", async (request) =>
       plans.input(ticket(request.headers.authorization)),
     );

@@ -36,7 +36,7 @@ export function configurationDeploymentSelection(
         .join(" "),
     );
   const record = saveEditorDraft(configuration.id, draft);
-  const issues = initialPlanIssues(record);
+  const issues = initialPlanIssues(record, "plan", true);
   if (issues.length)
     throw new Error(issues.map((issue) => issue.message).join(" "));
   return {

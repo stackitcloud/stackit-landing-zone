@@ -11,9 +11,11 @@ import {
   platformUpgradeAcceleratorCommit,
   retainedOpenTofuVersionSchema,
   runnerArtifactSchema,
+  sealedFirewallRunAccessSchema,
   verifyFederatedState,
 } from "@lzc/contracts";
 import {
+  firewallHaAreaKeys,
   initialPlanIssues,
   initialPlanRequiresFirewallAdministration,
   initialPlanRequiresFirewallImage,
@@ -59,6 +61,7 @@ import {
   type PlatformExecution,
   sha256,
 } from "./execution.js";
+import { FirewallRelay } from "./firewall-relay.js";
 
 const live = executionLive;
 
@@ -145,7 +148,7 @@ export class Plans {
       async (client) =>
         (
           await client.query(
-            'SELECT r.id,r.preparation_id AS "preparationId",r.status,r.summary,r.error_code AS "errorCode",r.created_at AS "createdAt",r.finished_at AS "finishedAt",r.operation,r.plan_id AS "planId",r.artifact_sha256 AS "artifactSha256",a.expires_at AS "expiresAt",b.descriptor AS "stateBackend",(s.lock_run_id IS NOT NULL OR s.pending_backend_id IS NOT NULL OR s.migration_run_id IS NOT NULL OR r.status=\'recovery_required\') AS "retryCheckpointRequired",lzc_auth.platform_run_retired(r.id) AS "retirementBlocked" FROM lzc.plan_runs r LEFT JOIN lzc.plan_artifacts a ON a.run_id=r.id LEFT JOIN lzc.platform_states s ON s.state_key=r.state_key LEFT JOIN lzc.state_backends b ON b.id=s.backend_id ORDER BY r.created_at DESC LIMIT 100',
+            'SELECT r.id,r.preparation_id AS "preparationId",r.status,r.summary,r.error_code AS "errorCode",r.created_at AS "createdAt",r.finished_at AS "finishedAt",r.operation,r.plan_id AS "planId",r.artifact_sha256 AS "artifactSha256",a.expires_at AS "expiresAt",b.descriptor AS "stateBackend",(s.lock_run_id IS NOT NULL OR s.pending_backend_id IS NOT NULL OR s.migration_run_id IS NOT NULL OR r.status=\'recovery_required\') AS "retryCheckpointRequired",(r.status=\'cancelled\' AND NOT r.cleaned) AS "cleanupPending",EXISTS(SELECT 1 FROM lzc.plan_ephemeral_firewall_inputs f WHERE f.run_id=r.id AND f.expires_at>now() AND f.consumed_at IS NULL AND f.purpose=\'credentials\') AS "firewallAccessRequired",EXISTS(SELECT 1 FROM lzc.plan_ephemeral_firewall_inputs f WHERE f.run_id=r.id AND f.expires_at>now() AND f.consumed_at IS NULL AND f.purpose=\'certificates\') AS "firewallCertificateRequired",lzc_auth.platform_run_retired(r.id) AS "retirementBlocked" FROM lzc.plan_runs r LEFT JOIN lzc.plan_artifacts a ON a.run_id=r.id LEFT JOIN lzc.platform_states s ON s.state_key=r.state_key LEFT JOIN lzc.state_backends b ON b.id=s.backend_id ORDER BY r.created_at DESC LIMIT 100',
           )
         ).rows,
     );
@@ -168,7 +171,11 @@ export class Plans {
       }
       try {
         const manifest = await this.preparation(session, row.preparationId);
-        const issues = initialPlanIssues(manifest.configuration, "apply");
+        const issues = initialPlanIssues(
+          manifest.configuration,
+          "apply",
+          this.interactiveFirewall(manifest),
+        );
         if (issues.length) {
           row.applyBlocker = {
             code: "configuration_apply_not_supported",
@@ -746,7 +753,13 @@ export class Plans {
       const configuration = readConfigurationRecord(manifest.configuration);
       if (recordOrganization(configuration) !== manifest.organization.id)
         throw invalid("preparation_organization_mismatch");
-      if (initialPlanIssues(configuration).length)
+      if (
+        initialPlanIssues(
+          configuration,
+          "plan",
+          !!this.federation && runner.firewallAccessEnabled === true,
+        ).length
+      )
         throw invalid("configuration_execution_not_supported");
       if (
         initialPlanRequiresFirewallImage(configuration) &&
@@ -755,6 +768,300 @@ export class Plans {
         throw invalid("runner_firewall_image_unavailable");
       return { ...manifest, configuration };
     });
+  }
+  private interactiveFirewall(manifest: PreparationManifest) {
+    return (
+      !!this.federation &&
+      manifest.credential.keyId === `wif:${manifest.credential.id}` &&
+      initialPlanRequiresFirewallImage(manifest.configuration) &&
+      this.runnerFor(manifest.runtime?.droplet).firewallAccessEnabled === true
+    );
+  }
+  private async firewallAppliances(session: Session, id: string) {
+    const appliances = this.execution
+      ? await withTenant(this.pool, session, async (client) => {
+          const state = (
+            await client.query(
+              "SELECT s.* FROM lzc.platform_states s JOIN lzc.plan_runs r ON r.state_key=s.state_key AND r.tenant_id=s.tenant_id WHERE r.id=$1",
+              [id],
+            )
+          ).rows[0];
+          if (!state?.ciphertext || !state.federated_http || !state.stable_aad)
+            return [];
+          const bytes = this.execution!.bootstrap(session, state);
+          try {
+            const document = stateDocument(bytes);
+            const policy = document.resources.some(
+              (resource) =>
+                resource.mode === "managed" &&
+                resource.type?.startsWith("opnsense_") &&
+                resource.module === "module.firewall_config[0]" &&
+                resource.instances?.length,
+            );
+            return document.resources
+              .filter(
+                (resource) =>
+                  resource.mode === "managed" &&
+                  resource.type === "stackit_public_ip" &&
+                  /^module\.connectivity(?:\[\d+\])?$/.test(
+                    resource.module ?? "",
+                  ) &&
+                  ["wan-ip", "wan-ip_backup"].includes(String(resource.name)),
+              )
+              .flatMap((resource) =>
+                (resource.instances ?? []).flatMap((instance) =>
+                  typeof instance.attributes?.ip === "string" &&
+                  isIP(instance.attributes.ip) === 4
+                    ? [
+                        {
+                          endpoint: "https://" + instance.attributes.ip,
+                          primary: resource.name === "wan-ip",
+                          policy,
+                        },
+                      ]
+                    : [],
+                ),
+              );
+          } finally {
+            bytes.fill(0);
+          }
+        })
+      : [];
+    return appliances;
+  }
+  async firewallChallenge(session: Session, id: string) {
+    const challenge = await new FirewallRelay(this.pool).challenge(
+      session,
+      z.uuid().parse(id),
+    );
+    return {
+      challenge,
+      appliances: await this.firewallAppliances(session, id),
+    };
+  }
+  private async firewallPolicyBinding(
+    session: Session,
+    id: string,
+    manifest: PreparationManifest,
+  ) {
+    const appliances = await this.firewallAppliances(session, id);
+    if (
+      recordValues(manifest.configuration).firewall_config == null &&
+      !appliances.some((item) => item.policy)
+    )
+      return {};
+    const primary = appliances.filter((item) => item.primary);
+    if (primary.length !== 1)
+      throw invalid("firewall_policy_requires_existing_appliance");
+    return {
+      policyEndpoint: primary[0]!.endpoint,
+      policyPeers: appliances
+        .filter((item) => !item.primary)
+        .map((item) => item.endpoint),
+    };
+  }
+  async provideFirewallAccess(session: Session, id: string, input: unknown) {
+    await new FirewallRelay(this.pool).submit(
+      session,
+      z.uuid().parse(id),
+      input,
+    );
+  }
+  async cancelFirewallAccess(session: Session, id: string) {
+    await new FirewallRelay(this.pool).cancel(session, z.uuid().parse(id));
+  }
+  async runnerFirewallAccess(ticket: string, input: unknown) {
+    const { session, id } = await this.resolve(ticket);
+    const request = z
+      .discriminatedUnion("action", [
+        z.strictObject({
+          action: z.literal("register"),
+          challenge: z.unknown(),
+        }),
+        z.strictObject({ action: z.literal("consume"), challengeId: z.uuid() }),
+      ])
+      .parse(input);
+    const row = await withTenant(
+      this.pool,
+      session,
+      async (client) =>
+        (
+          await client.query(
+            "SELECT preparation_id FROM lzc.plan_runs WHERE id=$1",
+            [id],
+          )
+        ).rows[0],
+    );
+    const manifest = await this.preparation(session, row.preparation_id);
+    if (!this.interactiveFirewall(manifest))
+      throw invalid("firewall_access_unavailable");
+    const relay = new FirewallRelay(this.pool);
+    if (request.action === "register") {
+      await relay.register(session, id, request.challenge);
+      return {};
+    }
+    return { sealed: await relay.consume(session, id, request.challengeId) };
+  }
+  private async trustedFirewallCertificates(
+    session: Session,
+    id: string,
+    configurationId: string,
+  ) {
+    if (!this.execution) return [];
+    const endpoints = (await this.firewallAppliances(session, id)).map(
+      (appliance) => appliance.endpoint,
+    );
+    return withTenant(this.pool, session, async (client) => {
+      const rows = (
+        await client.query(
+          "SELECT endpoint,ciphertext FROM lzc.firewall_certificate_pins WHERE configuration_id=$1 AND endpoint=ANY($2::text[])",
+          [configurationId, endpoints],
+        )
+      ).rows;
+      return rows.map((row) => {
+        const bytes = this.execution!.crypto.decrypt(
+          row.ciphertext,
+          session.tenantId,
+          configurationId,
+          `firewall-pin:${configurationId}:${row.endpoint}`,
+        );
+        try {
+          return {
+            endpoint: row.endpoint as string,
+            pem: bytes.toString("utf8"),
+          };
+        } finally {
+          bytes.fill(0);
+        }
+      });
+    });
+  }
+  async firewallCertificates(session: Session, id: string) {
+    z.uuid().parse(id);
+    const requests = await new FirewallRelay(
+      this.pool,
+      { purpose: "certificates", key: "" },
+      this.execution?.crypto,
+    ).pending(session, id);
+    return { requests };
+  }
+  async provideFirewallCertificates(
+    session: Session,
+    id: string,
+    raw: unknown,
+  ) {
+    const request = z
+      .strictObject({
+        endpoint: z.string().max(512),
+        sealed: sealedFirewallRunAccessSchema,
+        confirmFingerprint: z.literal(true),
+      })
+      .parse(raw);
+    if (
+      !(await this.firewallAppliances(session, id)).some(
+        (appliance) => appliance.endpoint === request.endpoint,
+      )
+    )
+      throw invalid("firewall_access_unavailable");
+    const relay = new FirewallRelay(
+      this.pool,
+      { purpose: "certificates", key: request.endpoint },
+      this.execution?.crypto,
+    );
+    const pending = await relay.pending(session, id);
+    const reviewed = pending.find(
+      (item) =>
+        item.endpoint === request.endpoint &&
+        item.challenge.id === request.sealed.challengeId,
+    );
+    if (!reviewed || !this.execution)
+      throw invalid("firewall_access_unavailable");
+    await relay.submit(
+      session,
+      z.uuid().parse(id),
+      request.sealed,
+      async (client) => {
+        const source = (
+          await client.query(
+            "SELECT p.manifest#>>'{source,configurationId}' AS id FROM lzc.deployment_preparations p JOIN lzc.plan_runs r ON r.preparation_id=p.id AND r.tenant_id=p.tenant_id WHERE r.id=$1",
+            [id],
+          )
+        ).rows[0];
+        if (!source?.id) throw invalid("firewall_access_unavailable");
+        const configurationId = z.uuid().parse(source.id);
+        const hint = z
+          .strictObject({
+            pem: z.string().max(16384),
+            sha256: z.string().regex(/^[a-f0-9]{64}$/),
+          })
+          .parse(reviewed.hint);
+        const encrypted = this.execution!.crypto.encrypt(
+          Buffer.from(hint.pem),
+          session.tenantId,
+          configurationId,
+          `firewall-pin:${configurationId}:${request.endpoint}`,
+        );
+        await client.query(
+          `INSERT INTO lzc.firewall_certificate_pins(tenant_id,configuration_id,endpoint,ciphertext,fingerprint,approved_by) VALUES($1,$2,$3,$4,$5,$6)
+        ON CONFLICT(tenant_id,configuration_id,endpoint) DO UPDATE SET ciphertext=excluded.ciphertext,fingerprint=excluded.fingerprint,approved_by=excluded.approved_by,approved_at=now()`,
+          [
+            session.tenantId,
+            configurationId,
+            request.endpoint,
+            encrypted,
+            hint.sha256,
+            session.userId,
+          ],
+        );
+      },
+    );
+  }
+  async runnerFirewallCertificates(ticket: string, raw: unknown) {
+    const { session, id } = await this.resolve(ticket);
+    const request = z
+      .discriminatedUnion("action", [
+        z.strictObject({
+          action: z.literal("register"),
+          endpoint: z.string().max(512),
+          challenge: z.unknown(),
+          hint: z.unknown(),
+        }),
+        z.strictObject({
+          action: z.literal("consume"),
+          endpoint: z.string().max(512),
+          challengeId: z.uuid(),
+        }),
+      ])
+      .parse(raw);
+    const row = await withTenant(
+      this.pool,
+      session,
+      async (client) =>
+        (
+          await client.query(
+            "SELECT preparation_id FROM lzc.plan_runs WHERE id=$1",
+            [id],
+          )
+        ).rows[0],
+    );
+    const manifest = await this.preparation(session, row.preparation_id);
+    if (
+      !this.interactiveFirewall(manifest) ||
+      !(await this.firewallAppliances(session, id)).some(
+        (appliance) => appliance.endpoint === request.endpoint,
+      )
+    )
+      throw invalid("firewall_access_unavailable");
+    const relay = new FirewallRelay(
+      this.pool,
+      { purpose: "certificates", key: request.endpoint },
+      this.execution?.crypto,
+    );
+    if (request.action === "register") {
+      await relay.register(session, id, request.challenge, request.hint);
+      return {};
+    }
+    return { sealed: await relay.consume(session, id, request.challengeId) };
   }
   private async verify(session: Session, manifest: PreparationManifest) {
     const requiresAdministration = initialPlanRequiresFirewallAdministration(
@@ -782,6 +1089,7 @@ export class Plans {
       throw invalid("credential_changed");
     if (
       requiresAdministration &&
+      !this.interactiveFirewall(manifest) &&
       checked.firewallAdministrationConfigured !== true
     )
       throw invalid("firewall_administration_required");
@@ -1049,7 +1357,13 @@ export class Plans {
     );
     if (!plan) throw invalid("plan_not_found", 404);
     const manifest = await this.preparation(session, plan.preparation_id);
-    if (initialPlanIssues(manifest.configuration, "apply").length)
+    if (
+      initialPlanIssues(
+        manifest.configuration,
+        "apply",
+        this.interactiveFirewall(manifest),
+      ).length
+    )
       throw invalid("configuration_apply_not_supported");
     if (request.organizationId !== manifest.organization.id)
       throw invalid("organization_mismatch", 403);
@@ -1187,7 +1501,11 @@ export class Plans {
     const manifest = await this.preparation(session, run.preparation_id);
     if (
       run.operation === "apply" &&
-      initialPlanIssues(manifest.configuration, "apply").length
+      initialPlanIssues(
+        manifest.configuration,
+        "apply",
+        this.interactiveFirewall(manifest),
+      ).length
     )
       throw invalid("configuration_apply_not_supported");
     await withTenant(this.pool, session, async (client) => {
@@ -1213,9 +1531,11 @@ export class Plans {
     if (this.federation) {
       if (
         !federatedPlatformRevisions.includes(manifest.accelerator.commit) ||
-        initialPlanRequiresFirewallImage(manifest.configuration) ||
+        (initialPlanRequiresFirewallImage(manifest.configuration) &&
+          !this.interactiveFirewall(manifest)) ||
         manifest.credential.keyId !== `wif:${manifest.credential.id}` ||
-        initialPlanRequiresFirewallAdministration(manifest.configuration)
+        (initialPlanRequiresFirewallAdministration(manifest.configuration) &&
+          !this.interactiveFirewall(manifest))
       )
         throw invalid("credential_migration_required");
     }
@@ -1230,6 +1550,7 @@ export class Plans {
       throw invalid("credential_changed");
     if (
       initialPlanRequiresFirewallAdministration(manifest.configuration) &&
+      !this.interactiveFirewall(manifest) &&
       (manifest.credential.firewallAdministration !== true ||
         !secret?.firewallAdministration)
     )
@@ -1356,6 +1677,21 @@ export class Plans {
       lockHash: platformProviderLock(manifest.accelerator.commit),
       tfvars,
       tfvarsSha256: manifest.tfvarsSha256,
+      ...(this.interactiveFirewall(manifest)
+        ? {
+            ephemeralFirewallAccess: {
+              version: 1,
+              haAreas: firewallHaAreaKeys(manifest.configuration),
+              context: run.state_key,
+              ...(await this.firewallPolicyBinding(session, id, manifest)),
+              knownCertificates: await this.trustedFirewallCertificates(
+                session,
+                id,
+                manifest.source.configurationId,
+              ),
+            },
+          }
+        : {}),
       ...(initialPlanRequiresFirewallImage(manifest.configuration)
         ? { firewallInfrastructure: true }
         : {}),
@@ -1707,6 +2043,9 @@ export class Plans {
     });
   }
   async maintain() {
+    await this.pool.query(
+      "SELECT lzc_auth.cleanup_ephemeral_firewall_inputs()",
+    );
     let retirementError: unknown;
     if (this.runner.stopReportedFailure && this.runner.isStopped) {
       const failed = (

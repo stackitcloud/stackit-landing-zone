@@ -4,6 +4,7 @@ import {
   retirementFolderConflict,
   retirementInventory,
   retirementPlanProjection,
+  retirementPrivateTargets,
   verifyRetirementApply,
   verifyRetirementPlan,
   verifyRetirementState,
@@ -528,4 +529,70 @@ it("protects service resources and role assignments inside surviving control pro
       ),
     ).toThrow("retirement_control_inside_target");
   }
+});
+
+it("retires the exact HA policy synchronization trigger with policy resources, retaining appliance triggers", () => {
+  const raw = state();
+  raw.resources.push(
+    ...([
+      {
+        module: "module.firewall_config[0]",
+        mode: "managed",
+        type: "terraform_data",
+        name: "ha_sync",
+        provider: 'provider["terraform.io/builtin/terraform"]',
+        instances: [{ index_key: 0, attributes: { id: "policy-sync" } }],
+      },
+      {
+        module: "module.connectivity[0]",
+        mode: "managed",
+        type: "terraform_data",
+        name: "firewall_ha_primary",
+        provider: 'provider["terraform.io/builtin/terraform"]',
+        instances: [
+          { index_key: "default", attributes: { id: "appliance-sync" } },
+        ],
+      },
+    ] as unknown as typeof raw.resources),
+  );
+  const before = retirementInventory(raw, { includePrivate: true });
+  const address = "module.firewall_config[0].terraform_data.ha_sync[0]";
+  expect(retirementPrivateTargets(before)).toEqual([address]);
+  const native = {
+    format_version: "1.2",
+    resource_changes: [
+      {
+        address,
+        mode: "managed",
+        type: "terraform_data",
+        change: { actions: ["delete"], before: { id: "policy-sync" } },
+      },
+    ],
+  };
+  expect(
+    verifyRetirementPlan(
+      native,
+      before,
+      before,
+      "private_workloads",
+    ).deletes.map((r) => r.address),
+  ).toEqual([address]);
+  expect(() =>
+    verifyRetirementPlan(native, before, before, "remove_projects"),
+  ).toThrow("retirement_private_provider_cleanup_required");
+  const extra = {
+    address:
+      'module.connectivity[0].terraform_data.firewall_ha_primary["default"]',
+    mode: "managed",
+    type: "terraform_data",
+    change: { actions: ["delete"], before: { id: "appliance-sync" } },
+  };
+  expect(() =>
+    verifyRetirementPlan(
+      { ...native, resource_changes: [...native.resource_changes, extra] },
+      before,
+      before,
+      "private_workloads",
+    ),
+  ).toThrow("retirement_private_cleanup_must_retain_infrastructure");
 });

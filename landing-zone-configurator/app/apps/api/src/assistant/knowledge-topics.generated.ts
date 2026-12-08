@@ -780,12 +780,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/deployments/preparations.ts",
           sha256:
-            "79042eade2ad5285ddde038b1fe93401baaa52a3bed8970d15ce378f64805115",
+            "068c7fa545e0cd3b110998f5bd25b7187c1d8035d04e65392d19405b3df78b74",
         },
         {
           path: "landing-zone-configurator/app/packages/domain/src/initial-plan.ts",
           sha256:
-            "5a5b2fe26d1231d1e2eb866cb82df35720f4cd366043723fba42fe166d7a6197",
+            "0b5bcd3e9ecaf5eaa97ef600c62704a30c1e402eb7a8871725028059242635fd",
         },
         {
           path: "landing-zone-configurator/app/apps/api/db/098_managed_state_serialization.sql",

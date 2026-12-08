@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import {
@@ -14,12 +14,16 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { promisify } from "node:util";
 import {
   applicationExecutionProfile,
+  firewallStateAppliances,
   platformProviderLock,
   platformRunnerSourceSchema,
+  platformUpgradeAcceleratorCommit,
   retainedOpenTofuVersionSchema,
   retirementPlanFailureCodeSchema,
+  verifyFederatedState,
 } from "@lzc/contracts";
 import {
   assertRetirementProtectedResources,
@@ -44,6 +48,17 @@ import {
   verifyRetirementPlan,
 } from "@lzc/contracts/recovery";
 import { z } from "zod";
+import {
+  firewallRuntimeEnvironment,
+  receiveFirewallAccess,
+} from "./firewall-access.js";
+import { watchFirewallCertificates } from "./firewall-certificates.js";
+import {
+  assertFirewallPolicyPlan,
+  materializeFirewallPolicy,
+  openFirewallPolicy,
+} from "./firewall-policy.js";
+import { materializeFirewallTls } from "./firewall-tls-source.js";
 import {
   expiryNetwork,
   inspectNetwork,
@@ -121,6 +136,10 @@ export async function runRetirementWorker(
     applying = false,
     preserveRecovery = false;
   let workload: Awaited<ReturnType<typeof openWorkloadIdentity>> | undefined;
+  let firewallPolicy:
+    | Awaited<ReturnType<typeof openFirewallPolicy>>
+    | undefined;
+  let stopFirewallCertificates: (() => Promise<void>) | undefined;
   let retainedState: Buffer | undefined;
   let recoveryRequired = false;
   let outputSecrets: string[] = [];
@@ -372,6 +391,86 @@ export async function runRetirementWorker(
       TF_HTTP_PASSWORD: options.ticket,
       TF_HTTP_RETRY_MAX: "0",
     };
+    if (input.firewallAccess) {
+      if (
+        !identity ||
+        input.phase !== "private_workloads" ||
+        input.sourceRevision !== platformUpgradeAcceleratorCommit
+      )
+        throw Error("retirement_source_unavailable");
+      const metadata = platformRunnerSourceSchema.parse(
+        JSON.parse(await readFile(join(root, "platform-source.json"), "utf8")),
+      );
+      if (metadata.ephemeralFirewallAccess !== 1)
+        throw Error("retirement_source_unavailable");
+      const current = await readRetirementBackendState(
+        input.backend.address,
+        options.ticket,
+        deadline,
+        options.fetch,
+      );
+      if (retirementStateSha256(current) !== input.beforeStateSha256)
+        throw Error("retirement_state_changed");
+      verifyFederatedState(current);
+      const appliances = firewallStateAppliances(current);
+      const primary = appliances.filter((item) => item.primary);
+      if (
+        primary.length !== 1 ||
+        primary[0]?.endpoint !== input.firewallAccess.policyEndpoint ||
+        JSON.stringify(
+          appliances
+            .filter((item) => !item.primary)
+            .map((item) => item.endpoint)
+            .sort(),
+        ) !== JSON.stringify([...input.firewallAccess.policyPeers].sort())
+      )
+        throw Error("retirement_source_unavailable");
+      const access = await receiveFirewallAccess(input.id, report, deadline);
+      const runtime = await firewallRuntimeEnvironment(
+        access,
+        [],
+        input.beforeStateSha256,
+        work,
+      );
+      outputSecrets.push(...runtime.secrets);
+      Object.assign(env, runtime.environment);
+      await materializeFirewallTls(work, input.sourceRevision);
+      await materializeFirewallPolicy(
+        work,
+        input.sourceRevision,
+        input.firewallAccess.policyEndpoint,
+      );
+      stopFirewallCertificates = watchFirewallCertificates(
+        input.id,
+        runtime.environment.OPNSENSE_PIN_DIRECTORY!,
+        report,
+        deadline,
+      );
+      for (const endpoint of [
+        input.firewallAccess.policyEndpoint,
+        ...input.firewallAccess.policyPeers,
+      ])
+        await promisify(execFile)(
+          "python3",
+          [
+            join(work, "modules/connectivity/scripts/lzc-await-certificate.py"),
+            endpoint,
+          ],
+          {
+            env,
+            timeout: Math.min(310000, Math.max(1, deadline - Date.now())),
+            maxBuffer: 8192,
+          },
+        );
+      firewallPolicy = await openFirewallPolicy(
+        work,
+        input.firewallAccess.policyEndpoint,
+        env,
+        input.firewallAccess.policyPeers,
+      );
+      Object.assign(env, firewallPolicy.environment);
+      outputSecrets.push(...firewallPolicy.secrets);
+    }
     async function command(name: string, args: string[], accepted = [0]) {
       if (Date.now() >= deadline) throw Error("retirement_timed_out");
       const output = await open(join(work, `${name}.out`), "wx", 0o600),
@@ -530,6 +629,7 @@ export async function runRetirementWorker(
         ).stdout.toString("utf8"),
       );
     }
+    if (firewallPolicy) assertFirewallPolicyPlan(rawPlan);
     assertRetirementProtectedResources(rawPlan, input);
     const checked = verifyRetirementPlan(
       rawPlan,
@@ -594,6 +694,7 @@ export async function runRetirementWorker(
     if (!applying)
       await command("plan-details", ["show", "-no-color", "retirement.plan"]);
     if (!applying) {
+      await firewallPolicy?.close();
       await report("artifact", {
         data: planBytes.toString("base64"),
         sha256: hash(planBytes),
@@ -735,6 +836,28 @@ export async function runRetirementWorker(
       )
     )
       throw Error("retirement_state_recovery_required");
+    if (
+      firewallPolicy &&
+      input.firewallAccess?.policyPeers.length &&
+      applied.exit === 0
+    )
+      await promisify(execFile)(
+        "bash",
+        [
+          join(work, "modules/firewall-config/scripts/sync-ha-peer.sh"),
+          input.firewallAccess.policyEndpoint,
+        ],
+        {
+          env: {
+            ...env,
+            OPNSENSE_USERNAME: env.TF_VAR_firewall_admin_username,
+            OPNSENSE_PASSWORD: env.TF_VAR_firewall_admin_password,
+          },
+          timeout: Math.min(190000, Math.max(1, deadline - Date.now())),
+          maxBuffer: 8192,
+        },
+      );
+    await firewallPolicy?.close();
     const afterBytes = (await command("after", ["state", "pull"])).stdout;
     const after = retirementInventory(JSON.parse(afterBytes.toString("utf8")), {
       includePrivate: true,
@@ -869,6 +992,8 @@ export async function runRetirementWorker(
     }
     return "failed";
   } finally {
+    await firewallPolicy?.close().catch(() => {});
+    await stopFirewallCertificates?.();
     await workload?.close();
     if (directory && !preserveRecovery)
       await rm(directory, { recursive: true, force: true });

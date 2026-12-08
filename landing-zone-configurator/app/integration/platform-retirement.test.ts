@@ -12,6 +12,10 @@ import {
   type S3Client,
 } from "@aws-sdk/client-s3";
 import {
+  FirewallRunAccessReceiver,
+  sealFirewallRunAccess,
+} from "@lzc/contracts";
+import {
   retirementInventory,
   retirementPlanProjection,
   retirementStateSha256,
@@ -27,6 +31,7 @@ import { Configurations } from "../apps/api/src/configurations/service.js";
 import { Backends } from "../apps/api/src/deployments/backends.js";
 import type { PlanRunner } from "../apps/api/src/plans/cloud-foundry.js";
 import { ArtifactCrypto } from "../apps/api/src/plans/crypto.js";
+import { FirewallRelay } from "../apps/api/src/plans/firewall-relay.js";
 import { withRetirementActor } from "../apps/api/src/retirements/authority.js";
 import { RetirementAutomation } from "../apps/api/src/retirements/automation.js";
 import { RetirementCapture } from "../apps/api/src/retirements/capture.js";
@@ -2958,6 +2963,7 @@ it("transfers only a captured same-State scope to independent encrypted custody 
       },
     };
   };
+  let testedFirewallRelay = false;
   const createPlan = async () => {
     const job = await execution.plan(owner, entry.id, {
         generation: entry.generation,
@@ -2965,6 +2971,117 @@ it("transfers only a captured same-State scope to independent encrypted custody 
       }),
       ticket = await waitTicket(job.id),
       input = await execution.input(ticket);
+    if (!testedFirewallRelay) {
+      testedFirewallRelay = true;
+      const relayId = randomUUID(),
+        relayTicket = randomBytes(32).toString("base64url");
+      const ticketHash = createHash("sha256")
+        .update(relayTicket)
+        .digest("base64url");
+      const originalStage = (
+        await admin.query(
+          "SELECT stage FROM lzc.retirement_execution_scopes WHERE id=$1",
+          [rootScopeId],
+        )
+      ).rows[0].stage;
+      await imported(async () => {
+        await admin.query(
+          "UPDATE lzc.retirement_jobs SET status='failed' WHERE id=$1",
+          [job.id],
+        );
+        await admin.query(
+          "UPDATE lzc.retirement_execution_scopes SET stage='private_workloads' WHERE id=$1",
+          [rootScopeId],
+        );
+        await admin.query(
+          `INSERT INTO lzc.retirement_jobs SELECT (jsonb_populate_record(NULL::lzc.retirement_jobs,to_jsonb(j)||jsonb_build_object('id',$2::text,'scope_id',$3::text,'phase','private_workloads','status','initializing','ticket_hash',$4::text))).* FROM lzc.retirement_jobs j WHERE j.id=$1`,
+          [job.id, relayId, rootScopeId, ticketHash],
+        );
+      });
+      try {
+        const relay = new FirewallRelay(runtime, undefined, crypto, true);
+        const actor = { ...owner, runnerTicket: ticketHash };
+        const receiver = await FirewallRunAccessReceiver.create(
+          relayId,
+          new Date(Date.now() + 60000).toISOString(),
+        );
+        await expect(
+          relay.register(
+            { ...actor, runnerTicket: "f".repeat(64) },
+            relayId,
+            receiver.challenge,
+          ),
+        ).rejects.toThrow();
+        await relay.register(actor, relayId, receiver.challenge);
+        expect(await relay.challenge(owner, relayId)).toEqual(
+          receiver.challenge,
+        );
+        await expect(relay.challenge(outsider, relayId)).rejects.toThrow();
+        const access = {
+          administration: {
+            username: "fixture-admin",
+            password: "retirement-relay-only-secret",
+          },
+          carpPasswords: {},
+          certificates: [],
+        };
+        const sealed = await sealFirewallRunAccess(receiver.challenge, access);
+        await relay.submit(owner, relayId, sealed);
+        const ciphertext = (
+          await admin.query(
+            "SELECT sealed_payload FROM lzc.retirement_ephemeral_firewall_inputs WHERE run_id=$1",
+            [relayId],
+          )
+        ).rows[0].sealed_payload;
+        expect(ciphertext.toString("utf8")).not.toContain(
+          access.administration.password,
+        );
+        const delivered = await relay.consume(
+          actor,
+          relayId,
+          receiver.challenge.id,
+        );
+        expect(await receiver.open(delivered!)).toEqual(access);
+        await expect(
+          relay.consume(actor, relayId, receiver.challenge.id),
+        ).rejects.toThrow();
+        await expect(relay.submit(owner, relayId, sealed)).rejects.toThrow();
+        await admin.query(
+          "UPDATE lzc.retirement_jobs SET stopped_at=now() WHERE id=$1",
+          [relayId],
+        );
+        await expect(relay.challenge(owner, relayId)).rejects.toThrow();
+        await runtime.query(
+          "SELECT lzc_auth.cleanup_ephemeral_firewall_inputs()",
+        );
+        expect(
+          (
+            await admin.query(
+              "SELECT count(*)::int AS count FROM lzc.retirement_ephemeral_firewall_inputs WHERE run_id=$1",
+              [relayId],
+            )
+          ).rows[0].count,
+        ).toBe(0);
+      } finally {
+        await imported(async () => {
+          await admin.query(
+            "DELETE FROM lzc.retirement_ephemeral_firewall_inputs WHERE run_id=$1",
+            [relayId],
+          );
+          await admin.query("DELETE FROM lzc.retirement_jobs WHERE id=$1", [
+            relayId,
+          ]);
+          await admin.query(
+            "UPDATE lzc.retirement_execution_scopes SET stage=$2 WHERE id=$1",
+            [rootScopeId, originalStage],
+          );
+          await admin.query(
+            "UPDATE lzc.retirement_jobs SET status='initializing' WHERE id=$1",
+            [job.id],
+          );
+        });
+      }
+    }
     const cleanup = await warmCleanup(job.id);
     expect(input.key).toEqual(key);
     const nativeOutput = {

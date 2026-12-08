@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
+import { retirementFirewallAccessSchema } from "../firewall-state.js";
 import { workerWorkloadIdentitySchema } from "./workload-token.js";
 
 const provider =
@@ -25,6 +26,18 @@ export const retirementInventorySchema = z.strictObject({
   resources: z.array(resourceSchema).max(20000),
 });
 export type RetirementInventory = z.infer<typeof retirementInventorySchema>;
+function privateCleanupResource(
+  resource: RetirementInventory["resources"][number],
+) {
+  return (
+    privateProvider.test(resource.provider) ||
+    (resource.address ===
+      "module.firewall_config[0].terraform_data.ha_sync[0]" &&
+      resource.type === "terraform_data" &&
+      builtinProvider.test(resource.provider))
+  );
+}
+
 export type RetirementNativePhase =
   | "remove_projects"
   | "finalize_folders"
@@ -271,7 +284,7 @@ export function verifyRetirementPlan(
   );
   const privateAddresses = new Set(
     current.resources
-      .filter((resource) => privateProvider.test(resource.provider))
+      .filter(privateCleanupResource)
       .map((resource) => resource.address),
   );
   requireValue(
@@ -434,6 +447,7 @@ export const retirementWorkerInputSchema = z.strictObject({
   protectedServiceAccount: z.email(),
   protectedProjectIds: z.array(z.uuid()).min(1).max(32),
   bucketCleanupPolicy: z.literal(1).optional(),
+  firewallAccess: retirementFirewallAccessSchema.optional(),
   cascadeProjectId: z.uuid().optional(),
   expiryNetworkInstance: z.uuid().optional(),
   key: z.unknown().optional(),
@@ -553,7 +567,7 @@ export function assertRetirementProtectedResources(
 }
 export function retirementPrivateTargets(inventory: RetirementInventory) {
   return inventory.resources
-    .filter((resource) => privateProvider.test(resource.provider))
+    .filter(privateCleanupResource)
     .map((resource) => resource.address);
 }
 

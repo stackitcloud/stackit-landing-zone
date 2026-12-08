@@ -1,7 +1,10 @@
+import { X509Certificate } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
+import { rootCertificates } from "node:tls";
 import {
   assistantProposalFields,
+  FirewallRunAccessReceiver,
   type PlatformApplyBlocker,
   platformUpgradeAcceleratorCommit,
   selectAssistantProposalFields,
@@ -4041,6 +4044,139 @@ test.describe("explicit saved-plan approval", () => {
       },
     },
   };
+  test("seals one-time HA credentials in the browser and requires independent certificate approval", async ({
+    page,
+  }) => {
+    await setup(page);
+    const receiver = await FirewallRunAccessReceiver.create(
+      planId,
+      new Date(Date.now() + 240000).toISOString(),
+    );
+    const certificateReceiver = await FirewallRunAccessReceiver.create(
+      planId,
+      new Date(Date.now() + 240000).toISOString(),
+      "certificates",
+    );
+    const certificate = new X509Certificate(rootCertificates[0]!);
+    const endpoint = "https://203.0.113.1";
+    const run = {
+      ...savedPlan(),
+      status: "initializing",
+      summary: null,
+      applyAllowed: false,
+      firewallAccessRequired: true,
+      firewallCertificateRequired: false,
+    };
+    await page.route("**/api/v1/plans", (route) =>
+      route.fulfill({ json: { runs: [run] } }),
+    );
+    let delivered = false;
+    let approved = false;
+    let challengeReads = 0;
+    await page.route(
+      `**/api/v1/plans/${planId}/firewall-access`,
+      async (route) => {
+        if (route.request().method() === "GET") {
+          challengeReads++;
+          return route.fulfill({
+            json: {
+              challenge: challengeReads === 1 ? null : receiver.challenge,
+              appliances: [],
+            },
+          });
+        }
+        const raw = route.request().postData()!;
+        expect(raw).not.toContain("browser-fixture-password");
+        const decrypted = await receiver.open(JSON.parse(raw));
+        expect(decrypted.administration).toEqual({
+          username: "fixture-admin",
+          password: "browser-fixture-password",
+        });
+        delivered = true;
+        run.firewallAccessRequired = false;
+        run.firewallCertificateRequired = true;
+        run.status = "planning";
+        return route.fulfill({ status: 204 });
+      },
+    );
+    await page.route(
+      `**/api/v1/plans/${planId}/firewall-certificates`,
+      async (route) => {
+        if (route.request().method() === "GET")
+          return route.fulfill({
+            json: {
+              requests: approved
+                ? []
+                : [
+                    {
+                      endpoint,
+                      challenge: certificateReceiver.challenge,
+                      hint: {
+                        pem: certificate.toString(),
+                        sha256: certificate.fingerprint256
+                          .replaceAll(":", "")
+                          .toLowerCase(),
+                      },
+                    },
+                  ],
+            },
+          });
+        const raw = route.request().postDataJSON();
+        expect(raw.endpoint).toBe(endpoint);
+        expect(raw.confirmFingerprint).toBe(true);
+        expect(await certificateReceiver.openCertificates(raw.sealed)).toEqual({
+          certificates: [{ endpoint, pem: certificate.toString() }],
+        });
+        approved = true;
+        run.firewallCertificateRequired = false;
+        return route.fulfill({ status: 204 });
+      },
+    );
+    await page.goto("/deployments/plan");
+    await page
+      .getByLabel("Firewall-Benutzername", { exact: true })
+      .fill("fixture-admin");
+    const password = page.getByLabel("Firewall-Passwort", { exact: true });
+    await expect(password).toHaveAttribute("type", "password");
+    expect(challengeReads).toBeGreaterThanOrEqual(2);
+    await password.fill("browser-fixture-password");
+    await page
+      .getByRole("button", {
+        name: "Zugang für diesen Lauf freigeben",
+        exact: true,
+      })
+      .click();
+    await expect.poll(() => delivered).toBe(true);
+    await expect(password).toHaveCount(0);
+    const confirm = page.getByRole("button", {
+      name: "Zertifikat für diesen Lauf bestätigen",
+      exact: true,
+    });
+    await expect(
+      page.getByRole("heading", {
+        name: "Firewall-Zertifikate prüfen",
+        exact: true,
+      }),
+    ).toBeVisible({ timeout: 15000 });
+    await expect(confirm).toBeDisabled();
+    await page
+      .getByRole("checkbox", {
+        name: "Der Fingerabdruck stimmt mit der STACKIT-Serverkonsole überein.",
+        exact: true,
+      })
+      .check();
+    await confirm.click();
+    await expect.poll(() => approved).toBe(true);
+    expect(
+      await page.evaluate(() => JSON.stringify([localStorage, sessionStorage])),
+    ).not.toContain("browser-fixture-password");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  });
+
   function savedPlan() {
     return {
       id: planId,
