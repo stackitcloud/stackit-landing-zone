@@ -1,7 +1,7 @@
 // Preserve the previously deployed runtime before any deployment lane changes CF.
 import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -131,6 +131,8 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
     }
     await writeFile(join(directory,"retained-runners.json"),JSON.stringify(catalogue),{mode:0o600,flag:"wx"});
     console.log(`Preserved ${catalogue.length} verified historical runtime packages`);
+    const sizes = await Promise.all([...shared.values()].map(item => stat(join(directory,"retained-inspection",item.key+".tar.xz"))));
+    console.log(JSON.stringify({event:"retained_runtime_transport",runtimeBindings:catalogue.length,archives:sizes.length,archiveBytes:sizes.reduce((total,item)=>total+item.size,0)}));
   } finally { await rm(scratch,{recursive:true,force:true}); }
 }
 if(process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

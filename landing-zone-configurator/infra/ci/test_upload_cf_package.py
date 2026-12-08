@@ -3,6 +3,7 @@ import os
 import io
 from email.message import Message
 from unittest.mock import patch
+from types import SimpleNamespace
 import shutil
 import stat
 import tempfile
@@ -24,6 +25,36 @@ class UploadTests(unittest.TestCase):
         (self.root/'runtime/node').chmod(0o755)
         (self.root/'app.js').write_text('reviewed application')
         (self.root/'node-link').symlink_to('runtime/node')
+
+    def test_upload_deadline_scales_with_size_and_keeps_absolute_limits(self):
+        self.assertEqual(m.upload_deadline(1),600)
+        self.assertEqual(m.upload_deadline(449823626),1800)
+        self.assertEqual(m.upload_deadline(160*1024**2),760)
+        self.assertEqual(m.upload_deadline(m.MAX_ZIP),1800)
+        for size in [0,-1,True,1.5,m.MAX_ZIP+1]:
+            with self.assertRaisesRegex(m.UploadError,'size'):m.upload_deadline(size)
+
+    def test_large_delta_can_finish_after_ten_minutes_but_small_expired_upload_closes(self):
+        class Connection:
+            def __init__(_, *args, **kwargs):_.closed=False
+            def putrequest(_, *args):pass
+            def putheader(_, *args):pass
+            def endheaders(_):pass
+            def send(_, data):pass
+            def getresponse(_):return SimpleNamespace(status=201,read=lambda limit:b'')
+            def close(_):_.closed=True
+        for size,success in [(449823626,True),(1,False)]:
+            connection=Connection()
+            with patch.object(m.Path,'stat',return_value=SimpleNamespace(st_size=size)), \
+                 patch.object(m.http.client,'HTTPSConnection',return_value=connection), \
+                 patch.object(m.time,'monotonic',side_effect=[0,700]), \
+                 patch.object(m.sys,'stderr',new_callable=io.StringIO) as diagnostics:
+                if success:m.upload_multipart(PACKAGE,self.root/'runtime/node',[],'Bearer test-only')
+                else:
+                    with self.assertRaisesRegex(m.UploadError,'deadline'):m.upload_multipart(PACKAGE,self.root/'runtime/node',[],'Bearer test-only')
+                self.assertIn('cf_delta_upload_progress' if success else 'cf_delta_upload_expired',diagnostics.getvalue())
+                self.assertNotIn('test-only',diagnostics.getvalue())
+            self.assertTrue(connection.closed)
 
     def test_inventory_preserves_internal_link_and_modes(self):
         entries=m.inventory(self.root)

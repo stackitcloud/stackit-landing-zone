@@ -3,6 +3,7 @@
 import hashlib
 import http.client
 import json
+import math
 import os
 import posixpath
 import re
@@ -173,23 +174,40 @@ class CfClient:
         return result
 
 
+def upload_deadline(size):
+    if type(size) is not int or size <= 0 or size > MAX_ZIP:
+        raise UploadError('Invalid upload size')
+    # Historical runtime changes can legitimately grow the delta. Allow a
+    # bounded transfer at 256 KiB/s plus setup, rather than a fixed ten minutes.
+    return min(1800, max(600, 120 + math.ceil(size / (256 * 1024))))
+
+
 def upload_multipart(package, archive, resources, token):
+    size = Path(archive).stat().st_size
+    deadline = upload_deadline(size)
     boundary = 'lzc-' + uuid.uuid4().hex
     before = ('--'+boundary+'\r\nContent-Disposition: form-data; name="resources"\r\nContent-Type: application/json\r\n\r\n'+json.dumps(resources)+'\r\n--'+boundary+'\r\nContent-Disposition: form-data; name="bits"; filename="bits.zip"\r\nContent-Type: application/zip\r\n\r\n').encode()
     after = ('\r\n--'+boundary+'--\r\n').encode()
     connection = http.client.HTTPSConnection(urllib.parse.urlsplit(API).hostname, timeout=120, context=ssl.create_default_context())
     started = time.monotonic()
+    sent, last_progress = 0, 0
     try:
         connection.putrequest('POST', '/v3/packages/'+package+'/upload')
         connection.putheader('Authorization', token)
         connection.putheader('Content-Type', 'multipart/form-data; boundary='+boundary)
-        connection.putheader('Content-Length', str(len(before)+Path(archive).stat().st_size+len(after)))
+        connection.putheader('Content-Length', str(len(before)+size+len(after)))
         connection.endheaders(); connection.send(before)
         with open(archive, 'rb') as stream:
             for block in iter(lambda: stream.read(1024 * 1024), b''):
-                if time.monotonic()-started > 600:
+                elapsed = time.monotonic()-started
+                if elapsed > deadline:
+                    print(json.dumps({'event':'cf_delta_upload_expired','bytesSent':sent,'uploadBytes':size,'elapsedSeconds':int(elapsed),'deadlineSeconds':deadline}), file=sys.stderr, flush=True)
                     raise UploadError('CF delta upload deadline exceeded')
                 connection.send(block)
+                sent += len(block)
+                if elapsed-last_progress >= 60:
+                    print(json.dumps({'event':'cf_delta_upload_progress','bytesSent':sent,'uploadBytes':size,'elapsedSeconds':int(elapsed),'deadlineSeconds':deadline}), file=sys.stderr, flush=True)
+                    last_progress = elapsed
         connection.send(after)
         response = connection.getresponse()
         if response.status not in (200, 201, 202):
@@ -242,7 +260,7 @@ def upload_bits(app, directory, space, client=None, upload=upload_multipart, dow
         package = client.json('/v3/packages', 'POST', {'type':'bits','relationships':{'app':{'data':{'guid':app}}}})['guid']
         if not UUID.fullmatch(package):
             raise UploadError('Invalid created package')
-        print(json.dumps({'event':'cf_delta_upload','files':len(entries),'cachedFiles':len(matched),'cachedBytes':sum(entries[n]['size'] for n in matched),'uploadBytes':archive.stat().st_size}), file=sys.stderr, flush=True)
+        print(json.dumps({'event':'cf_delta_upload','files':len(entries),'sourceBytes':sum(e['size'] for e in entries.values()),'retainedArchiveBytes':sum(e['size'] for n,e in entries.items() if n.startswith('retained-inspection/') and n.endswith(('.tar.xz','.tar.gz'))),'cachedFiles':len(matched),'cachedBytes':sum(entries[n]['size'] for n in matched),'uploadBytes':archive.stat().st_size}), file=sys.stderr, flush=True)
         upload(package, archive, list(matched.values()), client.token())
         for _ in range(150):
             state = client.json('/v3/packages/'+package)
