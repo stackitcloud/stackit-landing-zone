@@ -65,6 +65,12 @@ or immutable execution history. Workspace archival deletes every saved configura
 revokes pending invitations and clears all active workspace sessions. Keep server-side
 checks authoritative even when the UI disables a delete button.
 
+Retirement firewall access and certificate confirmation are browser operations:
+open custody with the authenticated session, then authorize the particular job.
+Only Runner callbacks open custody with a job ID and its bound Runner ticket.
+Test this boundary through `RetirementExecution` and the real custody/database
+path; a direct relay test alone does not cover browser authorization.
+
 ## Interface localization
 
 Use `t()` for interface headings, navigation, buttons, hints, accessible labels

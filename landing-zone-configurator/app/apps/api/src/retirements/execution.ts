@@ -965,7 +965,8 @@ export class RetirementExecution {
     jobId: string,
     certificates = false,
   ) {
-    const scoped = await this.forScope(session, id, jobId);
+    // Browser custody uses the authenticated session; the job is checked below.
+    const scoped = await this.forScope(session, id);
     const job = await scoped.job(session, id, jobId);
     const binding = scoped.template(session, job).firewallAccess;
     if (!binding)
@@ -990,7 +991,7 @@ export class RetirementExecution {
     raw: unknown,
     certificates = false,
   ) {
-    const scoped = await this.forScope(session, id, jobId);
+    const scoped = await this.forScope(session, id);
     const job = await scoped.job(session, id, jobId);
     const binding = scoped.template(session, job).firewallAccess;
     if (!binding) throw fail("firewall_access_unavailable");
