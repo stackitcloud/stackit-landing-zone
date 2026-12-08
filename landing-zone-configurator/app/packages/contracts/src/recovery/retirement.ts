@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
+import { retirementFirewallAccessSchema } from "../firewall-state.js";
 import { workerWorkloadIdentitySchema } from "./workload-token.js";
 
 const provider =
@@ -434,6 +435,7 @@ export const retirementWorkerInputSchema = z.strictObject({
   protectedServiceAccount: z.email(),
   protectedProjectIds: z.array(z.uuid()).min(1).max(32),
   bucketCleanupPolicy: z.literal(1).optional(),
+  firewallAccess: retirementFirewallAccessSchema.optional(),
   cascadeProjectId: z.uuid().optional(),
   expiryNetworkInstance: z.uuid().optional(),
   key: z.unknown().optional(),

@@ -5,8 +5,11 @@ import {
 } from "@lzc/contracts";
 import type pg from "pg";
 import { z } from "zod";
-import type { Session } from "../auth/store.js";
 import { CredentialError } from "../credentials/profiles.js";
+import {
+  type RetirementActor,
+  withRetirementActor,
+} from "../retirements/authority.js";
 import { withTenant } from "../storage/database.js";
 import type { ArtifactCrypto } from "./crypto.js";
 
@@ -20,6 +23,7 @@ export class FirewallRelay {
       key: string;
     } = { purpose: "credentials", key: "" },
     private readonly crypto?: ArtifactCrypto,
+    private readonly retirement = false,
   ) {
     if (scope.purpose === "credentials" && scope.key !== "")
       throw unavailable();
@@ -37,7 +41,32 @@ export class FirewallRelay {
         throw unavailable();
     }
   }
+  private get table() {
+    return this.retirement
+      ? "lzc.retirement_ephemeral_firewall_inputs"
+      : "lzc.plan_ephemeral_firewall_inputs";
+  }
+  private async within<T>(
+    session: RetirementActor,
+    work: (client: pg.PoolClient) => Promise<T>,
+  ) {
+    if (!this.retirement) return withTenant(this.pool, session, work);
+    return withRetirementActor(this.pool, session, async (client) => {
+      await client.query("SELECT set_config('lzc.firewall_actor',$1,true)", [
+        session.id,
+      ]);
+      return work(client);
+    });
+  }
   private async live(client: pg.PoolClient, id: string) {
+    if (this.retirement) {
+      const result = await client.query(
+        "SELECT lzc_auth.retirement_firewall_live(nullif(current_setting('lzc.firewall_actor',true),'')::uuid,$1) AS live",
+        [id],
+      );
+      if (result.rows[0]?.live !== true) throw unavailable();
+      return;
+    }
     const result = await client.query(
       `SELECT r.id FROM lzc.plan_runs r JOIN lzc.plan_credential_grants g ON g.run_id=r.id AND g.tenant_id=r.tenant_id
       WHERE r.id=$1 AND r.owner_user_id=lzc.current_user_id() AND r.tenant_id=lzc.current_tenant_id()
@@ -48,7 +77,7 @@ export class FirewallRelay {
     if (result.rowCount !== 1) throw unavailable();
   }
   async register(
-    session: Session,
+    session: RetirementActor,
     id: string,
     raw: unknown,
     rawHint?: unknown,
@@ -106,21 +135,23 @@ export class FirewallRelay {
         `firewall-certificate:${id}:${this.scope.key}`,
       );
     }
-    return withTenant(this.pool, session, async (client) => {
+    return this.within(session, async (client) => {
       await this.live(client, id);
       await client.query(
-        "SELECT id FROM lzc.plan_runs WHERE id=$1 FOR UPDATE",
+        this.retirement
+          ? "SELECT pg_advisory_xact_lock(hashtextextended($1,150))"
+          : "SELECT id FROM lzc.plan_runs WHERE id=$1 FOR UPDATE",
         [id],
       );
       const count = (
         await client.query(
-          "SELECT count(*)::int AS count FROM lzc.plan_ephemeral_firewall_inputs WHERE run_id=$1",
+          `SELECT count(*)::int AS count FROM ${this.table} WHERE run_id=$1`,
           [id],
         )
       ).rows[0].count;
       if (count >= 33) throw unavailable();
       await client.query(
-        `INSERT INTO lzc.plan_ephemeral_firewall_inputs(run_id,tenant_id,owner_user_id,challenge_id,public_key,expires_at,scope_key,purpose,hint_ciphertext)
+        `INSERT INTO ${this.table}(run_id,tenant_id,owner_user_id,challenge_id,public_key,expires_at,scope_key,purpose,hint_ciphertext)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(run_id,scope_key) DO NOTHING`,
         [
           id,
@@ -136,7 +167,7 @@ export class FirewallRelay {
       );
       const existing = (
         await client.query(
-          "SELECT challenge_id,public_key FROM lzc.plan_ephemeral_firewall_inputs WHERE run_id=$1 AND scope_key=$2 AND purpose=$3 AND consumed_at IS NULL",
+          `SELECT challenge_id,public_key FROM ${this.table} WHERE run_id=$1 AND scope_key=$2 AND purpose=$3 AND consumed_at IS NULL`,
           [id, this.scope.key, this.scope.purpose],
         )
       ).rows[0];
@@ -147,13 +178,13 @@ export class FirewallRelay {
         throw unavailable();
     });
   }
-  async challenge(session: Session, id: string) {
-    return withTenant(this.pool, session, async (client) => {
+  async challenge(session: RetirementActor, id: string) {
+    return this.within(session, async (client) => {
       await this.live(client, id);
       const row = (
         await client.query(
           `SELECT run_id AS "runId",challenge_id AS id,public_key AS "publicKey",expires_at AS "expiresAt",purpose
-        FROM lzc.plan_ephemeral_firewall_inputs WHERE run_id=$1 AND scope_key=$2 AND purpose=$3 AND consumed_at IS NULL AND sealed_payload IS NULL`,
+        FROM ${this.table} WHERE run_id=$1 AND scope_key=$2 AND purpose=$3 AND consumed_at IS NULL AND sealed_payload IS NULL`,
           [id, this.scope.key, this.scope.purpose],
         )
       ).rows[0];
@@ -166,7 +197,7 @@ export class FirewallRelay {
     });
   }
   async submit(
-    session: Session,
+    session: RetirementActor,
     id: string,
     raw: unknown,
     confirmed?: (client: pg.PoolClient) => Promise<void>,
@@ -174,10 +205,10 @@ export class FirewallRelay {
     const envelope = sealedFirewallRunAccessSchema.parse(raw);
     if (envelope.runId !== id || envelope.purpose !== this.scope.purpose)
       throw unavailable();
-    return withTenant(this.pool, session, async (client) => {
+    return this.within(session, async (client) => {
       await this.live(client, id);
       const saved = await client.query(
-        `UPDATE lzc.plan_ephemeral_firewall_inputs SET sealed_payload=$3
+        `UPDATE ${this.table} SET sealed_payload=$3
         WHERE run_id=$1 AND challenge_id=$2 AND scope_key=$4 AND purpose=$5 AND consumed_at IS NULL AND sealed_payload IS NULL RETURNING run_id`,
         [
           id,
@@ -191,13 +222,13 @@ export class FirewallRelay {
       await confirmed?.(client);
     });
   }
-  async pending(session: Session, id: string) {
-    return withTenant(this.pool, session, async (client) => {
+  async pending(session: RetirementActor, id: string) {
+    return this.within(session, async (client) => {
       await this.live(client, id);
       const rows = (
         await client.query(
           `SELECT scope_key AS endpoint,run_id AS "runId",challenge_id AS id,public_key AS "publicKey",expires_at AS "expiresAt",purpose,hint_ciphertext
-        FROM lzc.plan_ephemeral_firewall_inputs WHERE run_id=$1 AND purpose='certificates' AND consumed_at IS NULL AND sealed_payload IS NULL ORDER BY scope_key`,
+        FROM ${this.table} WHERE run_id=$1 AND purpose='certificates' AND consumed_at IS NULL AND sealed_payload IS NULL ORDER BY scope_key`,
           [id],
         )
       ).rows;
@@ -224,9 +255,10 @@ export class FirewallRelay {
       });
     });
   }
-  async cancel(session: Session, id: string) {
-    if (this.scope.purpose !== "credentials") throw unavailable();
-    return withTenant(this.pool, session, async (client) => {
+  async cancel(session: RetirementActor, id: string) {
+    if (this.retirement || this.scope.purpose !== "credentials")
+      throw unavailable();
+    return this.within(session, async (client) => {
       await this.live(client, id);
       const run = (
         await client.query(
@@ -237,13 +269,13 @@ export class FirewallRelay {
       if (run?.status !== "initializing") throw unavailable();
       const pending = (
         await client.query(
-          "SELECT consumed_at FROM lzc.plan_ephemeral_firewall_inputs WHERE run_id=$1 AND scope_key='' AND purpose='credentials' FOR UPDATE",
+          `SELECT consumed_at FROM ${this.table} WHERE run_id=$1 AND scope_key='' AND purpose='credentials' FOR UPDATE`,
           [id],
         )
       ).rows[0];
       if (!pending || pending.consumed_at) throw unavailable();
       await client.query(
-        "UPDATE lzc.plan_ephemeral_firewall_inputs SET sealed_payload=NULL WHERE run_id=$1",
+        `UPDATE ${this.table} SET sealed_payload=NULL WHERE run_id=$1`,
         [id],
       );
       await client.query(
@@ -257,12 +289,12 @@ export class FirewallRelay {
       if (stopped.rowCount !== 1) throw unavailable();
     });
   }
-  async consume(session: Session, id: string, challengeId: string) {
-    return withTenant(this.pool, session, async (client) => {
+  async consume(session: RetirementActor, id: string, challengeId: string) {
+    return this.within(session, async (client) => {
       await this.live(client, id);
       const row = (
         await client.query(
-          `SELECT sealed_payload FROM lzc.plan_ephemeral_firewall_inputs
+          `SELECT sealed_payload FROM ${this.table}
         WHERE run_id=$1 AND challenge_id=$2 AND scope_key=$3 AND purpose=$4 AND consumed_at IS NULL FOR UPDATE`,
           [id, challengeId, this.scope.key, this.scope.purpose],
         )
@@ -273,7 +305,7 @@ export class FirewallRelay {
         JSON.parse(row.sealed_payload.toString("utf8")),
       );
       await client.query(
-        "UPDATE lzc.plan_ephemeral_firewall_inputs SET sealed_payload=NULL,consumed_at=now() WHERE run_id=$1 AND scope_key=$2 AND purpose=$3",
+        `UPDATE ${this.table} SET sealed_payload=NULL,consumed_at=now() WHERE run_id=$1 AND scope_key=$2 AND purpose=$3`,
         [id, this.scope.key, this.scope.purpose],
       );
       return payload;

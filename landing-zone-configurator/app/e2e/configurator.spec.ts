@@ -4072,13 +4072,19 @@ test.describe("explicit saved-plan approval", () => {
     );
     let delivered = false;
     let approved = false;
+    let challengeReads = 0;
     await page.route(
       `**/api/v1/plans/${planId}/firewall-access`,
       async (route) => {
-        if (route.request().method() === "GET")
+        if (route.request().method() === "GET") {
+          challengeReads++;
           return route.fulfill({
-            json: { challenge: receiver.challenge, appliances: [] },
+            json: {
+              challenge: challengeReads === 1 ? null : receiver.challenge,
+              appliances: [],
+            },
           });
+        }
         const raw = route.request().postData()!;
         expect(raw).not.toContain("browser-fixture-password");
         const decrypted = await receiver.open(JSON.parse(raw));
@@ -4132,6 +4138,7 @@ test.describe("explicit saved-plan approval", () => {
       .fill("fixture-admin");
     const password = page.getByLabel("Firewall-Passwort", { exact: true });
     await expect(password).toHaveAttribute("type", "password");
+    expect(challengeReads).toBeGreaterThanOrEqual(2);
     await password.fill("browser-fixture-password");
     await page
       .getByRole("button", {

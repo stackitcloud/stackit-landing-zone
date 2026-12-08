@@ -28,8 +28,9 @@ const previousFederatedPlatform = "aad5071ef50309735e7e133dded8da9b8ae8e163";
 const previousFirewallPlatform = "28762d435a4b1dd12124d3ef3761f2a01c0d40fc";
 const previousVaultPlatform = "da973687eb8966e407e575b1531e0c23a27a1737";
 const previousRuntimePlatform = "fa55fd4772e21c7bb57ad5a09ac14d1cd6fe4f02";
+const previousHaPlatform = "50addb748f0623f69d501b2c7912da0a64d3c083";
 export const platformUpgradeAcceleratorCommit =
-  "50addb748f0623f69d501b2c7912da0a64d3c083";
+  "03a34bc939646f4f423df1edadd116ec862918fb";
 
 // These qualified roots support service-account federation without a stored key.
 export const federatedPlatformRevisions: readonly string[] = [
@@ -37,6 +38,7 @@ export const federatedPlatformRevisions: readonly string[] = [
   previousFirewallPlatform,
   previousVaultPlatform,
   previousRuntimePlatform,
+  previousHaPlatform,
   platformUpgradeAcceleratorCommit,
 ];
 
@@ -50,13 +52,15 @@ export const namespacedPlatformRevisions: readonly string[] = [
   previousFirewallPlatform,
   previousVaultPlatform,
   previousRuntimePlatform,
+  previousHaPlatform,
   platformUpgradeAcceleratorCommit,
 ];
 
 export function platformProviderLock(revision: string) {
   if (
     revision === platformUpgradeAcceleratorCommit ||
-    revision === previousRuntimePlatform
+    revision === previousRuntimePlatform ||
+    revision === previousHaPlatform
   ) {
     return "52e4fbeca79a85db53d4f6dc3151f92abefdaa213a6dc62b3fd74c7e2f948117";
   }
@@ -91,6 +95,7 @@ export const platformRunnerSourceSchema = z.strictObject({
     previousFirewallPlatform,
     previousVaultPlatform,
     previousRuntimePlatform,
+    previousHaPlatform,
     platformUpgradeAcceleratorCommit,
   ]),
   firewallImageSha256: z.literal(platformFirewallImage.sha256).optional(),

@@ -10,9 +10,13 @@ import type { Session } from "./Account";
 export function FirewallRunAccess({
   session,
   runId,
+  basePath = `/api/v1/plans/${runId}`,
+  canCancel = true,
 }: {
   session: Session;
   runId: string;
+  basePath?: string;
+  canCancel?: boolean;
 }) {
   const [challenge, setChallenge] = useState<FirewallRunChallenge | null>(null);
   const [appliances, setAppliances] = useState<string[]>([]);
@@ -26,43 +30,56 @@ export function FirewallRunAccess({
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(`/api/v1/plans/${runId}/firewall-access`, {
-      signal: controller.signal,
-      cache: "no-store",
-      headers: { "X-LZC-Tenant": session.tenant?.id ?? "" },
-    })
-      .then(async (response) => {
-        if (!response.ok) throw Error();
-        const value = await response.json();
-        if (controller.signal.aborted) return;
-        if (value.challenge)
-          setChallenge(firewallRunChallengeSchema.parse(value.challenge));
-        setAppliances(
-          Array.isArray(value.appliances)
-            ? value.appliances
-                .filter(
-                  (item: unknown): item is { endpoint: string } =>
-                    !!item &&
-                    typeof item === "object" &&
-                    "endpoint" in item &&
-                    typeof item.endpoint === "string",
-                )
-                .map((item: { endpoint: string }) => item.endpoint)
-            : [],
-        );
+    let timer: ReturnType<typeof setTimeout>;
+    let ready = false;
+    const poll = () => {
+      void fetch(`${basePath}/firewall-access`, {
+        signal: controller.signal,
+        cache: "no-store",
+        headers: { "X-LZC-Tenant": session.tenant?.id ?? "" },
       })
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setError(
-            "Der Zugang konnte nicht übergeben werden. Prüfe den Laufstatus und versuche es erneut.",
+        .then(async (response) => {
+          if (!response.ok) throw Error();
+          const value = await response.json();
+          if (controller.signal.aborted) return;
+          if (value.challenge) {
+            setChallenge(firewallRunChallengeSchema.parse(value.challenge));
+            ready = true;
+          }
+          setError("");
+          setAppliances(
+            Array.isArray(value.appliances)
+              ? value.appliances
+                  .filter(
+                    (item: unknown): item is { endpoint: string } =>
+                      !!item &&
+                      typeof item === "object" &&
+                      "endpoint" in item &&
+                      typeof item.endpoint === "string",
+                  )
+                  .map((item: { endpoint: string }) => item.endpoint)
+              : [],
           );
-      });
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted)
+            setError(
+              "Der Zugang konnte nicht übergeben werden. Prüfe den Laufstatus und versuche es erneut.",
+            );
+        })
+        .finally(() => {
+          if (!controller.signal.aborted && !ready)
+            timer = setTimeout(poll, 3000);
+        });
+    };
+    poll();
+    const clock = setInterval(() => setNow(Date.now()), 1000);
     return () => {
       controller.abort();
-      clearInterval(timer);
+      clearInterval(clock);
+      clearTimeout(timer);
     };
-  }, [runId, session.tenant?.id]);
+  }, [basePath, session.tenant?.id]);
   const expired = !!challenge && Date.parse(challenge.expiresAt) <= now;
   useEffect(() => {
     if (expired) {
@@ -85,7 +102,7 @@ export function FirewallRunAccess({
             pem: certificates[endpoint]!.trim(),
           })),
       });
-      const response = await fetch(`/api/v1/plans/${runId}/firewall-access`, {
+      const response = await fetch(`${basePath}/firewall-access`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -111,18 +128,15 @@ export function FirewallRunAccess({
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(
-        `/api/v1/plans/${runId}/firewall-access/cancel`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-LZC-CSRF": session.csrfToken,
-            "X-LZC-Tenant": session.tenant?.id ?? "",
-          },
-          body: "{}",
+      const response = await fetch(`${basePath}/firewall-access/cancel`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-LZC-CSRF": session.csrfToken,
+          "X-LZC-Tenant": session.tenant?.id ?? "",
         },
-      );
+        body: "{}",
+      });
       if (!response.ok) throw Error();
       setPassword("");
       setCertificates({});
@@ -135,6 +149,7 @@ export function FirewallRunAccess({
       setBusy(false);
     }
   }
+  if (!challenge && !error) return null;
   return (
     <section
       className="validation-box"
@@ -221,7 +236,7 @@ export function FirewallRunAccess({
           </button>
         </form>
       )}
-      {!sent && !cancelled && !expired && (
+      {canCancel && !sent && !cancelled && !expired && (
         <button
           className="button secondary"
           type="button"

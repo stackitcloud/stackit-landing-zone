@@ -1,3 +1,4 @@
+import rateLimit from "@fastify/rate-limit";
 import { RetirementCloudError } from "@lzc/contracts/recovery";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -34,7 +35,13 @@ export type RetirementExecutionRoutes = Pick<
   | "state"
   | "result"
   | "recovery"
->;
+> &
+  Partial<
+    Pick<
+      RetirementExecution,
+      "firewallReview" | "provideFirewallInput" | "runnerFirewallInput"
+    >
+  >;
 export function registerRetirements(
   app: FastifyInstance,
   auth: AuthServices,
@@ -48,6 +55,13 @@ export function registerRetirements(
   const sessions = new WeakMap<FastifyRequest, Session>();
   const outputStreams = new Map<string, number>();
   app.register(async (routes) => {
+    await routes.register(rateLimit, {
+      global: false,
+      hook: "preHandler",
+      errorResponseBuilder: () =>
+        new CredentialError(429, "firewall_access_rate_limited"),
+      keyGenerator: (request) => sessions.get(request)?.userId ?? request.ip,
+    });
     routes.setErrorHandler((error, _request, reply) => {
       if ((error as { statusCode?: number }).statusCode === 413)
         return reply.code(413).send({ error: "request_too_large" });
@@ -93,6 +107,42 @@ export function registerRetirements(
         z
           .object({ id: z.uuid(), jobId: z.uuid().optional() })
           .parse(request.params);
+      if (execution.firewallReview && execution.provideFirewallInput)
+        for (const certificates of [false, true]) {
+          const path = `/api/v1/retirements/:id/jobs/:jobId/${certificates ? "firewall-certificates" : "firewall-access"}`;
+          routes.get(
+            path,
+            { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } },
+            async (request, reply) => {
+              const { id, jobId } = params(request);
+              reply.header("Cache-Control", "private, no-store");
+              return execution.firewallReview!(
+                sessions.get(request)!,
+                id,
+                jobId!,
+                certificates,
+              );
+            },
+          );
+          routes.post(
+            path,
+            {
+              bodyLimit: 850000,
+              config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+            },
+            async (request, reply) => {
+              const { id, jobId } = params(request);
+              await execution.provideFirewallInput!(
+                sessions.get(request)!,
+                id,
+                jobId!,
+                request.body,
+                certificates,
+              );
+              return reply.code(204).send();
+            },
+          );
+        }
       routes.get("/api/v1/retirements/:id/execution", async (request) =>
         execution.review(sessions.get(request)!, params(request).id),
       );
@@ -341,6 +391,20 @@ export function registerRetirementRunner(
       }
       throw new CredentialError(401, "invalid_runner_ticket");
     };
+    if (execution.runnerFirewallInput)
+      for (const certificates of [false, true])
+        routes.post(
+          `/api/retirement-runner/${certificates ? "firewall-certificate" : "firewall-access"}`,
+          { bodyLimit: 32768 },
+          async (request, reply) => {
+            reply.header("Cache-Control", "no-store");
+            return execution.runnerFirewallInput!(
+              ticket(request),
+              request.body,
+              certificates,
+            );
+          },
+        );
     routes.post("/api/retirement-runner/input", async (request) =>
       execution.input(ticket(request)),
     );

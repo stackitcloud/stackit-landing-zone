@@ -7,6 +7,7 @@ export * from "./backend.js";
 export * from "./cloud-catalogue-fields.js";
 export * from "./engine.js";
 export * from "./firewall-run-access.js";
+export * from "./firewall-state.js";
 export * from "./retirement.js";
 export * from "./retirement-automation.js";
 

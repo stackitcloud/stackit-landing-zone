@@ -407,3 +407,69 @@ it("serves workspace-authenticated execution evidence without enabling manual re
     await f.app.close();
   }
 });
+
+it("scopes one-time retirement input to its workspace and applies a submission rate limit", async () => {
+  const provideFirewallInput = vi.fn(async () => {});
+  const firewallReview = vi.fn(async () => ({
+    challenge: null,
+    appliances: [],
+  }));
+  const execution = {
+    provideFirewallInput,
+    firewallReview,
+  } as unknown as RetirementExecutionRoutes;
+  const f = fixture(execution);
+  const id = randomUUID(),
+    jobId = randomUUID();
+  const url = `/api/v1/retirements/${id}/jobs/${jobId}/firewall-access`;
+  try {
+    const stale = await f.app.inject({
+      method: "POST",
+      url,
+      headers: { ...f.headers, "x-lzc-tenant": randomUUID() },
+      payload: {},
+    });
+    expect(stale.statusCode).toBe(403);
+    expect(provideFirewallInput).not.toHaveBeenCalled();
+    const read = await f.app.inject({ url, headers: f.headers });
+    expect(read.statusCode).toBe(200);
+    expect(read.headers["cache-control"]).toContain("no-store");
+    expect(firewallReview).toHaveBeenCalledExactlyOnceWith(
+      f.session,
+      id,
+      jobId,
+      false,
+    );
+    for (let i = 0; i < 30; i++)
+      expect(
+        (
+          await f.app.inject({
+            method: "POST",
+            url,
+            headers: f.headers,
+            payload: { sealed: "fixture" },
+          })
+        ).statusCode,
+      ).toBe(204);
+    expect(
+      (
+        await f.app.inject({
+          method: "POST",
+          url,
+          headers: f.headers,
+          payload: { sealed: "fixture" },
+        })
+      ).statusCode,
+    ).toBe(429);
+    expect(provideFirewallInput).toHaveBeenCalledTimes(30);
+    expect(provideFirewallInput).toHaveBeenCalledWith(
+      f.session,
+      id,
+      jobId,
+      { sealed: "fixture" },
+      false,
+    );
+  } finally {
+    await f.app.close();
+  }
+});

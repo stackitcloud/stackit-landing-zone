@@ -10,6 +10,8 @@ import { z } from "zod";
 import { t } from "../i18n";
 import { readPlanOutput } from "../plan-output";
 import type { Session } from "./Account";
+import { FirewallCertificates } from "./FirewallCertificates";
+import { FirewallRunAccess } from "./FirewallRunAccess";
 import { RetirementAutomationPanel } from "./RetirementAutomation";
 
 const previewSchema = z.object({
@@ -689,6 +691,30 @@ export function RetirementExecutionPanel({
           )}
         </p>
       )}
+      {!historical &&
+        !paused &&
+        job.operatorId === session.user.id &&
+        job.phase === "private_workloads" &&
+        ["initializing", "validating", "planning", "applying"].includes(
+          job.status,
+        ) && (
+          <>
+            {job.status === "initializing" && (
+              <FirewallRunAccess
+                key={job.id}
+                session={session}
+                runId={job.id}
+                basePath={`/api/v1/retirements/${retirement.id}/jobs/${job.id}`}
+                canCancel={false}
+              />
+            )}
+            <FirewallCertificates
+              session={session}
+              runId={job.id}
+              basePath={`/api/v1/retirements/${retirement.id}/jobs/${job.id}`}
+            />
+          </>
+        )}
       {job.errorCode && (
         <p role="status">
           {t(

@@ -17,9 +17,11 @@ const fingerprintCommand =
 export function FirewallCertificates({
   session,
   runId,
+  basePath = `/api/v1/plans/${runId}`,
 }: {
   session: Session;
   runId: string;
+  basePath?: string;
 }) {
   const [requests, setRequests] = useState<Request[]>([]);
   const [reviewed, setReviewed] = useState<Record<string, boolean>>({});
@@ -31,14 +33,11 @@ export function FirewallCertificates({
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       try {
-        const response = await fetch(
-          `/api/v1/plans/${runId}/firewall-certificates`,
-          {
-            signal: controller.signal,
-            cache: "no-store",
-            headers: { "X-LZC-Tenant": session.tenant?.id ?? "" },
-          },
-        );
+        const response = await fetch(`${basePath}/firewall-certificates`, {
+          signal: controller.signal,
+          cache: "no-store",
+          headers: { "X-LZC-Tenant": session.tenant?.id ?? "" },
+        });
         if (!response.ok) throw Error();
         const value = await response.json();
         if (!Array.isArray(value.requests)) throw Error();
@@ -70,7 +69,7 @@ export function FirewallCertificates({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [runId, session.tenant?.id]);
+  }, [basePath, session.tenant?.id]);
   async function confirm(request: Request) {
     if (busy || !reviewed[request.challenge.id]) return;
     setBusy(request.challenge.id);
@@ -79,22 +78,19 @@ export function FirewallCertificates({
       const sealed = await sealFirewallCertificates(request.challenge, {
         certificates: [{ endpoint: request.endpoint, pem: request.hint.pem }],
       });
-      const response = await fetch(
-        `/api/v1/plans/${runId}/firewall-certificates`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-LZC-CSRF": session.csrfToken,
-            "X-LZC-Tenant": session.tenant?.id ?? "",
-          },
-          body: JSON.stringify({
-            endpoint: request.endpoint,
-            sealed,
-            confirmFingerprint: true,
-          }),
+      const response = await fetch(`${basePath}/firewall-certificates`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-LZC-CSRF": session.csrfToken,
+          "X-LZC-Tenant": session.tenant?.id ?? "",
         },
-      );
+        body: JSON.stringify({
+          endpoint: request.endpoint,
+          sealed,
+          confirmFingerprint: true,
+        }),
+      });
       if (!response.ok) throw Error();
       setSent((previous) => [...previous, request.challenge.id]);
     } catch {
@@ -105,6 +101,7 @@ export function FirewallCertificates({
       setBusy(null);
     }
   }
+  if (!requests.length && !sent.length && !error) return null;
   return (
     <section
       className="validation-box"
