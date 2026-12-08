@@ -239,6 +239,9 @@ A native Plan can succeed while its server-side acceptance fails. The technical
 failure code distinguishes saved-plan inspection, scope verification, a changed
 artifact and persistence. These checks remain mandatory before Apply; diagnostic
 codes contain no native error text, credentials or State values.
+Inspection failures additionally distinguish capacity, package integrity,
+initialization, rendering, storage permissions and native schema/provider/engine
+compatibility. The underlying native exception is never returned.
 
 The step list shows service/control-plane cleanup, project removal and deferred
 folder deletion. Review the actual deletion list from the successful native Plan

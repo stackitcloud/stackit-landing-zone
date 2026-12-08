@@ -347,6 +347,58 @@ it("inspects saved plans without duplicating immutable firewall image payloads",
   ).toBe(false);
 });
 
+it.each([
+  ["integrity", "integrity"],
+  ["prepare", "prepare"],
+  ["init", "initialize"],
+  ["providers", "providers"],
+  ["show", "render"],
+  ["json", "render"],
+  ["schema", "schema"],
+])(
+  "classifies %s inspection failures without returning private native errors",
+  async (stage, reason) => {
+    const { root, jobs } = await fixture();
+    if (["init", "providers"].includes(stage))
+      await writeFile(
+        join(root, "run-plan.sh"),
+        stage === "providers"
+          ? 'printf "Failed to load plugin schemas PRIVATE_INSPECTION_SENTINEL" > init.log\nexit 1\n'
+          : "printf PRIVATE_INSPECTION_SENTINEL >&2\nexit 1\n",
+      );
+    if (["show", "schema", "json"].includes(stage))
+      await writeFile(
+        join(root, "tools/tofu"),
+        `#!/bin/sh\nif [ "$1" = show ]; then printf '${stage === "schema" ? "Unsupported attribute " : ""}PRIVATE_INSPECTION_SENTINEL' ${stage === "json" ? "" : ">&2"}; exit ${stage === "json" ? 0 : 1}; fi\necho '{"terraform_version":"1.12.6"}'\n`,
+        { mode: 0o700 },
+      );
+    const runner = await LocalPlanRunner.open(root, jobs);
+    if (stage === "integrity")
+      await writeFile(join(root, "package.json"), '{"changed":true}');
+    if (stage === "prepare") await rm(jobs, { recursive: true });
+    const bytes = Buffer.from("saved-plan");
+    const result = await runner
+      .preview({
+        bytes,
+        identity: runner.packageId,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+      })
+      .catch((error) => error);
+    expect(result).toMatchObject({
+      message: "Plan output unavailable",
+      reason,
+    });
+    expect(String(result)).not.toContain("PRIVATE_INSPECTION_SENTINEL");
+    if (!(result instanceof Error))
+      throw new Error("Expected bounded inspection error");
+    expect(result.cause).toBeUndefined();
+    if (stage !== "prepare")
+      expect(
+        (await readdir(jobs)).some((name) => name.startsWith("inspect-")),
+      ).toBe(false);
+  },
+);
+
 it.runIf(Boolean(process.env.LZC_TEST_TOFU_BIN))(
   "shows a real saved plan whose source read an image file without copying that image",
   async () => {

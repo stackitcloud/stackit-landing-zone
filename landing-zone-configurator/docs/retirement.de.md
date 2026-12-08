@@ -270,6 +270,9 @@ fehlschlägt. Der technische Fehlercode unterscheidet die Prüfung des gespeiche
 Plans, die Umfangsprüfung, ein geändertes Artefakt und die Speicherung. Diese
 Prüfungen bleiben vor Apply verpflichtend; Diagnosecodes enthalten keine nativen
 Fehlertexte, Zugangsdaten oder State-Werte.
+Fehler der Inspektion unterscheiden zusätzlich Kapazität, Paketintegrität,
+Initialisierung, Darstellung, Speicherrechte sowie die native Schema-, Provider-
+und Engine-Kompatibilität. Die ursprüngliche native Ausnahme wird nie ausgegeben.
 
 Die Schrittliste zeigt die Bereinigung von Diensten und Control Planes, das Entfernen
 der Projekte und die zeitversetzte Ordnerlöschung. Prüfe vor der Apply-Freigabe die

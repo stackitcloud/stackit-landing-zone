@@ -35,6 +35,11 @@ import {
 } from "@lzc/contracts/recovery";
 import { z } from "zod";
 import type { PlanRunner } from "./cloud-foundry.js";
+import {
+  type InspectionFailure,
+  inspectionFailure,
+  PlanInspectionError,
+} from "./inspection-error.js";
 
 const origin = "http://127.0.0.1:3000";
 const marker = "running.json";
@@ -471,21 +476,27 @@ export class LocalPlanRunner implements PlanRunner {
     )
       throw new Error("Plan artifact invalid");
     const result = await this.inspect(saved.bytes, true);
-    return JSON.parse(result.text) as unknown;
+    try {
+      return JSON.parse(result.text) as unknown;
+    } catch {
+      throw new PlanInspectionError("render");
+    }
   }
 
   private async inspect(
     bytes: Buffer,
     json = false,
   ): Promise<{ text: string; truncated: boolean; kind: "saved-plan" }> {
-    if (this.inspecting >= 2) throw new Error("Plan output busy");
+    if (this.inspecting >= 2) throw new PlanInspectionError("busy");
     this.inspecting++;
     let work: string | undefined;
     let workContainer: string | undefined;
     let sockets: string | undefined;
+    let phase: InspectionFailure = "integrity";
     try {
       if ((await fingerprint(this.root, this.broker)) !== this.identity)
         throw new Error("Local runner package changed");
+      phase = "prepare";
       workContainer = await mkdtemp(join(this.jobs, "inspect-"));
       work =
         this.broker === "application"
@@ -528,11 +539,13 @@ export class LocalPlanRunner implements PlanRunner {
         TF_INPUT: "0",
         TF_CLI_CONFIG_FILE: join(work, "runner.tfrc"),
       };
+      phase = "initialize";
       await promisify(execFile)(
         "/bin/bash",
         [join(this.root, "run-plan.sh"), "initializing", "initial-plan-only"],
         { cwd: work, env, timeout: 60000, maxBuffer: 65536 },
       );
+      phase = "render";
       const result = await promisify(execFile)(
         join(this.root, "tools/tofu"),
         ["show", json ? "-json" : "-no-color", "saved-plan.bin"],
@@ -544,8 +557,26 @@ export class LocalPlanRunner implements PlanRunner {
         },
       );
       return { text: result.stdout, truncated: false, kind: "saved-plan" };
-    } catch {
-      throw new Error("Plan output unavailable");
+    } catch (error) {
+      // Do not retain native exceptions or their cause. Only known static
+      // signatures are inspected, before the private scratch files are removed.
+      let log = "";
+      if (phase === "initialize" && work) {
+        const file = await open(
+          join(work, "init.log"),
+          constants.O_RDONLY | constants.O_NOFOLLOW,
+        ).catch(() => undefined);
+        if (file) {
+          try {
+            const buffer = Buffer.alloc(65536);
+            const { bytesRead } = await file.read(buffer);
+            log = buffer.subarray(0, bytesRead).toString("utf8");
+          } finally {
+            await file.close();
+          }
+        }
+      }
+      throw inspectionFailure(phase, error, log);
     } finally {
       this.inspecting--;
       if (workContainer)

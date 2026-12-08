@@ -32,6 +32,7 @@ import { Backends } from "../apps/api/src/deployments/backends.js";
 import type { PlanRunner } from "../apps/api/src/plans/cloud-foundry.js";
 import { ArtifactCrypto } from "../apps/api/src/plans/crypto.js";
 import { FirewallRelay } from "../apps/api/src/plans/firewall-relay.js";
+import { PlanInspectionError } from "../apps/api/src/plans/inspection-error.js";
 import { withRetirementActor } from "../apps/api/src/retirements/authority.js";
 import { RetirementAutomation } from "../apps/api/src/retirements/automation.js";
 import { RetirementCapture } from "../apps/api/src/retirements/capture.js";
@@ -3133,6 +3134,27 @@ it("transfers only a captured same-State scope to independent encrypted custody 
       status: 503,
       code: "retirement_artifact_inspection_failed",
     });
+    previewFailure = undefined;
+    for (const [reason, code] of [
+      ["busy", "busy"],
+      ["integrity", "integrity_failed"],
+      ["prepare", "prepare_failed"],
+      ["initialize", "init_failed"],
+      ["render", "show_failed"],
+      ["disk", "disk_failed"],
+      ["permission", "permission_failed"],
+      ["providers", "providers_failed"],
+      ["schema", "schema_failed"],
+      ["engine", "engine_failed"],
+    ] as const) {
+      previewFailure = new PlanInspectionError(reason);
+      await expect(
+        execution.artifact(ticket, submission),
+      ).rejects.toMatchObject({
+        status: 503,
+        code: `retirement_artifact_inspection_${code}`,
+      });
+    }
     previewFailure = undefined;
     const validNative = nativePlan;
     nativePlan = null;
