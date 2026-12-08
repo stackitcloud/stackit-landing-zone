@@ -353,6 +353,12 @@ und die entpackte Gesamtgröße werden vor der Extraktion geprüft. Kunden-State
 Zugangsdaten und Job-Verzeichnisse sind von dieser gemeinsamen Nutzung ausgeschlossen.
 Dies reduziert das Wachstum komprimierter CF-Droplets über mehrere Releases,
 ohne historische Laufzeiten zu entfernen.
+Dev erstellt diese Archive, bevor die Providerprogramme für den kompakten Transport
+aus dem aktuellen API-Inspektionspaket entfernt werden. Die vollständigen Dateien
+müssen noch als geprüfte Quelle vorhanden sein. Erst danach wird der API-Transport
+kompaktiert; das Staging stellt die exakt qualifizierten Providerbytes wieder her.
+Der unabhängige Runner-Transport behält seine vorherige vollständige Prüfsumme
+und seinen bisherigen Kompaktierungsschritt.
 
 Historische Inspektionspakete lassen ihr Firewall-Image nach Prüfung der ursprünglichen
 Prüfsumme beim CF-Upload aus und werden für Upload und Staging als komprimierte,

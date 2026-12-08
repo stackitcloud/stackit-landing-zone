@@ -385,7 +385,6 @@ jobs:
             { tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - -C .local/runner . | sha256sum
               git -C .. ls-tree -r HEAD -- bin landing-zone-configurator/deploy/runner landing-zone-configurator/deploy/cloud-foundry landing-zone-configurator/infra/ci/stage-release-runner.sh
             } | sha256sum | cut -d' ' -f1 > "$LZC_PRIVATE/dev-runner.sha256"
-            node "$transport" pack .local/release/inspection
             node "$transport" pack .local/runner
           fi
       - name: Read platform and runtime outputs (private files)
@@ -519,7 +518,12 @@ jobs:
           # END GENERATED RUNTIME FEATURE POLICY
       - name: Preserve deployed OpenTofu runtime and inspection packages
         if: steps.lifecycle.outputs.parallel == 'true' && !inputs.ui_only
-        run: if [ -f infra/ci/retain-runtime.mjs ]; then node infra/ci/retain-runtime.mjs; fi
+        run: |
+          if [ -f infra/ci/retain-runtime.mjs ]; then node infra/ci/retain-runtime.mjs; fi
+          # Retained delta archives reference the complete current API inspection.
+          # Remove its provider executables only after those references are built.
+          transport=deploy/cloud-foundry/provider-transport.mjs
+          if [[ -f "$transport" ]]; then node "$transport" pack .local/release/inspection; fi
       - name: Prepare independent component packages and autoscaling
         if: steps.lifecycle.outputs.parallel == 'true'
         env:

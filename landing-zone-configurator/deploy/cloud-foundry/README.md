@@ -343,6 +343,11 @@ current package. Missing or changed donor files fail readiness. Archive paths,
 file types and expanded size limits are checked before extraction. No customer state,
 credentials or job directories participate in this sharing. This reduces compressed
 droplet growth across releases without discarding historical runtimes.
+Dev constructs these archives before removing provider executables from the current
+API inspection for compact transport. The complete files must still be present as
+the verified donor. Only then is the API transport compacted; staging restores the
+exact qualified provider bytes. The independent Runner transport keeps its earlier
+full-package fingerprint and compaction step.
 Retention remains bounded by the documented package count and available disk capacity;
 operators review active deployments before removing any runtime.
 
