@@ -17,10 +17,14 @@ const entrySchema = z
     applicationInspectionId: z.uuid().optional(),
     engineVersion: z.literal("1.12.6"),
     inspectionArchiveSha256: digest.optional(),
+    inspectionArchiveKey: digest.optional(),
     firewallImageSha256: digest.optional(),
     firewallImageUrl: z.string().max(2048).refine(retainedImageUrl).optional(),
   })
-  .refine((entry) => !entry.firewallImageUrl || !!entry.firewallImageSha256);
+  .refine((entry) => !entry.firewallImageUrl || !!entry.firewallImageSha256)
+  .refine(
+    (entry) => !entry.inspectionArchiveKey || !!entry.inspectionArchiveSha256,
+  );
 
 export async function retainedRunnerPackages(
   catalogue: string | undefined,
@@ -32,6 +36,7 @@ export async function retainedRunnerPackages(
   },
   currentDropletId?: string,
   currentInspection = "/home/vcap/app/inspection",
+  currentPlatformInspectionId?: string,
 ) {
   const platform: CloudFoundryPlanRunner[] = [];
   const application: CloudFoundryPlanRunner[] = [];
@@ -48,35 +53,73 @@ export async function retainedRunnerPackages(
   if (new Set(entries.map((entry) => entry.dropletId)).size !== entries.length)
     throw new Error("Duplicate retained runner droplet");
 
+  const storage = new Map<string, string>();
+  const inspected = new Map<
+    string,
+    {
+      descriptor: string;
+      platform: LocalPlanRunner;
+      application?: LocalPlanRunner;
+    }
+  >();
   for (const entry of entries) {
+    const storageKey = entry.inspectionArchiveKey ?? entry.archiveSha256;
+    const descriptor = JSON.stringify([
+      entry.platformInspectionId,
+      entry.applicationInspectionId,
+      entry.engineVersion,
+      entry.firewallImageSha256,
+    ]);
+    const stored = JSON.stringify([descriptor, entry.inspectionArchiveSha256]);
+    if (storage.has(storageKey) && storage.get(storageKey) !== stored)
+      throw new Error("Conflicting retained runtime archive");
+    storage.set(storageKey, stored);
     if (entry.dropletId === currentDropletId) {
       if (entry.templateId !== connection.templateId)
         throw new Error("Current retained runner template mismatch");
       continue;
     }
-    if (entry.inspectionArchiveSha256)
-      await restoreRetainedArchive(
-        join("/home/vcap/app/retained-inspection", entry.archiveSha256),
-        entry.inspectionArchiveSha256,
-        currentInspection,
-      );
-    if (entry.firewallImageSha256)
-      await restoreRetainedImage(
-        join("/home/vcap/app/retained-inspection", entry.archiveSha256),
-        { sha256: entry.firewallImageSha256, url: entry.firewallImageUrl },
-      );
-    const inspection = await LocalPlanRunner.open(
-      join("/home/vcap/app/retained-inspection", entry.archiveSha256),
-      join("/tmp/lzc-retained-inspection", entry.dropletId),
-      "platform",
-      {
-        inspectionId: entry.platformInspectionId,
-        engineVersion: entry.engineVersion,
-        ...(entry.firewallImageSha256
-          ? { firewallImageSha256: entry.firewallImageSha256 }
-          : {}),
-      },
-    );
+    // Equal complete native identities can share inspection bytes while every
+    // job retains its original immutable CF template and droplet binding.
+    const root =
+      entry.platformInspectionId === currentPlatformInspectionId
+        ? currentInspection
+        : join("/home/vcap/app/retained-inspection", storageKey);
+    let cached = inspected.get(root);
+    if (cached && cached.descriptor !== descriptor)
+      throw new Error("Conflicting retained inspection identity");
+    if (!cached) {
+      if (root !== currentInspection) {
+        if (entry.inspectionArchiveSha256)
+          await restoreRetainedArchive(
+            root,
+            entry.inspectionArchiveSha256,
+            currentInspection,
+          );
+        if (entry.firewallImageSha256)
+          await restoreRetainedImage(root, {
+            sha256: entry.firewallImageSha256,
+            url: entry.firewallImageUrl,
+          });
+      }
+      cached = {
+        descriptor,
+        platform: await LocalPlanRunner.open(
+          root,
+          join("/tmp/lzc-retained-inspection", entry.dropletId),
+          "platform",
+          {
+            inspectionId: entry.platformInspectionId,
+            engineVersion: entry.engineVersion,
+            ...(entry.firewallImageSha256
+              ? { firewallImageSha256: entry.firewallImageSha256 }
+              : {}),
+          },
+        ),
+      };
+      inspected.set(root, cached);
+    }
+    const inspection = cached.platform;
     const config = {
       ...connection,
       templateId: entry.templateId,
@@ -89,8 +132,8 @@ export async function retainedRunnerPackages(
         new CloudFoundryPlanRunner({ ...config, broker: "retirement" }),
       );
     if (entry.applicationInspectionId) {
-      const app = await LocalPlanRunner.open(
-        join("/home/vcap/app/retained-inspection", entry.archiveSha256),
+      cached.application ??= await LocalPlanRunner.open(
+        root,
         join("/tmp/lzc-retained-application-inspection", entry.dropletId),
         "application",
         {
@@ -98,6 +141,7 @@ export async function retainedRunnerPackages(
           engineVersion: entry.engineVersion,
         },
       );
+      const app = cached.application;
       application.push(
         new CloudFoundryPlanRunner({
           ...config,

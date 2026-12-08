@@ -18,7 +18,7 @@ test("download never follows off-platform, plaintext or credential-bearing redir
  assert.equal(verifyDownloadLocation("https://object.storage.eu01.onstackit.cloud/cf-droplet?signature=x").protocol,"https:");
  for(const value of ["http://blobstore.system.01.cf.eu01.stackit.cloud/x","https://cf.eu01.stackit.cloud.attacker.test/x","https://user:password@blobstore.system.01.cf.eu01.stackit.cloud/x","https://blobstore.system.01.cf.eu01.stackit.cloud:444/x"])assert.throws(()=>verifyDownloadLocation(value));
 });
-for (const deferred of [false,true,"compressed"]) test("previous deployed inspection survives staging; deferred history="+deferred,async()=>{
+for (const deferred of [false,true,"compressed","shared","shared-compressed"]) test("previous deployed inspection survives staging; deferred history="+deferred,async()=>{
  const root=await mkdtemp(join(tmpdir(),"lzc-retention-test-"));
  try{
   const tree=join(root,"tree"),directory=join(root,"release");
@@ -39,8 +39,10 @@ for (const deferred of [false,true,"compressed"]) test("previous deployed inspec
    const oldRoot=join(tree,"app/retained-inspection",oldArchive);
    await cp(join(tree,"app/inspection"),oldRoot,{recursive:true});
    await rm(join(oldRoot,"accelerator/firewall-image.qcow2"));
-   const inspectionArchiveSha256=deferred==="compressed"?await compressRetainedRuntime(oldRoot):undefined;
-   await writeFile(join(tree,"app/retained-runners.json"),JSON.stringify([{...entry,archiveSha256:oldArchive,dropletId:oldDroplet,firewallImageSha256:imageSha,firewallImageUrl:"https://opnsense.object.storage.eu01.onstackit.cloud/old.qcow2",...(inspectionArchiveSha256?{inspectionArchiveSha256}:{})}]));
+   const inspectionArchiveSha256=["compressed","shared-compressed"].includes(deferred)?await compressRetainedRuntime(oldRoot):undefined;
+   const retained={...entry,archiveSha256:oldArchive,dropletId:oldDroplet,firewallImageSha256:imageSha,firewallImageUrl:"https://opnsense.object.storage.eu01.onstackit.cloud/old.qcow2",...(String(deferred).startsWith("shared")?{applicationInspectionId:id}:{}),...(inspectionArchiveSha256?{inspectionArchiveSha256}:{})};
+   const aliases=deferred==="shared-compressed"?[{...retained,archiveSha256:"c".repeat(64),dropletId:"44444444-4444-4444-a444-444444444444",inspectionArchiveKey:oldArchive}]:[];
+   await writeFile(join(tree,"app/retained-runners.json"),JSON.stringify([retained,...aliases]));
   }
   const archive=join(root,"fixture.tgz");execFileSync("tar",["-czf",archive,"-C",tree,"."]);
   const bytes=await readFile(archive),checksum=createHash("sha256").update(bytes).digest("hex");
@@ -58,15 +60,22 @@ for (const deferred of [false,true,"compressed"]) test("previous deployed inspec
   }});
   const catalogue=JSON.parse(await readFile(join(directory,"retained-runners.json"),"utf8"));
   const captured=catalogue.find(x=>x.dropletId===other);
-  assert.equal(catalogue.length,deferred?2:1);assert.equal(captured.platformInspectionId,id);
+  assert.equal(catalogue.length,deferred==="shared-compressed"?3:deferred?2:1);assert.equal(captured.platformInspectionId,id);
+  assert.equal(captured.archiveSha256,checksum);
+  const key=captured.inspectionArchiveKey??checksum;
+  if(String(deferred).startsWith("shared")){
+    assert.equal(key,oldArchive);
+    assert.equal(new Set(catalogue.map(e=>e.inspectionArchiveKey??e.archiveSha256)).size,1);
+    assert.equal(new Set(catalogue.map(e=>e.dropletId)).size,catalogue.length);
+  }
   assert.equal(captured.firewallImageSha256,imageSha);
   assert.match(captured.firewallImageUrl,/old.qcow2$/);
   assert.match(captured.inspectionArchiveSha256,/^[a-f0-9]{64}$/);
-  await assert.rejects(readFile(join(directory,"retained-inspection",checksum,"immutable-marker")),{code:"ENOENT"});
+  await assert.rejects(readFile(join(directory,"retained-inspection",key,"immutable-marker")),{code:"ENOENT"});
   await restoreHistoricalArchives(directory);
   if(deferred)await assert.rejects(readFile(join(directory,"retained-inspection",oldArchive,"accelerator/firewall-image.qcow2")),{code:"ENOENT"});
-  await assert.rejects(readFile(join(directory,"retained-inspection",checksum,"accelerator/firewall-image.qcow2")),{code:"ENOENT"});
-  assert.equal(await readFile(join(directory,"retained-inspection",checksum,"immutable-marker"),"utf8"),"original runtime");
+  await assert.rejects(readFile(join(directory,"retained-inspection",key,"accelerator/firewall-image.qcow2")),{code:"ENOENT"});
+  assert.equal(await readFile(join(directory,"retained-inspection",key,"immutable-marker"),"utf8"),"original runtime");
   assert.equal(calls[0].options.headers.Authorization,"bearer private-token");
   assert.equal(calls[1].options.headers,undefined);
   assert.doesNotMatch(JSON.stringify(catalogue),/private-token|never copied/);

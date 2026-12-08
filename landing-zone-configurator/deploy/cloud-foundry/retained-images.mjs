@@ -27,14 +27,17 @@ export async function restoreHistoricalImages(build, cache, prepare = prepareFir
   if (raw === null) return;
   const entries = JSON.parse(raw);
   if (!Array.isArray(entries) || entries.length > 32) throw Error("Invalid historical image catalogue");
-  const seen = new Set();
+  const seen = new Map();
   for (const entry of entries) {
-    if (!digest.test(entry.archiveSha256) || seen.has(entry.archiveSha256))
+    const key = entry.inspectionArchiveKey ?? entry.archiveSha256;
+    if (!digest.test(entry.archiveSha256) || !digest.test(key))
       throw Error("Invalid historical package path");
-    seen.add(entry.archiveSha256);
+    const descriptor = JSON.stringify([entry.platformInspectionId,entry.applicationInspectionId,entry.engineVersion,entry.firewallImageSha256]);
+    if(seen.has(key)){if(seen.get(key)!==descriptor)throw Error("Conflicting historical package identity");continue;}
+    seen.set(key,descriptor);
     if (!entry.firewallImageSha256) continue;
     if (!digest.test(entry.firewallImageSha256)) throw Error("Invalid historical image digest");
-    const root = resolve(build, "retained-inspection", entry.archiveSha256);
+    const root = resolve(build, "retained-inspection", key);
     const info = await lstat(root);
     if (!info.isDirectory() || info.isSymbolicLink()) throw Error("Invalid historical package directory");
     const present = await lstat(resolve(root,"accelerator/firewall-image.qcow2")).catch(error => {

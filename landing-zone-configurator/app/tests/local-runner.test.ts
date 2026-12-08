@@ -315,6 +315,91 @@ it("reads an exact saved plan without planning/applying or inherited credentials
   await runner.remove(id, id);
 });
 
+it("inspects saved plans without duplicating immutable firewall image payloads", async () => {
+  const { root, jobs } = await fixture();
+  const image = join(root, "accelerator/firewall-image.qcow2");
+  await writeFile(image, "original immutable public image");
+  await writeFile(join(root, "accelerator/main.tf"), "terraform {}\n");
+  await writeFile(
+    join(root, "run-plan.sh"),
+    'test "$1:$2" = initializing:initial-plan-only\ntest -f main.tf\ntest ! -e firewall-image.qcow2\n',
+  );
+  await writeFile(
+    join(root, "tools/tofu"),
+    '#!/bin/sh\nif [ "$1" = show ]; then echo \'{"format_version":"1.0","resource_changes":[]}\'; else echo \'{"terraform_version":"1.12.6"}\'; fi\n',
+    { mode: 0o700 },
+  );
+  const runner = await LocalPlanRunner.open(root, jobs);
+  const bytes = Buffer.from("saved-plan");
+  expect(
+    await runner.preview({
+      bytes,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      identity: runner.packageId,
+    }),
+  ).toEqual({ format_version: "1.0", resource_changes: [] });
+  expect(await readFile(image, "utf8")).toBe("original immutable public image");
+  expect((await LocalPlanRunner.open(root, jobs)).packageId).toBe(
+    runner.packageId,
+  );
+  expect(
+    (await readdir(jobs)).some((name) => name.startsWith("inspect-")),
+  ).toBe(false);
+});
+
+it.runIf(Boolean(process.env.LZC_TEST_TOFU_BIN))(
+  "shows a real saved plan whose source read an image file without copying that image",
+  async () => {
+    const { root, jobs } = await fixture();
+    const source = join(root, "accelerator");
+    const engine = join(root, "tools/tofu");
+    await copyFile(process.env.LZC_TEST_TOFU_BIN as string, engine);
+    await chmod(engine, 0o700);
+    await writeFile(
+      join(source, "firewall-image.qcow2"),
+      "public-image-fixture",
+    );
+    await writeFile(
+      join(source, "main.tf.json"),
+      JSON.stringify({
+        resource: {
+          terraform_data: {
+            image: { input: '${file("${path.module}/firewall-image.qcow2")}' },
+          },
+        },
+      }),
+    );
+    const planFile = join(jobs, "native-inspection.plan");
+    const env = { PATH: "/usr/bin:/bin", HOME: jobs, CHECKPOINT_DISABLE: "1" };
+    for (const args of [
+      ["init", "-backend=false", "-input=false", "-no-color"],
+      ["plan", "-input=false", "-no-color", `-out=${planFile}`],
+    ])
+      await promisify(execFile)(engine, args, {
+        cwd: source,
+        env,
+        timeout: 30000,
+      });
+    await writeFile(
+      join(root, "run-plan.sh"),
+      'test "$1:$2" = initializing:initial-plan-only\ntest ! -e firewall-image.qcow2\nexec tofu init -backend=false -input=false -no-color\n',
+    );
+    const runner = await LocalPlanRunner.open(root, jobs);
+    const bytes = await readFile(planFile);
+    const shown = (await runner.preview({
+      bytes,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      identity: runner.packageId,
+    })) as { resource_changes: { change: { after: { input: string } } }[] };
+    expect(shown.resource_changes[0]?.change.after.input).toBe(
+      "public-image-fixture",
+    );
+    expect(await readFile(join(source, "firewall-image.qcow2"), "utf8")).toBe(
+      "public-image-fixture",
+    );
+  },
+);
+
 it.runIf(process.env.LZC_NATIVE_RUNNER_TEST === "true")(
   "shows real native saved plan resource values and keeps OpenTofu sensitive values masked",
   async () => {

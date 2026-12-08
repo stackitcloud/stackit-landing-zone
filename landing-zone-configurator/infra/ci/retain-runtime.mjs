@@ -18,10 +18,11 @@ export function validHistoricalImageUrl(value) {
   try { const url=new URL(value); return url.protocol==='https:' && !url.username && !url.password && !url.port && !url.search && !url.hash && /^[a-z0-9.-]+\.object\.storage\.eu0[12]\.onstackit\.cloud$/.test(url.hostname); } catch { return false; }
 }
 export function validateEntry(entry) {
-  const allowed = ["archiveSha256", "templateId", "dropletId", "platformInspectionId", "applicationInspectionId", "engineVersion", "firewallImageSha256", "firewallImageUrl", "inspectionArchiveSha256"];
+  const allowed = ["archiveSha256", "templateId", "dropletId", "platformInspectionId", "applicationInspectionId", "engineVersion", "firewallImageSha256", "firewallImageUrl", "inspectionArchiveSha256", "inspectionArchiveKey"];
   if (!entry || Object.keys(entry).some(k => !allowed.includes(k)) ||
       (entry.firewallImageUrl !== undefined && (!entry.firewallImageSha256 || !validHistoricalImageUrl(entry.firewallImageUrl))) ||
       (entry.inspectionArchiveSha256 !== undefined && !digest.test(entry.inspectionArchiveSha256)) ||
+      (entry.inspectionArchiveKey !== undefined && (!digest.test(entry.inspectionArchiveKey) || !digest.test(entry.inspectionArchiveSha256))) ||
       !digest.test(entry.archiveSha256) ||
       [entry.templateId, entry.dropletId, entry.platformInspectionId].some(v => !uuid.test(v)) ||
       entry.applicationInspectionId !== undefined && !uuid.test(entry.applicationInspectionId) ||
@@ -80,6 +81,7 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
       if(e.code !== "ENOENT") throw e; return "[]";
     }));
     if (!Array.isArray(old) || old.length > 32) throw Error("Retained runtime capacity reached; review active deployments before cleanup");
+    old.forEach(validateEntry);
     await restoreHistoricalArchives(root);
     await restoreImages(root, join(scratch,"historical-image-cache"));
     const { fingerprint, LocalPlanRunner } = await import(pathToFileURL(resolve(directory,"apps/api/dist/plans/local.js")));
@@ -94,8 +96,9 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
     if(catalogue.length > 32)throw Error("Retained runtime capacity reached; review active deployments before cleanup");
     if(new Set(catalogue.map(v=>v.dropletId)).size !== catalogue.length)throw Error("Duplicate retained runtime");
     await mkdir(join(directory,"retained-inspection"),{recursive:true,mode:0o700});
+    const shared = new Map();
     for (const item of catalogue) {
-      const source = item === entry ? inspection : join(root,"retained-inspection",item.archiveSha256);
+      const source = item === entry ? inspection : join(root,"retained-inspection",item.inspectionArchiveKey ?? item.archiveSha256);
       await LocalPlanRunner.open(source,join(scratch,"verify",item.dropletId),"platform",{inspectionId:item.platformInspectionId,engineVersion:item.engineVersion,...(item.firewallImageSha256?{firewallImageSha256:item.firewallImageSha256}:{})});
       if(item.applicationInspectionId)await LocalPlanRunner.open(source,join(scratch,"verify-app",item.dropletId),"application",{inspectionId:item.applicationInspectionId,engineVersion:item.engineVersion});
       if (item.firewallImageSha256) {
@@ -104,10 +107,19 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
         item.firewallImageUrl = platformFirewallImage.url;
         validateEntry(item);
       }
+      const identity = JSON.stringify([item.platformInspectionId,item.applicationInspectionId,item.engineVersion,item.firewallImageSha256]);
+      const previous = shared.get(identity);
+      if(previous){
+        item.inspectionArchiveKey = previous.key;
+        item.inspectionArchiveSha256 = previous.sha256;
+        continue;
+      }
+      delete item.inspectionArchiveKey;
       const destination = join(directory,"retained-inspection",item.archiveSha256);
       await cp(source,destination,{recursive:true,errorOnExist:true,force:false,preserveTimestamps:true});
       if (item.firewallImageSha256) await omitHistoricalImage(destination,item.firewallImageSha256);
       item.inspectionArchiveSha256 = await compressRetainedRuntime(destination);
+      shared.set(identity,{key:item.archiveSha256,sha256:item.inspectionArchiveSha256});
     }
     await writeFile(join(directory,"retained-runners.json"),JSON.stringify(catalogue),{mode:0o600,flag:"wx"});
     console.log(`Preserved ${catalogue.length} verified historical runtime packages`);
