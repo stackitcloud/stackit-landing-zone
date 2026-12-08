@@ -2,14 +2,14 @@
 applications:
   - name: landing-zone-configurator
     memory: 1024M
-    disk_quota: 6144M
+    disk_quota: 10240M
     stack: cflinuxfs4
     buildpacks: [((LZC_IMAGE_BUILDPACK))]
     command: ./runtime/bin/node apps/api/dist/main.js
     health-check-type: http
     health-check-http-endpoint: /healthz
     # Historical runtime archives and public images are verified before readiness.
-    timeout: 300
+    timeout: 600
     routes:
       - route: ((LZC_APP_ROUTE))/api
       - route: ((LZC_APP_ROUTE))/auth

@@ -151,9 +151,11 @@ changed bytes or incomplete packages fail before staging or activation. This
 keeps historical runtimes intact without repeating a full upload that exceeds
 the CF gateway deadline.
 
-The Web/API app uses 6144 MiB of disk: its additional inspection copy exhausted
-the former 4096-MiB staging disk during droplet compression even after removing
-the redundant image cache. The zero-instance Runner template also uses 6144 MiB:
+The Web/API app uses 10240 MiB of disk and a 600-second readiness timeout.
+Startup verifies and restores retained inspection packages and their public
+firewall images before accepting jobs; 6144 MiB exhausted disk with multiple
+retained runtime versions. Keep packages needed by existing states, including
+retirements awaiting folder deletion. The zero-instance Runner template uses 6144 MiB:
 its 4096-MiB staging filesystem exhausted disk during gzip droplet compression.
 This is staging capacity; isolated jobs, validation tasks and warm Runner
 processes explicitly retain their 4096-MiB runtime disk budget. The template
