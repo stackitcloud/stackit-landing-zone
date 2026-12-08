@@ -162,8 +162,8 @@ weitergereicht. Fehlende Cache-Dateien, veränderte Inhalte oder unvollständige
 verhindern Staging und Aktivierung. Historische Runtimes bleiben vollständig erhalten,
 ohne einen vollständigen Upload über die Gateway-Zeitgrenze hinaus zu wiederholen.
 
-Die Web-/API-App verwendet 10240 MiB Festplatte und eine Readiness-Frist von
-600 Sekunden. Beim Start prüft und entpackt sie historische Inspektionspakete
+Die Web-/API-App verwendet 10240 MiB Festplatte und eine maximalen Readiness-Frist der Plattform von
+300 Sekunden. Beim Start prüft und entpackt sie historische Inspektionspakete
 und deren öffentliche Firewall-Images, bevor sie Aufträge annimmt. Mit mehreren
 aufbewahrten Runtime-Versionen reichten 6144 MiB nicht aus. Pakete für bestehende
 States bleiben erhalten, auch bei Rückbauten, die auf die Ordnerlöschung warten.

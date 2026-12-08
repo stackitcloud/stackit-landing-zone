@@ -151,7 +151,7 @@ changed bytes or incomplete packages fail before staging or activation. This
 keeps historical runtimes intact without repeating a full upload that exceeds
 the CF gateway deadline.
 
-The Web/API app uses 10240 MiB of disk and a 600-second readiness timeout.
+The Web/API app uses 10240 MiB of disk and the platform maximum 300-second readiness timeout.
 Startup verifies and restores retained inspection packages and their public
 firewall images before accepting jobs; 6144 MiB exhausted disk with multiple
 retained runtime versions. Keep packages needed by existing states, including
