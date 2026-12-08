@@ -127,7 +127,18 @@ export async function runRetirementWorker(
         },
         body: JSON.stringify(body),
       });
-      if (!response.ok) throw Error("retirement_broker_failed");
+      if (!response.ok) {
+        // Only fixed contract codes can leave the broker. Never propagate
+        // arbitrary HTTP bodies, native output, credentials or State details.
+        if (path === "artifact") {
+          const body = await response.json().catch(() => null);
+          const code = z
+            .strictObject({ error: retirementPlanFailureCodeSchema })
+            .safeParse(body);
+          if (code.success) throw Error(code.data.error);
+        }
+        throw Error("retirement_broker_failed");
+      }
       return response.status === 204 ? null : response.json();
     });
   let directory: string | undefined,

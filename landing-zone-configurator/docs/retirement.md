@@ -235,6 +235,11 @@ an OpenTofu failure. Each job retains its own bounded, redacted output;
 raw State and machine-readable saved-plan JSON are never displayed. Older jobs
 created before output capture was available can have no retained output.
 
+A native Plan can succeed while its server-side acceptance fails. The technical
+failure code distinguishes saved-plan inspection, scope verification, a changed
+artifact and persistence. These checks remain mandatory before Apply; diagnostic
+codes contain no native error text, credentials or State values.
+
 The step list shows service/control-plane cleanup, project removal and deferred
 folder deletion. Review the actual deletion list from the successful native Plan
 before approving Apply; technical source and provider evidence is available under

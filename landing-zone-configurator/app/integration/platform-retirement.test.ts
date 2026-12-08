@@ -2617,6 +2617,7 @@ it("transfers only a captured same-State scope to independent encrypted custody 
   const tickets = new Map<string, string>(),
     pack = randomUUID();
   let nativePlan: unknown;
+  let previewFailure: Error | undefined;
   const profiles = {
     verifyDelegated: async () => ({
       status: "passed" as const,
@@ -2653,7 +2654,10 @@ it("transfers only a captured same-State scope to independent encrypted custody 
       supportsRetirement: () => true,
       supportsArtifact: (id) => id === pack,
       isStopped: async () => true,
-      preview: async () => nativePlan,
+      preview: async () => {
+        if (previewFailure) throw previewFailure;
+        return nativePlan;
+      },
       start: async (id, ticket, _origin, record) => {
         await record(randomUUID(), pack);
         tickets.set(id, ticket);
@@ -3113,6 +3117,50 @@ it("transfers only a captured same-State scope to independent encrypted custody 
     nativePlan = planFor(state, input.phase);
     await execution.stage(ticket, "validating");
     await execution.stage(ticket, "planning");
+    const submission = {
+      data: artifact.toString("base64"),
+      sha256: artifactHash,
+      projection: retirementPlanProjection(nativePlan),
+      planSha256: verifyRetirementPlan(
+        nativePlan,
+        input.before,
+        input.baseline,
+        input.phase,
+      ).planSha256,
+    };
+    previewFailure = Error("PRIVATE_INSPECTOR_SENTINEL");
+    await expect(execution.artifact(ticket, submission)).rejects.toMatchObject({
+      status: 503,
+      code: "retirement_artifact_inspection_failed",
+    });
+    previewFailure = undefined;
+    const validNative = nativePlan;
+    nativePlan = null;
+    await expect(execution.artifact(ticket, submission)).rejects.toMatchObject({
+      code: "retirement_artifact_verification_failed",
+    });
+    nativePlan = validNative;
+    await expect(
+      execution.artifact(ticket, { ...submission, planSha256: "f".repeat(64) }),
+    ).rejects.toMatchObject({
+      code: "retirement_artifact_changed",
+    });
+    await admin.query(
+      "UPDATE lzc.retirement_execution_scopes SET lock_run_id=$2,lock_id='synthetic-lock' WHERE id=$1",
+      [input.scopeId, job.id],
+    );
+    try {
+      await expect(
+        execution.artifact(ticket, submission),
+      ).rejects.toMatchObject({
+        code: "retirement_artifact_persistence_failed",
+      });
+    } finally {
+      await admin.query(
+        "UPDATE lzc.retirement_execution_scopes SET lock_run_id=NULL,lock_id=NULL WHERE id=$1",
+        [input.scopeId],
+      );
+    }
     await execution.artifact(ticket, {
       data: artifact.toString("base64"),
       sha256: artifactHash,

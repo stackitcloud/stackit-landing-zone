@@ -133,6 +133,7 @@ async function fixture(
     changedBackend?: boolean;
     slowPlan?: boolean;
     outputUnavailable?: boolean;
+    httpBroker?: boolean;
   } = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), "lzc-retirement-worker-test-"));
@@ -369,24 +370,65 @@ else if(cmd==="apply"){
           { status: 200 },
         );
       },
-      report: async (path, body) => {
-        reports.push({ path, body });
-        if (path === "input") return input;
-        if (path === "output" && options.outputUnavailable)
-          throw Error("synthetic_output_transport_failure");
-        if (path === "recovery") {
-          recoveryCount += 1;
-          return {
-            accepted: options.recoveryAcknowledgedAfter
-              ? recoveryCount >= options.recoveryAcknowledgedAfter
-              : options.ackRecovery !== false,
-          };
-        }
-        return {};
-      },
+      ...(options.httpBroker
+        ? {}
+        : {
+            report: async (path: string, body: unknown) => {
+              reports.push({ path, body });
+              if (path === "input") return input;
+              if (path === "output" && options.outputUnavailable)
+                throw Error("synthetic_output_transport_failure");
+              if (path === "recovery") {
+                recoveryCount += 1;
+                return {
+                  accepted: options.recoveryAcknowledgedAfter
+                    ? recoveryCount >= options.recoveryAcknowledgedAfter
+                    : options.ackRecovery !== false,
+                };
+              }
+              return {};
+            },
+          }),
     });
   return { root, workRoot, input, reports, run, after, bucketCleanup };
 }
+it.each([
+  [
+    "retirement_artifact_inspection_failed",
+    "retirement_artifact_inspection_failed",
+  ],
+  [
+    "retirement_artifact_verification_failed",
+    "retirement_artifact_verification_failed",
+  ],
+  ["retirement_artifact_changed", "retirement_artifact_changed"],
+  [
+    "retirement_artifact_persistence_failed",
+    "retirement_artifact_persistence_failed",
+  ],
+  ["PRIVATE_BROKER_SENTINEL", "retirement_broker_failed"],
+])(
+  "preserves only bounded artifact broker failures: %s",
+  async (code, expected) => {
+    const f = await fixture({ httpBroker: true });
+    const reports: unknown[] = [];
+    vi.stubGlobal("fetch", async (address: string, request: RequestInit) => {
+      const path = new URL(address).pathname.split("/").at(-1);
+      if (path === "input") return Response.json(f.input);
+      if (path === "artifact")
+        return Response.json({ error: code }, { status: 503 });
+      if (path === "result") reports.push(JSON.parse(String(request.body)));
+      return new Response(null, { status: 204 });
+    });
+    try {
+      expect(await f.run()).toBe("failed");
+      expect(reports).toEqual([{ status: "failed", errorCode: expected }]);
+      expect(JSON.stringify(reports)).not.toContain("PRIVATE_BROKER_SENTINEL");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
 it("accepts OpenTofu's reserialized checks while retaining exact authoritative backend checksums", async () => {
   const f = await fixture({ normalizedState: true });
   expect(await f.run()).toBe("succeeded");
