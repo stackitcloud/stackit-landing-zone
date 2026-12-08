@@ -90,6 +90,31 @@ async function appliance(
       requests.push({ path, body: body ? JSON.parse(body) : null });
       response.setHeader("Content-Type", "application/json");
       const payloads: Record<string, unknown> = {
+        "/api/auth/user/search": {
+          rows: [
+            {
+              name: "fixture-admin",
+              is_admin: "1",
+              uuid: "11111111-1111-4111-a111-111111111111",
+            },
+          ],
+          total: 1,
+        },
+        "/api/interfaces/overview/interfaces_info": {
+          rows: [
+            {
+              identifier: "lan",
+              device: "vtnet1",
+              ipv4: [
+                { ipaddr: role === "primary" ? "10.0.0.4/24" : "10.0.0.5/24" },
+              ],
+            },
+          ],
+        },
+        "/api/firewall/filter/searchRule": { rows: [] },
+        "/api/firewall/filter/addRule": { result: "saved" },
+        "/api/firewall/filter/apply": { status: "ok" },
+        "/api/diagnostics/firewall/query_states": { rows: [], total: 0 },
         "/api/interfaces/vip_settings/get_item": {
           vip: options.unicast === false ? {} : { peer: "" },
         },
@@ -190,6 +215,28 @@ it.each(["backup", "primary"] as const)(
           nosync: "1",
         },
       });
+      const control = target.requests.filter(
+        (request) => request.path === "/api/firewall/filter/addRule",
+      );
+      expect(control).toHaveLength(4);
+      for (const request of control)
+        expect(request.body).toMatchObject({
+          rule: {
+            interface: "lan",
+            statetype: "none",
+            disablereplyto: "1",
+            nosync: "1",
+          },
+        });
+      expect(
+        target.requests.findIndex(
+          (request) => request.path === "/api/firewall/filter/apply",
+        ),
+      ).toBeLessThan(
+        target.requests.findIndex(
+          (request) => request.path === "/api/interfaces/vip_settings/add_item",
+        ),
+      );
       const sync = target.requests.find(
         (request) => request.path === "/api/core/hasync/set",
       )?.body;
