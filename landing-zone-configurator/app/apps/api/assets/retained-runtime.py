@@ -17,7 +17,9 @@ def digest(path):
             value.update(block)
     return value.hexdigest()
 
-def pack(root, output):
+def pack(root, output, encoding="gzip"):
+    if encoding not in ("gzip", "xz"):
+        raise ValueError("Unsupported runtime archive encoding")
     def metadata(item):
         if not (item.isfile() or item.isdir()) or item.islnk() or item.issym():
             raise ValueError('Runtime links and special files are forbidden')
@@ -25,8 +27,14 @@ def pack(root, output):
         item.uname = item.gname = ''
         item.mode &= ~0o022
         return item
-    with open(output, 'xb') as destination, gzip.GzipFile(filename='', mode='wb', fileobj=destination, mtime=0) as compressed, tarfile.open(fileobj=compressed, mode='w', format=tarfile.GNU_FORMAT, dereference=False) as archive:
-        archive.add(root, arcname='.', filter=metadata)
+    with open(output, 'xb') as destination:
+        if encoding == 'xz':
+            import lzma
+            compressor = lzma.LZMAFile(destination, 'w', preset=3)
+        else:
+            compressor = gzip.GzipFile(filename='', mode='wb', fileobj=destination, mtime=0)
+        with compressor as compressed, tarfile.open(fileobj=compressed, mode='w', format=tarfile.GNU_FORMAT, dereference=False) as archive:
+            archive.add(root, arcname='.', filter=metadata)
     return digest(output)
 
 def unpack(archive, expected, root):
@@ -35,7 +43,7 @@ def unpack(archive, expected, root):
     if not hasattr(tarfile, 'data_filter'):
         raise ValueError('Safe runtime extraction unavailable')
     selected, size = [], 0
-    with tarfile.open(archive, 'r:gz') as source:
+    with tarfile.open(archive, 'r:*') as source:
         for item in source:
             name = PurePosixPath(item.name)
             if name.is_absolute() or '..' in name.parts or '\\' in item.name or not (item.isfile() or item.isdir()) or item.islnk() or item.issym():

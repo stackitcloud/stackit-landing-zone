@@ -20,7 +20,7 @@ import { restoreRetainedArchive } from "../apps/api/src/plans/retained-archive.j
 const codec = fileURLToPath(
   new URL("../apps/api/assets/retained-runtime.py", import.meta.url),
 );
-async function fixture() {
+async function fixture(encoding: "gzip" | "xz" = "gzip") {
   const root = await mkdtemp(join(tmpdir(), "lzc-runtime-archive-"));
   const inspection = join(root, "current"),
     prefix = join(inspection, "runtime/python/usr");
@@ -39,10 +39,14 @@ async function fixture() {
   await writeFile(join(source, "engine"), "original qualified engine");
   await chmod(join(source, "engine"), 0o555);
   const destination = join(root, "kept"),
-    archive = `${destination}.tar.gz`;
-  const sha = execFileSync("python3", [codec, "pack", source, archive], {
-    encoding: "utf8",
-  }).trim();
+    archive = `${destination}.tar.${encoding === "xz" ? "xz" : "gz"}`;
+  const sha = execFileSync(
+    "python3",
+    [codec, "pack", source, archive, encoding],
+    {
+      encoding: "utf8",
+    },
+  ).trim();
   return { root, inspection, destination, archive, sha };
 }
 it("restores exact archived runtime bytes before inspection and reuses a complete root", async () => {
@@ -99,6 +103,18 @@ it("rejects linked archives and destinations", async () => {
     await expect(
       restoreRetainedArchive(f.destination, f.sha, f.inspection),
     ).rejects.toThrow("Unsafe retained archive destination");
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+it("restores checksum-pinned XZ archives using the qualified Python environment", async () => {
+  const f = await fixture("xz");
+  try {
+    await restoreRetainedArchive(f.destination, f.sha, f.inspection, "xz");
+    expect(await readFile(join(f.destination, "engine"), "utf8")).toBe(
+      "original qualified engine",
+    );
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }

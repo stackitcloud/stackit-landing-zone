@@ -18,12 +18,17 @@ const entrySchema = z
     engineVersion: z.literal("1.12.6"),
     inspectionArchiveSha256: digest.optional(),
     inspectionArchiveKey: digest.optional(),
+    inspectionArchiveFormat: z.enum(["gzip", "xz"]).optional(),
     firewallImageSha256: digest.optional(),
     firewallImageUrl: z.string().max(2048).refine(retainedImageUrl).optional(),
   })
   .refine((entry) => !entry.firewallImageUrl || !!entry.firewallImageSha256)
   .refine(
     (entry) => !entry.inspectionArchiveKey || !!entry.inspectionArchiveSha256,
+  )
+  .refine(
+    (entry) =>
+      !entry.inspectionArchiveFormat || !!entry.inspectionArchiveSha256,
   );
 
 export async function retainedRunnerPackages(
@@ -70,7 +75,11 @@ export async function retainedRunnerPackages(
       entry.engineVersion,
       entry.firewallImageSha256,
     ]);
-    const stored = JSON.stringify([descriptor, entry.inspectionArchiveSha256]);
+    const stored = JSON.stringify([
+      descriptor,
+      entry.inspectionArchiveSha256,
+      entry.inspectionArchiveFormat,
+    ]);
     if (storage.has(storageKey) && storage.get(storageKey) !== stored)
       throw new Error("Conflicting retained runtime archive");
     storage.set(storageKey, stored);
@@ -95,6 +104,7 @@ export async function retainedRunnerPackages(
             root,
             entry.inspectionArchiveSha256,
             currentInspection,
+            entry.inspectionArchiveFormat,
           );
         if (entry.firewallImageSha256)
           await restoreRetainedImage(root, {

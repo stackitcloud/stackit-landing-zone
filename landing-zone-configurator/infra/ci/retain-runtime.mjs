@@ -9,7 +9,7 @@ import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { omitHistoricalImage, restoreHistoricalImages } from "../../deploy/cloud-foundry/retained-images.mjs";
 
-import { compressRetainedRuntime, restoreHistoricalArchives } from "../../deploy/cloud-foundry/retained-archives.mjs";
+import { compressRetainedRuntime, restoreHistoricalArchives, retainedArchiveHash } from "../../deploy/cloud-foundry/retained-archives.mjs";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const digest = /^[0-9a-f]{64}$/;
@@ -18,11 +18,12 @@ export function validHistoricalImageUrl(value) {
   try { const url=new URL(value); return url.protocol==='https:' && !url.username && !url.password && !url.port && !url.search && !url.hash && /^[a-z0-9.-]+\.object\.storage\.eu0[12]\.onstackit\.cloud$/.test(url.hostname); } catch { return false; }
 }
 export function validateEntry(entry) {
-  const allowed = ["archiveSha256", "templateId", "dropletId", "platformInspectionId", "applicationInspectionId", "engineVersion", "firewallImageSha256", "firewallImageUrl", "inspectionArchiveSha256", "inspectionArchiveKey"];
+  const allowed = ["archiveSha256", "templateId", "dropletId", "platformInspectionId", "applicationInspectionId", "engineVersion", "firewallImageSha256", "firewallImageUrl", "inspectionArchiveSha256", "inspectionArchiveKey", "inspectionArchiveFormat"];
   if (!entry || Object.keys(entry).some(k => !allowed.includes(k)) ||
       (entry.firewallImageUrl !== undefined && (!entry.firewallImageSha256 || !validHistoricalImageUrl(entry.firewallImageUrl))) ||
       (entry.inspectionArchiveSha256 !== undefined && !digest.test(entry.inspectionArchiveSha256)) ||
       (entry.inspectionArchiveKey !== undefined && (!digest.test(entry.inspectionArchiveKey) || !digest.test(entry.inspectionArchiveSha256))) ||
+      (entry.inspectionArchiveFormat !== undefined && (!["gzip","xz"].includes(entry.inspectionArchiveFormat) || !digest.test(entry.inspectionArchiveSha256))) ||
       !digest.test(entry.archiveSha256) ||
       [entry.templateId, entry.dropletId, entry.platformInspectionId].some(v => !uuid.test(v)) ||
       entry.applicationInspectionId !== undefined && !uuid.test(entry.applicationInspectionId) ||
@@ -98,7 +99,8 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
     await mkdir(join(directory,"retained-inspection"),{recursive:true,mode:0o700});
     const shared = new Map();
     for (const item of catalogue) {
-      const source = item === entry ? inspection : join(root,"retained-inspection",item.inspectionArchiveKey ?? item.archiveSha256);
+      const sourceKey = item.inspectionArchiveKey ?? item.archiveSha256;
+      const source = item === entry ? inspection : join(root,"retained-inspection",sourceKey);
       await LocalPlanRunner.open(source,join(scratch,"verify",item.dropletId),"platform",{inspectionId:item.platformInspectionId,engineVersion:item.engineVersion,...(item.firewallImageSha256?{firewallImageSha256:item.firewallImageSha256}:{})});
       if(item.applicationInspectionId)await LocalPlanRunner.open(source,join(scratch,"verify-app",item.dropletId),"application",{inspectionId:item.applicationInspectionId,engineVersion:item.engineVersion});
       if (item.firewallImageSha256) {
@@ -112,13 +114,22 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
       if(previous){
         item.inspectionArchiveKey = previous.key;
         item.inspectionArchiveSha256 = previous.sha256;
+        item.inspectionArchiveFormat = "xz";
         continue;
       }
       delete item.inspectionArchiveKey;
       const destination = join(directory,"retained-inspection",item.archiveSha256);
-      await cp(source,destination,{recursive:true,errorOnExist:true,force:false,preserveTimestamps:true});
-      if (item.firewallImageSha256) await omitHistoricalImage(destination,item.firewallImageSha256);
-      item.inspectionArchiveSha256 = await compressRetainedRuntime(destination);
+      if(item !== entry && item.inspectionArchiveFormat === "xz") {
+        const original = join(root,"retained-inspection",sourceKey+".tar.xz");
+        await cp(original,destination+".tar.xz",{errorOnExist:true,force:false});
+        if(await retainedArchiveHash(destination+".tar.xz") !== item.inspectionArchiveSha256)
+          throw Error("Copied historical archive checksum mismatch");
+      } else {
+        await cp(source,destination,{recursive:true,errorOnExist:true,force:false,preserveTimestamps:true});
+        if (item.firewallImageSha256) await omitHistoricalImage(destination,item.firewallImageSha256);
+        item.inspectionArchiveSha256 = await compressRetainedRuntime(destination, "xz");
+      }
+      item.inspectionArchiveFormat = "xz";
       shared.set(identity,{key:item.archiveSha256,sha256:item.inspectionArchiveSha256});
     }
     await writeFile(join(directory,"retained-runners.json"),JSON.stringify(catalogue),{mode:0o600,flag:"wx"});

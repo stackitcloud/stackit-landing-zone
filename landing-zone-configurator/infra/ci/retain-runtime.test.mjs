@@ -18,8 +18,9 @@ test("download never follows off-platform, plaintext or credential-bearing redir
  assert.equal(verifyDownloadLocation("https://object.storage.eu01.onstackit.cloud/cf-droplet?signature=x").protocol,"https:");
  for(const value of ["http://blobstore.system.01.cf.eu01.stackit.cloud/x","https://cf.eu01.stackit.cloud.attacker.test/x","https://user:password@blobstore.system.01.cf.eu01.stackit.cloud/x","https://blobstore.system.01.cf.eu01.stackit.cloud:444/x"])assert.throws(()=>verifyDownloadLocation(value));
 });
-for (const deferred of [false,true,"compressed","shared","shared-compressed"]) test("previous deployed inspection survives staging; deferred history="+deferred,async()=>{
+for (const deferred of [false,true,"compressed","shared","shared-compressed","shared-xz"]) test("previous deployed inspection survives staging; deferred history="+deferred,async()=>{
  const root=await mkdtemp(join(tmpdir(),"lzc-retention-test-"));
+ const savedPath=process.env.PATH;
  try{
   const tree=join(root,"tree"),directory=join(root,"release");
   await mkdir(join(tree,"app/inspection"),{recursive:true});
@@ -39,13 +40,19 @@ for (const deferred of [false,true,"compressed","shared","shared-compressed"]) t
    const oldRoot=join(tree,"app/retained-inspection",oldArchive);
    await cp(join(tree,"app/inspection"),oldRoot,{recursive:true});
    await rm(join(oldRoot,"accelerator/firewall-image.qcow2"));
-   const inspectionArchiveSha256=["compressed","shared-compressed"].includes(deferred)?await compressRetainedRuntime(oldRoot):undefined;
-   const retained={...entry,archiveSha256:oldArchive,dropletId:oldDroplet,firewallImageSha256:imageSha,firewallImageUrl:"https://opnsense.object.storage.eu01.onstackit.cloud/old.qcow2",...(String(deferred).startsWith("shared")?{applicationInspectionId:id}:{}),...(inspectionArchiveSha256?{inspectionArchiveSha256}:{})};
+   const inspectionArchiveSha256=["compressed","shared-compressed","shared-xz"].includes(deferred)?await compressRetainedRuntime(oldRoot,deferred==="shared-xz"?"xz":"gzip"):undefined;
+   const retained={...entry,archiveSha256:oldArchive,dropletId:oldDroplet,firewallImageSha256:imageSha,firewallImageUrl:"https://opnsense.object.storage.eu01.onstackit.cloud/old.qcow2",...(String(deferred).startsWith("shared")?{applicationInspectionId:id}:{}),...(inspectionArchiveSha256?{inspectionArchiveSha256}:{}),...(deferred==="shared-xz"?{inspectionArchiveFormat:"xz"}:{})};
    const aliases=deferred==="shared-compressed"?[{...retained,archiveSha256:"c".repeat(64),dropletId:"44444444-4444-4444-a444-444444444444",inspectionArchiveKey:oldArchive}]:[];
    await writeFile(join(tree,"app/retained-runners.json"),JSON.stringify([retained,...aliases]));
   }
   const archive=join(root,"fixture.tgz");execFileSync("tar",["-czf",archive,"-C",tree,"."]);
   const bytes=await readFile(archive),checksum=createHash("sha256").update(bytes).digest("hex");
+  const originalPath=process.env.PATH;
+  if(deferred==="shared-xz"){
+   const bin=join(root,"bin");await mkdir(bin);
+   await writeFile(join(bin,"python3"),'#!/bin/sh\nif [ "$2" = pack ]; then exit 77; fi\nexec /usr/bin/python3 "$@"\n',{mode:0o700});
+   process.env.PATH=bin+":"+originalPath;
+  }
   const calls=[];
   const cf=(args,raw)=>{
    if(raw)return "bearer private-token";
@@ -79,7 +86,7 @@ for (const deferred of [false,true,"compressed","shared","shared-compressed"]) t
   assert.equal(calls[0].options.headers.Authorization,"bearer private-token");
   assert.equal(calls[1].options.headers,undefined);
   assert.doesNotMatch(JSON.stringify(catalogue),/private-token|never copied/);
- }finally{await rm(root,{recursive:true,force:true});}
+ }finally{process.env.PATH=savedPath;await rm(root,{recursive:true,force:true});}
 });
 test("an ambiguous application or changed runner scope fails before downloading",async()=>{
  for(const ambiguous of [true,false]){

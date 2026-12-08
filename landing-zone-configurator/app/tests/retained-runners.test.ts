@@ -140,3 +140,18 @@ it("fails closed when the original native fingerprint does not verify", async ()
     ),
   ).rejects.toThrow("package mismatch");
 });
+
+it("passes the explicit compressed format to the safe archive decoder", async () => {
+  await retainedRunnerPackages(
+    JSON.stringify([{ ...entry, inspectionArchiveFormat: "xz" }]),
+    connection,
+    current,
+    "/qualified/current",
+  );
+  expect(mocks.archive).toHaveBeenCalledWith(
+    "/home/vcap/app/retained-inspection/" + entry.archiveSha256,
+    entry.inspectionArchiveSha256,
+    "/qualified/current",
+    "xz",
+  );
+});
