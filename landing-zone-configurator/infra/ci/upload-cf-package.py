@@ -260,7 +260,7 @@ def upload_bits(app, directory, space, client=None, upload=upload_multipart, dow
         package = client.json('/v3/packages', 'POST', {'type':'bits','relationships':{'app':{'data':{'guid':app}}}})['guid']
         if not UUID.fullmatch(package):
             raise UploadError('Invalid created package')
-        print(json.dumps({'event':'cf_delta_upload','files':len(entries),'cachedFiles':len(matched),'cachedBytes':sum(entries[n]['size'] for n in matched),'uploadBytes':archive.stat().st_size}), file=sys.stderr, flush=True)
+        print(json.dumps({'event':'cf_delta_upload','files':len(entries),'sourceBytes':sum(e['size'] for e in entries.values()),'retainedArchiveBytes':sum(e['size'] for n,e in entries.items() if n.startswith('retained-inspection/') and n.endswith(('.tar.xz','.tar.gz'))),'cachedFiles':len(matched),'cachedBytes':sum(entries[n]['size'] for n in matched),'uploadBytes':archive.stat().st_size}), file=sys.stderr, flush=True)
         upload(package, archive, list(matched.values()), client.token())
         for _ in range(150):
             state = client.json('/v3/packages/'+package)
