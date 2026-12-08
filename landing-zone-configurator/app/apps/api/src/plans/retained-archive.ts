@@ -44,6 +44,7 @@ export async function restoreRetainedArchive(
         archive,
         sha256,
         output,
+        currentInspection,
       ],
       {
         timeout: 180000,

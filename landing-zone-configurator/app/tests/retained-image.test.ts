@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  chmod,
   lstat,
   mkdir,
   mkdtemp,
@@ -113,4 +114,48 @@ it("rejects off-platform, credential-bearing and redirect URLs, oversized respon
     "image file",
   );
   expect(request).not.toHaveBeenCalled();
+});
+
+it("shares a checksum-verified current image without downloading or allocating a second copy", async () => {
+  const { root, target } = await fixture();
+  const donor = join(root, "current-image");
+  await writeFile(donor, bytes);
+  await chmod(donor, 0o600);
+  const request = vi.fn<typeof fetch>();
+  await restoreRetainedImage(root, image, request, {
+    path: donor,
+    sha256: image.sha256,
+  });
+  expect(request).not.toHaveBeenCalled();
+  expect((await lstat(target)).ino).toBe((await lstat(donor)).ino);
+  expect(await readFile(target)).toEqual(bytes);
+});
+it("rejects corrupted or linked shared images before reuse and retains distinct image versions", async () => {
+  const { root, target } = await fixture();
+  const donor = join(root, "current-image");
+  await writeFile(donor, "corrupted");
+  await chmod(donor, 0o600);
+  const request = vi.fn<typeof fetch>(async () => new Response(bytes));
+  await expect(
+    restoreRetainedImage(root, image, request, {
+      path: donor,
+      sha256: image.sha256,
+    }),
+  ).rejects.toThrow("checksum");
+  expect(request).not.toHaveBeenCalled();
+  await expect(lstat(target)).rejects.toMatchObject({ code: "ENOENT" });
+  const linked = join(root, "linked-image");
+  await symlink(donor, linked);
+  await expect(
+    restoreRetainedImage(root, image, request, {
+      path: linked,
+      sha256: image.sha256,
+    }),
+  ).rejects.toThrow("image file");
+  await restoreRetainedImage(root, image, request, {
+    path: donor,
+    sha256: "a".repeat(64),
+  });
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(await readFile(target)).toEqual(bytes);
 });

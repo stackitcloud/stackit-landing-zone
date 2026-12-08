@@ -68,6 +68,22 @@ export async function retainedRunnerPackages(
       application?: LocalPlanRunner;
     }
   >();
+  const imageFiles = new Map<string, string>();
+  const currentImage = await readFile(
+    join(currentInspection, "platform-source.json"),
+    "utf8",
+  ).then(
+    (value) => JSON.parse(value) as { firewallImageSha256?: string },
+    (error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    },
+  );
+  if (typeof currentImage?.firewallImageSha256 === "string")
+    imageFiles.set(
+      currentImage.firewallImageSha256,
+      join(currentInspection, "accelerator/firewall-image.qcow2"),
+    );
   for (const entry of entries) {
     const storageKey = entry.inspectionArchiveKey ?? entry.archiveSha256;
     const descriptor = JSON.stringify([
@@ -107,11 +123,24 @@ export async function retainedRunnerPackages(
             currentInspection,
             entry.inspectionArchiveFormat,
           );
-        if (entry.firewallImageSha256)
-          await restoreRetainedImage(root, {
-            sha256: entry.firewallImageSha256,
-            url: entry.firewallImageUrl,
-          });
+        if (entry.firewallImageSha256) {
+          const sharedImage = imageFiles.get(entry.firewallImageSha256);
+          await restoreRetainedImage(
+            root,
+            {
+              sha256: entry.firewallImageSha256,
+              url: entry.firewallImageUrl,
+            },
+            fetch,
+            sharedImage
+              ? { path: sharedImage, sha256: entry.firewallImageSha256 }
+              : undefined,
+          );
+          imageFiles.set(
+            entry.firewallImageSha256,
+            join(root, "accelerator/firewall-image.qcow2"),
+          );
+        }
       }
       cached = {
         descriptor,

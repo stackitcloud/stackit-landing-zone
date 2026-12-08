@@ -345,8 +345,8 @@ and type, without browser errors, horizontal overflow or server mutations.
 The large image is omitted only from the hosted upload and moved after SHA checking
 into the immutable droplet during staging without a second file copy. This is the
 durable CF cache; a redundant large buildpack cache archive is unnecessary.
-There is no download per user or Plan. Web/API use 10 GiB disk
-for staging and restored historical inspection packages; the qualified
+There is no download per user or Plan. Web/API use 6 GiB disk
+for staging and restored historical inspection packages, sharing only verified equal public files; the qualified
 4-GiB budget of isolated Runner jobs and tasks remains unchanged.
 Package identity and byte-identical restoration of both archives are checked.
 Details:

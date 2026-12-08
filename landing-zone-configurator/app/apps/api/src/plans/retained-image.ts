@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { lstat, rename, rm } from "node:fs/promises";
+import { link, lstat, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -31,6 +31,7 @@ export async function restoreRetainedImage(
   root: string,
   image: { sha256: string; url?: string | undefined },
   request: typeof fetch = fetch,
+  shared?: { path: string; sha256: string },
 ) {
   if (!/^[a-f0-9]{64}$/.test(image.sha256))
     throw new Error("Invalid retained image checksum");
@@ -55,6 +56,33 @@ export async function restoreRetainedImage(
     for await (const chunk of createReadStream(target)) hash.update(chunk);
     if (hash.digest("hex") !== image.sha256)
       throw new Error("Retained image checksum changed");
+    return;
+  }
+  if (shared?.sha256 === image.sha256) {
+    const source = await lstat(shared.path);
+    if (
+      !source.isFile() ||
+      source.isSymbolicLink() ||
+      !source.size ||
+      source.size > 1024 ** 3 ||
+      (source.mode & 0o022) !== 0
+    )
+      throw new Error("Invalid shared image file");
+    const hash = createHash("sha256");
+    for await (const chunk of createReadStream(shared.path)) hash.update(chunk);
+    if (hash.digest("hex") !== image.sha256)
+      throw new Error("Shared image checksum changed");
+    await link(shared.path, target);
+    const linked = await lstat(target);
+    if (
+      !linked.isFile() ||
+      linked.isSymbolicLink() ||
+      linked.dev !== source.dev ||
+      linked.ino !== source.ino
+    ) {
+      await rm(target, { force: true });
+      throw new Error("Shared image changed during restoration");
+    }
     return;
   }
   if (!image.url || !retainedImageUrl(image.url))

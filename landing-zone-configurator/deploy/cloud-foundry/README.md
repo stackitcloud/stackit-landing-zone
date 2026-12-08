@@ -151,11 +151,16 @@ changed bytes or incomplete packages fail before staging or activation. This
 keeps historical runtimes intact without repeating a full upload that exceeds
 the CF gateway deadline.
 
-The Web/API app uses 10240 MiB of disk and the platform maximum 300-second readiness timeout.
-Startup verifies and restores retained inspection packages and their public
-firewall images before accepting jobs; 6144 MiB exhausted disk with multiple
-retained runtime versions. Keep packages needed by existing states, including
-retirements awaiting folder deletion. The zero-instance Runner template uses 6144 MiB:
+The Web/API app uses the platform limits of 6144 MiB disk and a 300-second
+readiness timeout. Historical archives remain intact. Restoration shares regular
+files only when their SHA-256 contents and executable/read permissions match the
+current qualified package; a read-only source stays read-only. Public firewall
+images with the same verified SHA-256 share a single file as well. Distinct bytes
+remain separate and every complete restored package still passes its original
+fingerprint check before it can serve jobs. Archives continue to reject links;
+only internal, verified restoration creates shared regular files. Customer State,
+credentials and job work directories do not participate in this sharing.
+The zero-instance Runner template uses 6144 MiB:
 its 4096-MiB staging filesystem exhausted disk during gzip droplet compression.
 This is staging capacity; isolated jobs, validation tasks and warm Runner
 processes explicitly retain their 4096-MiB runtime disk budget. The template

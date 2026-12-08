@@ -348,8 +348,8 @@ und Typ, ohne Browserfehler, horizontalen Überlauf oder Server-Mutationen.
 Das große Image fehlt nur im Hosted-Upload und wird beim Staging SHA-geprüft
 ohne zweite Dateikopie ins unveränderliche Droplet verschoben. Dieses ist der
 dauerhafte CF-Cache; ein redundantes großes Buildpack-Cache-Archiv entfällt.
-Es gibt keinen Download pro Nutzer oder Plan. Web/API verwenden 10 GiB Disk
-für Staging und wiederhergestellte historische Inspektionspakete; das qualifizierte
+Es gibt keinen Download pro Nutzer oder Plan. Web/API verwenden 6 GiB Disk
+für Staging und wiederhergestellte historische Inspektionspakete; nur geprüfte identische öffentliche Dateien werden geteilt, das qualifizierte
 4-GiB-Budget der isolierten Runner-Jobs und Tasks bleibt unverändert.
 Paketidentität und bytegleiche Wiederherstellung beider Archive sind geprüft.
 Details stehen unter
