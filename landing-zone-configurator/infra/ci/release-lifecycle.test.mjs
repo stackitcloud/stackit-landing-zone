@@ -10,6 +10,16 @@ const root = resolve(import.meta.dirname, "../..");
 const parallel = join(import.meta.dirname, "run-parallel.mjs");
 const env = { ...process.env, PATH: `${resolve(process.execPath, "..")}:/usr/bin:/bin` };
 
+test("Dev retains the complete API donor before removing provider executables", () => {
+  const workflow = readFileSync(join(root, "../.github/workflows/configurator-release.yml"), "utf8");
+  const retain = workflow.indexOf("node infra/ci/retain-runtime.mjs");
+  const compactApi = workflow.indexOf("pack .local/release/inspection");
+  const compactRunner = workflow.indexOf("pack .local/runner");
+  assert.ok(retain >= 0 && compactApi > retain, "API provider bytes must remain available until retained delta archives have been built");
+  assert.ok(compactApi < workflow.indexOf("bash infra/ci/stage-release-application.sh"));
+  assert.ok(workflow.indexOf("dev-runner.sha256") < compactRunner && compactRunner < retain, "The full runner is fingerprinted before its independent transport is compacted");
+});
+
 test("parallel lanes overlap and any failed lane prevents continuation", () => {
   const dir = mkdtempSync(join(tmpdir(), "lzc-parallel-"));
   try {
