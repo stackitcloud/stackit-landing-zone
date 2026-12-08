@@ -23,6 +23,7 @@ import type { PlanRunner } from "../plans/cloud-foundry.js";
 import type { ArtifactCrypto } from "../plans/crypto.js";
 import { type RetirementActor, withRetirementActor } from "./authority.js";
 import { RetirementCapture } from "./capture.js";
+import { supportsHostedRetirementPrivateTargets } from "./runtime.js";
 import {
   privateRetirementRevision,
   retirementSourceInputs,
@@ -91,7 +92,11 @@ export class RetirementPreparation {
     private readonly controlProjectIds: readonly string[],
     private readonly executionRunner: Pick<
       PlanRunner,
-      "retirementEnabled" | "supportsRetirement" | "supportsArtifact"
+      | "retirementEnabled"
+      | "supportsRetirement"
+      | "supportsArtifact"
+      | "firewallAccessEnabled"
+      | "firewallPlansEnabled"
     >,
     private readonly applicationRunner?: PlanRunner,
     private readonly custody?: ApplicationRetirementCustody,
@@ -357,20 +362,6 @@ export class RetirementPreparation {
         source.variables.organization_id !== context.organizationId
       )
         throw new CredentialError(409, "retirement_source_inputs_unavailable");
-      // SNA-only Kubernetes/Helm/firewall APIs cannot be reached by the shared CF
-      // runner. Refuse custody before it would strand such a deployment.
-      const privateAddresses = new Set(
-        retirementPrivateTargets(scope.inventory),
-      );
-      if (
-        scope.inventory.resources.some(
-          (resource) =>
-            privateAddresses.has(resource.address) &&
-            !/\/(?:vault|grafana)"\]/.test(resource.provider),
-        )
-      )
-        throw new CredentialError(409, "retirement_private_runner_required");
-
       const revision = scope.row.instance_id
         ? z.string().parse(scope.source.sourceRevision)
         : retirementAdapterCommit;
@@ -389,6 +380,26 @@ export class RetirementPreparation {
       const runner = originalRunner;
       if (!runner?.supportsRetirement?.(revision, phase))
         throw new CredentialError(409, "retirement_source_unavailable");
+      const hasPrivateTargets =
+        retirementPrivateTargets(scope.inventory).length > 0;
+      const privateRevision =
+        scope.row.instance_id || !hasPrivateTargets
+          ? revision
+          : privateRetirementRevision(
+              z
+                .object({ accelerator: z.object({ commit: z.string() }) })
+                .parse(scope.source.manifest).accelerator.commit,
+            );
+      if (
+        !supportsHostedRetirementPrivateTargets(
+          runner,
+          privateRevision,
+          scope.inventory,
+          JSON.parse(scope.state.toString("utf8")),
+          Boolean(scope.row.instance_id),
+        )
+      )
+        throw new CredentialError(409, "retirement_private_runner_required");
       if (
         !scope.row.instance_id &&
         retirementPrivateTargets(scope.inventory).length

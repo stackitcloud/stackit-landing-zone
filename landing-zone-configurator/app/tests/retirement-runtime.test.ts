@@ -7,6 +7,7 @@ import { expect, it, vi } from "vitest";
 import type { PlanRunner } from "../apps/api/src/plans/cloud-foundry.js";
 import {
   retirementPlanRunner,
+  supportsHostedRetirementPrivateTargets,
   supportsRetirementFirewallPolicy,
 } from "../apps/api/src/retirements/runtime.js";
 
@@ -108,3 +109,190 @@ it.each([
     ).toBe(false);
   },
 );
+
+const policyProvider =
+  'provider["registry.opentofu.org/browningluke/opnsense"]';
+const policyInventory = {
+  schemaVersion: 1 as const,
+  lineage: "00000000-0000-4000-8000-000000000001",
+  serial: 1,
+  resources: [
+    {
+      address: 'module.firewall_config[0].opnsense_firewall_alias.this["test"]',
+      type: "opnsense_firewall_alias",
+      provider: policyProvider,
+      id: "test",
+      selectors: {},
+    },
+    {
+      address: "module.firewall_config[0].terraform_data.ha_sync[0]",
+      type: "terraform_data",
+      provider: 'provider["terraform.io/builtin/terraform"]',
+      id: "sync",
+      selectors: {},
+    },
+  ],
+};
+function policyState(names = ["wan-ip", "wan-ip_backup"]) {
+  return {
+    resources: [
+      ...names.map((name, n) => ({
+        mode: "managed",
+        module: "module.connectivity[0]",
+        type: "stackit_public_ip",
+        name,
+        instances: [{ attributes: { ip: `198.51.100.${n + 10}` } }],
+      })),
+      {
+        mode: "managed",
+        module: "module.firewall_config[0]",
+        type: "opnsense_firewall_alias",
+        name: "this",
+        instances: [{ attributes: { id: "test" } }],
+      },
+    ],
+  };
+}
+it.each([
+  "03a34bc939646f4f423df1edadd116ec862918fb",
+  platformUpgradeAcceleratorCommit,
+])(
+  "admits preparation for qualified public HA policy source %s",
+  (revision) => {
+    expect(
+      supportsHostedRetirementPrivateTargets(
+        runner(),
+        revision,
+        policyInventory,
+        policyState(),
+      ),
+    ).toBe(true);
+    expect(
+      supportsHostedRetirementPrivateTargets(
+        runner(),
+        revision,
+        policyInventory,
+        policyState(["wan-ip"]),
+      ),
+    ).toBe(true);
+  },
+);
+it("refuses unavailable relay capabilities and unqualified sources before custody", () => {
+  for (const selected of [
+    { ...runner(), firewallAccessEnabled: false },
+    { ...runner(), firewallPlansEnabled: false },
+    { ...runner(), supportsRetirement: () => false },
+  ])
+    expect(
+      supportsHostedRetirementPrivateTargets(
+        selected,
+        platformUpgradeAcceleratorCommit,
+        policyInventory,
+        policyState(),
+      ),
+    ).toBe(false);
+  expect(
+    supportsHostedRetirementPrivateTargets(
+      runner(),
+      "0".repeat(40),
+      policyInventory,
+      policyState(),
+    ),
+  ).toBe(false);
+});
+it("refuses Application policy, missing/duplicate primaries, too many peers and absent native policy", () => {
+  expect(
+    supportsHostedRetirementPrivateTargets(
+      runner(),
+      platformUpgradeAcceleratorCommit,
+      policyInventory,
+      policyState(),
+      true,
+    ),
+  ).toBe(false);
+  for (const state of [
+    policyState([]),
+    policyState(["wan-ip_backup"]),
+    policyState(["wan-ip", "wan-ip"]),
+    policyState(["wan-ip", "wan-ip_backup", "wan-ip_backup"]),
+    { resources: policyState().resources.slice(0, 2) },
+  ])
+    expect(
+      supportsHostedRetirementPrivateTargets(
+        runner(),
+        platformUpgradeAcceleratorCommit,
+        policyInventory,
+        state,
+      ),
+    ).toBe(false);
+  const duplicate = policyState();
+  const attributes = duplicate.resources[1]?.instances[0]?.attributes;
+  if (!attributes || !("ip" in attributes)) throw Error("Missing test peer");
+  attributes.ip = "198.51.100.10";
+  expect(
+    supportsHostedRetirementPrivateTargets(
+      runner(),
+      platformUpgradeAcceleratorCommit,
+      policyInventory,
+      duplicate,
+    ),
+  ).toBe(false);
+});
+it.each([
+  { address: 'module.other.opnsense_firewall_alias.this["test"]' },
+  { provider: policyProvider + ".unreviewed" },
+  {
+    address: "module.platform_kubernetes.kubernetes_namespace.test",
+    type: "kubernetes_namespace",
+    provider: 'provider["registry.opentofu.org/hashicorp/kubernetes"]',
+  },
+  {
+    address: "module.platform_kubernetes.helm_release.test",
+    type: "helm_release",
+    provider: 'provider["registry.opentofu.org/hashicorp/helm"]',
+  },
+])("keeps unrelated private control planes blocked %j", (change) => {
+  const inventory = {
+    ...policyInventory,
+    resources: [{ ...policyInventory.resources[0]!, ...change }],
+  };
+  expect(
+    supportsHostedRetirementPrivateTargets(
+      runner(),
+      platformUpgradeAcceleratorCommit,
+      inventory,
+      policyState(),
+    ),
+  ).toBe(false);
+});
+it("preserves existing Vault/Grafana cleanup and infrastructure-only preparation", () => {
+  expect(
+    supportsHostedRetirementPrivateTargets(
+      runner(),
+      "unknown",
+      { ...policyInventory, resources: [] },
+      { resources: [] },
+    ),
+  ).toBe(true);
+  for (const [type, provider] of [
+    ["vault_kv_secret_v2", "hashicorp/vault"],
+    ["grafana_folder", "grafana/grafana"],
+  ]) {
+    const inventory = {
+      ...policyInventory,
+      resources: [
+        {
+          ...policyInventory.resources[0]!,
+          address: "module.management." + type + ".this",
+          type: type!,
+          provider: `provider["registry.opentofu.org/${provider}"]`,
+        },
+      ],
+    };
+    expect(
+      supportsHostedRetirementPrivateTargets(runner(), "unknown", inventory, {
+        resources: [],
+      }),
+    ).toBe(true);
+  }
+});

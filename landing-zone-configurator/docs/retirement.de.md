@@ -22,6 +22,15 @@ behält ihre ursprüngliche Quelle und die qualifizierten Firewall-Fähigkeiten.
 Ein neuerer Standardquellstand macht ältere unterstützte HA-Installationen nicht
 ungültig. Ein Wechsel der Engine benötigt eine separate Prüfung.
 
+Die Vorbereitung akzeptiert eine OPNsense-Policy auf dem geprüften öffentlichen
+Firewall-Paar der Plattform, wenn dessen ursprünglicher Runner den einmaligen
+Zugang und die Policy-Ausführung für diese Quelle unterstützt. Die Bereinigung
+fordert frische Zugangsdaten an und bestätigt die Appliance-Zertifikate über
+denselben laufgebundenen Kanal wie Plan/Apply. Sie speichert kein wiederverwendbares
+Firewall-Passwort. Kubernetes, Helm, andere OPNsense-Module und ungeprüfte
+Runner-Pakete bleiben vor der State-Übergabe gesperrt; ihre Control Planes
+benötigen einen separat qualifizierten Ausführungsweg.
+
 Boot-Volumes werden vor ihren Servern angelegt. Erst beim Refresh kann deshalb
 die berechnete Zuordnung zu einem bereits geprüften Server desselben Projekts
 sichtbar werden. Diese Metadatenänderung wird akzeptiert; Volume-Identität und
