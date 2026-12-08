@@ -20,6 +20,14 @@ runtime exactly. Private control-plane cleanup keeps its original source and
 qualified firewall capabilities; a newer default source does not invalidate an
 older supported HA installation. A change of engine requires separate review.
 
+Preparation accepts an OPNsense policy on the platform's reviewed public
+firewall pair when its original Runner supports one-time access and policy
+execution for that source. Cleanup requests fresh credentials and confirms
+the appliance certificates through the same job-scoped relay as Plan/Apply.
+It does not store a reusable firewall password. Kubernetes, Helm, unrelated
+OPNsense modules and unqualified Runner packages remain blocked before State
+handover; their control planes require a separately qualified execution path.
+
 Boot volumes are created before their servers. Refresh can therefore first reveal
 the computed attachment to an already reviewed server in the same project. This
 metadata update is accepted without changing the approved volume identity or

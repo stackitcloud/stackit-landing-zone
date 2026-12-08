@@ -1,9 +1,12 @@
 import {
   federatedPlatformRevisions,
+  firewallStateAppliances,
   retainedOpenTofuVersionSchema,
 } from "@lzc/contracts";
 import {
+  type RetirementInventory,
   retirementAdapterCommit,
+  retirementPrivateTargets,
   retirementProviderLockSha256,
 } from "@lzc/contracts/recovery";
 import type { PlanRunner } from "../plans/cloud-foundry.js";
@@ -30,7 +33,10 @@ export function retirementPlanRunner(
 }
 
 export function supportsRetirementFirewallPolicy(
-  runner: PlanRunner,
+  runner: Pick<
+    PlanRunner,
+    "firewallAccessEnabled" | "firewallPlansEnabled" | "supportsRetirement"
+  >,
   revision: string,
 ) {
   return (
@@ -38,5 +44,45 @@ export function supportsRetirementFirewallPolicy(
     runner.firewallAccessEnabled === true &&
     runner.firewallPlansEnabled === true &&
     runner.supportsRetirement?.(revision, "private_workloads") === true
+  );
+}
+
+/** Public, reviewed OPNsense peers use the existing one-job access relay.
+ * Other private control planes still require customer-side execution. */
+export function supportsHostedRetirementPrivateTargets(
+  runner: Parameters<typeof supportsRetirementFirewallPolicy>[0],
+  revision: string,
+  inventory: RetirementInventory,
+  state: unknown,
+  application = false,
+) {
+  const targets = new Set(retirementPrivateTargets(inventory));
+  const resources = inventory.resources.filter((r) => targets.has(r.address));
+  const firewall = resources.filter(
+    (r) => !/\/(?:vault|grafana)"\]/.test(r.provider),
+  );
+  if (!firewall.length) return true;
+  if (application || !supportsRetirementFirewallPolicy(runner, revision))
+    return false;
+  const peers = firewallStateAppliances(state);
+  if (
+    !peers.some((p) => p.policy) ||
+    peers.filter((p) => p.primary).length !== 1 ||
+    peers.length > 2 ||
+    new Set(peers.map((p) => p.endpoint)).size !== peers.length
+  )
+    return false;
+  return firewall.every(
+    (r) =>
+      (r.address.startsWith("module.firewall_config[0].") &&
+        r.type.startsWith("opnsense_") &&
+        /^provider\["registry\.opentofu\.org\/browningluke\/opnsense"\]$/.test(
+          r.provider,
+        )) ||
+      (r.address === "module.firewall_config[0].terraform_data.ha_sync[0]" &&
+        r.type === "terraform_data" &&
+        /^provider\["(?:terraform|opentofu)\.io\/builtin\/terraform"\]$/.test(
+          r.provider,
+        )),
   );
 }
