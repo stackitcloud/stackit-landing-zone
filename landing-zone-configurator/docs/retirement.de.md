@@ -265,6 +265,12 @@ begrenzte, bereinigte Ausgabe; rohe States und maschinenlesbares Saved-Plan-JSON
 werden nie angezeigt. Für ältere Aufträge aus der Zeit vor der Ausgabeerfassung
 kann keine gespeicherte Ausgabe vorliegen.
 
+Ein nativer Plan kann erfolgreich sein, während seine serverseitige Annahme
+fehlschlägt. Der technische Fehlercode unterscheidet die Prüfung des gespeicherten
+Plans, die Umfangsprüfung, ein geändertes Artefakt und die Speicherung. Diese
+Prüfungen bleiben vor Apply verpflichtend; Diagnosecodes enthalten keine nativen
+Fehlertexte, Zugangsdaten oder State-Werte.
+
 Die Schrittliste zeigt die Bereinigung von Diensten und Control Planes, das Entfernen
 der Projekte und die zeitversetzte Ordnerlöschung. Prüfe vor der Apply-Freigabe die
 konkrete Löschliste aus dem erfolgreichen nativen Plan. Technische Quell- und

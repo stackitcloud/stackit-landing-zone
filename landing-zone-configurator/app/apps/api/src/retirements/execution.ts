@@ -1317,21 +1317,34 @@ export class RetirementExecution {
     const artifact = canonicalBase64(request.data, 16 * 1024 * 1024);
     if (sha(artifact) !== request.sha256 || !job.runner_package_id)
       throw fail("retirement_artifact_changed");
-    const preview = await this.jobRunner(job.runner_package_id).preview?.({
-      bytes: artifact,
-      sha256: request.sha256,
-      identity: job.runner_package_id,
-    });
+    // Keep diagnostics bounded: native inspector/provider errors may contain
+    // configuration or State. Return only the failed verification boundary.
+    let preview: unknown;
+    try {
+      preview = await this.jobRunner(job.runner_package_id).preview?.({
+        bytes: artifact,
+        sha256: request.sha256,
+        identity: job.runner_package_id,
+      });
+    } catch {
+      throw fail("retirement_artifact_inspection_failed", 503);
+    }
     const input = this.template(identity, job);
-    assertRetirementProtectedResources(preview, input);
-    const checked = verifyRetirementPlan(
+    let checked: ReturnType<typeof verifyRetirementPlan>;
+    let projection: ReturnType<typeof retirementPlanProjection>;
+    try {
+      assertRetirementProtectedResources(preview, input);
+      checked = verifyRetirementPlan(
         preview,
         input.before,
         input.baseline,
         input.phase,
         input.cascadeProjectId,
-      ),
+      );
       projection = retirementPlanProjection(preview);
+    } catch {
+      throw fail("retirement_artifact_verification_failed");
+    }
     if (
       checked.planSha256 !== request.planSha256 ||
       retirementStateSha256(projection) !==
@@ -1351,7 +1364,9 @@ export class RetirementExecution {
         JSON.stringify(projection),
         request.planSha256,
       ]),
-    );
+    ).catch(() => {
+      throw fail("retirement_artifact_persistence_failed");
+    });
   }
   async state(
     ticket: string,
