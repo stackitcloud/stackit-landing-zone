@@ -38,6 +38,11 @@ npm exec --yes --package=node@24.23.0 --package=npm@11.19.0 -- npm run check
 
 <a id="lokal-starten"></a>
 
+The same command checks the federated HA trigger contract with a provider-free
+OpenTofu Plan/Apply/Destroy cycle (`LZC_TEST_TOFU_BIN` selects the pinned binary). It covers the
+native VIP address without a prefix, an unknown server UUID and rejection of
+sensitive or invalid trigger values. No cloud resources are created.
+
 ## Start locally
 
 <a id="automatisierte-assistant-themenpruefung"></a>
