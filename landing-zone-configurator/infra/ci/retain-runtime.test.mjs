@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cp, mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { chmod, cp, mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -35,6 +35,11 @@ for (const engine of ["1.12.5","1.12.6"]) for (const deferred of [false,true,"co
   await writeFile(join(tree,"app/inspection/platform-source.json"),JSON.stringify({firewallImageSha256:imageSha}));
   await writeFile(join(tree,"app/inspection/immutable-marker"),"original runtime");
   await mkdir(join(directory,"apps/api/dist/plans"),{recursive:true});
+  await cp(join(tree,"app/inspection"),join(directory,"inspection"),{recursive:true});
+  await writeFile(join(directory,"inspection/immutable-marker"),"current runtime differs");
+  await chmod(join(directory,"inspection"),0o700);
+  for(const file of ["package.json","platform-source.json","immutable-marker","packages/contracts/dist/index.js","accelerator/firewall-image.qcow2"])
+   await chmod(join(directory,"inspection",file),0o644);
   await writeFile(join(directory,"package.json"),'{"type":"module"}');
   await writeFile(join(directory,"apps/api/dist/plans/local.js"),`export async function fingerprint(){return ${JSON.stringify(id)}};export class LocalPlanRunner{static async open(root,jobs,broker,expected){if(expected.inspectionId!==${JSON.stringify(id)})throw Error('wrong inspection')}}`);
   const oldArchive="b".repeat(64), oldDroplet="33333333-3333-4333-a333-333333333333";
@@ -49,12 +54,6 @@ for (const engine of ["1.12.5","1.12.6"]) for (const deferred of [false,true,"co
   }
   const archive=join(root,"fixture.tgz");execFileSync("tar",["-czf",archive,"-C",tree,"."]);
   const bytes=await readFile(archive),checksum=createHash("sha256").update(bytes).digest("hex");
-  const originalPath=process.env.PATH;
-  if(deferred==="shared-xz"){
-   const bin=join(root,"bin");await mkdir(bin);
-   await writeFile(join(bin,"python3"),'#!/bin/sh\nif [ "$2" = pack ]; then exit 77; fi\nexec /usr/bin/python3 "$@"\n',{mode:0o700});
-   process.env.PATH=bin+":"+originalPath;
-  }
   const calls=[];
   const cf=(args,raw)=>{
    if(raw)return "bearer private-token";

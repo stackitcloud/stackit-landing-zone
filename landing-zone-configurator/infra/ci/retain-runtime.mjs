@@ -9,7 +9,7 @@ import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { omitHistoricalImage, restoreHistoricalImages } from "../../deploy/cloud-foundry/retained-images.mjs";
 
-import { compressRetainedRuntime, restoreHistoricalArchives, retainedArchiveHash } from "../../deploy/cloud-foundry/retained-archives.mjs";
+import { compressRetainedRuntime, restoreHistoricalArchives } from "../../deploy/cloud-foundry/retained-archives.mjs";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const digest = /^[0-9a-f]{64}$/;
@@ -119,16 +119,13 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
       }
       delete item.inspectionArchiveKey;
       const destination = join(directory,"retained-inspection",item.archiveSha256);
-      if(item !== entry && item.inspectionArchiveFormat === "xz") {
-        const original = join(root,"retained-inspection",sourceKey+".tar.xz");
-        await cp(original,destination+".tar.xz",{errorOnExist:true,force:false});
-        if(await retainedArchiveHash(destination+".tar.xz") !== item.inspectionArchiveSha256)
-          throw Error("Copied historical archive checksum mismatch");
-      } else {
-        await cp(source,destination,{recursive:true,errorOnExist:true,force:false,preserveTimestamps:true});
-        if (item.firewallImageSha256) await omitHistoricalImage(destination,item.firewallImageSha256);
-        item.inspectionArchiveSha256 = await compressRetainedRuntime(destination, "xz");
-      }
+      // Rebase every archive onto this release's complete inspection package.
+      // Its authenticated manifest carries old bytes only where they differ;
+      // unchanged public files are reconstructed from exact SHA-256 matches.
+      // Never copy an old delta whose donor belongs to another release.
+      await cp(source,destination,{recursive:true,errorOnExist:true,force:false,preserveTimestamps:true});
+      if (item.firewallImageSha256) await omitHistoricalImage(destination,item.firewallImageSha256);
+      item.inspectionArchiveSha256 = await compressRetainedRuntime(destination, "xz", join(directory,"inspection"));
       item.inspectionArchiveFormat = "xz";
       shared.set(identity,{key:item.archiveSha256,sha256:item.inspectionArchiveSha256});
     }

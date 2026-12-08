@@ -135,3 +135,42 @@ it("shares only verified byte-identical engine files without granting write perm
     await rm(f.root, { recursive: true, force: true });
   }
 });
+
+it("restores a compact shared-file manifest only with its exact donor and permits clean retry", async () => {
+  const f = await fixture("xz");
+  try {
+    const donor = join(f.inspection, "engine");
+    await writeFile(donor, "original qualified engine");
+    await chmod(donor, 0o555);
+    await rm(f.archive);
+    const sha = execFileSync(
+      "python3",
+      [codec, "pack", join(f.root, "source"), f.archive, "xz", f.inspection],
+      { encoding: "utf8" },
+    ).trim();
+    await chmod(donor, 0o755);
+    await writeFile(donor, "a different qualified engine");
+    await chmod(donor, 0o555);
+    await expect(
+      restoreRetainedArchive(f.destination, sha, f.inspection, "xz"),
+    ).rejects.toBeDefined();
+    await expect(lstat(f.destination)).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+    expect(
+      (await readdir(f.root)).some((name) => name.startsWith(".restore-")),
+    ).toBe(false);
+    await chmod(donor, 0o755);
+    await writeFile(donor, "original qualified engine");
+    await chmod(donor, 0o555);
+    await restoreRetainedArchive(f.destination, sha, f.inspection, "xz");
+    expect((await lstat(join(f.destination, "engine"))).ino).toBe(
+      (await lstat(donor)).ino,
+    );
+    await expect(
+      lstat(join(f.destination, ".__lzc_shared_runtime_v1__.json")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});

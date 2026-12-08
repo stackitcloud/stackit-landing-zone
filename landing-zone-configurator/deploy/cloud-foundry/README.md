@@ -152,7 +152,7 @@ keeps historical runtimes intact without repeating a full upload that exceeds
 the CF gateway deadline.
 
 The Web/API app uses the platform limits of 6144 MiB disk and a 300-second
-readiness timeout. Historical archives remain intact. Restoration shares regular
+readiness timeout. Historical runtime identities remain intact. Restoration shares regular
 files only when their SHA-256 contents and executable/read permissions match the
 current qualified package; a read-only source stays read-only. Public firewall
 images with the same verified SHA-256 share a single file as well. Distinct bytes
@@ -329,6 +329,15 @@ executor templates keep their full image. A failed download or checksum prevents
 API from becoming ready. Existing deployments retain their runtime. Subsequent releases
 unpack retained archives and restore deferred images during verification, then
 compress the verified packages again for upload.
+During that step, each archive records unchanged public files in a checksum-protected
+manifest instead of carrying their payload again. The API requires the exact size,
+permissions and SHA-256 from the current inspection package before sharing a file;
+different historical bytes remain in the archive. Every release reconstructs and
+verifies each complete original package, then rebases its transport against the new
+current package. Missing or changed donor files fail readiness. Archive paths,
+file types and expanded size limits are checked before extraction. No customer state,
+credentials or job directories participate in this sharing. This reduces compressed
+droplet growth across releases without discarding historical runtimes.
 Retention remains bounded by the documented package count and available disk capacity;
 operators review active deployments before removing any runtime.
 

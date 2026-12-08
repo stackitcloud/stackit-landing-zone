@@ -1,6 +1,7 @@
 """Extract only immutable inspection inputs from a checksum-verified CF droplet."""
 
 from pathlib import Path, PurePosixPath
+import os
 import sys
 import tarfile
 
@@ -40,6 +41,14 @@ def extract(archive: str, destination: str) -> None:
         if not any(PurePosixPath(m.name).parts[:2] == ("app", "inspection") for m in selected):
             raise ValueError("Current inspection package is missing")
         source.extractall(root, members=selected, filter="data")
+        # These are private, immutable public package inputs. Remove historical
+        # group/other write bits before they can become a verified shared donor.
+        for directory, _, files in os.walk(root, topdown=False):
+            for name in files:
+                path = Path(directory) / name
+                path.chmod(path.stat().st_mode & 0o755)
+            path = Path(directory)
+            path.chmod(path.stat().st_mode & 0o755)
 
 
 if __name__ == "__main__":
