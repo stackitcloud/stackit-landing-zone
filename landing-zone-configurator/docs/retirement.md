@@ -27,6 +27,9 @@ the appliance certificates through the same job-scoped relay as Plan/Apply.
 It does not store a reusable firewall password. Kubernetes, Helm, unrelated
 OPNsense modules and unqualified Runner packages remain blocked before State
 handover; their control planes require a separately qualified execution path.
+For a federated platform, this access relay is bound to the applied platform's
+federation profile and the current retirement grant; it requires no stored
+service-account private key.
 
 Boot volumes are created before their servers. Refresh can therefore first reveal
 the computed attachment to an already reviewed server in the same project. This

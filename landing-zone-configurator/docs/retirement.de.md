@@ -30,6 +30,9 @@ denselben laufgebundenen Kanal wie Plan/Apply. Sie speichert kein wiederverwendb
 Firewall-Passwort. Kubernetes, Helm, andere OPNsense-Module und ungeprüfte
 Runner-Pakete bleiben vor der State-Übergabe gesperrt; ihre Control Planes
 benötigen einen separat qualifizierten Ausführungsweg.
+Bei einer föderierten Plattform ist dieser Zugangskanal an das Föderationsprofil
+der angewendeten Plattform und die aktuelle Rückbaufreigabe gebunden. Er benötigt
+keinen gespeicherten privaten Service-Account-Schlüssel.
 
 Boot-Volumes werden vor ihren Servern angelegt. Erst beim Refresh kann deshalb
 die berechnete Zuordnung zu einem bereits geprüften Server desselben Projekts
