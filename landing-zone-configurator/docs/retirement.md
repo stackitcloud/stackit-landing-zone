@@ -239,6 +239,15 @@ A native Plan can succeed while its server-side acceptance fails. The technical
 failure code distinguishes saved-plan inspection, scope verification, a changed
 artifact and persistence. These checks remain mandatory before Apply; diagnostic
 codes contain no native error text, credentials or State values.
+Inspection failures additionally distinguish capacity, package integrity,
+initialization, rendering, storage permissions and native schema/provider/engine
+compatibility. The underlying native exception is never returned.
+
+Inspection uses the source and immutable provider lock bound to the job's phase:
+the dedicated adapter for project/folder removal, the versioned Application root
+for Application removal and the applied Platform root for control-plane cleanup.
+It uses the job's bound OpenTofu engine. A newer normal Platform provider schema
+is never substituted for the saved retirement Plan's schema.
 
 The step list shows service/control-plane cleanup, project removal and deferred
 folder deletion. Review the actual deletion list from the successful native Plan

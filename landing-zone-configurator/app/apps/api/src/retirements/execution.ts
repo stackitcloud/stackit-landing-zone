@@ -38,6 +38,7 @@ import type { CredentialSecrets } from "../credentials/secrets.js";
 import type { PlanRunner } from "../plans/cloud-foundry.js";
 import { type ArtifactCrypto, canonicalBase64 } from "../plans/crypto.js";
 import { FirewallRelay } from "../plans/firewall-relay.js";
+import { PlanInspectionError } from "../plans/inspection-error.js";
 import { type RetirementActor, withRetirementActor } from "./authority.js";
 import type { ApplicationRetirementCustody } from "./customer-state.js";
 import {
@@ -1317,6 +1318,7 @@ export class RetirementExecution {
     const artifact = canonicalBase64(request.data, 16 * 1024 * 1024);
     if (sha(artifact) !== request.sha256 || !job.runner_package_id)
       throw fail("retirement_artifact_changed");
+    const input = this.template(identity, job);
     // Keep diagnostics bounded: native inspector/provider errors may contain
     // configuration or State. Return only the failed verification boundary.
     let preview: unknown;
@@ -1325,11 +1327,39 @@ export class RetirementExecution {
         bytes: artifact,
         sha256: request.sha256,
         identity: job.runner_package_id,
+        retirement: {
+          phase: input.phase,
+          sourceRevision: input.sourceRevision,
+          providerLockSha256: input.providerLockSha256,
+        },
       });
-    } catch {
+    } catch (error) {
+      if (
+        error instanceof CredentialError &&
+        error.code === "retirement_source_unavailable"
+      )
+        throw error;
+      if (error instanceof PlanInspectionError) {
+        const codes = {
+          busy: "retirement_artifact_inspection_busy",
+          integrity: "retirement_artifact_inspection_integrity_failed",
+          prepare: "retirement_artifact_inspection_prepare_failed",
+          initialize: "retirement_artifact_inspection_init_failed",
+          render: "retirement_artifact_inspection_show_failed",
+          disk: "retirement_artifact_inspection_disk_failed",
+          permission: "retirement_artifact_inspection_permission_failed",
+          providers: "retirement_artifact_inspection_providers_failed",
+          schema: "retirement_artifact_inspection_schema_failed",
+          engine: "retirement_artifact_inspection_engine_failed",
+          timeout: "retirement_artifact_inspection_timeout_failed",
+          output: "retirement_artifact_inspection_output_failed",
+          json: "retirement_artifact_inspection_json_failed",
+          terminated: "retirement_artifact_inspection_terminated_failed",
+        } as const;
+        throw fail(codes[error.reason], 503);
+      }
       throw fail("retirement_artifact_inspection_failed", 503);
     }
-    const input = this.template(identity, job);
     let checked: ReturnType<typeof verifyRetirementPlan>;
     let projection: ReturnType<typeof retirementPlanProjection>;
     try {

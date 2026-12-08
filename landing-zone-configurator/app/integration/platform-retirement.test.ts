@@ -16,8 +16,10 @@ import {
   sealFirewallRunAccess,
 } from "@lzc/contracts";
 import {
+  retirementAdapterCommit,
   retirementInventory,
   retirementPlanProjection,
+  retirementProviderLockSha256,
   retirementStateSha256,
   verifyRetirementApply,
   verifyRetirementPlan,
@@ -32,6 +34,7 @@ import { Backends } from "../apps/api/src/deployments/backends.js";
 import type { PlanRunner } from "../apps/api/src/plans/cloud-foundry.js";
 import { ArtifactCrypto } from "../apps/api/src/plans/crypto.js";
 import { FirewallRelay } from "../apps/api/src/plans/firewall-relay.js";
+import { PlanInspectionError } from "../apps/api/src/plans/inspection-error.js";
 import { withRetirementActor } from "../apps/api/src/retirements/authority.js";
 import { RetirementAutomation } from "../apps/api/src/retirements/automation.js";
 import { RetirementCapture } from "../apps/api/src/retirements/capture.js";
@@ -698,7 +701,11 @@ it.each([
       retirementEnabled: true,
       supportsRetirement: () => true,
       supportsArtifact: () => true,
-      preview: async () => native,
+      preview: async (saved) => {
+        expect(saved.retirement?.phase).toBe("remove_application");
+        expect(saved.retirement?.providerLockSha256).toMatch(/^[a-f0-9]{64}$/);
+        return native;
+      },
       isStopped: async () => true,
     };
     let custody: ApplicationRetirementCustody | undefined;
@@ -2618,6 +2625,7 @@ it("transfers only a captured same-State scope to independent encrypted custody 
     pack = randomUUID();
   let nativePlan: unknown;
   let previewFailure: Error | undefined;
+  let lastInspectionContext: unknown;
   const profiles = {
     verifyDelegated: async () => ({
       status: "passed" as const,
@@ -2654,7 +2662,28 @@ it("transfers only a captured same-State scope to independent encrypted custody 
       supportsRetirement: () => true,
       supportsArtifact: (id) => id === pack,
       isStopped: async () => true,
-      preview: async () => {
+      preview: async (saved) => {
+        lastInspectionContext = saved.retirement;
+        expect(saved.retirement?.providerLockSha256).toMatch(/^[a-f0-9]{64}$/);
+        expect(saved.retirement?.sourceRevision).toBeTruthy();
+        expect([
+          "private_workloads",
+          "remove_application",
+          "remove_projects",
+          "finalize_folders",
+        ]).toContain(saved.retirement?.phase);
+        if (
+          ["remove_projects", "finalize_folders"].includes(
+            saved.retirement?.phase ?? "",
+          )
+        ) {
+          expect(saved.retirement?.sourceRevision).toBe(
+            retirementAdapterCommit,
+          );
+          expect(saved.retirement?.providerLockSha256).toBe(
+            retirementProviderLockSha256,
+          );
+        }
         if (previewFailure) throw previewFailure;
         return nativePlan;
       },
@@ -2856,6 +2885,11 @@ it("transfers only a captured same-State scope to independent encrypted custody 
       autoInput.baseline,
       autoInput.phase,
     ).planSha256,
+  });
+  expect(lastInspectionContext).toEqual({
+    phase: autoInput.phase,
+    sourceRevision: autoInput.sourceRevision,
+    providerLockSha256: autoInput.providerLockSha256,
   });
   await execution.result(autoTicket, { status: "succeeded" });
   await admin.query(
@@ -3128,11 +3162,46 @@ it("transfers only a captured same-State scope to independent encrypted custody 
         input.phase,
       ).planSha256,
     };
+    await expect(
+      execution.artifact(ticket, {
+        ...submission,
+        retirement: {
+          phase: "remove_projects",
+          sourceRevision: "0".repeat(40),
+          providerLockSha256: "0".repeat(64),
+        },
+      }),
+    ).rejects.toThrow();
     previewFailure = Error("PRIVATE_INSPECTOR_SENTINEL");
     await expect(execution.artifact(ticket, submission)).rejects.toMatchObject({
       status: 503,
       code: "retirement_artifact_inspection_failed",
     });
+    previewFailure = undefined;
+    for (const [reason, code] of [
+      ["busy", "busy"],
+      ["integrity", "integrity_failed"],
+      ["prepare", "prepare_failed"],
+      ["initialize", "init_failed"],
+      ["render", "show_failed"],
+      ["disk", "disk_failed"],
+      ["permission", "permission_failed"],
+      ["providers", "providers_failed"],
+      ["schema", "schema_failed"],
+      ["engine", "engine_failed"],
+      ["timeout", "timeout_failed"],
+      ["output", "output_failed"],
+      ["json", "json_failed"],
+      ["terminated", "terminated_failed"],
+    ] as const) {
+      previewFailure = new PlanInspectionError(reason);
+      await expect(
+        execution.artifact(ticket, submission),
+      ).rejects.toMatchObject({
+        status: 503,
+        code: `retirement_artifact_inspection_${code}`,
+      });
+    }
     previewFailure = undefined;
     const validNative = nativePlan;
     nativePlan = null;

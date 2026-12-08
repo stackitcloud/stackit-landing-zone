@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import type { RetirementNativePhase } from "@lzc/contracts/recovery";
 import { z } from "zod";
 import { type CleanupApp, runnerOwner } from "./runner-cleanup.js";
 
@@ -12,6 +13,17 @@ export class RunnerRequestError extends Error {
   }
 }
 const api = "https://api.system.01.cf.eu01.stackit.cloud";
+export type SavedPlanArtifact = {
+  bytes: Buffer;
+  sha256: string;
+  identity: string;
+  /** Server-derived execution context, never a client-selected source path. */
+  retirement?: {
+    phase: RetirementNativePhase;
+    sourceRevision: string;
+    providerLockSha256: string;
+  };
+};
 export interface PlanRunner {
   readonly engineVersion?: string;
   readonly retirementEnabled?: boolean;
@@ -43,17 +55,13 @@ export interface PlanRunner {
   readonly firewallAccessEnabled?: boolean;
   readonly acceleratorCommit?: string;
   readonly applicationMaintenanceEnabled?: boolean;
-  preview?(saved: {
-    bytes: Buffer;
-    sha256: string;
-    identity: string;
-  }): Promise<unknown>;
+  preview?(saved: SavedPlanArtifact): Promise<unknown>;
   supportsArtifact?(identity: string): boolean;
   supportsAccelerator?(commit: string): boolean;
   output?(
     id: string,
     appId: string | null,
-    saved?: { bytes: Buffer; sha256: string; identity: string },
+    saved?: SavedPlanArtifact,
   ): Promise<{ text: string; truncated: boolean; kind: "live" | "saved-plan" }>;
   start(
     id: string,

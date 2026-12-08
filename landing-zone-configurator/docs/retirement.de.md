@@ -270,6 +270,15 @@ fehlschlägt. Der technische Fehlercode unterscheidet die Prüfung des gespeiche
 Plans, die Umfangsprüfung, ein geändertes Artefakt und die Speicherung. Diese
 Prüfungen bleiben vor Apply verpflichtend; Diagnosecodes enthalten keine nativen
 Fehlertexte, Zugangsdaten oder State-Werte.
+Fehler der Inspektion unterscheiden zusätzlich Kapazität, Paketintegrität,
+Initialisierung, Darstellung, Speicherrechte sowie die native Schema-, Provider-
+und Engine-Kompatibilität. Die ursprüngliche native Ausnahme wird nie ausgegeben.
+
+Die Inspektion verwendet die an die Auftragsphase gebundene Quelle und unveränderte
+Provider-Lockdatei: den dedizierten Adapter für Projekte und Ordner, die versionierte
+Application-Quelle für Application-Rückbau und die angewendete Plattform-Quelle für
+die Control-Plane-Bereinigung. Die gebundene OpenTofu-Engine bleibt erhalten. Ein
+neueres Schema der normalen Plattform ersetzt nie das Schema des Rückbauplans.
 
 Die Schrittliste zeigt die Bereinigung von Diensten und Control Planes, das Entfernen
 der Projekte und die zeitversetzte Ordnerlöschung. Prüfe vor der Apply-Freigabe die

@@ -394,6 +394,18 @@ else if(cmd==="apply"){
 }
 it.each([
   [
+    "retirement_artifact_inspection_schema_failed",
+    "retirement_artifact_inspection_schema_failed",
+  ],
+  [
+    "retirement_artifact_inspection_integrity_failed",
+    "retirement_artifact_inspection_integrity_failed",
+  ],
+  [
+    "retirement_artifact_inspection_busy",
+    "retirement_artifact_inspection_busy",
+  ],
+  [
     "retirement_artifact_inspection_failed",
     "retirement_artifact_inspection_failed",
   ],

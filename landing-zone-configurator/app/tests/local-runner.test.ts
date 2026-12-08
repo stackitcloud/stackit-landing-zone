@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmod,
@@ -22,8 +22,13 @@ import {
   applicationMvpAcceleratorCommit,
   platformFirewallImage,
 } from "@lzc/contracts";
-import { applicationSourcePayloadSha256 } from "@lzc/contracts/recovery";
+import {
+  applicationSourcePayloadSha256,
+  retirementAdapterCommit,
+  retirementProviderLockSha256,
+} from "@lzc/contracts/recovery";
 import { afterEach, expect, it, vi } from "vitest";
+import { CloudFoundryPlanRunner } from "../apps/api/src/plans/cloud-foundry.js";
 import { approvableSummary } from "../apps/api/src/plans/execution.js";
 import { fingerprint, LocalPlanRunner } from "../apps/api/src/plans/local.js";
 import { summarizePlan } from "../apps/worker/src/plans/summary.js";
@@ -346,6 +351,211 @@ it("inspects saved plans without duplicating immutable firewall image payloads",
     (await readdir(jobs)).some((name) => name.startsWith("inspect-")),
   ).toBe(false);
 });
+
+it("inspects retirement artifacts with their qualified source and exact provider lock, including through CF and output caching", async () => {
+  const { root, jobs } = await fixture();
+  const source = join(root, "retirement-src");
+  await mkdir(source);
+  const repo = fileURLToPath(new URL("../../../", import.meta.url));
+  const archive = execFileSync("git", [
+    "-C",
+    repo,
+    "archive",
+    retirementAdapterCommit,
+    "src/retirement",
+    "src/modules/governance",
+  ]);
+  execFileSync("tar", ["-x", "--strip-components=1", "-C", source], {
+    input: archive,
+  });
+  await writeFile(
+    join(root, "retirement-source.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      revision: retirementAdapterCommit,
+      providerLockSha256: retirementProviderLockSha256,
+      payloadSha256: await applicationSourcePayloadSha256(source),
+    }),
+  );
+  await writeFile(join(root, "accelerator/platform-context"), "platform");
+  const platformLock = "platform-specific-lock";
+  await writeFile(join(root, "accelerator/.terraform.lock.hcl"), platformLock);
+  await copyFile(
+    fileURLToPath(
+      new URL("../../deploy/runner/application.lock.hcl", import.meta.url),
+    ),
+    join(root, "application-src/application/.terraform.lock.hcl"),
+  );
+  const profiles = [];
+  for (const profile of applicationExecutionProfiles.filter(
+    (p) => p.status === "supported",
+  )) {
+    const sourcePath =
+      profile.revision === applicationExecutionCurrentRevision
+        ? "application-src"
+        : `application-sources/${profile.revision}`;
+    if (sourcePath !== "application-src")
+      await cp(join(root, "application-src"), join(root, sourcePath), {
+        recursive: true,
+      });
+    await writeFile(
+      join(root, sourcePath, "application/application-context"),
+      profile.revision,
+    );
+    profiles.push({
+      ...profile,
+      sourcePath,
+      payloadSha256: await applicationSourcePayloadSha256(
+        join(root, sourcePath),
+      ),
+    });
+  }
+  await writeFile(
+    join(root, "application-execution.json"),
+    JSON.stringify({ schemaVersion: 1, profiles }),
+  );
+  await writeFile(
+    join(root, "run-plan.sh"),
+    `test "$1:$2" = initializing:initial-plan-only\nif [ -f application-context ]; then test -f .terraform.lock.hcl; elif [ -d ../modules/governance ]; then test "$(sha256sum .terraform.lock.hcl | cut -d' ' -f1)" = '${retirementProviderLockSha256}'; else test -f platform-context; fi\n`,
+  );
+  await writeFile(
+    join(root, "tools/tofu"),
+    '#!/bin/sh\nif [ "$1" = version ]; then echo \'{"terraform_version":"1.12.6"}\'; elif [ -f application-context ]; then printf \'{"format_version":"1.0","fixtureContext":"application","revision":"\'; cat application-context; printf \'"}\'; elif [ -d ../modules/governance ]; then echo \'{"format_version":"1.0","fixtureContext":"retirement"}\'; else echo \'{"format_version":"1.0","fixtureContext":"platform"}\'; fi\n',
+    { mode: 0o700 },
+  );
+  const runner = await LocalPlanRunner.open(root, jobs);
+  const bytes = Buffer.from("saved-plan");
+  const saved = {
+    bytes,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    identity: runner.packageId,
+  };
+  expect(await runner.preview(saved)).toMatchObject({
+    fixtureContext: "platform",
+  });
+  expect(
+    await runner.preview({
+      ...saved,
+      retirement: {
+        phase: "private_workloads",
+        sourceRevision: runner.acceleratorCommit,
+        providerLockSha256: createHash("sha256")
+          .update(platformLock)
+          .digest("hex"),
+      },
+    }),
+  ).toMatchObject({ fixtureContext: "platform" });
+  for (const profile of profiles.filter((p) => p.maintenanceEnabled)) {
+    const retirement = {
+      phase: "remove_application" as const,
+      sourceRevision: profile.revision,
+      providerLockSha256: profile.providerLockSha256,
+    };
+    expect(await runner.preview({ ...saved, retirement })).toMatchObject({
+      fixtureContext: "application",
+      revision: profile.revision,
+    });
+    await expect(
+      runner.preview({
+        ...saved,
+        retirement: { ...retirement, providerLockSha256: "0".repeat(64) },
+      }),
+    ).rejects.toMatchObject({ reason: "integrity" });
+  }
+  for (const phase of ["remove_projects", "finalize_folders"] as const) {
+    const retirement = {
+      phase,
+      sourceRevision: retirementAdapterCommit,
+      providerLockSha256: retirementProviderLockSha256,
+    };
+    expect(await runner.preview({ ...saved, retirement })).toMatchObject({
+      fixtureContext: "retirement",
+    });
+    await expect(
+      runner.preview({
+        ...saved,
+        retirement: { ...retirement, providerLockSha256: "0".repeat(64) },
+      }),
+    ).rejects.toMatchObject({ reason: "integrity" });
+    await expect(
+      runner.preview({
+        ...saved,
+        retirement: { ...retirement, sourceRevision: "0".repeat(40) },
+      }),
+    ).rejects.toMatchObject({ reason: "integrity" });
+    const cf = new CloudFoundryPlanRunner({
+      username: "public-fixture",
+      password: "unused",
+      spaceId: id,
+      templateId: id,
+      dropletId: id,
+      inspection: runner,
+    });
+    expect(
+      await cf.preview!({ ...saved, identity: id, retirement }),
+    ).toMatchObject({ fixtureContext: "retirement" });
+    expect((await runner.output(id, id, saved)).text).toContain('"platform"');
+    expect(
+      (await runner.output(id, id, { ...saved, retirement })).text,
+    ).toContain('"retirement"');
+  }
+  expect(await fingerprint(root)).toBe(runner.packageId);
+  expect(
+    (await readdir(jobs)).some((name) => name.startsWith("inspect-")),
+  ).toBe(false);
+});
+
+it.each([
+  ["integrity", "integrity"],
+  ["prepare", "prepare"],
+  ["init", "initialize"],
+  ["providers", "providers"],
+  ["show", "render"],
+  ["json", "json"],
+  ["schema", "schema"],
+])(
+  "classifies %s inspection failures without returning private native errors",
+  async (stage, reason) => {
+    const { root, jobs } = await fixture();
+    if (["init", "providers"].includes(stage))
+      await writeFile(
+        join(root, "run-plan.sh"),
+        stage === "providers"
+          ? 'printf "Failed to load plugin schemas PRIVATE_INSPECTION_SENTINEL" > init.log\nexit 1\n'
+          : "printf PRIVATE_INSPECTION_SENTINEL >&2\nexit 1\n",
+      );
+    if (["show", "schema", "json"].includes(stage))
+      await writeFile(
+        join(root, "tools/tofu"),
+        `#!/bin/sh\nif [ "$1" = show ]; then printf '${stage === "schema" ? "Unsupported attribute " : ""}PRIVATE_INSPECTION_SENTINEL' ${stage === "json" ? "" : ">&2"}; exit ${stage === "json" ? 0 : 1}; fi\necho '{"terraform_version":"1.12.6"}'\n`,
+        { mode: 0o700 },
+      );
+    const runner = await LocalPlanRunner.open(root, jobs);
+    if (stage === "integrity")
+      await writeFile(join(root, "package.json"), '{"changed":true}');
+    if (stage === "prepare") await rm(jobs, { recursive: true });
+    const bytes = Buffer.from("saved-plan");
+    const result = await runner
+      .preview({
+        bytes,
+        identity: runner.packageId,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+      })
+      .catch((error) => error);
+    expect(result).toMatchObject({
+      message: "Plan output unavailable",
+      reason,
+    });
+    expect(String(result)).not.toContain("PRIVATE_INSPECTION_SENTINEL");
+    if (!(result instanceof Error))
+      throw new Error("Expected bounded inspection error");
+    expect(result.cause).toBeUndefined();
+    if (stage !== "prepare")
+      expect(
+        (await readdir(jobs)).some((name) => name.startsWith("inspect-")),
+      ).toBe(false);
+  },
+);
 
 it.runIf(Boolean(process.env.LZC_TEST_TOFU_BIN))(
   "shows a real saved plan whose source read an image file without copying that image",
