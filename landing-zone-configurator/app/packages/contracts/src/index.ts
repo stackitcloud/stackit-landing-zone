@@ -5,6 +5,7 @@ export * from "./application-state-recovery.js";
 export * from "./assistant.js";
 export * from "./backend.js";
 export * from "./cloud-catalogue-fields.js";
+export * from "./engine.js";
 export * from "./retirement.js";
 export * from "./retirement-automation.js";
 

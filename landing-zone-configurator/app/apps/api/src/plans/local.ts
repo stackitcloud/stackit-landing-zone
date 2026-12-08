@@ -24,6 +24,7 @@ import {
   openTofuProgress,
   platformFirewallImage,
   platformRunnerSourceSchema,
+  retainedOpenTofuVersionSchema,
 } from "@lzc/contracts";
 import {
   decodeProjectIamPlan,
@@ -144,6 +145,7 @@ export class LocalPlanRunner implements PlanRunner {
     private readonly identity: string,
     private readonly broker: "platform" | "application",
     readonly acceleratorCommit: string,
+    readonly engineVersion: string,
     readonly applicationMaintenanceEnabled: boolean,
     readonly firewallPlansEnabled: boolean,
     private readonly applicationExecution: ApplicationExecutionManifest | null,
@@ -171,7 +173,9 @@ export class LocalPlanRunner implements PlanRunner {
       : undefined;
     if (retained && originalIdentity !== retained.inspectionId)
       throw new Error("Retained runner inspection package mismatch");
-    const expectedEngine = retained?.engineVersion ?? "1.12.6";
+    const expectedEngine = retainedOpenTofuVersionSchema.parse(
+      retained?.engineVersion ?? "1.12.6",
+    );
     const expectedImage =
       retained?.firewallImageSha256 ?? platformFirewallImage.sha256;
     const engine = await promisify(execFile)(
@@ -260,6 +264,7 @@ export class LocalPlanRunner implements PlanRunner {
       identity,
       broker,
       source,
+      expectedEngine,
       execution
         ? execution.profiles.some(
             (profile) =>

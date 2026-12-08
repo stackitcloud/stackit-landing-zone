@@ -29,6 +29,7 @@ import {
   platformProviderLock,
   platformRunnerSourceSchema,
   platformUpgradeAcceleratorCommit,
+  retainedOpenTofuVersionSchema,
   type S3RunnerBackend,
   s3BackendConfiguration,
   s3RunnerBackendSchema,
@@ -474,8 +475,16 @@ export async function runWorker(
         maxBuffer: 65536,
       },
     );
-    if (object(JSON.parse(engine.stdout)).terraform_version !== "1.12.6")
+    const expectedEngine = retainedOpenTofuVersionSchema.parse(
+      input.engineVersion ?? "1.12.6",
+    );
+    if (object(JSON.parse(engine.stdout)).terraform_version !== expectedEngine)
       throw new Error("Engine mismatch");
+    if (
+      applicationJob &&
+      (executionProfile?.openTofuVersion ?? "1.12.6") !== expectedEngine
+    )
+      throw new Error("Application engine profile mismatch");
     if (
       digest(await readFile(resolve(source, "backend.tf"))) !==
       (applicationJob ? applicationBackendSourceHash : backendSourceHash)
@@ -987,7 +996,11 @@ export async function runWorker(
       const exitCode = Number(
         await readFile(resolve(work, "plan.exit"), "utf8"),
       );
-      const summary = summarizePlan(nativePlan, exitCode, "opentofu-1.12.6");
+      const summary = summarizePlan(
+        nativePlan,
+        exitCode,
+        `opentofu-${expectedEngine}`,
+      );
       if (
         applicationBinding?.applicationUpgradeId &&
         (applicationBinding.purpose ?? "standard") === "standard"

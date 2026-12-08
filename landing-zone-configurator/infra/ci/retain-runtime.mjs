@@ -27,7 +27,7 @@ export function validateEntry(entry) {
       !digest.test(entry.archiveSha256) ||
       [entry.templateId, entry.dropletId, entry.platformInspectionId].some(v => !uuid.test(v)) ||
       entry.applicationInspectionId !== undefined && !uuid.test(entry.applicationInspectionId) ||
-      entry.engineVersion !== "1.12.6" ||
+      !["1.12.5", "1.12.6"].includes(entry.engineVersion) ||
       entry.firewallImageSha256 !== undefined && !digest.test(entry.firewallImageSha256))
     throw Error("Invalid retained runtime descriptor");
   return entry;
@@ -91,7 +91,7 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
     const entry = validateEntry({ archiveSha256: droplet.checksum.value, templateId, dropletId,
       platformInspectionId: await fingerprint(inspection),
       applicationInspectionId: await fingerprint(inspection,"application"),
-      engineVersion: "1.12.6", ...(metadata.firewallImageSha256 ? {firewallImageSha256:metadata.firewallImageSha256}: {}) });
+      engineVersion: JSON.parse(execFileSync(join(inspection,"tools/tofu"),["version","-json"],{encoding:"utf8",timeout:10000,env:{PATH:"/usr/bin:/bin",CHECKPOINT_DISABLE:"1"}})).terraform_version, ...(metadata.firewallImageSha256 ? {firewallImageSha256:metadata.firewallImageSha256}: {}) });
     const catalogue = old.filter(value => validateEntry(value).dropletId !== dropletId);
     catalogue.push(entry);
     if(catalogue.length > 32)throw Error("Retained runtime capacity reached; review active deployments before cleanup");

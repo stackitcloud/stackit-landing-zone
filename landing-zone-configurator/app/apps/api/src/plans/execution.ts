@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   planSummarySchema,
   platformProviderLock,
+  retainedOpenTofuVersionSchema,
   s3RunnerBackendSchema,
   verifyFederatedState,
 } from "@lzc/contracts";
@@ -371,7 +372,9 @@ export class PlatformExecution {
       !approvableSummary(artifact.summary) ||
       canonicalJson(run.summary) !== canonicalJson(artifact.summary) ||
       artifact.binding_sha256 !== manifestBinding(manifest) ||
-      artifact.engine_version !== engineVersion ||
+      !retainedOpenTofuVersionSchema.safeParse(artifact.engine_version)
+        .success ||
+      artifact.engine_version !== run.engine_version ||
       artifact.provider_lock_sha256 !== run.provider_lock_sha256 ||
       artifact.provider_lock_sha256 !==
         platformProviderLock(manifest.accelerator.commit) ||

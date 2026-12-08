@@ -9,6 +9,7 @@ import {
   platformApplySchema,
   platformProviderLock,
   platformUpgradeAcceleratorCommit,
+  retainedOpenTofuVersionSchema,
   runnerArtifactSchema,
   verifyFederatedState,
 } from "@lzc/contracts";
@@ -906,6 +907,11 @@ export class Plans {
     preparationId: string,
   ) {
     const manifest = await this.preparation(session, preparationId);
+    const engine = retainedOpenTofuVersionSchema.parse(
+      this.runnerFor(manifest.runtime?.droplet).engineVersion ?? "1.12.6",
+    );
+    if (manifest.runtime && manifest.runtime.engine !== engine)
+      throw invalid("runner_package_changed");
     await this.verifySource(session, manifest, token);
     await this.verify(session, manifest);
     const id = randomUUID(),
@@ -931,7 +937,7 @@ export class Plans {
         await this.checkRuntime(c, session, manifest, state.key, state.version);
       if (execution) await this.checkCurrent(c, session, manifest);
       await c.query(
-        "INSERT INTO lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,mode,state_key,state_version,provider_lock_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+        "INSERT INTO lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,mode,state_key,state_version,provider_lock_sha256,engine_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
         [
           id,
           session.tenantId,
@@ -942,6 +948,7 @@ export class Plans {
           state?.key ?? null,
           state?.version ?? null,
           platformProviderLock(manifest.accelerator.commit),
+          engine,
         ],
       );
       await this.issueCredentialGrant(c, session, id, manifest);
@@ -984,13 +991,15 @@ export class Plans {
         await withTenant(this.pool, session, async (c) => {
           const run = (
             await c.query(
-              `SELECT r.operation,r.plan_id,p.manifest#>>'{runtime,droplet}' AS pinned_droplet
+              `SELECT r.operation,r.plan_id,r.engine_version,p.manifest#>>'{runtime,droplet}' AS pinned_droplet
                FROM lzc.plan_runs r JOIN lzc.deployment_preparations p
                  ON p.id=r.preparation_id AND p.tenant_id=r.tenant_id WHERE r.id=$1`,
               [id],
             )
           ).rows[0];
           if (run?.pinned_droplet && run.pinned_droplet !== sourceDropletId)
+            throw invalid("runner_package_changed");
+          if (run && run.engine_version !== (runner.engineVersion ?? "1.12.6"))
             throw invalid("runner_package_changed");
           if (run?.operation === "apply") {
             const artifact = (
@@ -1069,7 +1078,11 @@ export class Plans {
         request.artifactSha256,
         session,
       );
-      this.runnerFor(artifact.runner_droplet_id);
+      if (
+        (this.runnerFor(artifact.runner_droplet_id).engineVersion ??
+          "1.12.6") !== artifact.engine_version
+      )
+        throw invalid("runner_package_changed");
       await this.checkRuntime(
         client,
         session,
@@ -1083,7 +1096,7 @@ export class Plans {
       );
       if (active.rowCount) throw invalid("plan_already_running");
       await client.query(
-        "INSERT INTO lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,mode,operation,plan_id,artifact_sha256,state_key,state_version,provider_lock_sha256) VALUES($1,$2,$3,$4,$5,'platform-apply','apply',$6,$7,$8,$9,$10)",
+        "INSERT INTO lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,mode,operation,plan_id,artifact_sha256,state_key,state_version,provider_lock_sha256,engine_version) VALUES($1,$2,$3,$4,$5,'platform-apply','apply',$6,$7,$8,$9,$10,$11)",
         [
           id,
           session.tenantId,
@@ -1095,6 +1108,7 @@ export class Plans {
           current.state_key,
           current.state_version,
           current.provider_lock_sha256,
+          current.engine_version,
         ],
       );
       await this.issueCredentialGrant(client, session, id, manifest);
@@ -1338,6 +1352,7 @@ export class Plans {
         ? { assessApplicationDependencies: true }
         : {}),
       acceleratorCommit: manifest.accelerator.commit,
+      engineVersion: run.engine_version,
       lockHash: platformProviderLock(manifest.accelerator.commit),
       tfvars,
       tfvarsSha256: manifest.tfvarsSha256,

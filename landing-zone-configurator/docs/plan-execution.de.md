@@ -1102,3 +1102,27 @@ Identische vollständige native Inspektionsidentitäten teilen sich ein komprimi
 Die lesende Inspektion eines gespeicherten Plans kopiert die Konfiguration und verwendet den qualifizierten Provider-Mirror. Das große Firewall-Image wird nicht zusätzlich in das temporäre Arbeitsverzeichnis kopiert. Das vollständige Originalpaket einschließlich Image bleibt fingerprintgeprüft. So bleibt die Plan-Inspektion innerhalb des API-Festplattenlimits und verwendet weiterhin die ursprüngliche native Laufzeit.
 
 Neue historische Archive verwenden XZ-Kompression; bestehende Gzip-Archive bleiben lesbar. Bereits geprüfte XZ-Archive werden nach Prüfung der nativen Identität kopiert und erneut per SHA-256 geprüft. Folgende Promotions komprimieren unveränderte Historie deshalb nicht erneut.
+
+### Abnahme unterschiedlicher Engine-Versionen
+
+Neue Deployments verwenden die qualifizierte Release-Engine OpenTofu 1.12.6. Ein
+historisches Plattform-Deployment mit 1.12.5 kann sein ursprünglich geprüftes
+Paket weiterverwenden; die Auswahl einer älteren Engine ist keine
+Benutzereinstellung. Die API speichert die tatsächliche Engine des gewählten
+Pakets im Plan und übernimmt sie unverändert in den Apply. Eine abweichende
+Engine im gespeicherten Plan wird vor dem Dispatch abgewiesen. Die
+Laufzeitübernahme liest die Engine aus dem geprüften ursprünglichen Binary,
+anstatt jedes Paket mit der aktuellen Release-Version zu beschriften.
+Paketprüfsummen und die ursprüngliche Writer-Bindung bleiben verpflichtend;
+eine erlaubte Versionsnummer allein autorisiert kein anderes Paket.
+
+Die native Kompatibilitätsprüfung führt echte Binaries von 1.12.5 und 1.12.6 durch
+Plan, Apply, einen unveränderten Folgeplan und Destroy mit kurzlebigen
+Builtin-Ressourcen. Zusätzlich muss jede Engine den gespeicherten Plan der
+anderen Engine abweisen. Diese providerfreie Prüfung ergänzt die
+PostgreSQL-Broker-Tests; sie ersetzt keine Cloud- oder Firewall-Abnahme. Aufruf
+mit geprüften Binaries:
+
+```sh
+node landing-zone-configurator/tools/runtime-qualification/engines.mjs /path/to/tofu-1.12.5 /path/to/tofu-1.12.6
+```

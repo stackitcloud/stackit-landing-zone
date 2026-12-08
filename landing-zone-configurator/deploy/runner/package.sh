@@ -2,7 +2,9 @@
 # Run in CI from landing-zone-configurator/app after the ordinary application build.
 set -euo pipefail
 tofu_bin=${LZC_PACKAGE_TOFU_BIN:-$(command -v tofu)}
-"$tofu_bin" version -json | node --input-type=module -e 'let input=""; for await (const chunk of process.stdin) input+=chunk; if (JSON.parse(input).terraform_version !== "1.12.6") throw new Error("Runner package requires OpenTofu 1.12.6");'
+package_engine=${LZC_PACKAGE_TOFU_VERSION:-1.12.6}
+case "$package_engine" in 1.12.5|1.12.6) ;; *) echo 'Unqualified Runner engine' >&2; exit 1 ;; esac
+"$tofu_bin" version -json | node --input-type=module -e 'let input=""; for await (const chunk of process.stdin) input+=chunk; if (JSON.parse(input).terraform_version !== process.argv[1]) throw new Error("Runner package engine mismatch");' "$package_engine"
 if [[ "${LZC_PACKAGE_APPLICATION_ROOT:-false}" == "true" ]]; then
 	test "${LZC_LOCAL_RUNNER_PACKAGE:-false}" == "true" || test "${LZC_HOSTED_EXECUTION_PACKAGE:-false}" == "true"
 fi

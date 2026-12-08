@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { retainedOpenTofuVersionSchema } from "@lzc/contracts";
 import { z } from "zod";
 import { CloudFoundryPlanRunner } from "./cloud-foundry.js";
 import { LocalPlanRunner } from "./local.js";
@@ -15,7 +16,7 @@ const entrySchema = z
     dropletId: z.uuid(),
     platformInspectionId: z.uuid(),
     applicationInspectionId: z.uuid().optional(),
-    engineVersion: z.literal("1.12.6"),
+    engineVersion: retainedOpenTofuVersionSchema,
     inspectionArchiveSha256: digest.optional(),
     inspectionArchiveKey: digest.optional(),
     inspectionArchiveFormat: z.enum(["gzip", "xz"]).optional(),
