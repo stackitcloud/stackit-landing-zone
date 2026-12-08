@@ -1,3 +1,13 @@
+mock_provider "opnsense" {
+  mock_resource "opnsense_firewall_category" {
+    defaults = {
+      id = "99999999-9999-4999-8999-999999999999"
+    }
+  }
+}
+
+mock_provider "vault" {}
+
 mock_provider "stackit" {
   mock_resource "stackit_resourcemanager_project" {
     defaults = {
@@ -199,6 +209,19 @@ run "hub_spoke_firewall_ha_plan" {
   command = plan
 
   variables {
+    firewall_bootstrap = false
+    firewall_api_credentials = {
+      api_key    = "offline-ha-policy-test"
+      api_secret = "offline-ha-policy-test"
+    }
+    firewall_config = {
+      aliases = {
+        training_clients = {
+          type    = "host"
+          content = ["192.0.2.173"]
+        }
+      }
+    }
     connectivity = {
       dns_zones = {
         "test-corp" = {
@@ -230,4 +253,78 @@ run "hub_spoke_firewall_ha_plan" {
     condition     = output.connectivity_firewall_next_hop_ip == "10.0.0.6"
     error_message = "Under HA the landing zones must be routed at the CARP LAN VIP, not at a node address."
   }
+
+  assert {
+    condition     = local.firewall_ha_aliases.fw_cluster.content == ["10.0.0.4", "10.0.0.5"]
+    error_message = "The root HA policy must receive the default area's two LAN addresses as a list, not the area-keyed map."
+  }
+
+  assert {
+    condition     = module.firewall_config[0].managed_objects.aliases == tolist(["fw_cluster", "training_clients"])
+    error_message = "An active HA policy must plan both the cluster alias and the requested user alias."
+  }
+
+}
+
+run "hub_spoke_firewall_ha_policy_explicit_addresses" {
+  command = plan
+
+  variables {
+    firewall_bootstrap = false
+    firewall_api_credentials = {
+      api_key    = "offline-ha-policy-test"
+      api_secret = "offline-ha-policy-test"
+    }
+    firewall_config = {
+      aliases = {
+        training_clients = {
+          type    = "host"
+          content = ["192.0.2.173"]
+        }
+      }
+    }
+    connectivity = {
+      dns_zones = {
+        "test-corp" = {
+          dns_name = "test-corp.stackit.run"
+        }
+      }
+      network_area = {
+        ranges                = ["10.0.0.0/16"]
+        transfer_network      = "10.255.0.0/24"
+        min_prefix_length     = 24
+        max_prefix_length     = 28
+        default_prefix_length = 25
+      }
+      firewall = {
+        zone              = "eu01-m"
+        flavor            = "c1.2"
+        lan_network_range = "10.0.0.0/28"
+        lan_ip            = "10.0.0.9"
+        wan_network_range = "10.0.0.16/28"
+        name              = "opnsense"
+
+        ha = {
+          backup_zone   = "eu01-1"
+          backup_lan_ip = "10.0.0.10"
+        }
+      }
+    }
+  }
+
+  assert {
+    condition     = output.connectivity_firewall_next_hop_ip == "10.0.0.6"
+    error_message = "Under HA the landing zones must be routed at the CARP LAN VIP, not at a node address."
+  }
+
+  assert {
+    condition     = local.firewall_ha_aliases.fw_cluster.content == ["10.0.0.9", "10.0.0.10"]
+    error_message = "The root HA policy must receive the default area's two LAN addresses as a list, not the area-keyed map."
+  }
+
+  assert {
+    condition     = module.firewall_config[0].managed_objects.aliases == tolist(["fw_cluster", "training_clients"])
+    error_message = "An active HA policy must plan both the cluster alias and the requested user alias."
+  }
+
 }

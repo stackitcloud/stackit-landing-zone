@@ -115,7 +115,7 @@ locals {
       type        = "host"
       enabled     = true
       description = "LAN addresses of the firewall HA pair"
-      content     = try(module.connectivity[0].firewall_cluster_lan_ips, [])
+      content     = try(module.connectivity[0].firewall_cluster_lan_ips["default"], [])
       update_freq = null
       stats       = false
     }
