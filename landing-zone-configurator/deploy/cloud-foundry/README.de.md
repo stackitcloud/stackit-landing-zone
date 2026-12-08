@@ -162,11 +162,17 @@ weitergereicht. Fehlende Cache-Dateien, veränderte Inhalte oder unvollständige
 verhindern Staging und Aktivierung. Historische Runtimes bleiben vollständig erhalten,
 ohne einen vollständigen Upload über die Gateway-Zeitgrenze hinaus zu wiederholen.
 
-Die Web-/API-App verwendet 10240 MiB Festplatte und eine Readiness-Frist von
-600 Sekunden. Beim Start prüft und entpackt sie historische Inspektionspakete
-und deren öffentliche Firewall-Images, bevor sie Aufträge annimmt. Mit mehreren
-aufbewahrten Runtime-Versionen reichten 6144 MiB nicht aus. Pakete für bestehende
-States bleiben erhalten, auch bei Rückbauten, die auf die Ordnerlöschung warten.
+Die Web-/API-App verwendet die Plattformgrenzen von 6144 MiB Festplatte und
+300 Sekunden Readiness-Frist. Historische Archive bleiben vollständig erhalten.
+Die Wiederherstellung teilt reguläre Dateien nur, wenn SHA-256-Inhalt sowie
+Ausführungs- und Leserechte mit dem aktuellen qualifizierten Paket übereinstimmen;
+schreibgeschützte Quelldateien bleiben schreibgeschützt. Öffentliche Firewall-Images
+mit derselben geprüften SHA-256 teilen ebenfalls eine Datei. Unterschiedliche
+Inhalte bleiben getrennt. Jedes vollständig wiederhergestellte Paket besteht
+weiterhin seine ursprüngliche Fingerprint-Prüfung, bevor es Aufträge bearbeitet.
+Archive weisen Links weiterhin ab; nur die interne geprüfte Wiederherstellung
+erzeugt gemeinsam genutzte reguläre Dateien. Kunden-State, Zugangsdaten und
+Arbeitsverzeichnisse von Aufträgen sind von dieser Teilung ausgeschlossen.
 Das Runner-Template mit null Instanzen verwendet
 6144 MiB: Sein 4096-MiB-Staging-Dateisystem lief bei der gzip-Droplet-Komprimierung voll.
 Dies ist Staging-Kapazität; isolierte Jobs, Validierungstasks und warme Runner-Prozesse

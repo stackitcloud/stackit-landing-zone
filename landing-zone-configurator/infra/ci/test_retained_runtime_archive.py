@@ -54,6 +54,29 @@ class ArchiveTests(unittest.TestCase):
    with self.assertRaisesRegex(ValueError,'budget'):m.unpack(archive,sha,out)
    self.assertFalse(out.exists())
   finally:m.MAX_BYTES=original
+ def test_deduplicates_only_exact_regular_bytes_and_preserves_readonly_sources(self):
+  shared=self.base/'current';shared.mkdir(mode=0o700)
+  (shared/'tofu').write_bytes(b'qualified engine');(shared/'tofu').chmod(0o755)
+  (self.root/'provider.zip').write_bytes(b'provider mirror');(self.root/'provider.zip').chmod(0o444)
+  (shared/'provider.zip').write_bytes(b'provider mirror');(shared/'provider.zip').chmod(0o444)
+  (self.root/'changed').write_bytes(b'old version');(shared/'changed').write_bytes(b'new version')
+  archive=self.base/'shared.tar.xz';sha=m.pack(self.root,archive,'xz');out=self.base/'shared-out'
+  m.unpack(archive,sha,out,shared)
+  for name in ['tofu','provider.zip']:
+   self.assertEqual((out/name).stat().st_ino,(shared/name).stat().st_ino)
+  self.assertEqual((shared/'provider.zip').stat().st_mode&0o777,0o444)
+  self.assertNotEqual((out/'changed').stat().st_ino,(shared/'changed').stat().st_ino)
+  self.assertEqual((out/'changed').read_bytes(),b'old version')
+ def test_deduplication_does_not_follow_donor_links_or_share_different_permissions(self):
+  shared=self.base/'current';shared.mkdir(mode=0o700)
+  outside=self.base/'outside';outside.write_bytes(b'qualified engine');outside.chmod(0o755)
+  (shared/'tofu').symlink_to(outside)
+  archive=self.base/'donor.tgz';sha=m.pack(self.root,archive)
+  with self.assertRaisesRegex(ValueError,'Unsafe'):m.unpack(archive,sha,self.base/'bad-out',shared)
+  (shared/'tofu').unlink();(shared/'tofu').write_bytes(b'qualified engine');(shared/'tofu').chmod(0o644)
+  out=self.base/'different-mode';m.unpack(archive,sha,out,shared)
+  self.assertNotEqual((out/'tofu').stat().st_ino,(shared/'tofu').stat().st_ino)
+  self.assertEqual((out/'tofu').stat().st_mode&0o111,0o111)
  def test_pack_refuses_links_in_operator_source(self):
   (self.root/'escape').symlink_to('/etc/passwd')
   with self.assertRaisesRegex(ValueError,'forbidden'):m.pack(self.root,self.base/'bad.tgz')

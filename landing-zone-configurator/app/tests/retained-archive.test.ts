@@ -32,6 +32,7 @@ async function fixture(encoding: "gzip" | "xz" = "gzip") {
     ),
   );
   await mkdir(join(prefix, "bin"), { recursive: true });
+  await chmod(inspection, 0o700);
   await symlink(join(system[1], "lib"), join(prefix, "lib"));
   await symlink(system[0], join(prefix, "bin/python3.10"));
   const source = join(root, "source");
@@ -115,6 +116,21 @@ it("restores checksum-pinned XZ archives using the qualified Python environment"
     expect(await readFile(join(f.destination, "engine"), "utf8")).toBe(
       "original qualified engine",
     );
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+it("shares only verified byte-identical engine files without granting write permission", async () => {
+  const f = await fixture();
+  try {
+    const donor = join(f.inspection, "engine");
+    await writeFile(donor, "original qualified engine");
+    await chmod(donor, 0o555);
+    await restoreRetainedArchive(f.destination, f.sha, f.inspection);
+    const result = await lstat(join(f.destination, "engine"));
+    expect(result.ino).toBe((await lstat(donor)).ino);
+    expect(result.mode & 0o222).toBe(0);
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }

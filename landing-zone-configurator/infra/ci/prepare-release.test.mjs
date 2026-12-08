@@ -11,8 +11,8 @@ test("migration task retains its disk budget and web routes match the registered
  const web=readFileSync(new URL("../../deploy/cloud-foundry/manifest.yml",import.meta.url),"utf8");
  const migration=readFileSync(new URL("../../deploy/cloud-foundry/migration-manifest.yml",import.meta.url),"utf8");
  const workflow=readFileSync(new URL("../../../.github/workflows/configurator-release.yml",import.meta.url),"utf8");
- assert.match(web,/\n    disk_quota: 10240M\n/);
- assert.match(web,/\n    timeout: 600\n/);
+ assert.match(web,/\n    disk_quota: 6144M\n/);
+ assert.match(web,/\n    timeout: 300\n/);
  assert.match(migration,/\n    disk_quota: 4096M\n/);
  const migrationLane=readFileSync(new URL("./stage-release-migration.sh",import.meta.url),"utf8");
  assert.match(migrationLane,/cf run-task landing-zone-configurator-migrate [^\n]+ -m 128M -k 4096M --wait/);
