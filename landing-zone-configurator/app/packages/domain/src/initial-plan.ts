@@ -22,6 +22,7 @@ export function initialPlanRequiresFirewallImage(
 export function initialPlanIssues(
   record: ConfigurationRecord,
   _operation: "plan" | "apply" = "plan",
+  interactiveFirewallPolicy = false,
 ): DraftIssue[] {
   const connectivity = objectValue(recordValues(record).connectivity);
   if (record.schemaVersion !== 3) return [];
@@ -48,6 +49,23 @@ export function initialPlanIssues(
     "audit_logs",
     "connectivity",
   ]);
+  if (interactiveFirewallPolicy) {
+    roots.add("firewall_config");
+    if (
+      values.firewall_bootstrap === false ||
+      values.firewall_bootstrap == null
+    )
+      roots.add("firewall_bootstrap");
+    if (
+      values.firewall_config != null &&
+      (connectivity.firewall == null ||
+        Object.keys(objectValue(connectivity.firewalls)).length > 0)
+    )
+      blocked(
+        "firewall_config",
+        "Policy-Änderungen benötigen eine eindeutige bestehende zentrale Firewall. Lege zuerst die Firewall-Infrastruktur an.",
+      );
+  }
   const disabledNull = new Set([
     "connectivity_regions",
     "firewall_config",
@@ -193,4 +211,17 @@ export function initialPlanRequiresFirewallAdministration(
     connectivity.firewall,
     ...Object.values(objectValue(connectivity.firewalls)),
   ].some((firewall) => objectValue(firewall).ha != null);
+}
+
+export function firewallHaAreaKeys(record: ConfigurationRecord): string[] {
+  const connectivity = objectValue(recordValues(record).connectivity);
+  const firewalls = objectValue(connectivity.firewalls);
+  if (Object.keys(firewalls).length)
+    return Object.entries(firewalls)
+      .filter(([, firewall]) => objectValue(firewall).ha != null)
+      .map(([key]) => key)
+      .sort();
+  if (objectValue(connectivity.firewall).ha == null) return [];
+  const areas = Object.keys(objectValue(connectivity.network_areas));
+  return areas.length ? areas.sort() : ["default"];
 }

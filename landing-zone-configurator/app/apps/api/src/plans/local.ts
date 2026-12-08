@@ -24,6 +24,7 @@ import {
   openTofuProgress,
   platformFirewallImage,
   platformRunnerSourceSchema,
+  platformUpgradeAcceleratorCommit,
   retainedOpenTofuVersionSchema,
 } from "@lzc/contracts";
 import {
@@ -148,6 +149,7 @@ export class LocalPlanRunner implements PlanRunner {
     readonly engineVersion: string,
     readonly applicationMaintenanceEnabled: boolean,
     readonly firewallPlansEnabled: boolean,
+    readonly firewallAccessEnabled: boolean,
     private readonly applicationExecution: ApplicationExecutionManifest | null,
     readonly retirementEnabled: boolean,
     private readonly retirementApplicationRevisions: readonly string[],
@@ -191,6 +193,7 @@ export class LocalPlanRunner implements PlanRunner {
       throw new Error(`Local runner requires OpenTofu ${expectedEngine}`);
     let maintenanceEnabled = false;
     let firewallPlansEnabled = false;
+    let firewallAccessEnabled = false;
     const execution =
       broker === "application"
         ? await readApplicationExecutionManifest(packageRoot)
@@ -217,6 +220,10 @@ export class LocalPlanRunner implements PlanRunner {
               ).parse(JSON.parse(value));
               firewallPlansEnabled =
                 metadata.firewallImageSha256 === expectedImage;
+              firewallAccessEnabled =
+                firewallPlansEnabled &&
+                metadata.ephemeralFirewallAccess === 1 &&
+                metadata.acceleratorCommit === platformUpgradeAcceleratorCommit;
               return metadata.acceleratorCommit;
             },
             (error: NodeJS.ErrnoException) => {
@@ -272,6 +279,7 @@ export class LocalPlanRunner implements PlanRunner {
           )
         : maintenanceEnabled,
       firewallPlansEnabled,
+      firewallAccessEnabled,
       execution,
       retirement !== null,
       retirementApplications?.profiles

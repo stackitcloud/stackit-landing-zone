@@ -6,8 +6,10 @@ import {
 } from "@lzc/contracts";
 import {
   type ConfigurationRecord,
+  firewallHaAreaKeys,
   initialPlanIssues,
   initialPlanRequiresFirewallAdministration,
+  initialPlanRequiresFirewallImage,
   objectValue,
   observabilityRetentionFindings,
   recordName,
@@ -110,7 +112,8 @@ export function preparationTfvars(
   manifest: Pick<
     PreparationManifest,
     "configuration" | "accelerator" | "platformContractNamespace"
-  >,
+  > &
+    Partial<Pick<PreparationManifest, "credential">>,
 ) {
   const values = recordValues(manifest.configuration);
   if (namespacedPlatformRevisions.includes(manifest.accelerator.commit)) {
@@ -118,6 +121,15 @@ export function preparationTfvars(
     return serializeTfvars({
       ...values,
       platform_contract_namespace: namespace,
+      ...(manifest.credential &&
+      manifest.credential.keyId === `wif:${manifest.credential.id}` &&
+      initialPlanRequiresFirewallImage(manifest.configuration)
+        ? {
+            firewall_external_carp_areas: firewallHaAreaKeys(
+              manifest.configuration,
+            ),
+          }
+        : {}),
     });
   }
   return serializeTfvars(values);
@@ -134,7 +146,13 @@ export function preparationManifest(
   },
   tenantId?: string,
 ): PreparationManifest {
-  if (initialPlanIssues(snapshot.document).length)
+  if (
+    initialPlanIssues(
+      snapshot.document,
+      "plan",
+      checked.keyId === `wif:${input.credentialId}`,
+    ).length
+  )
     throw new CredentialError(409, "configuration_execution_not_supported");
   if (
     recordValues(snapshot.document).bucket_naming !== undefined &&
@@ -144,7 +162,11 @@ export function preparationManifest(
   const requiresAdministration = initialPlanRequiresFirewallAdministration(
     snapshot.document,
   );
-  if (requiresAdministration && !checked.firewallAdministrationConfigured)
+  if (
+    requiresAdministration &&
+    !checked.firewallAdministrationConfigured &&
+    checked.keyId !== `wif:${input.credentialId}`
+  )
     throw new CredentialError(409, "firewall_administration_required");
   if (
     snapshot.head !==

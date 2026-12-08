@@ -1,8 +1,19 @@
 import { spawnSync } from "node:child_process";
-import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
+import {
+  generateKeyPairSync,
+  randomBytes,
+  randomUUID,
+  X509Certificate,
+} from "node:crypto";
 import { setTimeout } from "node:timers/promises";
+import { rootCertificates } from "node:tls";
 import { fileURLToPath } from "node:url";
-import { platformUpgradeAcceleratorCommit } from "@lzc/contracts";
+import {
+  FirewallRunAccessReceiver,
+  platformUpgradeAcceleratorCommit,
+  sealFirewallCertificates,
+  sealFirewallRunAccess,
+} from "@lzc/contracts";
 import {
   type ConfigurationRecord,
   catalogue,
@@ -44,6 +55,7 @@ import {
   sha256,
   stableStateKey,
 } from "../apps/api/src/plans/execution.js";
+import { FirewallRelay } from "../apps/api/src/plans/firewall-relay.js";
 import { RunnerPool } from "../apps/api/src/plans/runner-pool.js";
 import { Plans } from "../apps/api/src/plans/service.js";
 import { withTenant } from "../apps/api/src/storage/database.js";
@@ -3102,6 +3114,226 @@ describe.skipIf(!enabled)(
         checkpoint,
       };
     }
+
+    it("relays browser-sealed firewall input once and enforces job owner, grant and cancellation", async () => {
+      const test = await fixture();
+      const run = await test.plans.start(
+        test.owner,
+        test.token,
+        test.preparationId,
+      );
+      const ticket = test.tickets.get(run.id)!;
+      await waitForRunnerBinding(ticket);
+      await test.plans.input(ticket);
+      const relay = new FirewallRelay(pool);
+      const receiver = await FirewallRunAccessReceiver.create(
+        run.id,
+        new Date(Date.now() + 240000).toISOString(),
+      );
+      await relay.register(test.owner, run.id, receiver.challenge);
+      await relay.register(test.owner, run.id, receiver.challenge);
+      const challenge = await relay.challenge(test.owner, run.id);
+      expect(challenge?.id).toBe(receiver.challenge.id);
+      const different = await session();
+      await expect(relay.challenge(different, run.id)).rejects.toMatchObject({
+        code: "firewall_access_unavailable",
+      });
+      const secret = {
+        administration: {
+          username: "fixture-admin",
+          password: "fixture-secret-never-in-relay",
+        },
+        carpPasswords: { default: "fixture-carp-never-in-relay" },
+        certificates: [],
+      };
+      const sealed = await sealFirewallRunAccess(challenge!, secret);
+      await relay.submit(test.owner, run.id, sealed);
+      const stored = (
+        await migration!.query(
+          "SELECT sealed_payload FROM lzc.plan_ephemeral_firewall_inputs WHERE run_id=$1",
+          [run.id],
+        )
+      ).rows[0].sealed_payload;
+      expect(stored.includes(Buffer.from(secret.administration.password))).toBe(
+        false,
+      );
+      expect(stored.includes(Buffer.from(secret.carpPasswords.default))).toBe(
+        false,
+      );
+      await expect(
+        relay.submit(test.owner, run.id, sealed),
+      ).rejects.toMatchObject({ code: "firewall_access_unavailable" });
+      const delivered = await relay.consume(test.owner, run.id, challenge!.id);
+      expect(await receiver.open(delivered!)).toEqual(secret);
+      expect(
+        (
+          await migration!.query(
+            "SELECT sealed_payload FROM lzc.plan_ephemeral_firewall_inputs WHERE run_id=$1",
+            [run.id],
+          )
+        ).rows[0].sealed_payload,
+      ).toBeNull();
+      await expect(
+        relay.consume(test.owner, run.id, challenge!.id),
+      ).rejects.toMatchObject({ code: "firewall_access_unavailable" });
+      await test.plans.cancel(test.owner, run.id);
+      await expect(relay.challenge(test.owner, run.id)).rejects.toMatchObject({
+        code: "firewall_access_unavailable",
+      });
+      await pool.query("SELECT lzc_auth.cleanup_ephemeral_firewall_inputs()");
+      expect(
+        (
+          await migration!.query(
+            "SELECT count(*)::int AS count FROM lzc.plan_ephemeral_firewall_inputs WHERE run_id=$1",
+            [run.id],
+          )
+        ).rows[0].count,
+      ).toBe(0);
+    });
+
+    it("encrypts public certificate hints and separates endpoint approval, credentials and replay", async () => {
+      const test = await fixture();
+      const run = await test.plans.start(
+        test.owner,
+        test.token,
+        test.preparationId,
+      );
+      const ticket = test.tickets.get(run.id)!;
+      await waitForRunnerBinding(ticket);
+      await test.plans.input(ticket);
+      const crypto = new ArtifactCrypto(randomBytes(32).toString("base64"));
+      const certificate = rootCertificates
+        .map((pem) => new X509Certificate(pem))
+        .find(
+          (c) =>
+            Date.parse(c.validFrom) < Date.now() &&
+            Date.parse(c.validTo) > Date.now(),
+        )!;
+      const hint = {
+        pem: certificate.toString(),
+        sha256: certificate.fingerprint256.replaceAll(":", "").toLowerCase(),
+      };
+      const endpoint = "https://203.0.113.1";
+      const relay = new FirewallRelay(
+        pool,
+        { purpose: "certificates", key: endpoint },
+        crypto,
+      );
+      const other = new FirewallRelay(
+        pool,
+        { purpose: "certificates", key: "https://203.0.113.2" },
+        crypto,
+      );
+      const receiver = await FirewallRunAccessReceiver.create(
+        run.id,
+        new Date(Date.now() + 240000).toISOString(),
+        "certificates",
+      );
+      await expect(
+        relay.register(test.owner, run.id, receiver.challenge, {
+          ...hint,
+          sha256: "0".repeat(64),
+        }),
+      ).rejects.toMatchObject({ code: "firewall_access_unavailable" });
+      await relay.register(test.owner, run.id, receiver.challenge, hint);
+      const pending = await relay.pending(test.owner, run.id);
+      expect(pending).toHaveLength(1);
+      expect(pending[0]).toMatchObject({ endpoint, hint });
+      const row = (
+        await migration!.query(
+          "SELECT hint_ciphertext FROM lzc.plan_ephemeral_firewall_inputs WHERE run_id=$1",
+          [run.id],
+        )
+      ).rows[0];
+      expect(
+        row.hint_ciphertext.includes(Buffer.from("BEGIN CERTIFICATE")),
+      ).toBe(false);
+      await expect(
+        relay.pending(await session(), run.id),
+      ).rejects.toMatchObject({ code: "firewall_access_unavailable" });
+      const sealed = await sealFirewallCertificates(receiver.challenge, {
+        certificates: [{ endpoint, pem: hint.pem }],
+      });
+      await expect(
+        other.submit(test.owner, run.id, sealed),
+      ).rejects.toMatchObject({ code: "firewall_access_unavailable" });
+      await expect(
+        new FirewallRelay(pool).submit(test.owner, run.id, sealed),
+      ).rejects.toMatchObject({ code: "firewall_access_unavailable" });
+      await relay.submit(test.owner, run.id, sealed);
+      expect(await relay.pending(test.owner, run.id)).toHaveLength(0);
+      expect(
+        await receiver.openCertificates(
+          (await relay.consume(test.owner, run.id, receiver.challenge.id))!,
+        ),
+      ).toEqual({ certificates: [{ endpoint, pem: hint.pem }] });
+      await expect(
+        relay.consume(test.owner, run.id, receiver.challenge.id),
+      ).rejects.toMatchObject({ code: "firewall_access_unavailable" });
+      await test.plans.cancel(test.owner, run.id);
+    });
+
+    it("cancels an Apply only before the worker consumes one-time firewall input and requires a fresh Plan", async () => {
+      const test = await fixture();
+      const saved = await test.plan();
+      const apply = await test.plans.apply(
+        test.owner,
+        test.token,
+        saved.id,
+        test.approval(saved.artifactSha256),
+      );
+      const ticket = test.tickets.get(apply.id)!;
+      await waitForRunnerBinding(ticket);
+      await test.plans.input(ticket);
+      const relay = new FirewallRelay(pool);
+      const receiver = await FirewallRunAccessReceiver.create(
+        apply.id,
+        new Date(Date.now() + 240000).toISOString(),
+      );
+      await relay.register(test.owner, apply.id, receiver.challenge);
+      await relay.cancel(test.owner, apply.id);
+      expect(
+        (
+          await migration!.query(
+            "SELECT status FROM lzc.plan_runs WHERE id=$1",
+            [apply.id],
+          )
+        ).rows[0].status,
+      ).toBe("cancelled");
+      await expect(
+        relay.consume(test.owner, apply.id, receiver.challenge.id),
+      ).rejects.toMatchObject({ code: "firewall_access_unavailable" });
+      await expect(test.plans.input(ticket)).rejects.toBeDefined();
+      await expect(
+        test.plans.apply(
+          test.owner,
+          test.token,
+          saved.id,
+          test.approval(saved.artifactSha256),
+        ),
+      ).rejects.toMatchObject({ code: "plan_not_approvable" });
+      await expect(test.plan()).rejects.toMatchObject({
+        message: "state_locked",
+      });
+      await migration!.query(
+        "UPDATE lzc.plan_runs SET finished_at=now()-interval '31 seconds' WHERE id=$1",
+        [apply.id],
+      );
+      await test.plans.maintain();
+      const retry = await test.plan();
+      expect(retry.id).not.toBe(saved.id);
+      expect(
+        (
+          await migration!.query(
+            "SELECT consumed_at,revoked_at FROM lzc.plan_credential_grants WHERE run_id=$1",
+            [apply.id],
+          )
+        ).rows[0],
+      ).toMatchObject({
+        consumed_at: expect.any(Date),
+        revoked_at: expect.any(Date),
+      });
+    });
 
     it.each(["1.12.5", "1.12.6"])(
       "persists the selected engine and rejects a mismatched saved plan: %s",

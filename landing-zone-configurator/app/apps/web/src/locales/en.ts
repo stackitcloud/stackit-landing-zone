@@ -1,4 +1,37 @@
 export const englishMessages: Record<string, string> = {
+  "Das Zertifikat konnte nicht freigegeben werden. Prüfe den Laufstatus.":
+    "The certificate could not be approved. Check the run status.",
+  "Zertifikatsanfragen konnten nicht geladen werden. Prüfe den Laufstatus.":
+    "Certificate requests could not be loaded. Check the run status.",
+  "Zertifikat für diesen Lauf bestätigen": "Confirm certificate for this run",
+  "Der Fingerabdruck stimmt mit der STACKIT-Serverkonsole überein.":
+    "The fingerprint matches the STACKIT server console.",
+  "Fingerabdruck in der Serverkonsole anzeigen":
+    "Display the fingerprint in the server console",
+  "Vergleiche den SHA-256-Fingerabdruck mit dem Zertifikat in der STACKIT-Serverkonsole. Der Lauf wartet auf deine Bestätigung und sendet vorher kein Firewall-Passwort an diesen Knoten.":
+    "Compare the SHA-256 fingerprint with the certificate in the STACKIT server console. The run waits for your confirmation and does not send a firewall password to this node before that.",
+  "Firewall-Zertifikate prüfen": "Verify firewall certificates",
+  "Abbruch wird abgeschlossen. Danach kannst du einen neuen Plan starten.":
+    "Cancellation is being completed. You can start a new plan afterwards.",
+  "Firewall-Passwort": "Firewall password",
+  "Der Lauf wurde abgebrochen.": "The run was cancelled.",
+  "Lauf abbrechen": "Cancel run",
+  "Zugang für diesen Lauf freigeben": "Authorize credentials for this run",
+  "Geprüftes Zertifikat für {{endpoint}}":
+    "Verified certificate for {{endpoint}}",
+  "Verwende die über einen vertrauenswürdigen Weg geprüften Zertifikate der Firewall-Knoten.":
+    "Use the firewall nodes’ certificates verified through a trusted channel.",
+  "Appliance-Zertifikate": "Appliance certificates",
+  "Firewall-Benutzername": "Firewall username",
+  "Die Eingabe ist abgelaufen. Starte den Lauf erneut.":
+    "This input has expired. Start the run again.",
+  "Zugang übergeben. Der Lauf wird fortgesetzt.":
+    "Credentials delivered. The run is continuing.",
+  "Der Zugang konnte nicht übergeben werden. Prüfe den Laufstatus und versuche es erneut.":
+    "The credentials could not be handed over. Check the run status and try again.",
+  "Der Zugang wird nur für diesen Lauf verwendet. Nach Abbruch oder Ablauf gibst du ihn erneut ein.":
+    "These credentials are used for this run only. Enter them again after cancellation or expiry.",
+  "Firewall-Zugang für diesen Lauf": "Firewall access for this run",
   "Ein laufender Auftrag oder eine State-Sperre verhindert die Übernahme.":
     "An active job or a state lock prevents state handover.",
   "Der aktuelle State oder sein Speicherort weicht vom freigegebenen Rückbau ab.":

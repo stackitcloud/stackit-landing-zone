@@ -11,6 +11,8 @@ import { currentLanguage, t } from "../i18n";
 import type { DeploymentStep } from "../navigation";
 import { readPlanOutput } from "../plan-output";
 import type { Session } from "./Account";
+import { FirewallCertificates } from "./FirewallCertificates";
+import { FirewallRunAccess } from "./FirewallRunAccess";
 import { OutputConsole } from "./OutputConsole";
 import { PlatformApplicationImpact } from "./PlatformApplicationImpact";
 
@@ -31,6 +33,9 @@ type Run = {
   expiresAt?: string | null;
   stateBackend?: S3BackendDescriptor | null;
   retryCheckpointRequired?: boolean;
+  firewallAccessRequired?: boolean;
+  firewallCertificateRequired?: boolean;
+  cleanupPending?: boolean;
 };
 const active = new Set([
   "starting",
@@ -940,7 +945,10 @@ export function PlanRuns({
   }, [runs, now]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: poll only while a run is active, with a bounded retry window.
   useEffect(() => {
-    if (!runs.some((run) => active.has(run.status))) return;
+    if (
+      !runs.some((run) => active.has(run.status) || run.cleanupPending === true)
+    )
+      return;
     const controller = new AbortController();
     let attempts = 0;
     let timer: ReturnType<typeof setTimeout>;
@@ -964,7 +972,10 @@ export function PlanRuns({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [runs.some((run) => active.has(run.status)), scope]);
+  }, [
+    runs.some((run) => active.has(run.status) || run.cleanupPending === true),
+    scope,
+  ]);
   async function mutate(path: string, body: unknown, applyKey?: string) {
     if (pending.current) return;
     pending.current = true;
@@ -1070,7 +1081,8 @@ export function PlanRuns({
     (run) => run.status === "recovery_required",
   );
   const blockedByRun =
-    blockedByRecovery || runs.some((run) => active.has(run.status));
+    blockedByRecovery ||
+    runs.some((run) => active.has(run.status) || run.cleanupPending === true);
   const scopedRuns = runs
     .filter(
       (run) =>
@@ -1214,7 +1226,9 @@ export function PlanRuns({
                 !historical &&
                 onRetryApply &&
                 run.operation === "apply" &&
-                ["failed", "recovery_required"].includes(run.status) &&
+                ["failed", "recovery_required", "cancelled"].includes(
+                  run.status,
+                ) &&
                 (() => {
                   const prepared = preparations.find(
                     (p) => p.id === run.preparationId,
@@ -1235,6 +1249,7 @@ export function PlanRuns({
                         disabled={
                           busy ||
                           !configurationId ||
+                          run.cleanupPending === true ||
                           runs.some((item) => active.has(item.status))
                         }
                         onClick={() => {
@@ -1331,6 +1346,25 @@ export function PlanRuns({
                     {t("Plan abbrechen")}
                   </button>
                 )}
+              {!readOnly &&
+                !historical &&
+                run.firewallAccessRequired &&
+                active.has(run.status) && (
+                  <FirewallRunAccess session={session} runId={run.id} />
+                )}
+              {!readOnly &&
+                !historical &&
+                run.firewallCertificateRequired &&
+                active.has(run.status) && (
+                  <FirewallCertificates session={session} runId={run.id} />
+                )}
+              {run.cleanupPending && (
+                <p role="status">
+                  {t(
+                    "Abbruch wird abgeschlossen. Danach kannst du einen neuen Plan starten.",
+                  )}
+                </p>
+              )}
               {run.errorCode && run.status !== "cancelled" && (
                 <p className="validation-box">
                   {failures[run.errorCode] ??

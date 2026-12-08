@@ -3,6 +3,12 @@ import {
   applicationAuditPlan,
   applicationAuditState,
 } from "./application-audit-receipt.js";
+import {
+  federatedFirewallPlan,
+  federatedFirewallPolicyPlan,
+  federatedFirewallPolicyState,
+  federatedFirewallState,
+} from "./federated-firewall.js";
 
 // Reviewed resource schemas in the pinned STACKIT provider that do not return
 // credentials. New services need a schema review before using persistent state.
@@ -118,6 +124,9 @@ export function verifyFederatedState(
     resources: z.array(
       z.union([
         emptyLookup,
+        ...(applicationInstanceId === undefined
+          ? [federatedFirewallState, federatedFirewallPolicyState]
+          : []),
         applicationInstanceId === undefined
           ? z.never()
           : applicationAuditState(applicationInstanceId),
@@ -171,6 +180,12 @@ export function verifyFederatedPlan(
     .object({
       resource_changes: z.array(
         z.union([
+          ...(applicationInstanceId === undefined
+            ? [
+                federatedFirewallPlan.and(z.object({ change: changes })),
+                federatedFirewallPolicyPlan.and(z.object({ change: changes })),
+              ]
+            : []),
           applicationInstanceId === undefined
             ? z.never()
             : applicationAuditPlan(applicationInstanceId),

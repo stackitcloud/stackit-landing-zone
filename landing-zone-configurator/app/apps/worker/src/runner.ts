@@ -23,6 +23,7 @@ import {
   classifyApplicationUpgradePlan,
   classifyPlatformApplicationImpactPlan,
   firewallAdministrationSchema,
+  firewallRunAccessSchema,
   openTofuProgress,
   planResultSchema,
   platformFirewallImage,
@@ -52,6 +53,16 @@ import {
   openApplicationAudit,
   writeApplicationFederationConfiguration,
 } from "./application-audit.js";
+import {
+  firewallRuntimeEnvironment,
+  receiveFirewallAccess,
+} from "./firewall-access.js";
+import { watchFirewallCertificates } from "./firewall-certificates.js";
+import {
+  materializeFirewallPolicy,
+  openFirewallPolicy,
+} from "./firewall-policy.js";
+import { materializeFirewallTls } from "./firewall-tls-source.js";
 import { applicationPlanObservation, watchPlanVersion } from "./observation.js";
 import {
   prepareProjectIamMigration,
@@ -156,6 +167,12 @@ async function boundedFile(path: string, limit: number): Promise<Buffer> {
 export async function runWorker(
   options: WorkerOptions,
 ): Promise<"succeeded" | "failed"> {
+  let stopFirewallCertificates: (() => Promise<void>) | undefined;
+  let firewallPolicy:
+    | Awaited<ReturnType<typeof openFirewallPolicy>>
+    | undefined;
+  let firewallPolicyEndpoint: string | undefined;
+  let firewallPolicyPeers: string[] = [];
   let workload: Awaited<ReturnType<typeof openWorkloadIdentity>> | undefined;
   let audit: Awaited<ReturnType<typeof openApplicationAudit>> | undefined;
   let work: string | undefined;
@@ -288,6 +305,15 @@ export async function runWorker(
       digest(input.tfvars) !== input.tfvarsSha256
     )
       throw new Error("Runner input mismatch");
+    const interactiveFirewall = input.ephemeralFirewallAccess !== undefined;
+    if (
+      interactiveFirewall &&
+      (applicationJob ||
+        !input.workloadIdentity ||
+        platformSource?.ephemeralFirewallAccess !== 1 ||
+        expectedCommit !== platformUpgradeAcceleratorCommit)
+    )
+      throw new Error("Unqualified firewall access");
     const identity =
       input.workloadIdentity === undefined
         ? undefined
@@ -299,7 +325,7 @@ export async function runWorker(
       if (
         expectedCommit !== expectedRevision ||
         (applicationJob && !executionProfile) ||
-        input.firewallInfrastructure !== undefined ||
+        (input.firewallInfrastructure !== undefined && !interactiveFirewall) ||
         input.firewallAdministration !== undefined ||
         input.key !== undefined ||
         (mode === "initial-plan-only"
@@ -320,7 +346,7 @@ export async function runWorker(
       input.firewallInfrastructure !== true
     )
       throw new Error("Unexpected firewall administration");
-    const firewallAdministration =
+    let firewallAdministration =
       input.firewallAdministration === undefined
         ? undefined
         : firewallAdministrationSchema.parse(input.firewallAdministration);
@@ -626,6 +652,61 @@ export async function runWorker(
       );
       if (event) console.log(JSON.stringify(event));
     };
+    let firewallRuntime:
+      | Awaited<ReturnType<typeof firewallRuntimeEnvironment>>
+      | undefined;
+    if (interactiveFirewall) {
+      const binding = z
+        .strictObject({
+          version: z.literal(1),
+          haAreas: z.array(z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)).max(16),
+          context: z.string().regex(/^[a-f0-9]{64}$/),
+          policyEndpoint: z
+            .string()
+            .regex(/^https:\/\/(?:\d{1,3}\.){3}\d{1,3}$/)
+            .optional(),
+          policyPeers: z
+            .array(z.string().regex(/^https:\/\/(?:\d{1,3}\.){3}\d{1,3}$/))
+            .max(1)
+            .default([]),
+          knownCertificates: firewallRunAccessSchema.shape.certificates.default(
+            [],
+          ),
+        })
+        .parse(input.ephemeralFirewallAccess);
+      await startupPhase("waiting for one-time firewall access");
+      const access = await receiveFirewallAccess(options.id, report, deadline);
+      access.certificates = [
+        ...new Map(
+          [...binding.knownCertificates, ...access.certificates].map(
+            (entry) => [entry.endpoint.replace(/\/$/, ""), entry],
+          ),
+        ).values(),
+      ];
+      firewallAdministration = access.administration;
+      firewallRuntime = await firewallRuntimeEnvironment(
+        access,
+        binding.haAreas,
+        binding.context,
+        work,
+      );
+      await materializeFirewallTls(work, expectedCommit);
+      firewallPolicyEndpoint = binding.policyEndpoint;
+      firewallPolicyPeers = binding.policyPeers;
+      if (firewallPolicyEndpoint)
+        await materializeFirewallPolicy(
+          work,
+          expectedCommit,
+          firewallPolicyEndpoint,
+        );
+      stopFirewallCertificates = watchFirewallCertificates(
+        options.id,
+        firewallRuntime.environment.OPNSENSE_PIN_DIRECTORY!,
+        report,
+        deadline,
+      );
+      await startupPhase("one-time firewall access received");
+    }
     const env: NodeJS.ProcessEnv = {
       PATH: `${root}/tools:/usr/bin:/bin`,
       HOME: work,
@@ -639,6 +720,7 @@ export async function runWorker(
       }),
       LZC_PROVIDER_MIRROR: resolve(root, "providers"),
       ...backendEnv,
+      ...(firewallRuntime?.environment ?? {}),
       ...(firewallAdministration
         ? {
             TF_VAR_firewall_admin_username: firewallAdministration.username,
@@ -653,6 +735,8 @@ export async function runWorker(
         const values: unknown[] = [
           key,
           ...assertions,
+          ...(firewallRuntime?.secrets ?? []),
+          ...(firewallPolicy?.secrets ?? []),
           options.ticket,
           env.AWS_ACCESS_KEY_ID,
           env.AWS_SECRET_ACCESS_KEY,
@@ -759,6 +843,32 @@ export async function runWorker(
         console.error(JSON.stringify({ event: "runner_output_failed" }));
       }
     };
+    if (firewallPolicyEndpoint) {
+      await startupPhase("waiting for firewall certificate approval");
+      for (const endpoint of [firewallPolicyEndpoint, ...firewallPolicyPeers])
+        await promisify(execFile)(
+          "python3",
+          [
+            resolve(
+              work,
+              "modules/connectivity/scripts/lzc-await-certificate.py",
+            ),
+            endpoint,
+          ],
+          {
+            env,
+            timeout: Math.min(310000, Math.max(1, deadline - Date.now())),
+            maxBuffer: 8192,
+          },
+        );
+      firewallPolicy = await openFirewallPolicy(
+        work,
+        firewallPolicyEndpoint,
+        env,
+        firewallPolicyPeers,
+      );
+      Object.assign(env, firewallPolicy.environment);
+    }
     await startupPhase("execution environment prepared");
     async function command(phase: string, reportStage = true) {
       if (Date.now() >= deadline) {
@@ -963,6 +1073,7 @@ export async function runWorker(
       }
       iamStage = undefined;
       executionSucceeded = true;
+      await firewallPolicy?.close();
       await publishOutput();
       await report("result", { status: "succeeded" });
       resultReported = true;
@@ -1056,6 +1167,7 @@ export async function runWorker(
           throw new Error("Artifact receipt mismatch");
         errorCode = "plan_failed";
         await publishOutput();
+        await firewallPolicy?.close();
         await report("result", {
           status: "succeeded",
           summary,
@@ -1064,6 +1176,7 @@ export async function runWorker(
         resultReported = true;
       } else {
         await publishOutput();
+        await firewallPolicy?.close();
         await report(
           "result",
           planResultSchema.parse({ status: "succeeded", summary }),
@@ -1130,6 +1243,12 @@ export async function runWorker(
     );
     return "failed";
   } finally {
+    await firewallPolicy?.close().catch(() => {
+      console.error(
+        JSON.stringify({ event: "firewall_temporary_key_cleanup_failed" }),
+      );
+    });
+    await stopFirewallCertificates?.();
     await audit?.close();
     await workload?.close();
     if (
