@@ -480,7 +480,10 @@ export async function runWorker(
     );
     if (object(JSON.parse(engine.stdout)).terraform_version !== expectedEngine)
       throw new Error("Engine mismatch");
-    if (applicationJob && executionProfile?.openTofuVersion !== expectedEngine)
+    if (
+      applicationJob &&
+      (executionProfile?.openTofuVersion ?? "1.12.6") !== expectedEngine
+    )
       throw new Error("Application engine profile mismatch");
     if (
       digest(await readFile(resolve(source, "backend.tf"))) !==
