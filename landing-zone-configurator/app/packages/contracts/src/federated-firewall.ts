@@ -14,9 +14,9 @@ const kinds = z.enum([
 ]);
 const connectivity = /^module\.connectivity(?:\[\d+\])?$/;
 const uuid = z.string().regex(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
-const vip = z
-  .string()
-  .regex(/^(?:\d{1,3}\.){3}\d{1,3}\/(?:[0-9]|[12][0-9]|3[0-2])$/);
+// Native HA triggers store the VIP address; scripts add the interface prefix.
+// Retain the reviewed address/prefix form for compatible historical receipts.
+const vip = z.union([z.ipv4(), z.cidrv4()]);
 const triggers = z.tuple([uuid, vip, z.number().int().min(1).max(255)]);
 const haName = z.enum(["firewall_ha_backup", "firewall_ha_primary"]);
 const publicServer = (value: {
