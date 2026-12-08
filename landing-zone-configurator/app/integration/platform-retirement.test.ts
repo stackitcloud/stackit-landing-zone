@@ -1461,6 +1461,154 @@ it("reads an applied federated HTTP state without opening legacy backend credent
     retirement_id: entry.id,
   });
   expect(await claim()).toBeNull();
+  // A federated platform's policy relay uses the applied writer profile, not
+  // the obsolete stored-key predicate. Exercise the real SQL/RLS and envelope.
+  const relayScope = randomUUID(),
+    relayJob = randomUUID();
+  const relayTicket = randomBytes(32).toString("base64url");
+  const relayHash = createHash("sha256")
+    .update(relayTicket)
+    .digest("base64url");
+  await imported(async () => {
+    await admin.query(
+      "INSERT INTO lzc.retirement_execution_scopes(id,retirement_id,inventory_id,scope_key,stage,current_state_ciphertext,current_state_sha256,created_by) SELECT $1,retirement_id,id,scope_key,'private_workloads',state_ciphertext,state_sha256,$3 FROM lzc.retirement_inventories WHERE retirement_id=$2 AND scope_key=$4",
+      [relayScope, entry.id, owner.userId, f.stateKey],
+    );
+    await admin.query(
+      "UPDATE lzc.retirement_automations SET snapshot=jsonb_build_object('scopes',jsonb_build_array(jsonb_build_object('id',$2::text))),status='planning' WHERE id=$1",
+      [approval, relayScope],
+    );
+    await admin.query(
+      "INSERT INTO lzc.retirement_jobs(id,retirement_id,scope_id,tenant_id,generation,operator_id,issuer_session_id,control_grant_id,operation,phase,source_revision,provider_lock_sha256,variables_sha256,binding_sha256,input_ciphertext,state_version,before_state_ciphertext,ticket_hash,status,input_claimed_at,automation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'plan','private_workloads',$9,$10,$10,$10,$11,1,$11,$12,'initializing',now(),$7)",
+      [
+        relayJob,
+        entry.id,
+        relayScope,
+        owner.tenantId,
+        entry.generation,
+        owner.userId,
+        approval,
+        grant,
+        "a".repeat(40),
+        "b".repeat(64),
+        Buffer.alloc(29),
+        relayHash,
+      ],
+    );
+  });
+  try {
+    const relay = new FirewallRelay(runtime, undefined, f.crypto, true);
+    const actor = {
+      ...owner,
+      id: approval,
+      approvalId: approval,
+      runnerTicket: relayHash,
+    };
+    const receiver = await FirewallRunAccessReceiver.create(
+      relayJob,
+      new Date(Date.now() + 60000).toISOString(),
+    );
+    await expect(
+      relay.register(
+        { ...actor, runnerTicket: "f".repeat(43) },
+        relayJob,
+        receiver.challenge,
+      ),
+    ).rejects.toThrow();
+    await relay.register(actor, relayJob, receiver.challenge);
+    await expect(relay.challenge(owner, relayJob)).resolves.toEqual(
+      receiver.challenge,
+    );
+    await expect(relay.challenge(outsider, relayJob)).rejects.toThrow();
+    for (const mismatch of [
+      "credential_profile_id='" + randomUUID() + "'",
+      "credential_version=2",
+      "credential_key_id='wif:" + randomUUID() + "'",
+      "generation=generation+1",
+    ]) {
+      await imported(async () => {
+        await admin.query(
+          `UPDATE lzc.retirement_control_grants SET ${mismatch} WHERE id=$1`,
+          [grant],
+        );
+      });
+      await expect(relay.challenge(owner, relayJob)).rejects.toThrow();
+      await imported(async () => {
+        await admin.query(
+          "UPDATE lzc.retirement_control_grants SET credential_profile_id=$2,credential_version=1,credential_key_id=$3,generation=$4 WHERE id=$1",
+          [grant, profile, `wif:${profile}`, entry.generation],
+        );
+      });
+    }
+    await imported(async () => {
+      await admin.query(
+        "UPDATE lzc.platform_states SET federated_http=false WHERE state_key=$1",
+        [f.stateKey],
+      );
+    });
+    await expect(relay.challenge(owner, relayJob)).rejects.toThrow();
+    await imported(async () => {
+      await admin.query(
+        "UPDATE lzc.platform_states SET federated_http=true WHERE state_key=$1",
+        [f.stateKey],
+      );
+    });
+    const access = {
+      administration: {
+        username: "fixture-admin",
+        password: "federated-retirement-relay-only-secret",
+      },
+      carpPasswords: {},
+      certificates: [],
+    };
+    const sealed = await sealFirewallRunAccess(receiver.challenge, access);
+    await relay.submit(owner, relayJob, sealed);
+    const stored = (
+      await admin.query(
+        "SELECT sealed_payload FROM lzc.retirement_ephemeral_firewall_inputs WHERE run_id=$1",
+        [relayJob],
+      )
+    ).rows[0].sealed_payload;
+    expect(stored.toString("utf8")).not.toContain(
+      access.administration.password,
+    );
+    const delivered = await relay.consume(
+      actor,
+      relayJob,
+      receiver.challenge.id,
+    );
+    if (!delivered) throw Error("Missing sealed federated relay input");
+    expect(await receiver.open(delivered)).toEqual(access);
+    await expect(
+      relay.consume(actor, relayJob, receiver.challenge.id),
+    ).rejects.toThrow();
+    await imported(async () => {
+      await admin.query(
+        "UPDATE lzc.retirement_jobs SET stopped_at=now() WHERE id=$1",
+        [relayJob],
+      );
+    });
+    await expect(relay.challenge(owner, relayJob)).rejects.toThrow();
+    await runtime.query("SELECT lzc_auth.cleanup_ephemeral_firewall_inputs()");
+    expect(
+      (
+        await admin.query(
+          "SELECT count(*)::int AS n FROM lzc.retirement_ephemeral_firewall_inputs WHERE run_id=$1",
+          [relayJob],
+        )
+      ).rows[0].n,
+    ).toBe(0);
+  } finally {
+    await imported(async () => {
+      await admin.query("DELETE FROM lzc.retirement_jobs WHERE id=$1", [
+        relayJob,
+      ]);
+      await admin.query(
+        "DELETE FROM lzc.retirement_execution_scopes WHERE id=$1",
+        [relayScope],
+      );
+    });
+  }
   await imported(async () => {
     await admin.query(
       "UPDATE lzc.retirement_automations SET status='revoked' WHERE id=$1",
