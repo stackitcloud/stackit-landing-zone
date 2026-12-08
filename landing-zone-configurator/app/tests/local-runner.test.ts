@@ -25,7 +25,7 @@ import {
 import { applicationSourcePayloadSha256 } from "@lzc/contracts/recovery";
 import { afterEach, expect, it, vi } from "vitest";
 import { approvableSummary } from "../apps/api/src/plans/execution.js";
-import { LocalPlanRunner } from "../apps/api/src/plans/local.js";
+import { fingerprint, LocalPlanRunner } from "../apps/api/src/plans/local.js";
 import { summarizePlan } from "../apps/worker/src/plans/summary.js";
 
 // Package inspection copies/hashes the real Node runtime and invokes several
@@ -594,4 +594,40 @@ it("inspects all bundled Application revisions and fingerprints historical paylo
   const record = vi.fn();
   await expect(runner.start(id, ticket, origin, record)).rejects.toThrow();
   expect(record).not.toHaveBeenCalled();
+});
+
+it("opens a historical engine only with its original complete fingerprint and exact version", async () => {
+  const { root, jobs } = await fixture();
+  await writeFile(
+    join(root, "tools/tofu"),
+    `#!/bin/sh\nprintf '{"terraform_version":"1.12.5"}'\n`,
+    { mode: 0o700 },
+  );
+  const inspectionId = await fingerprint(root);
+  await expect(LocalPlanRunner.open(root, jobs)).rejects.toThrow("1.12.6");
+  const old = await LocalPlanRunner.open(root, jobs, "platform", {
+    inspectionId,
+    engineVersion: "1.12.5",
+  });
+  expect(old.engineVersion).toBe("1.12.5");
+  expect(old.packageId).toBe(inspectionId);
+  await expect(
+    LocalPlanRunner.open(root, jobs, "platform", {
+      inspectionId,
+      engineVersion: "1.12.6",
+    }),
+  ).rejects.toThrow();
+  await expect(
+    LocalPlanRunner.open(root, jobs, "platform", {
+      inspectionId,
+      engineVersion: "1.13.11",
+    }),
+  ).rejects.toThrow();
+  await writeFile(join(root, "tools/tofu"), "changed");
+  await expect(
+    LocalPlanRunner.open(root, jobs, "platform", {
+      inspectionId,
+      engineVersion: "1.12.5",
+    }),
+  ).rejects.toThrow("package mismatch");
 });

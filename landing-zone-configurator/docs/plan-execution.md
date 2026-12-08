@@ -579,3 +579,24 @@ Identical complete native inspection identities share one compressed inspection 
 Read-only saved-plan inspection copies configuration and uses the qualified provider mirror; it does not duplicate the large firewall image into its temporary work directory. The complete original package, including its image, remains fingerprint-verified. This keeps plan inspection within the API disk quota while preserving the original native runtime.
 
 New historical archives use XZ compression; existing Gzip archives remain readable. Previously verified XZ archives are copied with a fresh SHA-256 check after native identity validation, so later promotions do not recompress unchanged history.
+
+### Engine compatibility acceptance
+
+New deployments use the qualified release engine, OpenTofu 1.12.6. A historical
+1.12.5 platform deployment can use its original verified package; selecting an
+older engine is not an end-user setting. The API records the selected package's
+actual engine in the Plan and carries it unchanged into Apply. A saved-plan
+engine mismatch is rejected before dispatch. Retention reads the engine from the
+verified original binary instead of labelling every package with the current
+release version. Package fingerprints and the original writer binding remain
+mandatory; an allowed version alone never authorizes a different package.
+
+The native compatibility check runs real 1.12.5 and 1.12.6 binaries through Plan,
+Apply, a no-change Plan and Destroy using disposable builtin resources. It also
+requires each engine to reject the other engine's saved plan. This provider-free
+check complements the PostgreSQL broker tests; it does not replace cloud or
+firewall acceptance. Run it with verified binaries:
+
+```sh
+node landing-zone-configurator/tools/runtime-qualification/engines.mjs /path/to/tofu-1.12.5 /path/to/tofu-1.12.6
+```

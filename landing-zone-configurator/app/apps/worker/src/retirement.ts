@@ -18,6 +18,7 @@ import {
   applicationExecutionProfile,
   platformProviderLock,
   platformRunnerSourceSchema,
+  retainedOpenTofuVersionSchema,
   retirementPlanFailureCodeSchema,
 } from "@lzc/contracts";
 import {
@@ -439,7 +440,10 @@ export async function runRetirementWorker(
     const version = JSON.parse(
       (await command("version", ["version", "-json"])).stdout.toString("utf8"),
     );
-    if (version.terraform_version !== "1.12.6")
+    if (
+      !retainedOpenTofuVersionSchema.safeParse(version.terraform_version)
+        .success
+    )
       throw Error("retirement_engine_changed");
     await report("stage", { stage: "initializing" });
     await command("init", [

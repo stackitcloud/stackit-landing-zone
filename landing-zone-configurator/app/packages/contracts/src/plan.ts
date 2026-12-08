@@ -8,6 +8,10 @@ import type {
   applicationUpgradeSafetySchema,
 } from "./application-upgrades.js";
 import {
+  type RetainedOpenTofuVersion,
+  retainedOpenTofuVersionSchema,
+} from "./engine.js";
+import {
   type ProjectIamMigrationSummary,
   projectIamMigrationSummarySchema,
 } from "./project-iam.js";
@@ -315,7 +319,7 @@ function counts(value: unknown): ActionCounts {
 export function summarizePlan(
   raw: unknown,
   exitCode: number,
-  fullPlanEngine?: "opentofu-1.12.6",
+  fullPlanEngine?: `opentofu-${RetainedOpenTofuVersion}`,
 ): PlanSummary {
   if (exitCode !== 0 && exitCode !== 2) throw new InvalidPlan();
   const plan = object(raw);
@@ -370,8 +374,8 @@ export function summarizePlan(
     changedOutputs;
   if (exitCode === 0 && pending > 0) throw new InvalidPlan();
   const fullOpenTofuPlan =
-    fullPlanEngine === "opentofu-1.12.6" &&
-    plan.terraform_version === "1.12.6" &&
+    retainedOpenTofuVersionSchema.safeParse(plan.terraform_version).success &&
+    fullPlanEngine === `opentofu-${plan.terraform_version}` &&
     plan.format_version === "1.2" &&
     plan.deferred_changes === undefined;
   const iam =

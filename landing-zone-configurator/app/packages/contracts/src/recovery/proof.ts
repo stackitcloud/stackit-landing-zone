@@ -4,6 +4,7 @@ import type {
   ApplicationStateRecoveryImport,
   ApplicationStateRecoveryRevocation,
 } from "../application-state-recovery.js";
+import { retainedOpenTofuVersionSchema } from "../engine.js";
 
 const resource = z
   .object({
@@ -30,7 +31,7 @@ const resource = z
 const document = z
   .object({
     version: z.literal(4),
-    terraform_version: z.literal("1.12.6"),
+    terraform_version: retainedOpenTofuVersionSchema,
     serial: z.number().int().nonnegative().refine(Number.isSafeInteger),
     // OpenTofu's native UUID generator does not set RFC version/variant bits.
     // State lineage is an opaque identity, unlike application/CF RFC UUIDs.

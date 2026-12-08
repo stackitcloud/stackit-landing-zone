@@ -3103,6 +3103,56 @@ describe.skipIf(!enabled)(
       };
     }
 
+    it.each(["1.12.5", "1.12.6"])(
+      "persists the selected engine and rejects a mismatched saved plan: %s",
+      async (engine) => {
+        const test = await fixture();
+        Object.assign(test.runner, { engineVersion: engine });
+        const saved = await test.plan();
+        expect(
+          (
+            await migration!.query(
+              "SELECT engine_version FROM lzc.plan_runs WHERE id=$1",
+              [saved.id],
+            )
+          ).rows[0].engine_version,
+        ).toBe(engine);
+        await migration!.query(
+          "UPDATE lzc.plan_artifacts SET engine_version=$2 WHERE run_id=$1",
+          [saved.id, engine === "1.12.5" ? "1.12.6" : "1.12.5"],
+        );
+        await expect(
+          test.plans.apply(
+            test.owner,
+            test.token,
+            saved.id,
+            test.approval(saved.artifactSha256),
+          ),
+        ).rejects.toMatchObject({ code: "plan_not_approvable" });
+        await migration!.query(
+          "UPDATE lzc.plan_artifacts SET engine_version=$2 WHERE run_id=$1",
+          [saved.id, engine],
+        );
+        const apply = await test.plans.apply(
+          test.owner,
+          test.token,
+          saved.id,
+          test.approval(saved.artifactSha256),
+        );
+        const ticket = test.tickets.get(apply.id)!;
+        await waitForRunnerBinding(ticket);
+        expect((await test.plans.input(ticket)).engineVersion).toBe(engine);
+        expect(
+          (
+            await migration!.query(
+              "SELECT engine_version FROM lzc.plan_runs WHERE id=$1",
+              [apply.id],
+            )
+          ).rows[0].engine_version,
+        ).toBe(engine);
+      },
+    );
+
     it("replans a partially applied platform with its retained droplet after the active runner changes", async () => {
       const t = await failedCheckpoint();
       await t.plans.reconcile(t.owner, t.run.id, {

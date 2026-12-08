@@ -13,6 +13,7 @@ export class RunnerRequestError extends Error {
 }
 const api = "https://api.system.01.cf.eu01.stackit.cloud";
 export interface PlanRunner {
+  readonly engineVersion?: string;
   readonly retirementEnabled?: boolean;
   supportsRetirement?(revision: string, phase: string): boolean;
   startRecovery?(
@@ -72,6 +73,7 @@ export interface WarmRunnerDispatch {
   remove(id: string, appId: string | null): Promise<boolean>;
 }
 export class CloudFoundryPlanRunner implements PlanRunner {
+  readonly engineVersion?: string;
   readonly firewallPlansEnabled: boolean;
   readonly retirementEnabled: boolean;
   readonly acceleratorCommit?: string;
@@ -91,6 +93,8 @@ export class CloudFoundryPlanRunner implements PlanRunner {
       warm?: WarmRunnerDispatch;
     },
   ) {
+    if (config.inspection?.engineVersion)
+      this.engineVersion = config.inspection.engineVersion;
     this.retirementEnabled = config.inspection?.retirementEnabled === true;
     this.firewallPlansEnabled =
       config.inspection?.firewallPlansEnabled === true;

@@ -128,10 +128,19 @@ jobs:
           LZC_RELEASE_MODE: dev-skip-assistant-qualification
       - name: Test first preparations and stateful platform Plan/Apply broker
         run: npm run test:platform-database
+      - name: Setup historical engine for compatibility acceptance
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: '1.12.5'
+          tofu_wrapper: false
+      - name: Preserve historical engine for compatibility acceptance
+        run: install -m 0700 "$(command -v tofu)" "$RUNNER_TEMP/lzc-tofu-1.12.5"
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
         with:
           tofu_version: '1.12.6'
           tofu_wrapper: false
+      - name: Qualify native Plan Apply and Destroy across retained engines
+        run: node ../tools/runtime-qualification/engines.mjs "$RUNNER_TEMP/lzc-tofu-1.12.5" "$(command -v tofu)"
       - name: Test retirement HTTP backend with native OpenTofu and fresh Apply credentials
         run: LZC_RETIREMENT_NATIVE_TOFU_BIN="$(command -v tofu)" npx vitest run tests/retirement-http-backend-native.test.ts
       - name: Check all template exports against native Accelerator variable contracts

@@ -50,6 +50,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.open.mockImplementation(async (_root, _jobs, _broker, expected) => ({
     packageId: expected.inspectionId,
+    engineVersion: expected.engineVersion,
     acceleratorCommit: "a".repeat(40),
     retirementEnabled: true,
     preview: vi.fn(async (saved) => ({ identity: saved.identity })),
@@ -154,4 +155,21 @@ it("passes the explicit compressed format to the safe archive decoder", async ()
     "/qualified/current",
     "xz",
   );
+});
+
+it("retains the actual historical engine on platform and retirement executors", async () => {
+  const runners = await retainedRunnerPackages(
+    JSON.stringify([{ ...entry, engineVersion: "1.12.5" }]),
+    connection,
+    current,
+  );
+  expect(runners.platform[0]?.engineVersion).toBe("1.12.5");
+  expect(runners.retirement[0]?.engineVersion).toBe("1.12.5");
+  await expect(
+    retainedRunnerPackages(
+      JSON.stringify([{ ...entry, engineVersion: "1.11.0" }]),
+      connection,
+      current,
+    ),
+  ).rejects.toThrow();
 });

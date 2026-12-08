@@ -18,7 +18,7 @@ test("download never follows off-platform, plaintext or credential-bearing redir
  assert.equal(verifyDownloadLocation("https://object.storage.eu01.onstackit.cloud/cf-droplet?signature=x").protocol,"https:");
  for(const value of ["http://blobstore.system.01.cf.eu01.stackit.cloud/x","https://cf.eu01.stackit.cloud.attacker.test/x","https://user:password@blobstore.system.01.cf.eu01.stackit.cloud/x","https://blobstore.system.01.cf.eu01.stackit.cloud:444/x"])assert.throws(()=>verifyDownloadLocation(value));
 });
-for (const deferred of [false,true,"compressed","shared","shared-compressed","shared-xz"]) test("previous deployed inspection survives staging; deferred history="+deferred,async()=>{
+for (const engine of ["1.12.5","1.12.6"]) for (const deferred of [false,true,"compressed","shared","shared-compressed","shared-xz"]) test("previous deployed inspection survives staging; engine="+engine+" deferred history="+deferred,async()=>{
  const root=await mkdtemp(join(tmpdir(),"lzc-retention-test-"));
  const savedPath=process.env.PATH;
  try{
@@ -26,6 +26,8 @@ for (const deferred of [false,true,"compressed","shared","shared-compressed","sh
   await mkdir(join(tree,"app/inspection"),{recursive:true});
   const historicalImage=Buffer.from("verified historical appliance image"),imageSha=createHash("sha256").update(historicalImage).digest("hex");
   await mkdir(join(tree,"app/inspection/accelerator"));
+  await mkdir(join(tree,"app/inspection/tools"));
+  await writeFile(join(tree,"app/inspection/tools/tofu"),`#!/bin/sh\nprintf '{"terraform_version":"${engine}"}'\n`,{mode:0o700});
   await mkdir(join(tree,"app/inspection/packages/contracts/dist"),{recursive:true});
   await writeFile(join(tree,"app/inspection/package.json"),'{"type":"module"}');
   await writeFile(join(tree,"app/inspection/packages/contracts/dist/index.js"),`export const platformFirewallImage=${JSON.stringify({url:"https://opnsense.object.storage.eu01.onstackit.cloud/old.qcow2",sha256:imageSha})};`);
@@ -41,7 +43,7 @@ for (const deferred of [false,true,"compressed","shared","shared-compressed","sh
    await cp(join(tree,"app/inspection"),oldRoot,{recursive:true});
    await rm(join(oldRoot,"accelerator/firewall-image.qcow2"));
    const inspectionArchiveSha256=["compressed","shared-compressed","shared-xz"].includes(deferred)?await compressRetainedRuntime(oldRoot,deferred==="shared-xz"?"xz":"gzip"):undefined;
-   const retained={...entry,archiveSha256:oldArchive,dropletId:oldDroplet,firewallImageSha256:imageSha,firewallImageUrl:"https://opnsense.object.storage.eu01.onstackit.cloud/old.qcow2",...(String(deferred).startsWith("shared")?{applicationInspectionId:id}:{}),...(inspectionArchiveSha256?{inspectionArchiveSha256}:{}),...(deferred==="shared-xz"?{inspectionArchiveFormat:"xz"}:{})};
+   const retained={...entry,engineVersion:engine,archiveSha256:oldArchive,dropletId:oldDroplet,firewallImageSha256:imageSha,firewallImageUrl:"https://opnsense.object.storage.eu01.onstackit.cloud/old.qcow2",...(String(deferred).startsWith("shared")?{applicationInspectionId:id}:{}),...(inspectionArchiveSha256?{inspectionArchiveSha256}:{}),...(deferred==="shared-xz"?{inspectionArchiveFormat:"xz"}:{})};
    const aliases=deferred==="shared-compressed"?[{...retained,archiveSha256:"c".repeat(64),dropletId:"44444444-4444-4444-a444-444444444444",inspectionArchiveKey:oldArchive}]:[];
    await writeFile(join(tree,"app/retained-runners.json"),JSON.stringify([retained,...aliases]));
   }
@@ -69,6 +71,7 @@ for (const deferred of [false,true,"compressed","shared","shared-compressed","sh
   const captured=catalogue.find(x=>x.dropletId===other);
   assert.equal(catalogue.length,deferred==="shared-compressed"?3:deferred?2:1);assert.equal(captured.platformInspectionId,id);
   assert.equal(captured.archiveSha256,checksum);
+  assert.equal(captured.engineVersion,engine);
   const key=captured.inspectionArchiveKey??checksum;
   if(String(deferred).startsWith("shared")){
     assert.equal(key,oldArchive);
