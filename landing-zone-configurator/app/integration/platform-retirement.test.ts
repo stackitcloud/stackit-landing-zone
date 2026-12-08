@@ -2625,6 +2625,7 @@ it("transfers only a captured same-State scope to independent encrypted custody 
     pack = randomUUID();
   let nativePlan: unknown;
   let previewFailure: Error | undefined;
+  let lastInspectionContext: unknown;
   const profiles = {
     verifyDelegated: async () => ({
       status: "passed" as const,
@@ -2662,14 +2663,20 @@ it("transfers only a captured same-State scope to independent encrypted custody 
       supportsArtifact: (id) => id === pack,
       isStopped: async () => true,
       preview: async (saved) => {
+        lastInspectionContext = saved.retirement;
         expect(saved.retirement?.providerLockSha256).toMatch(/^[a-f0-9]{64}$/);
         expect(saved.retirement?.sourceRevision).toBeTruthy();
         expect([
           "private_workloads",
+          "remove_application",
           "remove_projects",
           "finalize_folders",
         ]).toContain(saved.retirement?.phase);
-        if (saved.retirement?.phase !== "private_workloads") {
+        if (
+          ["remove_projects", "finalize_folders"].includes(
+            saved.retirement?.phase ?? "",
+          )
+        ) {
           expect(saved.retirement?.sourceRevision).toBe(
             retirementAdapterCommit,
           );
@@ -2878,6 +2885,11 @@ it("transfers only a captured same-State scope to independent encrypted custody 
       autoInput.baseline,
       autoInput.phase,
     ).planSha256,
+  });
+  expect(lastInspectionContext).toEqual({
+    phase: autoInput.phase,
+    sourceRevision: autoInput.sourceRevision,
+    providerLockSha256: autoInput.providerLockSha256,
   });
   await execution.result(autoTicket, { status: "succeeded" });
   await admin.query(

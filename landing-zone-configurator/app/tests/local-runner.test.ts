@@ -378,13 +378,49 @@ it("inspects retirement artifacts with their qualified source and exact provider
     }),
   );
   await writeFile(join(root, "accelerator/platform-context"), "platform");
+  const platformLock = "platform-specific-lock";
+  await writeFile(join(root, "accelerator/.terraform.lock.hcl"), platformLock);
+  await copyFile(
+    fileURLToPath(
+      new URL("../../deploy/runner/application.lock.hcl", import.meta.url),
+    ),
+    join(root, "application-src/application/.terraform.lock.hcl"),
+  );
+  const profiles = [];
+  for (const profile of applicationExecutionProfiles.filter(
+    (p) => p.status === "supported",
+  )) {
+    const sourcePath =
+      profile.revision === applicationExecutionCurrentRevision
+        ? "application-src"
+        : `application-sources/${profile.revision}`;
+    if (sourcePath !== "application-src")
+      await cp(join(root, "application-src"), join(root, sourcePath), {
+        recursive: true,
+      });
+    await writeFile(
+      join(root, sourcePath, "application/application-context"),
+      profile.revision,
+    );
+    profiles.push({
+      ...profile,
+      sourcePath,
+      payloadSha256: await applicationSourcePayloadSha256(
+        join(root, sourcePath),
+      ),
+    });
+  }
+  await writeFile(
+    join(root, "application-execution.json"),
+    JSON.stringify({ schemaVersion: 1, profiles }),
+  );
   await writeFile(
     join(root, "run-plan.sh"),
-    `test "$1:$2" = initializing:initial-plan-only\nif [ -d ../modules/governance ]; then test "$(sha256sum .terraform.lock.hcl | cut -d' ' -f1)" = '${retirementProviderLockSha256}'; else test -f platform-context; fi\n`,
+    `test "$1:$2" = initializing:initial-plan-only\nif [ -f application-context ]; then test -f .terraform.lock.hcl; elif [ -d ../modules/governance ]; then test "$(sha256sum .terraform.lock.hcl | cut -d' ' -f1)" = '${retirementProviderLockSha256}'; else test -f platform-context; fi\n`,
   );
   await writeFile(
     join(root, "tools/tofu"),
-    '#!/bin/sh\nif [ "$1" = version ]; then echo \'{"terraform_version":"1.12.6"}\'; elif [ -d ../modules/governance ]; then echo \'{"format_version":"1.0","fixtureContext":"retirement"}\'; else echo \'{"format_version":"1.0","fixtureContext":"platform"}\'; fi\n',
+    '#!/bin/sh\nif [ "$1" = version ]; then echo \'{"terraform_version":"1.12.6"}\'; elif [ -f application-context ]; then printf \'{"format_version":"1.0","fixtureContext":"application","revision":"\'; cat application-context; printf \'"}\'; elif [ -d ../modules/governance ]; then echo \'{"format_version":"1.0","fixtureContext":"retirement"}\'; else echo \'{"format_version":"1.0","fixtureContext":"platform"}\'; fi\n',
     { mode: 0o700 },
   );
   const runner = await LocalPlanRunner.open(root, jobs);
@@ -397,6 +433,35 @@ it("inspects retirement artifacts with their qualified source and exact provider
   expect(await runner.preview(saved)).toMatchObject({
     fixtureContext: "platform",
   });
+  expect(
+    await runner.preview({
+      ...saved,
+      retirement: {
+        phase: "private_workloads",
+        sourceRevision: runner.acceleratorCommit,
+        providerLockSha256: createHash("sha256")
+          .update(platformLock)
+          .digest("hex"),
+      },
+    }),
+  ).toMatchObject({ fixtureContext: "platform" });
+  for (const profile of profiles.filter((p) => p.maintenanceEnabled)) {
+    const retirement = {
+      phase: "remove_application" as const,
+      sourceRevision: profile.revision,
+      providerLockSha256: profile.providerLockSha256,
+    };
+    expect(await runner.preview({ ...saved, retirement })).toMatchObject({
+      fixtureContext: "application",
+      revision: profile.revision,
+    });
+    await expect(
+      runner.preview({
+        ...saved,
+        retirement: { ...retirement, providerLockSha256: "0".repeat(64) },
+      }),
+    ).rejects.toMatchObject({ reason: "integrity" });
+  }
   for (const phase of ["remove_projects", "finalize_folders"] as const) {
     const retirement = {
       phase,
