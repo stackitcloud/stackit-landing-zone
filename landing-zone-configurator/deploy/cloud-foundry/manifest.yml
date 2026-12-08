@@ -8,7 +8,8 @@ applications:
     command: ./runtime/bin/node apps/api/dist/main.js
     health-check-type: http
     health-check-http-endpoint: /healthz
-    timeout: 120
+    # Historical runtime archives and public images are verified before readiness.
+    timeout: 600
     routes:
       - route: ((LZC_APP_ROUTE))/api
       - route: ((LZC_APP_ROUTE))/auth
