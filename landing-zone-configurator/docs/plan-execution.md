@@ -573,3 +573,9 @@ deployment or recoverable writer refers to them. A retention capture failure
 stops deployment before staging. Capacity is bounded to 32 packages; reaching
 that boundary requires an operator review of referenced deployments rather than
 automatic deletion. The API disk quota must accommodate retained packages.
+
+Identical complete native inspection identities share one compressed inspection archive. Each executor keeps its original template and droplet IDs and its original captured source checksum. When a retained package exactly matches the current native package, the API uses that package after verifying the original identities, engine and image checksum. Conflicting identities or archive checksums stop startup.
+
+Read-only saved-plan inspection copies configuration and uses the qualified provider mirror; it does not duplicate the large firewall image into its temporary work directory. The complete original package, including its image, remains fingerprint-verified. This keeps plan inspection within the API disk quota while preserving the original native runtime.
+
+New historical archives use XZ compression; existing Gzip archives remain readable. Previously verified XZ archives are copied with a fresh SHA-256 check after native identity validation, so later promotions do not recompress unchanged history.

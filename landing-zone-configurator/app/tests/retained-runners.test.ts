@@ -1,0 +1,157 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { retainedRunnerPackages } from "../apps/api/src/plans/retained-runners.js";
+
+const mocks = vi.hoisted(() => ({
+  open: vi.fn(),
+  archive: vi.fn(),
+  image: vi.fn(),
+}));
+vi.mock("../apps/api/src/plans/local.js", () => ({
+  LocalPlanRunner: { open: mocks.open },
+}));
+vi.mock("../apps/api/src/plans/retained-archive.js", () => ({
+  restoreRetainedArchive: mocks.archive,
+}));
+vi.mock("../apps/api/src/plans/retained-image.js", async (original) => ({
+  ...(await original<
+    typeof import("../apps/api/src/plans/retained-image.js")
+  >()),
+  restoreRetainedImage: mocks.image,
+}));
+const first = "11111111-1111-4111-a111-111111111111",
+  second = "22222222-2222-4222-a222-222222222222",
+  current = "33333333-3333-4333-a333-333333333333";
+const platform = "44444444-4444-4444-a444-444444444444",
+  application = "55555555-5555-4555-a555-555555555555";
+const connection = {
+  username: "operator",
+  password: "test-only",
+  spaceId: current,
+  templateId: current,
+};
+const entry = {
+  archiveSha256: "a".repeat(64),
+  inspectionArchiveSha256: "b".repeat(64),
+  templateId: first,
+  dropletId: first,
+  platformInspectionId: platform,
+  applicationInspectionId: application,
+  engineVersion: "1.12.6",
+  firewallImageSha256: "c".repeat(64),
+};
+const alias = {
+  ...entry,
+  archiveSha256: "d".repeat(64),
+  inspectionArchiveKey: entry.archiveSha256,
+  templateId: second,
+  dropletId: second,
+};
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.open.mockImplementation(async (_root, _jobs, _broker, expected) => ({
+    packageId: expected.inspectionId,
+    acceleratorCommit: "a".repeat(40),
+    retirementEnabled: true,
+    preview: vi.fn(async (saved) => ({ identity: saved.identity })),
+    output: vi.fn(),
+    supportsRetirement: () => true,
+    supportsAccelerator: () => true,
+  }));
+});
+it("shares verified inspection bytes while preserving every original executor binding", async () => {
+  const runners = await retainedRunnerPackages(
+    JSON.stringify([entry, alias]),
+    connection,
+    current,
+    "/qualified/current",
+  );
+  expect(mocks.archive).toHaveBeenCalledTimes(1);
+  expect(mocks.image).toHaveBeenCalledTimes(1);
+  expect(mocks.open).toHaveBeenCalledTimes(2);
+  for (const list of [
+    runners.platform,
+    runners.application,
+    runners.retirement,
+  ]) {
+    expect(list).toHaveLength(2);
+    expect(list[0]?.supportsArtifact(first)).toBe(true);
+    expect(list[0]?.supportsArtifact(second)).toBe(false);
+    expect(list[1]?.supportsArtifact(second)).toBe(true);
+  }
+  expect(
+    await runners.platform[1]?.preview?.({
+      bytes: Buffer.from("saved"),
+      sha256: "e".repeat(64),
+      identity: second,
+    }),
+  ).toEqual({ identity: platform });
+});
+it("uses an equal fully verified current native package without expanding duplicate history", async () => {
+  const runners = await retainedRunnerPackages(
+    JSON.stringify([entry, alias]),
+    connection,
+    current,
+    "/qualified/current",
+    platform,
+  );
+  expect(mocks.archive).not.toHaveBeenCalled();
+  expect(mocks.image).not.toHaveBeenCalled();
+  expect(mocks.open).toHaveBeenCalledTimes(2);
+  expect(
+    mocks.open.mock.calls.every((call) => call[0] === "/qualified/current"),
+  ).toBe(true);
+  expect(mocks.open.mock.calls[0]?.[3]).toMatchObject({
+    inspectionId: platform,
+    firewallImageSha256: entry.firewallImageSha256,
+  });
+  expect(runners.platform[1]?.supportsArtifact(second)).toBe(true);
+});
+it("rejects conflicting identities/checksums for a shared archive", async () => {
+  for (const conflicting of [
+    { ...alias, applicationInspectionId: current },
+    { ...alias, inspectionArchiveSha256: "f".repeat(64) },
+  ])
+    await expect(
+      retainedRunnerPackages(
+        JSON.stringify([entry, conflicting]),
+        connection,
+        current,
+      ),
+    ).rejects.toThrow("Conflicting retained runtime archive");
+  await expect(
+    retainedRunnerPackages(
+      JSON.stringify([{ ...alias, inspectionArchiveKey: "../escape" }]),
+      connection,
+      current,
+    ),
+  ).rejects.toThrow();
+});
+it("fails closed when the original native fingerprint does not verify", async () => {
+  mocks.open.mockRejectedValueOnce(
+    new Error("Retained runner inspection package mismatch"),
+  );
+  await expect(
+    retainedRunnerPackages(
+      JSON.stringify([entry]),
+      connection,
+      current,
+      "/qualified/current",
+      platform,
+    ),
+  ).rejects.toThrow("package mismatch");
+});
+
+it("passes the explicit compressed format to the safe archive decoder", async () => {
+  await retainedRunnerPackages(
+    JSON.stringify([{ ...entry, inspectionArchiveFormat: "xz" }]),
+    connection,
+    current,
+    "/qualified/current",
+  );
+  expect(mocks.archive).toHaveBeenCalledWith(
+    "/home/vcap/app/retained-inspection/" + entry.archiveSha256,
+    entry.inspectionArchiveSha256,
+    "/qualified/current",
+    "xz",
+  );
+});

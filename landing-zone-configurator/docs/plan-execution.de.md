@@ -1096,3 +1096,9 @@ Scheitert die Aufbewahrung, stoppt das Deployment vor dem Staging. Die Kapazitä
 ist auf 32 Pakete begrenzt; an dieser Grenze prüft der Betreiber die referenzierten
 Deployments, statt automatisch Pakete zu löschen. Die API-Disk-Quota muss die
 aufbewahrten Pakete aufnehmen können.
+
+Identische vollständige native Inspektionsidentitäten teilen sich ein komprimiertes Inspektionsarchiv. Jeder Executor behält seine ursprünglichen Vorlagen- und Droplet-IDs sowie die Prüfsumme seines ursprünglich erfassten Quellpakets. Stimmt ein aufbewahrtes Paket exakt mit dem aktuellen nativen Paket überein, verwendet die API dieses Paket nach Prüfung der ursprünglichen Identitäten, Engine und Image-Prüfsumme. Widersprüchliche Identitäten oder Archivprüfsummen stoppen den Start.
+
+Die lesende Inspektion eines gespeicherten Plans kopiert die Konfiguration und verwendet den qualifizierten Provider-Mirror. Das große Firewall-Image wird nicht zusätzlich in das temporäre Arbeitsverzeichnis kopiert. Das vollständige Originalpaket einschließlich Image bleibt fingerprintgeprüft. So bleibt die Plan-Inspektion innerhalb des API-Festplattenlimits und verwendet weiterhin die ursprüngliche native Laufzeit.
+
+Neue historische Archive verwenden XZ-Kompression; bestehende Gzip-Archive bleiben lesbar. Bereits geprüfte XZ-Archive werden nach Prüfung der nativen Identität kopiert und erneut per SHA-256 geprüft. Folgende Promotions komprimieren unveränderte Historie deshalb nicht erneut.

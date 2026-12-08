@@ -10,6 +10,7 @@ export async function restoreRetainedArchive(
   root: string,
   sha256: string,
   currentInspection: string,
+  encoding: "gzip" | "xz" = "gzip",
 ) {
   if (!/^[a-f0-9]{64}$/.test(sha256))
     throw new Error("Invalid retained archive digest");
@@ -22,7 +23,9 @@ export async function restoreRetainedArchive(
       throw new Error("Unsafe retained archive destination");
     return;
   }
-  const archive = `${root}.tar.gz`;
+  if (!["gzip", "xz"].includes(encoding))
+    throw new Error("Unsupported retained archive encoding");
+  const archive = `${root}.tar.${encoding === "xz" ? "xz" : "gz"}`;
   const info = await lstat(archive);
   if (!info.isFile() || info.isSymbolicLink() || info.size > 4 * 1024 ** 3)
     throw new Error("Invalid retained archive");

@@ -256,6 +256,7 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
         runnerConfiguration(),
         dropletId,
         inspectionRoot,
+        platformInspection?.packageId,
       )
     : { platform: [], application: [], retirement: [] };
   if (process.env.LZC_PLANS_ENABLED === "true") {

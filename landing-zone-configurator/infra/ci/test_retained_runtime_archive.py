@@ -22,6 +22,14 @@ class ArchiveTests(unittest.TestCase):
   self.assertEqual((out/'tofu').read_bytes(),b'qualified engine')
   self.assertEqual((out/'tofu').stat().st_mode&0o111,0o111)
   self.assertEqual(out.stat().st_mode&0o022,0)
+ def test_xz_is_deterministic_and_readable_with_original_bytes(self):
+  first=self.base/'first.tar.xz';sha=m.pack(self.root,first,'xz')
+  os.utime(self.root/'tofu',(2000,2000));second=self.base/'second.tar.xz'
+  self.assertEqual(m.pack(self.root,second,'xz'),sha)
+  out=self.base/'xz-out';m.unpack(first,sha,out)
+  self.assertEqual((out/'tofu').read_bytes(),b'qualified engine')
+  self.assertEqual((out/'tofu').stat().st_mode&0o111,0o111)
+  with self.assertRaisesRegex(ValueError,'encoding'):m.pack(self.root,self.base/'bad','unknown')
  def test_checksum_mismatch_precedes_any_extraction(self):
   archive=self.base/'root.tgz';m.pack(self.root,archive);out=self.base/'out'
   with self.assertRaisesRegex(ValueError,'checksum'):m.unpack(archive,'a'*64,out)

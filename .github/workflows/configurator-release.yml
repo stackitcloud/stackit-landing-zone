@@ -175,6 +175,7 @@ jobs:
           if [[ "$UI_ONLY" != true ]]; then
             LZC_RETIREMENT_NATIVE_TOFU_BIN="$(command -v tofu)" npx vitest run tests/retirement-http-backend-native.test.ts
             LZC_TEST_TOFU_BIN="$(command -v tofu)" npx vitest run tests/worker-recovery-hold.test.ts
+            LZC_TEST_TOFU_BIN="$(command -v tofu)" npx vitest run tests/local-runner.test.ts
             npm run test:common-contract
             LZC_TEST_TOFU_BIN="$(command -v tofu)" npm run test:export-native
             LZC_TEST_TOFU_BIN="$(command -v tofu)" npm run test:plan

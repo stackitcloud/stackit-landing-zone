@@ -485,7 +485,13 @@ export class LocalPlanRunner implements PlanRunner {
           this.broker === "application" ? "application-src" : "accelerator",
         ),
         workContainer,
-        { recursive: true },
+        {
+          recursive: true,
+          // Saved-plan inspection needs configuration/provider schemas, not image
+          // payloads. The original complete package is fingerprinted above.
+          filter: (source) =>
+            source !== join(this.root, "accelerator/firewall-image.qcow2"),
+        },
       );
       await writeFile(
         join(work, "saved-plan.bin"),
