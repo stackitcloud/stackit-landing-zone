@@ -111,15 +111,35 @@ resource "vault_kv_secret_v2" "firewall_api_credentials" { count = 0 }
 ephemeral "vault_kv_secret_v2" "firewall_api" { count = 0 }
 `;
 
-export async function materializeFirewallPolicy(
+export function assertFirewallPolicyPlan(value: unknown) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("resource_changes" in value) ||
+    !Array.isArray(value.resource_changes)
+  )
+    throw Error("firewall_policy_plan_invalid");
+  for (const resource of value.resource_changes) {
+    if (
+      resource &&
+      typeof resource === "object" &&
+      /^module\.connectivity(?:\[\d+\])?\./.test(String(resource.address)) &&
+      ["stackit_server", "stackit_public_ip"].includes(String(resource.type)) &&
+      Array.isArray(resource.change?.actions) &&
+      resource.change.actions.some(
+        (action: string) => action === "create" || action === "delete",
+      )
+    )
+      throw Error("firewall_policy_infrastructure_change");
+  }
+}
+
+export async function materializeFirewallPolicySync(
   work: string,
   revision: string,
-  endpoint: string,
 ) {
   if (revision !== platformUpgradeAcceleratorCommit)
     throw Error("Unqualified firewall policy adapter");
-  if (!/^https:\/\/(?:\d{1,3}\.){3}\d{1,3}$/.test(endpoint))
-    throw Error("Invalid policy endpoint");
   const syncFile = join(work, "modules/firewall-config/5-ha-sync.tf");
   const sync = await readFile(syncFile, "utf8");
   const trigger = `triggers_replace = [
@@ -139,6 +159,18 @@ export async function materializeFirewallPolicy(
     ),
     { mode: 0o600 },
   );
+}
+
+export async function materializeFirewallPolicy(
+  work: string,
+  revision: string,
+  endpoint: string,
+) {
+  if (revision !== platformUpgradeAcceleratorCommit)
+    throw Error("Unqualified firewall policy adapter");
+  if (!/^https:\/\/(?:\d{1,3}\.){3}\d{1,3}$/.test(endpoint))
+    throw Error("Invalid policy endpoint");
+  await materializeFirewallPolicySync(work, revision);
   const publicOverride = `\nlocals { firewall_endpoint = ${JSON.stringify(endpoint)} }\nmodule "connectivity" { firewall_admin_endpoint = ${JSON.stringify(endpoint)} }\n`;
   await writeFile(
     join(work, "lzc_firewall_inputs.tf"),

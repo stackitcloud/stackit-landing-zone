@@ -6,9 +6,41 @@ import { join } from "node:path";
 import { rootCertificates } from "node:tls";
 import { expect, it } from "vitest";
 import {
+  assertFirewallPolicyPlan,
   firewallPolicyProxy,
   openFirewallPolicy,
 } from "../apps/worker/src/firewall-policy.js";
+
+it("keeps appliance replacement separate from a policy operation authenticated to the existing control plane", () => {
+  const server = {
+    address: 'module.connectivity[0].stackit_server.firewall["default"]',
+    type: "stackit_server",
+    change: { actions: ["no-op"] },
+  };
+  expect(() =>
+    assertFirewallPolicyPlan({ resource_changes: [server] }),
+  ).not.toThrow();
+  for (const actions of [["create"], ["delete"], ["delete", "create"]])
+    expect(() =>
+      assertFirewallPolicyPlan({
+        resource_changes: [{ ...server, change: { actions } }],
+      }),
+    ).toThrow("firewall_policy_infrastructure_change");
+  expect(() =>
+    assertFirewallPolicyPlan({
+      resource_changes: [
+        {
+          ...server,
+          type: "stackit_public_ip",
+          change: { actions: ["delete", "create"] },
+        },
+      ],
+    }),
+  ).toThrow("firewall_policy_infrastructure_change");
+  expect(() => assertFirewallPolicyPlan({})).toThrow(
+    "firewall_policy_plan_invalid",
+  );
+});
 
 it.each([false, true])(
   "uses verified local TLS and revokes only its own key, including HA peer: %s",

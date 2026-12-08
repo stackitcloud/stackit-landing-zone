@@ -59,6 +59,7 @@ import {
 } from "./firewall-access.js";
 import { watchFirewallCertificates } from "./firewall-certificates.js";
 import {
+  assertFirewallPolicyPlan,
   materializeFirewallPolicy,
   openFirewallPolicy,
 } from "./firewall-policy.js";
@@ -1072,6 +1073,25 @@ export async function runWorker(
         );
       }
       iamStage = undefined;
+      if (firewallPolicyEndpoint && firewallPolicyPeers.length) {
+        await promisify(execFile)(
+          "bash",
+          [
+            resolve(work, "modules/firewall-config/scripts/sync-ha-peer.sh"),
+            firewallPolicyEndpoint,
+          ],
+          {
+            env: {
+              ...env,
+              OPNSENSE_USERNAME: env.TF_VAR_firewall_admin_username,
+              OPNSENSE_PASSWORD: env.TF_VAR_firewall_admin_password,
+            },
+            timeout: Math.min(190000, Math.max(1, deadline - Date.now())),
+            maxBuffer: 8192,
+          },
+        );
+        await startupPhase("HA policy synchronization confirmed");
+      }
       executionSucceeded = true;
       await firewallPolicy?.close();
       await publishOutput();
@@ -1092,6 +1112,7 @@ export async function runWorker(
         return result;
       };
       let nativePlan = await readNativePlan();
+      if (firewallPolicy) assertFirewallPolicyPlan(nativePlan);
       if (audit && applicationBinding?.purpose === "standard") {
         const replace = auditReplacement(nativePlan);
         if (replace) {

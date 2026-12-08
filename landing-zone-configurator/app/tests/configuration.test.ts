@@ -25,6 +25,29 @@ function validDraft() {
 }
 
 describe("standalone configuration", () => {
+  it.each(["owner@company.test", "a@b.c", "a.b@company.example.test"])(
+    "accepts a bounded email address without backtracking: %s",
+    (value) => {
+      const draft = validDraft();
+      draft.owner = value;
+      expect(
+        validateDraft(draft).some((issue) => issue.field === "owner"),
+      ).toBe(false);
+    },
+  );
+  it.each([
+    "a@@company.test",
+    "a@company.",
+    "a@.test",
+    "a @company.test",
+    "a@" + "a.".repeat(10000) + "!.",
+  ])("rejects malformed or oversized owner email %s", (value) => {
+    const draft = validDraft();
+    draft.owner = value;
+    expect(validateDraft(draft).some((issue) => issue.field === "owner")).toBe(
+      true,
+    );
+  });
   it("ships the current Public example explicitly without requiring connectivity", () => {
     expect(
       objectValue(objectValue(template.values.landing_zones)["public-exmpl"])

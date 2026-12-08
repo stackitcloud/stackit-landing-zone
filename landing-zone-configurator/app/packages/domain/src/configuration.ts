@@ -159,8 +159,16 @@ export function validateDraft(draft: ConfigurationDraft): DraftIssue[] {
       add(field, "Bitte auf höchstens 64 Zeichen kürzen.");
   };
   const email = (field: string, value: string) => {
+    const parts = value.split("@");
+    const domain = parts[1] ?? "";
+    const dot = domain.lastIndexOf(".");
     if (
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ||
+      value.length > 254 ||
+      parts.length !== 2 ||
+      !parts[0] ||
+      /\s/.test(value) ||
+      dot <= 0 ||
+      dot === domain.length - 1 ||
       /@example\.(com|org|net)$/i.test(value)
     )
       add(field, "Bitte eine eigene gültige E-Mail-Adresse eintragen.");

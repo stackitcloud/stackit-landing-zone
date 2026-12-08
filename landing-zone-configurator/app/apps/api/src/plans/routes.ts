@@ -1,3 +1,4 @@
+import rateLimit from "@fastify/rate-limit";
 import { platformApplySchema } from "@lzc/contracts";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -95,6 +96,14 @@ export function registerPlans(
       return reply.code(503).send({ error: "plan_request_failed" });
     });
     routes.register(async (user) => {
+      await user.register(rateLimit, {
+        global: false,
+        hook: "preHandler",
+        keyGenerator: async (request) =>
+          (await authenticatedSession(request, auth))?.userId ?? request.ip,
+        errorResponseBuilder: () =>
+          new CredentialError(429, "firewall_access_rate_limited"),
+      });
       user.addHook("preHandler", async (request, reply) => {
         const session = await authenticatedSession(request, auth);
         if (!session)
@@ -210,6 +219,7 @@ export function registerPlans(
       if (plans.firewallChallenge && plans.provideFirewallAccess) {
         user.get(
           "/api/v1/plans/:id/firewall-access",
+          { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } },
           async (request, reply) => {
             const session = (await authenticatedSession(request, auth))!;
             const { id } = z
@@ -221,7 +231,10 @@ export function registerPlans(
         );
         user.post(
           "/api/v1/plans/:id/firewall-access",
-          { bodyLimit: 850000 },
+          {
+            bodyLimit: 850000,
+            config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+          },
           async (request, reply) => {
             const session = (await authenticatedSession(request, auth))!;
             if (request.headers["x-lzc-tenant"] !== session.tenantId)
@@ -237,7 +250,10 @@ export function registerPlans(
       if (plans.cancelFirewallAccess)
         user.post(
           "/api/v1/plans/:id/firewall-access/cancel",
-          { bodyLimit: 1024 },
+          {
+            bodyLimit: 1024,
+            config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+          },
           async (request, reply) => {
             const session = (await authenticatedSession(request, auth))!;
             if (request.headers["x-lzc-tenant"] !== session.tenantId)
@@ -253,6 +269,7 @@ export function registerPlans(
       if (plans.firewallCertificates && plans.provideFirewallCertificates) {
         user.get(
           "/api/v1/plans/:id/firewall-certificates",
+          { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } },
           async (request, reply) => {
             const session = (await authenticatedSession(request, auth))!;
             const { id } = z
@@ -264,7 +281,10 @@ export function registerPlans(
         );
         user.post(
           "/api/v1/plans/:id/firewall-certificates",
-          { bodyLimit: 850000 },
+          {
+            bodyLimit: 850000,
+            config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+          },
           async (request, reply) => {
             const session = (await authenticatedSession(request, auth))!;
             if (request.headers["x-lzc-tenant"] !== session.tenantId)
