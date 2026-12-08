@@ -2,7 +2,6 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   firewallRunChallengeSchema,
   firewallStateAppliances,
-  platformUpgradeAcceleratorCommit,
   type RetirementAutomationSnapshot,
   retirementApplyRequestSchema,
   retirementAutomationSnapshotSchema,
@@ -41,6 +40,10 @@ import { type ArtifactCrypto, canonicalBase64 } from "../plans/crypto.js";
 import { FirewallRelay } from "../plans/firewall-relay.js";
 import { type RetirementActor, withRetirementActor } from "./authority.js";
 import type { ApplicationRetirementCustody } from "./customer-state.js";
+import {
+  retirementPlanRunner,
+  supportsRetirementFirewallPolicy,
+} from "./runtime.js";
 import { retirementSourceInputs } from "./source-inputs.js";
 
 const fail = (code: string, status = 409) => new CredentialError(status, code);
@@ -721,7 +724,11 @@ export class RetirementExecution {
       Boolean(scope.instance_id),
       scope.stage,
     );
-    const runner = this.jobRunner(saved?.runner_package_id ?? packageId);
+    const runner = retirementPlanRunner(
+      this.runner,
+      this.jobRunner(saved?.runner_package_id ?? packageId),
+      { saved: saved !== undefined, phase: scope.stage, revision, lock },
+    );
     if (!runner.supportsRetirement?.(revision, scope.stage))
       throw fail("retirement_source_unavailable");
     const id = randomUUID(),
@@ -813,7 +820,7 @@ export class RetirementExecution {
     const primary = appliances.filter((item) => item.primary);
     if (
       policy &&
-      (revision !== platformUpgradeAcceleratorCommit ||
+      (!supportsRetirementFirewallPolicy(runner, revision) ||
         primary.length !== 1 ||
         appliances.length > 2)
     )

@@ -207,13 +207,57 @@ export function verifyRetirementState(
   const expected = new Map(
     baseline.resources.map((resource) => [resource.address, resource]),
   );
-  for (const resource of current.resources)
+  for (const resource of current.resources) {
+    const original = expected.get(resource.address);
     requireValue(
-      expected.has(resource.address) &&
-        retirementStateSha256(expected.get(resource.address)) ===
-          retirementStateSha256(resource),
+      original &&
+        retirementStateSha256(original) ===
+          retirementStateSha256({
+            ...resource,
+            selectors: original.selectors,
+          }) &&
+        matchingSelectors(original, resource.selectors, baseline, current),
       "retirement_state_identity_changed",
     );
+  }
+}
+
+// Boot volumes are created before their servers. Their computed attachment can
+// first appear during refresh; it does not change the volume's cloud identity.
+function matchingSelectors(
+  resource: RetirementInventory["resources"][number],
+  observed: RetirementInventory["resources"][number]["selectors"],
+  baseline: RetirementInventory,
+  current: RetirementInventory,
+) {
+  if (
+    retirementStateSha256(resource.selectors) ===
+    retirementStateSha256(observed)
+  )
+    return true;
+  if (resource.type !== "stackit_volume" || !resource.id) return false;
+  const { server_id: beforeServer, ...before } = resource.selectors;
+  const { server_id: afterServer, ...after } = observed;
+  if (
+    !before.project_id ||
+    retirementStateSha256(before) !== retirementStateSha256(after)
+  )
+    return false;
+  const server = baseline.resources.find(
+    (candidate) =>
+      candidate.type === "stackit_server" &&
+      candidate.id !== null &&
+      candidate.selectors.project_id === before.project_id &&
+      candidate.selectors.server_id === (afterServer ?? beforeServer),
+  );
+  if (!server) return false;
+  if (!beforeServer && afterServer) return true;
+  // A partial teardown can already have removed the reviewed server from State.
+  return (
+    Boolean(beforeServer) &&
+    !afterServer &&
+    !current.resources.some((candidate) => candidate.address === server.address)
+  );
 }
 /** Only project-owned resources may be handed to the Resource Manager cascade.
  * Shared routing and audit resources keep their native provider delete action. */
@@ -334,8 +378,12 @@ export function verifyRetirementPlan(
       "retirement_plan_identity_changed",
     );
     requireValue(
-      retirementStateSha256(original.selectors) ===
-        retirementStateSha256(selectors(original.type, change.before)),
+      matchingSelectors(
+        original,
+        selectors(original.type, change.before),
+        baseline,
+        current,
+      ),
       "retirement_plan_identity_changed",
     );
     seen.add(address);

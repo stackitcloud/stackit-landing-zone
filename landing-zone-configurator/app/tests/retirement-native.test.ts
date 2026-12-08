@@ -89,7 +89,163 @@ function plan(removeFolder = false, includeProject = true) {
   };
 }
 const captured = retirementInventory(state());
+
+function attachedVolumeFixture() {
+  const raw: {
+    version: number;
+    lineage: string;
+    serial: number;
+    resources: unknown[];
+  } = state();
+  raw.resources.push(
+    ...["server-one", "server-two"].map((server) => ({
+      module: "module.connectivity",
+      mode: "managed",
+      type: "stackit_server",
+      name: server.replaceAll("-", "_"),
+      provider: 'provider["registry.opentofu.org/stackitcloud/stackit"]',
+      instances: [
+        {
+          attributes: {
+            id: server,
+            server_id: server,
+            project_id: "project-fixture",
+          },
+        },
+      ],
+    })),
+    {
+      module: "module.connectivity",
+      mode: "managed",
+      type: "stackit_volume",
+      name: "boot",
+      provider: 'provider["registry.opentofu.org/stackitcloud/stackit"]',
+      instances: [
+        { attributes: { id: "boot-volume", project_id: "project-fixture" } },
+      ],
+    },
+  );
+  const inventory = retirementInventory(raw);
+  const volume = inventory.resources.find((r) => r.type === "stackit_volume")!;
+  const changes = () => ({
+    format_version: "1.2",
+    complete: true,
+    resource_changes: inventory.resources.map((r) => ({
+      address: r.address,
+      type: r.type,
+      mode: "managed",
+      change: {
+        actions:
+          r.type === "stackit_resourcemanager_folder" ? ["no-op"] : ["delete"],
+        before: {
+          ...r.selectors,
+          id: r.id,
+          ...(r.type === "stackit_resourcemanager_folder"
+            ? { folder_id: r.id }
+            : {}),
+        },
+      },
+    })),
+  });
+  return { inventory, volume, changes };
+}
+
 describe("source-bound native retirement checks", () => {
+  it("accepts a boot volume attachment first learned on refresh only for its reviewed project-owned server", () => {
+    const { inventory, volume, changes } = attachedVolumeFixture();
+    const raw = changes();
+    Object.assign(
+      raw.resource_changes.find((r) => r.address === volume.address)!.change
+        .before,
+      { server_id: "server-one" },
+    );
+    expect(
+      verifyRetirementPlan(raw, inventory, inventory, "remove_projects")
+        .deletes,
+    ).toHaveLength(4);
+    const learned = structuredClone(inventory);
+    learned.resources.find(
+      (r) => r.address === volume.address,
+    )!.selectors.server_id = "server-one";
+    expect(() => verifyRetirementState(learned, inventory)).not.toThrow();
+  });
+
+  it.each([
+    { server_id: "unreviewed-server" },
+    { server_id: "server-one", project_id: "other-project" },
+    { server_id: "server-one", network_id: "other-network" },
+  ])("rejects unrelated volume selector refresh %j", (changed) => {
+    const { inventory, volume, changes } = attachedVolumeFixture();
+    const raw = changes();
+    Object.assign(
+      raw.resource_changes.find((r) => r.address === volume.address)!.change
+        .before,
+      changed,
+    );
+    expect(() =>
+      verifyRetirementPlan(raw, inventory, inventory, "remove_projects"),
+    ).toThrow("retirement_plan_identity_changed");
+    const altered = structuredClone(inventory);
+    Object.assign(
+      altered.resources.find((r) => r.address === volume.address)!.selectors,
+      changed,
+    );
+    expect(() => verifyRetirementState(altered, inventory)).toThrow(
+      "retirement_state_identity_changed",
+    );
+  });
+
+  it("rejects reattachment even between two reviewed servers and rejects premature detachment", () => {
+    const { inventory, volume, changes } = attachedVolumeFixture();
+    volume.selectors.server_id = "server-one";
+    for (const server of ["server-two", undefined]) {
+      const raw = changes();
+      const before = raw.resource_changes.find(
+        (r) => r.address === volume.address,
+      )!.change.before;
+      Object.assign(before, { server_id: server });
+      if (server === undefined)
+        delete (before as Record<string, unknown>).server_id;
+      expect(() =>
+        verifyRetirementPlan(raw, inventory, inventory, "remove_projects"),
+      ).toThrow("retirement_plan_identity_changed");
+    }
+  });
+
+  it("accepts detachment after the reviewed server was removed during a partial teardown", () => {
+    const { inventory, volume, changes } = attachedVolumeFixture();
+    const baseline = structuredClone(inventory);
+    volume.selectors.server_id = "server-one";
+    inventory.resources = inventory.resources.filter(
+      (r) =>
+        r.selectors.server_id !== "server-one" || r.type !== "stackit_server",
+    );
+    const raw = changes();
+    delete (
+      raw.resource_changes.find((r) => r.address === volume.address)!.change
+        .before as Record<string, unknown>
+    ).server_id;
+    expect(
+      verifyRetirementPlan(raw, inventory, baseline, "remove_projects").deletes,
+    ).toHaveLength(3);
+    const detached = structuredClone(inventory);
+    delete detached.resources.find((r) => r.address === volume.address)!
+      .selectors.server_id;
+    expect(() => verifyRetirementState(detached, baseline)).not.toThrow();
+  });
+
+  it("never admits a different volume identity for a reviewed attachment", () => {
+    const { inventory, volume, changes } = attachedVolumeFixture();
+    const raw = changes();
+    Object.assign(
+      raw.resource_changes.find((r) => r.address === volume.address)!.change
+        .before,
+      { id: "different-volume", server_id: "server-one" },
+    );
+    expect(() =>
+      verifyRetirementPlan(raw, inventory, inventory, "remove_projects"),
+    ).toThrow("retirement_plan_identity_changed");
+  });
   it("accepts native OpenTofu lineage identifiers without imposing RFC UUID version or variant bits", () => {
     const raw = state();
     raw.lineage = "11111111-1111-f111-3111-111111111111";
