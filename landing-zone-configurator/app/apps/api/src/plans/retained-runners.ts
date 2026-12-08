@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { CloudFoundryPlanRunner } from "./cloud-foundry.js";
 import { LocalPlanRunner } from "./local.js";
+import { restoreRetainedArchive } from "./retained-archive.js";
 import { restoreRetainedImage, retainedImageUrl } from "./retained-image.js";
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
@@ -15,6 +16,7 @@ const entrySchema = z
     platformInspectionId: z.uuid(),
     applicationInspectionId: z.uuid().optional(),
     engineVersion: z.literal("1.12.6"),
+    inspectionArchiveSha256: digest.optional(),
     firewallImageSha256: digest.optional(),
     firewallImageUrl: z.string().max(2048).refine(retainedImageUrl).optional(),
   })
@@ -29,6 +31,7 @@ export async function retainedRunnerPackages(
     templateId?: string;
   },
   currentDropletId?: string,
+  currentInspection = "/home/vcap/app/inspection",
 ) {
   const platform: CloudFoundryPlanRunner[] = [];
   const application: CloudFoundryPlanRunner[] = [];
@@ -51,6 +54,12 @@ export async function retainedRunnerPackages(
         throw new Error("Current retained runner template mismatch");
       continue;
     }
+    if (entry.inspectionArchiveSha256)
+      await restoreRetainedArchive(
+        join("/home/vcap/app/retained-inspection", entry.archiveSha256),
+        entry.inspectionArchiveSha256,
+        currentInspection,
+      );
     if (entry.firewallImageSha256)
       await restoreRetainedImage(
         join("/home/vcap/app/retained-inspection", entry.archiveSha256),

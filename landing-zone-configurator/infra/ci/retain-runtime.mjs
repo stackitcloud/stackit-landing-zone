@@ -9,6 +9,8 @@ import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { omitHistoricalImage, restoreHistoricalImages } from "../../deploy/cloud-foundry/retained-images.mjs";
 
+import { compressRetainedRuntime, restoreHistoricalArchives } from "../../deploy/cloud-foundry/retained-archives.mjs";
+
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const digest = /^[0-9a-f]{64}$/;
 export function validHistoricalImageUrl(value) {
@@ -16,9 +18,10 @@ export function validHistoricalImageUrl(value) {
   try { const url=new URL(value); return url.protocol==='https:' && !url.username && !url.password && !url.port && !url.search && !url.hash && /^[a-z0-9.-]+\.object\.storage\.eu0[12]\.onstackit\.cloud$/.test(url.hostname); } catch { return false; }
 }
 export function validateEntry(entry) {
-  const allowed = ["archiveSha256", "templateId", "dropletId", "platformInspectionId", "applicationInspectionId", "engineVersion", "firewallImageSha256", "firewallImageUrl"];
+  const allowed = ["archiveSha256", "templateId", "dropletId", "platformInspectionId", "applicationInspectionId", "engineVersion", "firewallImageSha256", "firewallImageUrl", "inspectionArchiveSha256"];
   if (!entry || Object.keys(entry).some(k => !allowed.includes(k)) ||
       (entry.firewallImageUrl !== undefined && (!entry.firewallImageSha256 || !validHistoricalImageUrl(entry.firewallImageUrl))) ||
+      (entry.inspectionArchiveSha256 !== undefined && !digest.test(entry.inspectionArchiveSha256)) ||
       !digest.test(entry.archiveSha256) ||
       [entry.templateId, entry.dropletId, entry.platformInspectionId].some(v => !uuid.test(v)) ||
       entry.applicationInspectionId !== undefined && !uuid.test(entry.applicationInspectionId) ||
@@ -77,6 +80,7 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
       if(e.code !== "ENOENT") throw e; return "[]";
     }));
     if (!Array.isArray(old) || old.length > 32) throw Error("Retained runtime capacity reached; review active deployments before cleanup");
+    await restoreHistoricalArchives(root);
     await restoreImages(root, join(scratch,"historical-image-cache"));
     const { fingerprint, LocalPlanRunner } = await import(pathToFileURL(resolve(directory,"apps/api/dist/plans/local.js")));
     const inspection = join(root,"inspection");
@@ -103,6 +107,7 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
       const destination = join(directory,"retained-inspection",item.archiveSha256);
       await cp(source,destination,{recursive:true,errorOnExist:true,force:false,preserveTimestamps:true});
       if (item.firewallImageSha256) await omitHistoricalImage(destination,item.firewallImageSha256);
+      item.inspectionArchiveSha256 = await compressRetainedRuntime(destination);
     }
     await writeFile(join(directory,"retained-runners.json"),JSON.stringify(catalogue),{mode:0o600,flag:"wx"});
     console.log(`Preserved ${catalogue.length} verified historical runtime packages`);

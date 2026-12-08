@@ -141,6 +141,16 @@ and therefore does not restore its unused inspection image.
 This avoids the observed CF API upload failure: HTTP 502 after 900 seconds at
 601.91 of 926.12 MiB without weakening image verification, sharing mutable job
 files or claiming that a larger upload limit was configured.
+API package uploads use Cloud Foundry resource matching for large, unchanged
+runtime files. The cache's SHA-1/size lookup is only a transport optimization:
+after upload, CI downloads the complete assembled package and verifies every
+file against its original SHA-256 inventory, including symlinks and executable
+permissions. Small application files are always uploaded. The CF bearer token
+is never forwarded to the signed Object Storage download. Missing cache entries,
+changed bytes or incomplete packages fail before staging or activation. This
+keeps historical runtimes intact without repeating a full upload that exceeds
+the CF gateway deadline.
+
 The Web/API app uses 6144 MiB of disk: its additional inspection copy exhausted
 the former 4096-MiB staging disk during droplet compression even after removing
 the redundant image cache. The zero-instance Runner template also uses 6144 MiB:
@@ -301,14 +311,17 @@ uses 1024 MiB memory and 4096 MiB disk for this inspection; the release validate
 both native roots and probes both broker namespaces with invalid tickets.
 Old plans are not rebound after a droplet change. See [plan execution](../../docs/plan-execution.md).
 
-Historical inspection packages omit their firewall image from the CF upload after
-verifying its original checksum. Before the API accepts jobs, it restores each
+Historical inspection packages omit their firewall image after verifying its original
+checksum and are stored as checksum-protected compressed archives during upload and
+staging. Before the API accepts jobs, it safely unpacks each archive using the
+qualified current Python runtime, restores each
 historical image from the captured public STACKIT Object Storage URL and checksum, then
 verifies the complete original inspection identity. Historical images are absent from
 the staged droplet to stay within the foundation's staging disk limit; qualified
 executor templates keep their full image. A failed download or checksum prevents the new
 API from becoming ready. Existing deployments retain their runtime. Subsequent releases
-restore deferred images during verification and omit them again from the upload.
+unpack retained archives and restore deferred images during verification, then
+compress the verified packages again for upload.
 Retention remains bounded by the documented package count and available disk capacity;
 operators review active deployments before removing any runtime.
 
