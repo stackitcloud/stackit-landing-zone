@@ -163,7 +163,7 @@ verhindern Staging und Aktivierung. Historische Runtimes bleiben vollständig er
 ohne einen vollständigen Upload über die Gateway-Zeitgrenze hinaus zu wiederholen.
 
 Die Web-/API-App verwendet die Plattformgrenzen von 6144 MiB Festplatte und
-300 Sekunden Readiness-Frist. Historische Archive bleiben vollständig erhalten.
+300 Sekunden Readiness-Frist. Historische Laufzeitidentitäten bleiben vollständig erhalten.
 Die Wiederherstellung teilt reguläre Dateien nur, wenn SHA-256-Inhalt sowie
 Ausführungs- und Leserechte mit dem aktuellen qualifizierten Paket übereinstimmen;
 schreibgeschützte Quelldateien bleiben schreibgeschützt. Öffentliche Firewall-Images
@@ -334,6 +334,18 @@ hat eine minimale Umgebung ohne Datenbank-, Vault- oder Cloud-Zugangsdaten. Die 
 verwendet für diese Inspektion 1024 MiB Speicher und 4096 MiB Festplatte; der Release validiert
 beide nativen Roots und prüft beide Broker-Namensräume mit ungültigen Tickets.
 Alte Pläne werden nach einem Droplet-Wechsel nicht neu gebunden. Siehe [Plan-Ausführung](../../docs/plan-execution.de.md).
+
+Beim erneuten Paketieren verzeichnet jedes Archiv unveränderte öffentliche Dateien
+in einem prüfsummengeschützten Manifest, statt ihren Inhalt mehrfach mitzuführen.
+Die API prüft Größe, Berechtigungen und SHA-256 im aktuellen Inspektionspaket,
+bevor sie eine Datei gemeinsam verwendet; abweichende historische Bytes bleiben
+im Archiv. Jeder Release rekonstruiert und prüft das vollständige Originalpaket
+und richtet dessen Transport danach am neuen aktuellen Paket aus. Fehlende oder
+abweichende Quelldateien verhindern die Betriebsbereitschaft. Pfade, Dateitypen
+und die entpackte Gesamtgröße werden vor der Extraktion geprüft. Kunden-States,
+Zugangsdaten und Job-Verzeichnisse sind von dieser gemeinsamen Nutzung ausgeschlossen.
+Dies reduziert das Wachstum komprimierter CF-Droplets über mehrere Releases,
+ohne historische Laufzeiten zu entfernen.
 
 Historische Inspektionspakete lassen ihr Firewall-Image nach Prüfung der ursprünglichen
 Prüfsumme beim CF-Upload aus und werden für Upload und Staging als komprimierte,
