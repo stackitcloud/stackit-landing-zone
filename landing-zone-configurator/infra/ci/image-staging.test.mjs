@@ -271,7 +271,7 @@ test("release pins the final buildpack to the approved source and excludes image
       ),
       "utf8",
     ),
-    /disk_quota: 6144M/,
+    /disk_quota: 10240M/,
   );
   const runnerManifest = await readFile(
     resolve(repository, "landing-zone-configurator/deploy/runner/manifest.yml"),
