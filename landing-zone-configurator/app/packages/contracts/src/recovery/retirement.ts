@@ -26,6 +26,18 @@ export const retirementInventorySchema = z.strictObject({
   resources: z.array(resourceSchema).max(20000),
 });
 export type RetirementInventory = z.infer<typeof retirementInventorySchema>;
+function privateCleanupResource(
+  resource: RetirementInventory["resources"][number],
+) {
+  return (
+    privateProvider.test(resource.provider) ||
+    (resource.address ===
+      "module.firewall_config[0].terraform_data.ha_sync[0]" &&
+      resource.type === "terraform_data" &&
+      builtinProvider.test(resource.provider))
+  );
+}
+
 export type RetirementNativePhase =
   | "remove_projects"
   | "finalize_folders"
@@ -272,7 +284,7 @@ export function verifyRetirementPlan(
   );
   const privateAddresses = new Set(
     current.resources
-      .filter((resource) => privateProvider.test(resource.provider))
+      .filter(privateCleanupResource)
       .map((resource) => resource.address),
   );
   requireValue(
@@ -555,7 +567,7 @@ export function assertRetirementProtectedResources(
 }
 export function retirementPrivateTargets(inventory: RetirementInventory) {
   return inventory.resources
-    .filter((resource) => privateProvider.test(resource.provider))
+    .filter(privateCleanupResource)
     .map((resource) => resource.address);
 }
 
