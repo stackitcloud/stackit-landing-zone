@@ -1497,6 +1497,66 @@ it("reads an applied federated HTTP state without opening legacy backend credent
     );
   });
   try {
+    const inventory = retirementInventory(doc);
+    const template = {
+      id: relayJob,
+      operation: "plan",
+      retirementId: entry.id,
+      generation: entry.generation,
+      scopeId: relayScope,
+      phase: "private_workloads",
+      sourceRevision: "a".repeat(40),
+      providerLockSha256: "b".repeat(64),
+      variables: {},
+      variablesSha256: "b".repeat(64),
+      baseline: inventory,
+      before: inventory,
+      beforeStateSha256: createHash("sha256")
+        .update(JSON.stringify(doc))
+        .digest("hex"),
+      protectedServiceAccount: "retire@sa.stackit.cloud",
+      protectedProjectIds: [randomUUID()],
+      firewallAccess: {
+        version: 1,
+        policyEndpoint: "https://198.51.100.10",
+        policyPeers: ["https://198.51.100.11"],
+      },
+    };
+    await imported(async () => {
+      await admin.query(
+        "UPDATE lzc.retirement_jobs SET input_ciphertext=$2 WHERE id=$1",
+        [
+          relayJob,
+          f.crypto.encrypt(
+            Buffer.from(JSON.stringify(template)),
+            owner.tenantId,
+            entry.id,
+            `retirement-job:${relayJob}:input`,
+          ),
+        ],
+      );
+    });
+    const browserExecution = new RetirementExecution(
+      runtime,
+      f.crypto,
+      { verifyForPreparation: vi.fn() },
+      { get: vi.fn(), put: vi.fn(), remove: vi.fn() },
+      { control: vi.fn(), targets: vi.fn(), folderChildren: vi.fn() },
+      [randomUUID()],
+      {
+        retirementEnabled: true,
+        supportsRetirement: () => true,
+        supportsArtifact: () => true,
+        preview: vi.fn(),
+        isStopped: async () => true,
+        start: vi.fn(),
+        remove: vi.fn(),
+      },
+      "https://configurator.example.test",
+      true,
+      undefined,
+      custody,
+    );
     const relay = new FirewallRelay(runtime, undefined, f.crypto, true);
     const actor = {
       ...owner,
@@ -1516,6 +1576,22 @@ it("reads an applied federated HTTP state without opening legacy backend credent
       ),
     ).rejects.toThrow();
     await relay.register(actor, relayJob, receiver.challenge);
+    await expect(
+      browserExecution.firewallReview(owner, entry.id, relayJob),
+    ).resolves.toMatchObject({ challenge: receiver.challenge });
+    await expect(
+      browserExecution.firewallReview(owner, entry.id, relayJob, true),
+    ).resolves.toEqual({ requests: [] });
+    await expect(
+      browserExecution.firewallReview(outsider, entry.id, relayJob),
+    ).rejects.toThrow();
+    await expect(
+      browserExecution.firewallReview(owner, entry.id, randomUUID()),
+    ).rejects.toThrow();
+    await expect(custody.open(owner, entry.id, relayJob)).rejects.toThrow();
+    await expect(
+      custody.open(actor, entry.id, relayJob),
+    ).resolves.toMatchObject({ platformProfileId: profile });
     await expect(relay.challenge(owner, relayJob)).resolves.toEqual(
       receiver.challenge,
     );
@@ -1562,7 +1638,20 @@ it("reads an applied federated HTTP state without opening legacy backend credent
       certificates: [],
     };
     const sealed = await sealFirewallRunAccess(receiver.challenge, access);
-    await relay.submit(owner, relayJob, sealed);
+    await expect(
+      browserExecution.provideFirewallInput(
+        outsider,
+        entry.id,
+        relayJob,
+        sealed,
+      ),
+    ).rejects.toThrow();
+    await browserExecution.provideFirewallInput(
+      owner,
+      entry.id,
+      relayJob,
+      sealed,
+    );
     const stored = (
       await admin.query(
         "SELECT sealed_payload FROM lzc.retirement_ephemeral_firewall_inputs WHERE run_id=$1",

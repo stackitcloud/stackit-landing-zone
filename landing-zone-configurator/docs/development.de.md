@@ -73,6 +73,13 @@ DELETE-Anfragen ohne Inhalt dürfen kein `Content-Type: application/json` setzen
 ein leerer JSON-Body scheitert bereits vor der Berechtigungsprüfung. Browsertests
 prüfen die tatsächlichen Header sowie erfolgreiche Löschung und fachliche Fehler.
 
+Firewall-Zugang und Zertifikatsbestätigung beim Rückbau sind Browseraktionen:
+Öffne die Verwahrung mit der angemeldeten Sitzung und prüfe danach den konkreten
+Auftrag. Nur Runner-Callbacks öffnen sie mit Auftrags-ID und gebundenem
+Runner-Ticket. Teste diese Grenze über `RetirementExecution` und den echten
+Verwahrungs-/Datenbankpfad; ein direkter Relay-Test deckt die Browserberechtigung
+allein nicht ab.
+
 <a id="interface-localization"></a>
 ## Übersetzung der Oberfläche
 
