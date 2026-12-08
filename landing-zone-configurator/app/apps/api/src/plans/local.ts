@@ -479,7 +479,7 @@ export class LocalPlanRunner implements PlanRunner {
     try {
       return JSON.parse(result.text) as unknown;
     } catch {
-      throw new PlanInspectionError("render");
+      throw new PlanInspectionError("json");
     }
   }
 

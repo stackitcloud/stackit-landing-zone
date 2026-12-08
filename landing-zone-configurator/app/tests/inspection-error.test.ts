@@ -4,6 +4,10 @@ import { inspectionFailure } from "../apps/api/src/plans/inspection-error.js";
 it.each([
   [{ code: "ENOSPC" }, "disk"],
   [{ code: "EACCES" }, "permission"],
+  [{ code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" }, "output"],
+  [{ killed: true, signal: "SIGTERM" }, "timeout"],
+  [{ signal: "SIGKILL" }, "terminated"],
+  [{ signal: "SIGTERM" }, "render"],
   [
     { stderr: "Required plugins are not installed PRIVATE_SENTINEL" },
     "providers",

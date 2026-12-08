@@ -353,7 +353,7 @@ it.each([
   ["init", "initialize"],
   ["providers", "providers"],
   ["show", "render"],
-  ["json", "render"],
+  ["json", "json"],
   ["schema", "schema"],
 ])(
   "classifies %s inspection failures without returning private native errors",

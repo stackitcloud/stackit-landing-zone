@@ -8,7 +8,11 @@ export type InspectionFailure =
   | "permission"
   | "providers"
   | "schema"
-  | "engine";
+  | "engine"
+  | "timeout"
+  | "output"
+  | "json"
+  | "terminated";
 
 /** Fixed diagnostics only. Native exceptions can contain State and credentials. */
 export class PlanInspectionError extends Error {
@@ -22,7 +26,18 @@ export function inspectionFailure(
   error: unknown,
   initializationLog = "",
 ): PlanInspectionError {
-  const native = error as { code?: unknown; stderr?: unknown } | null;
+  const native = error as {
+    code?: unknown;
+    stderr?: unknown;
+    killed?: unknown;
+    signal?: unknown;
+  } | null;
+  if (native?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")
+    return new PlanInspectionError("output");
+  if (native?.killed === true && native.signal === "SIGTERM")
+    return new PlanInspectionError("timeout");
+  if (native?.signal === "SIGKILL")
+    return new PlanInspectionError("terminated");
   if (native?.code === "ENOSPC") return new PlanInspectionError("disk");
   if (native?.code === "EACCES") return new PlanInspectionError("permission");
   const text = `${typeof native?.stderr === "string" ? native.stderr : ""}\n${initializationLog}`;

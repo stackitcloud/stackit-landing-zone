@@ -1345,6 +1345,10 @@ export class RetirementExecution {
           providers: "retirement_artifact_inspection_providers_failed",
           schema: "retirement_artifact_inspection_schema_failed",
           engine: "retirement_artifact_inspection_engine_failed",
+          timeout: "retirement_artifact_inspection_timeout_failed",
+          output: "retirement_artifact_inspection_output_failed",
+          json: "retirement_artifact_inspection_json_failed",
+          terminated: "retirement_artifact_inspection_terminated_failed",
         } as const;
         throw fail(codes[error.reason], 503);
       }

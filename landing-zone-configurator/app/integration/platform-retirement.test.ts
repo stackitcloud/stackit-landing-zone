@@ -3146,6 +3146,10 @@ it("transfers only a captured same-State scope to independent encrypted custody 
       ["providers", "providers_failed"],
       ["schema", "schema_failed"],
       ["engine", "engine_failed"],
+      ["timeout", "timeout_failed"],
+      ["output", "output_failed"],
+      ["json", "json_failed"],
+      ["terminated", "terminated_failed"],
     ] as const) {
       previewFailure = new PlanInspectionError(reason);
       await expect(
