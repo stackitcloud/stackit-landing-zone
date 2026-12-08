@@ -178,8 +178,8 @@ def upload_deadline(size):
     if type(size) is not int or size <= 0 or size > MAX_ZIP:
         raise UploadError('Invalid upload size')
     # Historical runtime changes can legitimately grow the delta. Allow a
-    # bounded transfer at 512 KiB/s plus setup, rather than a fixed ten minutes.
-    return min(1800, max(600, 120 + math.ceil(size / (512 * 1024))))
+    # bounded transfer at 256 KiB/s plus setup, rather than a fixed ten minutes.
+    return min(1800, max(600, 120 + math.ceil(size / (256 * 1024))))
 
 
 def upload_multipart(package, archive, resources, token):
@@ -190,6 +190,7 @@ def upload_multipart(package, archive, resources, token):
     after = ('\r\n--'+boundary+'--\r\n').encode()
     connection = http.client.HTTPSConnection(urllib.parse.urlsplit(API).hostname, timeout=120, context=ssl.create_default_context())
     started = time.monotonic()
+    sent, last_progress = 0, 0
     try:
         connection.putrequest('POST', '/v3/packages/'+package+'/upload')
         connection.putheader('Authorization', token)
@@ -198,9 +199,15 @@ def upload_multipart(package, archive, resources, token):
         connection.endheaders(); connection.send(before)
         with open(archive, 'rb') as stream:
             for block in iter(lambda: stream.read(1024 * 1024), b''):
-                if time.monotonic()-started > deadline:
+                elapsed = time.monotonic()-started
+                if elapsed > deadline:
+                    print(json.dumps({'event':'cf_delta_upload_expired','bytesSent':sent,'uploadBytes':size,'elapsedSeconds':int(elapsed),'deadlineSeconds':deadline}), file=sys.stderr, flush=True)
                     raise UploadError('CF delta upload deadline exceeded')
                 connection.send(block)
+                sent += len(block)
+                if elapsed-last_progress >= 60:
+                    print(json.dumps({'event':'cf_delta_upload_progress','bytesSent':sent,'uploadBytes':size,'elapsedSeconds':int(elapsed),'deadlineSeconds':deadline}), file=sys.stderr, flush=True)
+                    last_progress = elapsed
         connection.send(after)
         response = connection.getresponse()
         if response.status not in (200, 201, 202):

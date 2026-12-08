@@ -163,7 +163,8 @@ verhindern Staging und Aktivierung. Historische Runtimes bleiben vollständig er
 ohne einen vollständigen Upload über die Gateway-Zeitgrenze hinaus zu wiederholen.
 
 Der geprüfte Delta-Upload verwendet eine größenabhängige Frist von 10–30 Minuten:
-512 KiB/s zuzüglich Vorbereitung innerhalb dieser Obergrenze. Socket-Zeitlimits,
+256 KiB/s zuzüglich Vorbereitung innerhalb dieser Obergrenze. Fortschrittsmeldungen
+enthalten ausschließlich Byte-Zähler und vergangene/verfügbare Sekunden. Socket-Zeitlimits,
 Byte-Grenzen, Redirect-Beschränkungen und die vollständige SHA-256-Prüfung des
 zusammengesetzten Pakets bleiben verbindlich. Ein fehlgeschlagener Upload kann
 keine Anwendung stagen oder aktivieren.
