@@ -9,7 +9,7 @@ applications:
     health-check-type: http
     health-check-http-endpoint: /healthz
     # Historical runtime archives and public images are verified before readiness.
-    timeout: 600
+    timeout: 300
     routes:
       - route: ((LZC_APP_ROUTE))/api
       - route: ((LZC_APP_ROUTE))/auth
