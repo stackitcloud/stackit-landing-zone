@@ -218,6 +218,84 @@ def initialize(env):
     print(json.dumps({"status": "initialized" if changed else "verified", "accounts_changed": changed}))
 
 
+def prepare_ha_network(env):
+    import ipaddress
+    try:
+        network = ipaddress.IPv4Interface(env["LAN_VIP_CIDR"])
+        peer = ipaddress.IPv4Address(env["PEER_LAN_IP"])
+        vhid = int(env["VHID"])
+    except (ValueError, KeyError):
+        raise InitializationError("invalid-ha-control-scope") from None
+    if not 1 <= vhid <= 255 or peer not in network.network or peer == network.ip:
+        raise InitializationError("invalid-ha-control-scope")
+    if not env["OPNSENSE_ENDPOINT"].startswith("https://"):
+        raise InitializationError("invalid-ha-control-scope")
+    session = authenticated(env["OPNSENSE_ENDPOINT"], env["OPNSENSE_USERNAME"], env["OPNSENSE_PASSWORD"])
+    if session is None:
+        raise InitializationError("appliance-authentication-failed")
+    interfaces = json.loads(session.request("/api/interfaces/overview/interfaces_info"))
+    lan = [row for row in interfaces.get("rows", []) if row.get("identifier") == "lan" or row.get("device") == "vtnet1"]
+    addresses = set()
+    if len(lan) == 1:
+        for entry in lan[0].get("ipv4", []):
+            if not isinstance(entry, dict) or entry.get("vhid") is not None:
+                continue
+            try:
+                address = ipaddress.IPv4Interface(entry["ipaddr"])
+            except (ValueError, KeyError):
+                raise InitializationError("invalid-ha-lan-address") from None
+            if address.network == network.network:
+                addresses.add(address.ip)
+    if len(addresses) != 1:
+        raise InitializationError("ambiguous-ha-lan-address")
+    local = addresses.pop()
+    if local in (peer, network.ip):
+        raise InitializationError("invalid-ha-control-scope")
+    for direction in ("in", "out"):
+        for protocol in ("CARP", "PFSYNC"):
+            label = "lza-ha-control-%d-%s-%s" % (vhid, direction, protocol.lower())
+            rows = json.loads(session.request("/api/firewall/filter/searchRule", {"current": 1, "rowCount": 1000, "searchPhrase": label})).get("rows", [])
+            matches = [row for row in rows if row.get("description") == label]
+            if len(matches) > 1:
+                raise InitializationError("ambiguous-ha-control-rule")
+            source, destination = (peer, local) if direction == "in" else (local, peer)
+            payload = {"rule": {"enabled": "1", "sequence": "1", "action": "pass", "quick": "1", "interface": "lan", "direction": direction, "ipprotocol": "inet", "protocol": protocol, "source_net": str(source) + "/32", "destination_net": str(destination) + "/32", "statetype": "none", "disablereplyto": "1", "nosync": "1", "description": label}}
+            path = "/api/firewall/filter/addRule"
+            if matches:
+                identifier = matches[0].get("uuid", "")
+                if not re.fullmatch(r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}", identifier):
+                    raise InitializationError("invalid-ha-control-rule")
+                path = "/api/firewall/filter/setRule/" + identifier
+            if json.loads(session.request(path, payload)).get("result") != "saved":
+                raise InitializationError("ha-control-rule-not-saved")
+    if str(json.loads(session.request("/api/firewall/filter/apply", {})).get("status", "")).strip().lower() != "ok":
+        raise InitializationError("ha-control-rule-not-applied")
+
+    def stale_states():
+        result = json.loads(session.request("/api/diagnostics/firewall/query_states", {"current": 1, "rowCount": 1000, "searchPhrase": str(peer)}))
+        rows = result.get("rows")
+        if not isinstance(rows, list) or int(result.get("total", len(rows))) > len(rows):
+            raise InitializationError("ha-control-state-inventory-incomplete")
+        return [row for row in rows if str(row.get("proto", "")).lower() in ("carp", "112", "pfsync", "240") and {row.get("src_addr"), row.get("dst_addr")} == {str(local), str(peer)}]
+
+    for _ in range(3):
+        selected = stale_states()
+        if not selected:
+            print("HA peer control traffic prepared")
+            return
+        for row in selected:
+            identifier = row.get("id", "")
+            if not re.fullmatch(r"[a-fA-F0-9]{16}/[a-fA-F0-9]{8}", identifier):
+                raise InitializationError("invalid-ha-control-state")
+            result = json.loads(session.request("/api/diagnostics/firewall/del_state/" + identifier, {}))
+            if "result" not in result:
+                raise InitializationError("ha-control-state-not-cleared")
+        time.sleep(1)
+    if stale_states():
+        raise InitializationError("ha-control-state-not-cleared")
+    print("HA peer control traffic prepared")
+
+
 def verify_carp_pair(env):
     primary = env["OPNSENSE_ENDPOINT"]
     backup = env["OPNSENSE_BACKUP_ENDPOINT"]
@@ -247,7 +325,9 @@ def verify_carp_pair(env):
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] == ["verify-carp-pair"]:
+        if sys.argv[1:] == ["prepare-ha-network"]:
+            prepare_ha_network(os.environ)
+        elif sys.argv[1:] == ["verify-carp-pair"]:
             verify_carp_pair(os.environ)
         elif not sys.argv[1:]:
             initialize(os.environ)

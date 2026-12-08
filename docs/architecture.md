@@ -273,6 +273,8 @@ Two things are pushed outside the OPNsense provider, because it only ever talks 
 
 - `modules/firewall-config/scripts/sync-ha-peer.sh` replicates the policy to the backup after every change. OPNsense's XMLRPC sync only fires on GUI saves, never on API writes, so without this the backup runs an empty ruleset and black-holes traffic the moment it becomes CARP master. A failover test without the policy sync measured an 86 second outage, against about one second with it.
 
+Before activating a VIP, bootstrap installs stateless CARP and pfsync rules in both directions between the two nodes' exact LAN addresses. These node-local rules use the reserved description prefix `lza-ha-control-<VHID>-`, disable automatic `reply-to` and remain outside XMLRPC synchronization. Bootstrap also clears existing CARP/pfsync states for that exact address pair using their individual state and creator IDs. This prevents a DHCP LAN gateway from diverting advertisements when the backup starts first. Other connections and global routing settings remain unchanged. The control rules are present even without an application firewall policy.
+
 The `fw_cluster` alias and the `allow-fw-carp` / `allow-fw-pfsync` rules that let the two nodes talk are injected into `firewall_config` automatically when HA is on, sequenced at 90 and 91 — ahead of every rule the example policy ships. They are not in the `.tfvars` because a `block-lz-to-lz` rule placed above them silently kills the election and the state sync.
 
 ### Landing Zone
