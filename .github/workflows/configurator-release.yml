@@ -101,6 +101,7 @@ jobs:
           PUSH_BASE: ${{ inputs.push_base }}
         run: echo "ui_only=$(bash ../infra/ci/ui-only-push.sh)" >> "$GITHUB_OUTPUT"
       - name: Test verified CF resource-matched uploads
+        working-directory: landing-zone-configurator
         run: |
           python3 infra/ci/test_upload_cf_package.py
           python3 infra/ci/test_retained_runtime_archive.py
