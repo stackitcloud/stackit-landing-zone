@@ -285,10 +285,10 @@
       "sha256": "bf7f162b955b119ac36f5b35c0346c87b229c6ab07c2b974c7e78a642a349430",
       "target": "./cmd/tofu",
       "patch": "tofu-1.12.5.patch",
-      "patchSha256": "1e8a059f5f51a0f3cce7d827fa41caa6f7e33cda9cf147672b198af99b116dbc",
-      "goModSha256": "30956e871b9cf1712f817edee2b5fd3be457368975ef93f365d46bece4ef398a",
-      "goSumSha256": "3cde7a85320c0f75cf5762267b4af59b5988a60c74a1a89214585920d1b59ff5",
-      "binarySha256": "67f61b40b1dfbda09d7ecf02172f4daceaa2dd5bffa9cd2053877f2c6c90a4af",
+      "patchSha256": "a94ea449c04099bcf4f17797442ed5e8e28f04a2cca6afc21ed87aeefa327cb1",
+      "goModSha256": "b43b014551bb76725e31be09de54e4bb4dcb56ec6af0289e1b7d8a424dac2d3d",
+      "goSumSha256": "d5972f428d9ca6c50982759fca2bc1f5c65f3915aae7037ee4b02f3c6dbc29b9",
+      "binarySha256": "baf374e66c53c255eac90090fc7b1f9c33a24779e6769c9050b95c6054d5ed38",
       "licenses": [
         {
           "name": "LICENSE",
@@ -311,10 +311,10 @@
       "sha256": "d6e7ac184690104ea84ab2ed3804a1f003935b5bd27b33257f2fa5b298edde31",
       "target": "./cmd/tofu",
       "patch": "tofu-1.12.6.patch",
-      "patchSha256": "246d08996e151cfc36f7accbe8fefa6cd4e2783b4297a9e4cdd03cd2035e3f08",
-      "goModSha256": "7a92da8c98332e1560260a2f62dc184f80bccb23d52d9bb65dbb6187d39e9525",
-      "goSumSha256": "3cde7a85320c0f75cf5762267b4af59b5988a60c74a1a89214585920d1b59ff5",
-      "binarySha256": "7c8a76cab495d4e68eb2dd45cf92a3fe165da590628b3f26b74cef769e0a0679",
+      "patchSha256": "8ecfb543c1ea70d6587984c1ed55fda68a327eeb00420cea76a36684a70764ad",
+      "goModSha256": "f70d970cfa49c1bc7f9a950a4c21e1e3d57f06672c1f122a8e2ce614586ceace",
+      "goSumSha256": "d5972f428d9ca6c50982759fca2bc1f5c65f3915aae7037ee4b02f3c6dbc29b9",
+      "binarySha256": "5adf898366375801bf83373fb31f4e22c8678fd117caae767760372483f26f29",
       "licenses": [
         {
           "name": "LICENSE",
