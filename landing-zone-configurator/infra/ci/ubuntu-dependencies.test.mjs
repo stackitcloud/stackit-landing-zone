@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync, statSync, existsSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { downloadUbuntuPackage, ubuntuPackageMirrors } from '../../deploy/runner/download-ubuntu-package.mjs';
+import { downloadUbuntuPackage, fetchPackage, ubuntuPackageMirrors } from '../../deploy/runner/download-ubuntu-package.mjs';
 import { rewriteUbuntuSources, applyUbuntuMirror, fallbackUbuntuMirror } from './ubuntu-mirror.mjs';
 import { installBrowser as installBrowserReal, ubuntuRepositoryDnsFails } from './install-browser.mjs';
 const installBrowser = (run, configure, dnsFails = () => false) => installBrowserReal(run, configure, dnsFails);
@@ -13,6 +15,57 @@ const filename = 'python3.10-minimal_3.10.12-1~22.04.19_amd64.deb';
 const bytes = Buffer.from('synthetic pinned package');
 const sha = createHash('sha256').update(bytes).digest('hex');
 const dnsFailure = { status: 100, diagnostics: "Temporary failure resolving 'security.ubuntu.com'" };
+
+test('real HTTPS curl retry rewinds a private output file instead of concatenating partial stdout', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'lzc-curl-retry-test-'));
+  let server;
+  try {
+    const key = join(root, 'key.pem');
+    const cert = join(root, 'cert.pem');
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+      '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', key, '-out', cert], { stdio: 'pipe' });
+    server = spawn(process.execPath, ['-e', `
+      const https = require('node:https'), fs = require('node:fs');
+      const seen = new Set(), body = Buffer.from('synthetic pinned package');
+      https.createServer({key: fs.readFileSync(process.argv[1]), cert: fs.readFileSync(process.argv[2])}, (req, res) => {
+        res.writeHead(200, {'Content-Length': body.length});
+        if (!seen.has(req.url)) { seen.add(req.url); res.write(body.subarray(0, 3)); }
+        else res.end(body);
+      }).listen(0, '127.0.0.1', function () { console.log(this.address().port); });
+    `, key, cert], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const [ready] = await once(server.stdout, 'data');
+    const origin = `https://127.0.0.1:${Number(ready.toString().trim())}`;
+    const run = (command, args, options) => execFileSync(command, args.map((arg, index) =>
+      args[index - 1] === '--max-time' ? '1' : arg),
+    { ...options, env: { ...process.env, CURL_CA_BUNDLE: cert, NO_PROXY: '127.0.0.1' }, stdio: 'pipe' });
+    // Reproduce the original corruption with real curl and valid fixture TLS.
+    assert.deepEqual(run('curl', ['--disable', '--silent', '--show-error', '--fail', '--proto', '=https',
+      '--tlsv1.2', '--retry', '2', '--max-time', '1', `${origin}/stdout`], { timeout: 10000 }),
+    Buffer.concat([bytes.subarray(0, 3), bytes]));
+    let output;
+    const received = fetchPackage(`${origin}/file`, (command, args, options) => {
+      output = args[args.indexOf('--output') + 1];
+      assert.equal(statSync(output).mode & 0o777, 0o600);
+      assert.equal(statSync(join(output, '..')).mode & 0o777, 0o700);
+      return run(command, args, options);
+    });
+    assert.deepEqual(received, bytes);
+    assert.equal(existsSync(output), false);
+  } finally {
+    if (server) { server.kill(); await once(server, 'exit'); }
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('failed transfers remove their partial private download', () => {
+  let output;
+  assert.throws(() => fetchPackage('https://example.invalid/package', (_command, args) => {
+    output = args[args.indexOf('--output') + 1];
+    writeFileSync(output, 'partial response');
+    throw Object.assign(Error('TLS verification failed'), { status: 60 });
+  }), /TLS verification failed/);
+  assert.equal(existsSync(output), false);
+});
 
 test('pinned packages fall through independent HTTPS sources without changing their identity', () => {
   const urls = [];

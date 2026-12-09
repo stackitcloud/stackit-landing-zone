@@ -1,5 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 export const ubuntuPackageMirrors = Object.freeze([
   'https://security.ubuntu.com/ubuntu',
@@ -13,10 +16,22 @@ const packageDirectories = Object.freeze({
   libexpat1: 'pool/main/e/expat',
 });
 const unavailable = new Set([6, 7, 18, 22, 28, 52, 56]);
-function fetchPackage(url) {
-  return execFileSync('curl', ['--disable', '--ipv4', '--fail', '--silent', '--show-error',
-    '--proto', '=https', '--tlsv1.2', '--retry', '2', '--connect-timeout', '8', '--max-time', '30', url],
-    { maxBuffer: 16 * 1024 * 1024, timeout: 100000 });
+export function fetchPackage(url, run = execFileSync) {
+  const directory = mkdtempSync(join(tmpdir(), 'lzc-ubuntu-package-'));
+  const output = join(directory, 'package.deb');
+  try {
+    writeFileSync(output, '', { mode: 0o600, flag: 'wx' });
+    // curl can rewind its own output file on retry. Capturing stdout instead
+    // concatenates an interrupted response and the successful retry's bytes.
+    run('curl', ['--disable', '--ipv4', '--fail', '--silent', '--show-error',
+      '--proto', '=https', '--tlsv1.2', '--retry', '2', '--connect-timeout', '8', '--max-time', '30',
+      '--max-filesize', String(16 * 1024 * 1024), '--output', output, url],
+      { maxBuffer: 16 * 1024 * 1024, timeout: 100000 });
+    if (statSync(output).size > 16 * 1024 * 1024) throw Error('Ubuntu package exceeds download limit');
+    return readFileSync(output);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 }
 
 export function downloadUbuntuPackage(filename, sha256, fetch = fetchPackage) {

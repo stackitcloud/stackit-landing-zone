@@ -55,6 +55,10 @@ The Runner bundles Ubuntu 22.04 Python packages pinned to
 `package-python.mjs` verifies each downloaded package against its reviewed SHA-256
 before extraction and checks the interpreter and required standard-library imports.
 The HTTPS mirror fallback never accepts a different version or checksum.
+Downloads use an exclusive private temporary file, allowing curl to discard a
+partial response before retrying instead of appending it to the next response.
+The file is removed after success or failure; checksum and TLS failures still stop
+packaging without falling back to another mirror.
 The runtime also bundles pinned `libexpat1` `2.4.7-1ubuntu0.13`: this Python
 update requires `XML_SetHashSalt16Bytes`, which older cflinuxfs4 libraries do not
 provide. Both the Runner wrapper and retained-archive extraction load libraries
