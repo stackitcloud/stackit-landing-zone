@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {chmodSync,existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {chmodSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -174,4 +174,38 @@ test('native S3 init and exact apply use AWS env, while migration requires both 
    assert.equal(result.stdout,'');assert.equal(result.stderr,'');
   }
  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+
+test('a Python dependency failure in the CF engine task prevents qualification before API activation', () => {
+ const directory = mkdtempSync(join(tmpdir(), 'lzc-cf-python-'));
+ try {
+  mkdirSync(join(directory, '.local'));
+  writeFileSync(join(directory, '.local/runner.sha256'), 'a'.repeat(64) + ' runner.tar.gz\n');
+  const calls = join(directory, 'calls.jsonl');
+  const cf = join(directory, 'cf');
+  writeFileSync(cf, `#!${process.execPath}
+const fs=require('node:fs'),args=process.argv.slice(2);
+fs.appendFileSync(process.env.TEST_CF_CALLS,JSON.stringify(args)+'\\n');
+if(args[0]==='org') console.log(process.env.LZC_RUNNER_ORG_ID);
+else if(args[0]==='space') console.log(process.env.LZC_RUNNER_SPACE_ID);
+else if(args[0]==='app') console.log('11111111-1111-4111-8111-111111111111');
+else if(args[0]==='curl'&&args[1].startsWith('/v3/apps?')) console.log(JSON.stringify({pagination:{total_results:0}}));
+else if(args[0]==='curl'&&args[1].endsWith('/droplets/current')) console.log(JSON.stringify({state:'STAGED',guid:'22222222-2222-4222-8222-222222222222'}));
+else if(args[0]==='run-task'&&args.includes('--command')&&args[args.indexOf('--command')+1].includes('./tools/python3')) process.exit(9);
+`);
+  chmodSync(cf, 0o700);
+  const result = spawnSync('/bin/bash', [fileURLToPath(new URL('./stage-release-runner.sh', import.meta.url))], {
+   cwd: directory, encoding: 'utf8', env: { ...process.env, PATH: directory + ':' + process.env.PATH,
+    LZC_PRIVATE:directory,CF_API_URL:'https://cf.invalid',LZC_RUNNER_CF_USERNAME:'synthetic',LZC_RUNNER_CF_PASSWORD:'synthetic',
+    LZC_RUNNER_ORG_ID:'33333333-3333-4333-8333-333333333333',LZC_RUNNER_SPACE_ID:'44444444-4444-4444-8444-444444444444',
+    LZC_RUNNER_ORG_NAME:'synthetic-runners',GITHUB_RUN_ID:'synthetic',TEST_CF_CALLS:calls,GITHUB_STEP_SUMMARY:join(directory,'summary') },
+  });
+  assert.equal(result.status, 9);
+  const observed = readFileSync(calls,'utf8').trim().split('\n').map(line=>JSON.parse(line));
+  const tasks = observed.filter(args=>args[0]==='run-task');
+  assert.equal(tasks.length, 2);
+  assert.match(tasks[1][tasks[1].indexOf('--command')+1], /tools\/python3.*xml\.etree\.ElementTree.*&&.*tools\/tofu/);
+  assert.equal(observed.some(args=>args.includes('PATCH')), false);
+ } finally { rmSync(directory,{recursive:true,force:true}); }
 });

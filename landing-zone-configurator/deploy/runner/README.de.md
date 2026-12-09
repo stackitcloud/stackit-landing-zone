@@ -63,6 +63,8 @@ Die Laufzeit enthält außerdem `libexpat1` mit festgelegter Version `2.4.7-1ubu
 Dieses Python-Update benötigt `XML_SetHashSalt16Bytes`, das ältere cflinuxfs4-Bibliotheken
 nicht bereitstellen. Runner-Wrapper und Extraktion historischer Archive laden
 Bibliotheken aus den mitgelieferten `lib`- und `usr/lib`-Verzeichnissen vor dem CF-Stack.
+Der CF-Engine-Test prüft zusätzlich die Imports des mitgelieferten Python vor der
+Laufzeitfreigabe und API-Aktivierung. Eine fehlende native Abhängigkeit bricht den Deploy dort ab.
 
 Entfernt Ubuntu überholte Pakete aus seinen aktuellen Mirrors, werden Version und
 die Abhängigkeiten und alle Prüfsummen gemeinsam aktualisiert. Prüfe zuerst die Archivsignatur von
