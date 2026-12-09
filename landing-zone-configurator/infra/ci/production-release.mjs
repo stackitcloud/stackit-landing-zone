@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { createHash } from "node:crypto";
 import { verifyReleaseManifest, releaseMode } from "./release-artifact.mjs";
 
 export function productionRelease(metadata, release, revision) {
@@ -8,6 +9,14 @@ export function productionRelease(metadata, release, revision) {
   if (metadata?.schemaVersion !== 1 || metadata.repository !== "stackitcloud/stackit-landing-zone" || metadata.tag !== release.tag_name || metadata.revision !== revision || !/^[a-f0-9]{40}$/.test(revision ?? "") || !/^[1-9][0-9]*$/.test(String(metadata.runId))) throw new Error("Published release source binding is invalid");
   const mode = releaseMode(metadata.mode);
   if (!["qualified", "skip", "accepted-assistant-limitations"].includes(mode)) throw new Error("Dev exception artifacts cannot enter production");
+  if (metadata.manualSecurityReview !== undefined) {
+    const review = metadata.manualSecurityReview;
+    if (!review || Object.keys(review).sort().join() !== "expiresAt,policyRevision,receiptSha256" ||
+        !/^[a-f0-9]{40}$/.test(review.policyRevision ?? "") || !/^[a-f0-9]{64}$/.test(review.receiptSha256 ?? "") ||
+        !Number.isFinite(Date.parse(review.expiresAt)) || Date.parse(review.expiresAt) <= Date.now() ||
+        Date.parse(review.expiresAt) > Date.parse(release.published_at) + 31 * 86400000)
+      throw new Error("Manual security assessment is expired or invalid; obtain a fresh reviewed release");
+  }
   return metadata;
 }
 export function verifyProductionBuild(run, jobs, metadata, revision) {
@@ -28,6 +37,12 @@ export function verifyProductionBuild(run, jobs, metadata, revision) {
 if (process.argv[2] === "metadata") {
   const tag = process.env.LZC_RELEASE_TAG;
   const value = {schemaVersion:1,repository:process.env.GITHUB_REPOSITORY,tag,revision:process.env.LZC_RELEASE_REVISION,runId:process.env.LZC_RELEASE_RUN_ID,mode:process.env.LZC_RELEASE_MODE};
+  if (process.env.LZC_MANUAL_SECURITY_REVIEW === "true") {
+    const bytes = readFileSync(".local/security-review.json");
+    const review = JSON.parse(bytes);
+    value.manualSecurityReview = {policyRevision:review.policy_revision,
+      receiptSha256:createHash("sha256").update(bytes).digest("hex"), expiresAt:review.assessment_expires_at};
+  }
   productionRelease(value,{tag_name:tag,draft:false,prerelease:false,published_at:new Date().toISOString()},value.revision);
   verifyReleaseManifest(resolve(".local"),{revision:value.revision,runId:value.runId,mode:value.mode});
   writeFileSync(".local/production-release.json",JSON.stringify(value),{flag:"wx",mode:0o600});

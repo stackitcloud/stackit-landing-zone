@@ -83,6 +83,17 @@ test("production consumes published stable source-bound releases and never Dev e
   assert.throws(()=>verifyReleaseManifest(directory,source));
  }finally{rmSync(directory,{recursive:true,force:true});}
 });
+
+test("a controlled security assessment expires for later production redeployments too",()=>{
+ const revision="a".repeat(40), now=Date.now();
+ const metadata={schemaVersion:1,repository:"stackitcloud/stackit-landing-zone",tag:"v2.6.0",revision,runId:"123",mode:"skip",
+  manualSecurityReview:{policyRevision:"b".repeat(40),receiptSha256:"c".repeat(64),expiresAt:new Date(now+86400000).toISOString()}};
+ const release={tag_name:"v2.6.0",draft:false,prerelease:false,published_at:new Date(now).toISOString()};
+ assert.equal(productionRelease(metadata,release,revision),metadata);
+ for(const changes of [{expiresAt:new Date(now-1).toISOString()},{expiresAt:"invalid"},{expiresAt:new Date(now+32*86400000).toISOString()},{policyRevision:"invalid"},{receiptSha256:"invalid"},{approved:true}]){
+  assert.throws(()=>productionRelease({...metadata,manualSecurityReview:{...metadata.manualSecurityReview,...changes}},release,revision),/security assessment/);
+ }
+});
 for (const stage of ["lzc-dev","lzc-prod"]) test(stage+" rolling activation keeps existing replicas running and rejects unsuccessful deployments",()=>{
  const directory=mkdtempSync(join(tmpdir(),"lzc-prod-rolling-"));
  try{

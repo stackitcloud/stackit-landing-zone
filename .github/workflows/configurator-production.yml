@@ -25,6 +25,10 @@ on:
         type: choice
         default: skip
         options: [skip, qualified]
+      security_review:
+        description: Use the protected operator admission for this exact privately reviewed build
+        type: boolean
+        default: false
   release:
     types: [published]
 
@@ -46,6 +50,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    environment: lzc-prod-security-review
     permissions:
       contents: read
       actions: read
@@ -85,15 +90,29 @@ jobs:
           path: landing-zone-configurator/.local
       - name: Scan immutable release and produce package inventory
         id: inventory
+        env:
+          LZC_MANUAL_SECURITY_REVIEW: ${{ inputs.security_review }}
+          LZC_SECURITY_ADMISSION: ${{ secrets.LZC_SECURITY_ADMISSION }}
+          LZC_RELEASE_REVISION: ${{ steps.source.outputs.release_revision }}
         run: |
           cd .local
           sha256sum --check configurator-release.sha256
-          bash ../infra/ci/scan-release.sh configurator-release.tar.gz inventory.json
+          result=0
+          bash ../infra/ci/scan-release.sh configurator-release.tar.gz inventory.json "" "$RUNNER_TEMP/scan-metadata.json" || result=$?
+          if [[ $result != 0 && $result != 2 ]]; then exit "$result"; fi
+          if [[ "$LZC_MANUAL_SECURITY_REVIEW" == true ]]; then
+            export LZC_SCAN_METADATA="$RUNNER_TEMP/scan-metadata.json"
+            node ../infra/ci/manual-security-review.mjs
+          elif [[ $result != 0 ]]; then
+            exit "$result"
+          fi
           echo "sha256=$(sha256sum configurator-release.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: release-security-inventory
-          path: landing-zone-configurator/.local/inventory.json
+          path: |
+            landing-zone-configurator/.local/inventory.json
+            landing-zone-configurator/.local/security-review.json
           include-hidden-files: true
           if-no-files-found: error
   publish:
@@ -135,6 +154,7 @@ jobs:
         env:
           SCANNED_SHA256: ${{ needs.scan.outputs.sha256 }}
           LZC_RELEASE_REVISION: ${{ needs.scan.outputs.revision }}
+          LZC_MANUAL_SECURITY_REVIEW: ${{ inputs.security_review }}
         run: |
           echo "$SCANNED_SHA256  .local/configurator-release.tar.gz" | sha256sum --check
           (cd .local && sha256sum --check configurator-release.sha256)
@@ -148,12 +168,22 @@ jobs:
             landing-zone-configurator/.local/configurator-release.tar.gz
             landing-zone-configurator/.local/production-release.json
             landing-zone-configurator/.local/inventory.json
+      - name: Attest controlled admission for the published artifact
+        if: inputs.security_review
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: landing-zone-configurator/.local/security-review.json
       - name: Publish versioned release with concise notes
         env:
           REVISION: ${{ needs.scan.outputs.revision }}
+          LZC_MANUAL_SECURITY_REVIEW: ${{ inputs.security_review }}
         run: |
           node infra/ci/release-notes.mjs > "$RUNNER_TEMP/release-notes.md"
-          gh release create "$LZC_RELEASE_TAG" .local/configurator-release.tar.gz .local/configurator-release.sha256 .local/production-release.json .local/inventory.json --target "$REVISION" --title "$LZC_RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
+          assets=(.local/configurator-release.tar.gz .local/configurator-release.sha256 .local/production-release.json .local/inventory.json)
+          if [[ "$LZC_MANUAL_SECURITY_REVIEW" == true ]]; then
+            assets+=(.local/security-review.json)
+          fi
+          gh release create "$LZC_RELEASE_TAG" "${assets[@]}" --target "$REVISION" --title "$LZC_RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
 
   source:
     needs: publish

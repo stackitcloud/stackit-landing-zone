@@ -2,9 +2,11 @@ const tag=process.env.LZC_RELEASE_TAG;
 if(!/^v(?:[2-9]|[1-9][0-9]+)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(tag??""))throw new Error("Expected a stable product release tag");
 const notes={
  "v2.6.0": {
-  introduction:"Production deployments now require workspace-scoped workload federation.",
+  introduction:"Workspace-scoped workload federation, job-bound firewall access and more reliable execution.",
   changes:[
    "Migrate existing access profiles to short-lived STACKIT credentials. Review other users of a shared service account key before revoking it.",
+   "Use the updated OPNsense image and HA policy workflow, with firewall credentials supplied only for the approved job.",
+   "Keep execution tied to reviewed source and OpenTofu versions, and resume staged retirements with live output and recovery checks.",
    "Provision Application Landing Zones with central audit logging without storing the audit ingestion token in the OpenTofu plan or state.",
    "Retire expired Application projects through STACKIT, including resources created outside OpenTofu. The Configurator tracks deletion until STACKIT confirms completion.",
   ],

@@ -22,6 +22,39 @@ Executable deployments are defined directly in the workflows:
 
 Each deployment job shows the individual steps: credential preparation, reading previous backend outputs if applicable, `tofu init`, `tofu validate`, `tofu plan` or `tofu apply`. There is no custom JavaScript deployment runner. One-time recovery operations do not belong in this normal process.
 
+## Controlled security review
+
+Production publication always runs the pinned full artifact scan. The default is
+`security_review=false`: high or critical matches stop publication.
+
+For an explicitly reviewed release, `security_review=true` consumes the generic
+`LZC_SECURITY_ADMISSION` secret from the dedicated `lzc-prod-security-review`
+Environment. This Environment is restricted to `main` and requires an operator
+review. The operator issues admission only after verifying the exact private human
+approval, reviewed code revision, successful private validation and complete
+artifact/package/location-scoped assessment against a fresh full scan.
+
+The public workflow repeats the full scan and checks exact source, build,
+artifact, inventory and high/critical finding fingerprints, the reviewed policy
+revision and a maximum six-hour publication window. The vulnerability database
+must be valid and at most 48 hours old. Changed or incomplete scans, missing
+admission and expired decisions cannot publish. Workflow inputs and local JSON
+files are not admission authorities. There is no `only-fixed` filter or global
+advisory suppression.
+
+The protected secret contains only generic hashes, identity and expiry fields.
+Private case data, exception rationales, personal tokens and customer information
+never enter the public workflow. This one-off controlled process needs no GitHub
+App, private-repository access from CI or persistent signing key. GitHub's protected
+Environment configuration authenticates admission; the normal publication workflow
+attests the generic receipt and release metadata using its existing workload identity.
+
+The attested production metadata retains the assessment's expiry. Later
+redeployments also reject an expired assessment. Renew the reviewed release before
+using it after that date. Existing applications are not stopped by receipt expiry.
+The protected production deployment and existing source/version checks remain
+mandatory.
+
 ## Ubuntu dependency availability
 
 Python runtime packaging retains the exact Ubuntu 22.04 versions and reviewed
