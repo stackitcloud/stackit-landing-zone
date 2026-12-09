@@ -397,3 +397,28 @@ test("Unqualified Assistant provenance cannot qualify or promote an Assistant re
   assert.throws(()=>verifyReleaseManifest(directory,source));
  }finally{rmSync(directory,{recursive:true,force:true});}
 });
+test("release archive shares only identical pinned Node bytes and restores both executable paths",()=>{
+ const workflow=readFileSync(new URL("../../../.github/workflows/configurator-release.yml",import.meta.url),"utf8");
+ const commands=workflow.match(/          cmp (.*)\n          ln -f (.*)\n/)?.slice(1);
+ assert.ok(commands);
+ const directory=mkdtempSync(join(tmpdir(),"lzc-runtime-archive-"));
+ const root=join(directory,".local/release"),cwd=join(directory,"app");
+ mkdirSync(cwd);
+ for(const path of ["runtime/bin","inspection/runtime/bin"])mkdirSync(join(root,path),{recursive:true});
+ const api=join(root,"runtime/bin/node"),inspection=join(root,"inspection/runtime/bin/node");
+ const run=()=>spawnSync("bash",["-e","-c",`cmp ${commands[0]}\nln -f ${commands[1]}`],{cwd,encoding:"utf8"});
+ try{
+  writeFileSync(api,"pinned runtime",{mode:0o755});writeFileSync(inspection,"different runtime",{mode:0o755});
+  assert.notEqual(run().status,0);assert.notEqual(statSync(api).ino,statSync(inspection).ino);
+  assert.equal(readFileSync(inspection,"utf8"),"different runtime");
+  writeFileSync(inspection,"pinned runtime");assert.equal(run().status,0);
+  assert.equal(statSync(api).ino,statSync(inspection).ino);
+  const archive=join(directory,"release.tgz"),out=join(directory,"out");mkdirSync(out);
+  assert.equal(spawnSync("tar",["-czf",archive,"-C",root,"."]).status,0);
+  assert.equal(spawnSync("tar",["-xzf",archive,"-C",out]).status,0);
+  for(const path of ["runtime/bin/node","inspection/runtime/bin/node"]){
+   assert.equal(readFileSync(join(out,path),"utf8"),"pinned runtime");
+   assert.equal(statSync(join(out,path)).mode&0o777,0o755);
+  }
+ }finally{rmSync(directory,{recursive:true,force:true});}
+});
