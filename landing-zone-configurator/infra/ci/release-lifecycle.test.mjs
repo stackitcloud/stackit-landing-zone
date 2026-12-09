@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, cpSync, readdirSync, statSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, cpSync, readdirSync, statSync, chmodSync, linkSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -9,6 +9,45 @@ import { copyTree, packageMigration } from "./package-migration.mjs";
 const root = resolve(import.meta.dirname, "../..");
 const parallel = join(import.meta.dirname, "run-parallel.mjs");
 const env = { ...process.env, PATH: `${resolve(process.execPath, "..")}:/usr/bin:/bin` };
+
+for (const [file, name] of [
+  ["configurator-release.yml", "Remove private deployment inputs"],
+  ["configurator-production.yml", "Remove private inputs and privileged migration application"],
+]) {
+  function cleanup(directory) {
+    const workflow = readFileSync(join(root, "../.github/workflows", file), "utf8");
+    const block = workflow.slice(workflow.indexOf(`      - name: ${name}\n`));
+    const command = block.match(/        run: \|\n((?:          .*\n)+)/)?.[1];
+    assert.ok(command);
+    return spawnSync("bash", ["-e", "-o", "pipefail", "-c", command.replace(/^          /gm, "")], {
+      env: { ...env, RUNNER_TEMP: directory, PATH: `${join(directory, "bin")}:${env.PATH}` }, encoding: "utf8",
+    });
+  }
+  test(`${file} removes readonly private mirrors without changing shared files or following links`, () => {
+    const dir = mkdtempSync(join(tmpdir(), "lzc-cleanup-"));
+    const donor = join(dir, "donor"), privateRoot = join(dir, "lzc-release"), mirror = join(privateRoot, "native-maintenance-donor/providers");
+    mkdirSync(donor); mkdirSync(mirror, { recursive: true });
+    const file = join(donor, "qualified-provider"); writeFileSync(file, "qualified native executable", { mode: 0o444 });
+    linkSync(file, join(mirror, "provider")); symlinkSync(donor, join(privateRoot, "external-directory"));
+    chmodSync(donor, 0o555); chmodSync(mirror, 0o555); chmodSync(join(mirror, ".."), 0o555); chmodSync(privateRoot, 0o500);
+    try {
+      const result = cleanup(dir); assert.equal(result.status, 0, result.stderr);
+      assert.equal(existsSync(privateRoot), false);
+      assert.equal(readFileSync(file, "utf8"), "qualified native executable");
+      assert.equal(statSync(file).mode & 0o777, 0o444); assert.equal(statSync(donor).mode & 0o777, 0o555);
+      symlinkSync(donor, privateRoot); assert.equal(cleanup(dir).status, 0);
+      assert.equal(existsSync(privateRoot), false); assert.equal(statSync(donor).mode & 0o777, 0o555);
+    } finally { chmodSync(donor, 0o700); rmSync(dir, { recursive: true, force: true }); }
+  });
+  if (file === "configurator-production.yml") test("private files are removed even when privileged migration cleanup fails, retaining its failure", () => {
+    const dir = mkdtempSync(join(tmpdir(), "lzc-cleanup-failure-"));
+    mkdirSync(join(dir, "lzc-release/cf-migration"), { recursive: true }); mkdirSync(join(dir, "bin"));
+    writeFileSync(join(dir, "lzc-release/private-input.json"), "synthetic private input");
+    writeFileSync(join(dir, "bin/cf"), "#!/bin/sh\nexit 23\n", { mode: 0o755 });
+    try { assert.equal(cleanup(dir).status, 23); assert.equal(existsSync(join(dir, "lzc-release")), false); }
+    finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+}
 
 test("Dev retains the complete API donor before removing provider executables", () => {
   const workflow = readFileSync(join(root, "../.github/workflows/configurator-release.yml"), "utf8");
