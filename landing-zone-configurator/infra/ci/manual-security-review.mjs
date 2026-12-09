@@ -5,8 +5,12 @@ import { sha256 } from './scan-review-digest.mjs';
 
 const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const revision = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
+export function validInspectionIds(ids) {
+  return Array.isArray(ids) && ids.length <= 128 && ids.every(id => typeof id === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) &&
+    JSON.stringify(ids) === JSON.stringify([...new Set(ids)].sort());
+}
 const fields = ['schema_version', 'result', 'repository', 'source_revision', 'build_run_id',
-  'release_tag', 'artifact_sha256', 'findings_sha256', 'inventory_sha256', 'policy_revision', 'issued_at', 'expires_at', 'assessment_expires_at'];
+  'release_tag', 'artifact_sha256', 'findings_sha256', 'inventory_sha256', 'policy_revision', 'issued_at', 'expires_at', 'assessment_expires_at', 'retained_inspection_ids'];
 
 export function validateManualReview(review, expected, now = Date.now()) {
   if (!review || Object.keys(review).sort().join() !== fields.toSorted().join() || review.schema_version !== 1 ||
@@ -16,6 +20,7 @@ export function validateManualReview(review, expected, now = Date.now()) {
       !/^v\d+\.\d+\.\d+$/.test(expected.tag) || review.release_tag !== expected.tag ||
       !/^[1-9]\d*$/.test(String(expected.build)) || String(review.build_run_id) !== String(expected.build))
     throw Error('Security review identity mismatch');
+  if (!validInspectionIds(review.retained_inspection_ids)) throw Error('Invalid retained runtime admission scope');
   for (const [field, value] of Object.entries({ artifact_sha256: expected.artifact,
     findings_sha256: expected.findings, inventory_sha256: expected.inventory }))
     if (!digest(value) || review[field] !== value) throw Error('Security review artifact or scan mismatch');

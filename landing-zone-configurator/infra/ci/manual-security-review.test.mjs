@@ -10,7 +10,7 @@ const expected = { policy: 'a'.repeat(40), source: 'b'.repeat(40), tag: 'v2.6.0'
 const review = () => ({ schema_version: 1, result: 'approved', repository: 'stackitcloud/stackit-landing-zone',
   source_revision: expected.source, build_run_id: expected.build, release_tag: expected.tag,
   artifact_sha256: expected.artifact, findings_sha256: expected.findings, inventory_sha256: expected.inventory,
-  policy_revision: expected.policy, issued_at: '2026-12-09T11:00:00Z', expires_at: '2026-12-09T13:00:00Z', assessment_expires_at: '2026-12-23T00:00:00Z' });
+  policy_revision: expected.policy, issued_at: '2026-12-09T11:00:00Z', expires_at: '2026-12-09T13:00:00Z', assessment_expires_at: '2026-12-23T00:00:00Z', retained_inspection_ids: [] });
 const finding = () => ({ vulnerability: { id: 'CVE-2099-12345', severity: 'High', description: 'synthetic', fix: { state: 'not-fixed' } },
   artifact: { purl: 'pkg:generic/example@1', version: '1', type: 'binary', locations: [{ path: '/runner/example' }] }, relatedVulnerabilities: [] });
 
@@ -29,6 +29,8 @@ test('only an exact unexpired artifact/source/build/policy/scan/inventory review
     assert.throws(() => validateManualReview({ ...review(), [field]: value }, expected, now));
   assert.throws(() => validateManualReview({ ...review(), private_details: 'must not be public' }, expected, now));
   assert.throws(() => validateManualReview(review(), { ...expected, policy: '' }, now));
+  for (const ids of [undefined, ['*'], ['11111111-2222-5333-a444-555555555555','11111111-2222-5333-a444-555555555555']])
+    assert.throws(() => validateManualReview({ ...review(), retained_inspection_ids: ids }, expected, now));
 });
 
 test('expired, future, malformed and excessively long review windows fail closed', () => {

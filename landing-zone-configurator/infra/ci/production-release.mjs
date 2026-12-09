@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
+import { validInspectionIds } from "./manual-security-review.mjs";
 import { verifyReleaseManifest, releaseMode } from "./release-artifact.mjs";
 
 export function productionRelease(metadata, release, revision) {
@@ -11,10 +12,10 @@ export function productionRelease(metadata, release, revision) {
   if (!["qualified", "skip", "accepted-assistant-limitations"].includes(mode)) throw new Error("Dev exception artifacts cannot enter production");
   if (metadata.manualSecurityReview !== undefined) {
     const review = metadata.manualSecurityReview;
-    if (!review || Object.keys(review).sort().join() !== "expiresAt,policyRevision,receiptSha256" ||
+    if (!review || Object.keys(review).sort().join() !== "expiresAt,policyRevision,receiptSha256,retainedInspectionIds" ||
         !/^[a-f0-9]{40}$/.test(review.policyRevision ?? "") || !/^[a-f0-9]{64}$/.test(review.receiptSha256 ?? "") ||
         !Number.isFinite(Date.parse(review.expiresAt)) || Date.parse(review.expiresAt) <= Date.now() ||
-        Date.parse(review.expiresAt) > Date.parse(release.published_at) + 31 * 86400000)
+        Date.parse(review.expiresAt) > Date.parse(release.published_at) + 31 * 86400000 || !validInspectionIds(review.retainedInspectionIds))
       throw new Error("Manual security assessment is expired or invalid; obtain a fresh reviewed release");
   }
   return metadata;
@@ -41,7 +42,8 @@ if (process.argv[2] === "metadata") {
     const bytes = readFileSync(".local/security-review.json");
     const review = JSON.parse(bytes);
     value.manualSecurityReview = {policyRevision:review.policy_revision,
-      receiptSha256:createHash("sha256").update(bytes).digest("hex"), expiresAt:review.assessment_expires_at};
+      receiptSha256:createHash("sha256").update(bytes).digest("hex"), expiresAt:review.assessment_expires_at,
+      retainedInspectionIds:review.retained_inspection_ids};
   }
   productionRelease(value,{tag_name:tag,draft:false,prerelease:false,published_at:new Date().toISOString()},value.revision);
   verifyReleaseManifest(resolve(".local"),{revision:value.revision,runId:value.runId,mode:value.mode});

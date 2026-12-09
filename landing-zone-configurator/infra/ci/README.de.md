@@ -275,3 +275,5 @@ Der Release-Workflow baut ohne Cloud-Secrets, lädt ein Paket desselben Runs und
 prüft dessen SHA-256. Erst der geschützte Deploy-Job liest Zugangsdaten. Die normalen
 `cf push`-/Task-Logs bleiben sichtbar; Umgebungswerte sind maskiert. Der API-Zugang
 bleibt bis zur Login-Implementierung gesperrt. [Release-Details](../../deploy/cloud-foundry/README.de.md).
+
+Auch ältere native Laufzeitpakete für bestehende Deployments gehören zur privaten Bewertung. Nach der Übernahme und vor dem Staging prüft Produktion jeden Plattform- und Application-Inspection-Fingerprint gegen den freigegebenen Umfang. Ein neues oder geändertes historisches Paket benötigt eine neue Bewertung; die Freigabe des aktuellen Builds allein deckt es nicht ab.

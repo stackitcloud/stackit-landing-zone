@@ -403,6 +403,9 @@ jobs:
       - name: Preserve deployed OpenTofu runtime and inspection packages
         if: ${{ !inputs.ui_only }}
         run: if [ -f infra/ci/retain-runtime.mjs ]; then node infra/ci/retain-runtime.mjs; fi
+      - name: Verify retained native packages are within the security review
+        if: ${{ !inputs.ui_only }}
+        run: node infra/ci/retained-security-admission.mjs
       - name: Prepare independent component packages and autoscaling
         env:
           COMPONENTS: ${{ inputs.ui_only && 'ui' || 'prepare' }}

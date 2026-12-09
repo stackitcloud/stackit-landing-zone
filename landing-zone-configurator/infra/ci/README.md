@@ -261,3 +261,5 @@ The release workflow builds without cloud secrets, downloads a package from the 
 checks its SHA-256. Only the protected deploy job reads credentials. Normal
 `cf push`/task logs remain visible; environment values are masked. API access
 remains blocked until login is implemented. [Release details](../../deploy/cloud-foundry/README.md).
+
+Historical native packages retained for existing deployments are also included in the private review. After retention and before staging, production verifies every platform and application inspection fingerprint against the approved scope. A new or changed historical package requires a fresh review; approval of the current build alone does not cover it.
