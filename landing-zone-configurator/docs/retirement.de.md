@@ -355,9 +355,14 @@ Die initiale automatische Erfassung ist auf 100 abhängige Applications und zusa
 64 MiB unverschlüsselte Nachweisdaten begrenzt. Größere, gemeinsame oder uneindeutige
 Scopes benötigen eine gesonderte Stapelprüfung. Unbekannte Provider, fehlende historische
 Quellen, Projekte außerhalb erfasster Folder, fremde Unterprojekte oder unerreichbare
-Control Planes blockieren die Ausführung statt den Umfang auszuweiten. Vor State-Übernahme verweigert das gehostete CF-Profil Kubernetes-/Helm-/OPNsense-Workloads;
-diese zuerst mit der ursprünglich erreichbaren Umgebung bereinigen. Gehostete
-Bereinigung privater Provider ist auf die enthaltenen Vault-/Grafana-Profile begrenzt.
+Control Planes blockieren die Ausführung statt den Umfang auszuweiten. Vor der
+State-Übernahme verweigert das gehostete CF-Profil Kubernetes-/Helm-Workloads,
+fremde OPNsense-Module und unqualifizierte Runner-Pakete. Diese zuerst mit der
+ursprünglich erreichbaren Umgebung bereinigen. Die gehostete Bereinigung privater
+Provider unterstützt die enthaltenen Vault-/Grafana-Profile und das geprüfte öffentliche
+OPNsense-Plattformpaar mit seinem ursprünglichen qualifizierten Runner,
+Einmal-Zugangsdaten und unabhängig bestätigten Zertifikaten. Die Voraussetzungen
+stehen im Abschnitt zur nativen Laufzeit und Ressourcenprüfung.
 Terraform-Registry-Identitäten benötigen vor Übernahme eine separat geprüfte
 OpenTofu-Migration. Auch die eingefrorenen Eingaben müssen vorher sicher rekonstruierbar
 sein. Für private SNA-Control-Planes bleibt eine ursprünglich erreichbare Ausführungsumgebung nötig;

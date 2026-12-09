@@ -318,9 +318,13 @@ The initial automatic capture is bounded to 100 dependent Applications and 64 Mi
 aggregate plaintext evidence. Larger or shared/ambiguous scopes need separate batch
 review. Unknown provider profiles, unavailable historical source revisions, projects
 outside captured folders, unknown child projects or missing control-plane reachability
-block execution instead of broadening the scope. Before State handover, Kubernetes/Helm/OPNsense workloads are refused by the hosted
-CF profile; clean them up with their original reachable environment first. Hosted
-private-provider cleanup is limited to the packaged Vault/Grafana profiles. Original
+block execution instead of broadening the scope. Before State handover, the hosted
+CF profile refuses Kubernetes/Helm workloads, unrelated OPNsense modules and
+unqualified Runner packages. Clean those up with their original reachable environment
+first. Hosted private-provider cleanup supports the packaged Vault/Grafana profiles
+and the reviewed public platform OPNsense pair with its original qualified Runner,
+one-time credentials and independently confirmed certificates, as described in
+[Native runtime and resource checks](#native-runtime-and-resource-checks). Original
 Terraform registry identities require a separately reviewed OpenTofu migration before
 handover. Frozen inputs must also be reconstructible before custody changes.
 Private SNA-only control planes still require an original reachable execution environment; Cloud Foundry does not
