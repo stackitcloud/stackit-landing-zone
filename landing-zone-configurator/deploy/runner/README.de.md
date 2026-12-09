@@ -51,6 +51,22 @@ Details und Grenzen: [CF-Staging und Cache](../cloud-foundry/README.de.md#image-
 Der Dispatcher kopiert dessen Droplet in eine neue App pro Auftrag. Direkte
 OpenTofu-Schritte stehen in `run-plan.sh`. Ablauf und Freigabegrenzen: [Plan-Ausführung](../../docs/plan-execution.de.md).
 
+## Mitgelieferte Python-Laufzeit
+
+Der Runner enthält Ubuntu-22.04-Python-Pakete mit festgelegter Version
+`3.10.12-1~22.04.19` ([USN-9531-1](https://ubuntu.com/security/notices/USN-9531-1)).
+`package-python.mjs` prüft jedes heruntergeladene Paket vor dem Entpacken gegen
+seine geprüfte SHA-256-Prüfsumme und testet den Interpreter sowie die benötigten
+Standardbibliothek-Importe. Der HTTPS-Mirror-Fallback akzeptiert keine andere
+Version oder Prüfsumme.
+
+Entfernt Ubuntu überholte Pakete aus seinen aktuellen Mirrors, werden Version und
+alle drei Prüfsummen gemeinsam aktualisiert. Prüfe zuerst die Archivsignatur von
+`jammy-security/InRelease`, dann die SHA-256 von `main/binary-amd64/Packages.xz`
+gegen diese signierte Release-Datei. Übernimm die Paket-Prüfsummen aus dem so
+geprüften Index. Baue und teste die mitgelieferte Laufzeit vor der Veröffentlichung
+neu. Bereits veröffentlichte Runner-Artefakte bleiben unverändert.
+
 ## Optionaler einmaliger Warm-Pool
 
 Der Warm-Pool ist standardmäßig deaktiviert (`LZC_RUNNER_POOL_SIZE=0`; die

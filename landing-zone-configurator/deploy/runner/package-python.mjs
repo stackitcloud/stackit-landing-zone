@@ -7,10 +7,11 @@ import { downloadUbuntuPackage } from "./download-ubuntu-package.mjs";
 
 // cflinuxfs4 is Ubuntu 22.04. Carry the matching interpreter and standard
 // library instead of relying on a Python executable in the CF stack.
+// Ubuntu USN-9531-1; hashes verified against the signed jammy-security index.
 const packages = [
-  ["python3.10-minimal", "34e4c7383fdf2562d78321acfee5aa1f7b92be371dd79410496ad35cb773f326"],
-  ["libpython3.10-minimal", "ccbd08562769e0a38b34005dc8bde200838e6c6530cc04ac34525129ed42d847"],
-  ["libpython3.10-stdlib", "ee09afbc981a4aaa00053f019eab6b45dcc4dbeb4ca4fcc4277eff539e09f228"],
+  ["python3.10-minimal", "15449f2fcfc4f051c0f30f25856878df4c3e1c6dbbdc6d7d249da2f57ad92bd2"],
+  ["libpython3.10-minimal", "598ef8783e9923172f702ecc1ebe01500e210019f7256490e1f245f3dc3be0e7"],
+  ["libpython3.10-stdlib", "1bcd40f2884d10edec8e077bdc2d3c77cc3269c7a8dcfbe195832f6bc11aca0c"],
 ];
 const root = resolve(process.argv[2]);
 const work = await mkdtemp(resolve(tmpdir(), "lzc-runner-python-"));
@@ -18,7 +19,7 @@ try {
   const runtime = resolve(root, "runtime/python");
   await mkdir(runtime, { recursive: true });
   for (const [name, sha256] of packages) {
-    const filename = `${name}_3.10.12-1~22.04.18_amd64.deb`;
+    const filename = `${name}_3.10.12-1~22.04.19_amd64.deb`;
     const bytes = downloadUbuntuPackage(filename, sha256);
     const path = resolve(work, filename);
     await writeFile(path, bytes, { mode: 0o600, flag: "wx" });
