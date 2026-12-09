@@ -28,6 +28,7 @@ if [[ -n "$app_id" ]]; then
     export LZC_RUNNER_TEMPLATE_ID="$app_id" LZC_RUNNER_DROPLET_ID="$droplet"
     node infra/ci/prepare-release.mjs runner
     echo "Reused qualified runner droplet" >> "$GITHUB_STEP_SUMMARY"
+    if [[ -f infra/ci/stage-native-successors.mjs ]]; then node infra/ci/stage-native-successors.mjs; fi
     exit 0
   fi
 fi
@@ -43,10 +44,12 @@ LZC_RUNNER_TEMPLATE_ID="$(cf app "$template" --guid)"
 LZC_RUNNER_DROPLET_ID="$(cf curl "/v3/apps/$LZC_RUNNER_TEMPLATE_ID/droplets/current" | jq -er 'select(.state=="STAGED") | .guid')"
 export LZC_RUNNER_TEMPLATE_ID LZC_RUNNER_DROPLET_ID
 cf run-task "$template" --command "./runtime/bin/node --input-type=module -e 'import { platformFirewallImage } from \"@lzc/contracts\"; console.log(platformFirewallImage.sha256 + \"  accelerator/firewall-image.qcow2\");' | sha256sum --check" --name "image-$GITHUB_RUN_ID" -m 128M -k 4096M --wait
-cf run-task "$template" --command './tools/python3 -c "import gzip, lzma, ssl, xml.etree.ElementTree" && TF_CLI_CONFIG_FILE=/home/vcap/app/runner.tfrc ./tools/tofu -chdir=accelerator init -backend=false -input=false -lockfile=readonly -no-color && ./tools/tofu -chdir=accelerator validate -no-color' --name "engine-$GITHUB_RUN_ID" -m 1024M -k 4096M --wait
-cf run-task "$template" --command 'TF_CLI_CONFIG_FILE=/home/vcap/app/runner.tfrc ./tools/tofu -chdir=application-src/application init -backend=false -input=false -lockfile=readonly -no-color && ./tools/tofu -chdir=application-src/application validate -no-color' --name "application-engine-$GITHUB_RUN_ID" -m 1024M -k 4096M --wait
+cf run-task "$template" --command './tools/python3 -c "import gzip, lzma, ssl, xml.etree.ElementTree" && ./runtime/bin/node tools/verify-native-runtime.mjs accelerator' --name "engine-$GITHUB_RUN_ID" -m 1024M -k 4096M --wait
+cf run-task "$template" --command './runtime/bin/node tools/verify-native-runtime.mjs application-src/application' --name "application-engine-$GITHUB_RUN_ID" -m 1024M -k 4096M --wait
 
 metadata=$(jq -nc --arg receipt "$LZC_RUNNER_TEMPLATE_ID:$LZC_RUNNER_DROPLET_ID:$fingerprint" '{metadata:{annotations:{"lzc-qualified-runtime":$receipt}}}')
 cf curl "/v3/apps/$LZC_RUNNER_TEMPLATE_ID" -X PATCH -d "$metadata" >/dev/null
 node infra/ci/prepare-release.mjs runner
 echo "Staged and qualified new runner droplet" >> "$GITHUB_STEP_SUMMARY"
+
+if [[ -f infra/ci/stage-native-successors.mjs ]]; then node infra/ci/stage-native-successors.mjs; fi

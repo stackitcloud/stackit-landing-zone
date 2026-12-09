@@ -221,6 +221,21 @@ export class RetirementExecution {
       throw Error("Qualified retirement runner required");
   }
   private jobRunner(identity?: string | null) {
+    const runner = this.historicalRunner(identity);
+    if (runner.executionRetired) throw fail("retirement_source_unavailable");
+    return runner;
+  }
+  private planningRunner(identity?: string | null) {
+    const successor =
+      identity &&
+      this.retained.find(
+        (runner) =>
+          !runner.executionRetired &&
+          runner.maintenancePredecessors?.includes(identity),
+      );
+    return successor || this.jobRunner(identity);
+  }
+  private historicalRunner(identity?: string | null) {
     if (!identity || this.runner.supportsArtifact?.(identity))
       return this.runner;
     const retained = this.retained.find((runner) =>
@@ -554,7 +569,7 @@ export class RetirementExecution {
             phase,
           );
           if (
-            !this.jobRunner(inputs.packageId).supportsRetirement?.(
+            !this.planningRunner(inputs.packageId).supportsRetirement?.(
               inputs.revision,
               phase,
             )
@@ -727,7 +742,9 @@ export class RetirementExecution {
     );
     const runner = retirementPlanRunner(
       this.runner,
-      this.jobRunner(saved?.runner_package_id ?? packageId),
+      saved
+        ? this.jobRunner(saved.runner_package_id)
+        : this.planningRunner(packageId),
       { saved: saved !== undefined, phase: scope.stage, revision, lock },
     );
     if (!runner.supportsRetirement?.(revision, scope.stage))
@@ -1808,7 +1825,7 @@ export class RetirementExecution {
     // A confirmed stop fences this ticket's state writes in the database.
     // Cloud Foundry can garbage collect the one-shot app during a long deletion.
     if (!job.stopped_at) {
-      const runner = this.jobRunner(job.runner_package_id);
+      const runner = this.historicalRunner(job.runner_package_id);
       let stopped = await runner.isStopped?.(
         job.id,
         job.runner_app_id,

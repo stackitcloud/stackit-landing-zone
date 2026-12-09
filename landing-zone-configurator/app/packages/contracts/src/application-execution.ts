@@ -28,7 +28,10 @@ export const applicationExecutionProfileSchema = z.strictObject({
   openTofuVersion: z.literal("1.12.6"),
   contractVersion: z.literal(1),
   status: z.enum(["supported", "withdrawn"]),
-  replacementRevision: z.literal(applicationExecutionCurrentRevision),
+  replacementRevision: z.enum([
+    applicationExecutionCurrentRevision,
+    "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
+  ]),
   maintenanceEnabled: z.boolean(),
 });
 export type ApplicationExecutionProfile = z.infer<
@@ -57,50 +60,68 @@ export const applicationExecutionProfiles: readonly ApplicationExecutionProfile[
       maintenanceEnabled: false,
     },
   ];
-export const applicationExecutionManifestSchema = z
-  .strictObject({
-    schemaVersion: z.literal(1),
-    profiles: z
-      .array(
-        applicationExecutionProfileSchema.extend({
-          sourcePath: z
-            .string()
-            .regex(/^(?:application-src|application-sources\/[a-f0-9]{40})$/),
-          payloadSha256: z.string().regex(/^[a-f0-9]{64}$/),
-        }),
-      )
-      .min(1)
-      .max(applicationExecutionProfiles.length),
-  })
-  .superRefine((manifest, context) => {
-    const revisions = new Set<string>(),
-      paths = new Set<string>();
-    for (const [index, profile] of manifest.profiles.entries()) {
-      const reviewed = applicationExecutionProfiles.find(
-        (entry) => entry.revision === profile.revision,
-      );
-      if (
-        !reviewed ||
-        revisions.has(profile.revision) ||
-        paths.has(profile.sourcePath) ||
-        (profile.sourcePath === "application-src"
-          ? profile.revision !== applicationExecutionCurrentRevision
-          : profile.sourcePath !== `application-sources/${profile.revision}`) ||
-        profile.providerLockSha256 !== reviewed?.providerLockSha256 ||
-        profile.openTofuVersion !== reviewed?.openTofuVersion ||
-        profile.contractVersion !== reviewed?.contractVersion ||
-        (reviewed?.status === "withdrawn" && profile.status !== "withdrawn") ||
-        (profile.maintenanceEnabled && !reviewed?.maintenanceEnabled)
-      )
-        context.addIssue({
-          code: "custom",
-          path: ["profiles", index],
-          message: "Unreviewed or duplicate Application execution profile",
-        });
-      revisions.add(profile.revision);
-      paths.add(profile.sourcePath);
-    }
-  });
+function manifestSchema(
+  currentRevision:
+    | typeof applicationExecutionCurrentRevision
+    | "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a",
+) {
+  return z
+    .strictObject({
+      schemaVersion: z.literal(1),
+      profiles: z
+        .array(
+          applicationExecutionProfileSchema.extend({
+            sourcePath: z
+              .string()
+              .regex(/^(?:application-src|application-sources\/[a-f0-9]{40})$/),
+            payloadSha256: z.string().regex(/^[a-f0-9]{64}$/),
+          }),
+        )
+        .min(1)
+        .max(applicationExecutionProfiles.length),
+    })
+    .superRefine((manifest, context) => {
+      const revisions = new Set<string>(),
+        paths = new Set<string>();
+      for (const [index, profile] of manifest.profiles.entries()) {
+        const reviewed = applicationExecutionProfiles.find(
+          (entry) => entry.revision === profile.revision,
+        );
+        if (
+          !reviewed ||
+          profile.replacementRevision !== currentRevision ||
+          revisions.has(profile.revision) ||
+          paths.has(profile.sourcePath) ||
+          (profile.sourcePath === "application-src"
+            ? profile.revision !== currentRevision
+            : profile.sourcePath !==
+              `application-sources/${profile.revision}`) ||
+          profile.providerLockSha256 !== reviewed?.providerLockSha256 ||
+          profile.openTofuVersion !== reviewed?.openTofuVersion ||
+          profile.contractVersion !== reviewed?.contractVersion ||
+          (reviewed?.status === "withdrawn" &&
+            profile.status !== "withdrawn") ||
+          (profile.maintenanceEnabled && !reviewed?.maintenanceEnabled)
+        )
+          context.addIssue({
+            code: "custom",
+            path: ["profiles", index],
+            message: "Unreviewed or duplicate Application execution profile",
+          });
+        revisions.add(profile.revision);
+        paths.add(profile.sourcePath);
+      }
+    });
+}
+export const applicationExecutionManifestSchema = manifestSchema(
+  applicationExecutionCurrentRevision,
+);
+// Reading a retained package preserves its published default and replacement
+// metadata. Current package generation still uses the strict current schema.
+export const retainedApplicationExecutionManifestSchema = z.union([
+  applicationExecutionManifestSchema,
+  manifestSchema("2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a"),
+]);
 export type ApplicationExecutionManifest = z.infer<
   typeof applicationExecutionManifestSchema
 >;

@@ -1,4 +1,5 @@
 import {
+  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -171,4 +172,44 @@ it("preserves legacy bucket defaults only across explicitly selected modern-sour
       applicationExecutionCurrentRevision,
     ),
   ).toEqual({});
+});
+
+it("reads the published previous default without reinterpreting it as the current source", async () => {
+  const { root, manifest } = await fixture();
+  const previous = "2b581f23dd40ccd4425e5e9efd93fb2c44cc8f8a";
+  const profile = manifest.profiles.find((p) => p.revision === previous)!;
+  await rm(join(root, "application-src"), { recursive: true });
+  await cp(join(root, profile.sourcePath), join(root, "application-src"), {
+    recursive: true,
+  });
+  const historical = {
+    schemaVersion: 1,
+    profiles: manifest.profiles
+      .filter((p) => p.revision !== applicationExecutionCurrentRevision)
+      .map((p) => ({
+        ...p,
+        replacementRevision: previous,
+        sourcePath: p.revision === previous ? "application-src" : p.sourcePath,
+      })),
+  };
+  expect(applicationExecutionManifestSchema.safeParse(historical).success).toBe(
+    false,
+  );
+  await writeFile(
+    join(root, "application-execution.json"),
+    JSON.stringify(historical),
+  );
+  expect(await readApplicationExecutionManifest(root)).toEqual(historical);
+  const unknown = {
+    ...historical,
+    profiles: historical.profiles.map((p) => ({
+      ...p,
+      replacementRevision: "0".repeat(40),
+    })),
+  };
+  await writeFile(
+    join(root, "application-execution.json"),
+    JSON.stringify(unknown),
+  );
+  await expect(readApplicationExecutionManifest(root)).rejects.toThrow();
 });

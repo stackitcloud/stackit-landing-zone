@@ -69,7 +69,7 @@ if(mode==="backend" && stage.name==="lzc-prod") {
   const vars={LZC_APP_ROUTE:stage.route,LZC_WORKLOAD_PUBLIC_JWKS:process.env.LZC_WORKLOAD_PUBLIC_JWKS??"",LZC_WORKLOAD_FEDERATION_REQUIRED:federationRequired,LZC_WORKLOAD_SIGNING_PEM:signingPem};for(const key of keys){if(typeof values[key]!=="string"||!values[key])throw new Error(`Missing runtime input ${key}`);if(/_(PASSWORD|TOKEN|USERNAME|USER)$/.test(key))mask(values[key]);vars[key]=values[key];}
   const migration=platform.database_migration?.value;
   if(migration?.username!=="configurator_migration" || migration?.database!=="configurator" || migration?.host!==values.LZC_DATABASE_HOST || String(migration?.port)!==values.LZC_DATABASE_PORT || !migration?.password)throw new Error("Migration identity or destination invalid");
-  const migrationVars={LZC_DATABASE_HOST:migration.host,LZC_DATABASE_PORT:String(migration.port),LZC_DATABASE_NAME:migration.database,LZC_DATABASE_USER:migration.username,LZC_DATABASE_PASSWORD:migration.password};
+  const migrationVars={LZC_NATIVE_RUNTIME_SUCCESSORS:"[]",LZC_DATABASE_HOST:migration.host,LZC_DATABASE_PORT:String(migration.port),LZC_DATABASE_NAME:migration.database,LZC_DATABASE_USER:migration.username,LZC_DATABASE_PASSWORD:migration.password};
   mask(migration.password);
   writeFileSync(resolve(dir,"migration-vars.json"),JSON.stringify(migrationVars),{mode:0o600});
   const enabled=process.env.LZC_AUTH_ENABLED==="true";

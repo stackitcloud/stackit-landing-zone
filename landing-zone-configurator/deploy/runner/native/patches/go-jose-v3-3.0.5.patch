@@ -1,0 +1,90 @@
+--- a/jwk.go
++++ b/jwk.go
+@@ -481,13 +481,20 @@
+ 	return true
+ }
+ 
++// MaxRSAModulusBits matches the upstream RSA parsing safety limit.
++var MaxRSAModulusBits = 4096
++
+ func (key rawJSONWebKey) rsaPublicKey() (*rsa.PublicKey, error) {
+ 	if key.N == nil || key.E == nil {
+ 		return nil, fmt.Errorf("go-jose/go-jose: invalid RSA key, missing n/e values")
+ 	}
+ 
++	n := key.N.bigInt()
++	if n.BitLen() > MaxRSAModulusBits {
++		return nil, fmt.Errorf("go-jose/go-jose: invalid RSA key, modulus too large")
++	}
+ 	return &rsa.PublicKey{
+-		N: key.N.bigInt(),
++		N: n,
+ 		E: key.E.toInt(),
+ 	}, nil
+ }
+@@ -628,15 +635,23 @@
+ 		return nil, fmt.Errorf("go-jose/go-jose: invalid RSA private key, missing %s value(s)", strings.Join(missing, ", "))
+ 	}
+ 
++	n := key.N.bigInt()
++	if n.BitLen() > MaxRSAModulusBits {
++		return nil, fmt.Errorf("go-jose/go-jose: invalid RSA key, modulus too large")
++	}
++	p, q := key.P.bigInt(), key.Q.bigInt()
++	if p.BitLen()+q.BitLen() > n.BitLen()+1 || new(big.Int).Mul(p, q).Cmp(n) != 0 {
++		return nil, errors.New("go-jose/go-jose: invalid RSA private key, p * q != n")
++	}
+ 	rv := &rsa.PrivateKey{
+ 		PublicKey: rsa.PublicKey{
+-			N: key.N.bigInt(),
++			N: n,
+ 			E: key.E.toInt(),
+ 		},
+ 		D: key.D.bigInt(),
+ 		Primes: []*big.Int{
+-			key.P.bigInt(),
+-			key.Q.bigInt(),
++			p,
++			q,
+ 		},
+ 	}
+ 
+--- a/native_security_test.go
++++ b/native_security_test.go
+@@ -0,0 +1,36 @@
++package jose
++
++import (
++	"encoding/base64"
++	"encoding/json"
++	"math/big"
++	"strings"
++	"testing"
++)
++
++func TestNativeRSAJWKLimits(t *testing.T) {
++	enc := func(n *big.Int) string { return base64.RawURLEncoding.EncodeToString(n.Bytes()) }
++	for _, private := range []bool{false, true} {
++		n := new(big.Int).Lsh(big.NewInt(1), 8192)
++		key := map[string]string{"kty": "RSA", "n": enc(n), "e": enc(big.NewInt(65537))}
++		if private {
++			key["d"] = enc(big.NewInt(3))
++			key["p"] = enc(big.NewInt(3))
++			key["q"] = enc(big.NewInt(3))
++		}
++		data, _ := json.Marshal(key)
++		var result JSONWebKey
++		if err := json.Unmarshal(data, &result); err == nil || !strings.Contains(err.Error(), "modulus too large") {
++			t.Fatalf("oversized modulus was not rejected: %v", err)
++		}
++	}
++}
++func TestNativeRSAJWKPrimes(t *testing.T) {
++	enc := func(n *big.Int) string { return base64.RawURLEncoding.EncodeToString(n.Bytes()) }
++	key := map[string]string{"kty": "RSA", "n": enc(new(big.Int).Lsh(big.NewInt(1), 2048)), "e": enc(big.NewInt(65537)), "d": enc(big.NewInt(3)), "p": enc(new(big.Int).Lsh(big.NewInt(1), 16384)), "q": enc(big.NewInt(3))}
++	data, _ := json.Marshal(key)
++	var result JSONWebKey
++	if err := json.Unmarshal(data, &result); err == nil || !strings.Contains(err.Error(), "p * q != n") {
++		t.Fatalf("oversized mismatched primes were not rejected: %v", err)
++	}
++}

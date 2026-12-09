@@ -48,6 +48,12 @@ Details and limits: [CF staging and cache](../cloud-foundry/README.md#image-stag
 The dispatcher copies its droplet into a new app per job. Direct
 OpenTofu steps are in `run-plan.sh`. Process and approval boundaries: [Plan execution](../../docs/plan-execution.md).
 
+## Native security builds
+
+Hosted packages use [reproducible native security builds](native/README.md).
+Their provenance and job-only effective locks preserve source and approval
+bindings while updating the native toolchain and dependencies.
+
 ## Bundled Python runtime
 
 The Runner bundles Ubuntu 22.04 Python packages pinned to

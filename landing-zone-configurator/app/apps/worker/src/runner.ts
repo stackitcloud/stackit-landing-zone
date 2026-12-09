@@ -43,6 +43,7 @@ import {
   encodeProjectIamPlan,
   exchangeWorkloadAssertion,
   type ProjectIamMigration,
+  prepareNativeProviderLock,
   readApplicationExecutionManifest,
   workerWorkloadIdentitySchema,
 } from "@lzc/contracts/recovery";
@@ -538,6 +539,7 @@ export async function runWorker(
         input.firewallInfrastructure === true ||
         path !== resolve(packageSource, "firewall-image.qcow2"),
     });
+    await prepareNativeProviderLock(root, work);
     if (identity && !applicationJob) {
       // Scope the module arguments to this verified job's private source copy.
       const modules = [

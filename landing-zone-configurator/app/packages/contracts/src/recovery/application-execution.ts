@@ -4,7 +4,7 @@ import { lstat, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type ApplicationExecutionManifest,
-  applicationExecutionManifestSchema,
+  retainedApplicationExecutionManifestSchema,
 } from "../application-execution.js";
 
 /** Stable payload identity excludes its enclosing package path, includes every file. */
@@ -50,7 +50,7 @@ export async function readApplicationExecutionManifest(
   if (!metadata) return null;
   if (!metadata.isFile() || metadata.isSymbolicLink() || metadata.size > 65536)
     throw new Error("Invalid Application execution manifest");
-  const manifest = applicationExecutionManifestSchema.parse(
+  const manifest = retainedApplicationExecutionManifestSchema.parse(
     JSON.parse(await readFile(path, "utf8")),
   );
   for (const profile of manifest.profiles) {

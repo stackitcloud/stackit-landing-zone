@@ -39,7 +39,7 @@ test("migration bundle preserves SQL and executable imports but excludes inspect
   try {
     mkdirSync(source);
     writeFileSync(join(source, "package.json"), '{"type":"module"}');
-    for (const file of ["migrate.js", "storage/database.js", "storage/migrations.js", "connectivity.js"]) {
+    for (const file of ["migrate.js", "storage/database.js", "storage/migrations.js", "storage/native-maintenance.js", "connectivity.js"]) {
       const target = join(source, "apps/api/dist", file);
       mkdirSync(resolve(target, ".."), { recursive: true });
       cpSync(join(root, "app/apps/api/dist", file), target);

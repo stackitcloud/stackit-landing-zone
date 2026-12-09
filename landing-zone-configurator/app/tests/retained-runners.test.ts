@@ -173,3 +173,63 @@ it("retains the actual historical engine on platform and retirement executors", 
     ),
   ).rejects.toThrow();
 });
+
+it("selects a qualified corrected executor while retiring original executors without reusing their approvals", async () => {
+  const { CloudFoundryPlanRunner } = await import(
+    "../apps/api/src/plans/cloud-foundry.js"
+  );
+  const lookup = vi
+    .spyOn(CloudFoundryPlanRunner, "qualifiedTemplate")
+    .mockResolvedValue({ templateId: current, dropletId: current });
+  try {
+    const runners = await retainedRunnerPackages(
+      JSON.stringify([
+        {
+          ...entry,
+          maintenance: {
+            templateName: `lzc-plan-template-${"a".repeat(64)}`,
+            platformRevision: "a".repeat(40),
+            applicationRevisions: ["b".repeat(40)],
+            providerLockSha256: "c".repeat(64),
+            recipeSha256: "d".repeat(64),
+            predecessors: [
+              {
+                templateId: first,
+                dropletId: first,
+                platformInspectionId: platform,
+                applicationInspectionId: application,
+              },
+            ],
+          },
+        },
+      ]),
+      connection,
+      undefined,
+      "/qualified/current",
+    );
+    for (const list of [
+      runners.platform,
+      runners.application,
+      runners.retirement,
+    ]) {
+      expect(list).toHaveLength(2);
+      expect(list[0]?.supportsArtifact(current)).toBe(true);
+      expect(list[0]?.supportsArtifact(first)).toBe(false);
+      expect(list[0]?.maintenancePredecessors).toEqual([first]);
+      expect(list[1]?.supportsArtifact(first)).toBe(true);
+      expect(list[1]?.executionRetired).toBe(true);
+      await expect(
+        list[1]?.preview?.({
+          bytes: Buffer.from("saved"),
+          sha256: "e".repeat(64),
+          identity: first,
+        }),
+      ).rejects.toThrow("fresh Plan");
+      await expect(
+        list[1]?.start(first, "ticket", "https://example.test", async () => {}),
+      ).rejects.toThrow("fresh Plan");
+    }
+  } finally {
+    lookup.mockRestore();
+  }
+});

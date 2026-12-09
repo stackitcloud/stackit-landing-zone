@@ -51,6 +51,12 @@ Details und Grenzen: [CF-Staging und Cache](../cloud-foundry/README.de.md#image-
 Der Dispatcher kopiert dessen Droplet in eine neue App pro Auftrag. Direkte
 OpenTofu-Schritte stehen in `run-plan.sh`. Ablauf und Freigabegrenzen: [Plan-Ausführung](../../docs/plan-execution.de.md).
 
+## Native Security-Builds
+
+Gehostete Pakete verwenden [reproduzierbare native Security-Builds](native/README.de.md).
+Ihre Herkunftsnachweise und auftragsspezifischen effektiven Locks erhalten
+Quell- und Freigabebindungen bei Aktualisierungen von Toolchain und Bibliotheken.
+
 ## Mitgelieferte Python-Laufzeit
 
 Der Runner enthält Ubuntu-22.04-Python-Pakete mit festgelegter Version

@@ -24,7 +24,7 @@ export function packageMigration(release, destination) {
   if (existsSync(destination)) throw new Error("Migration destination already exists");
   mkdirSync(destination, { recursive: true });
   writeFileSync(join(destination, "package.json"), JSON.stringify({ private: true, type: "module" }));
-  for (const file of ["migrate.js", "storage/database.js", "storage/migrations.js", "connectivity.js"])
+  for (const file of ["migrate.js", "storage/database.js", "storage/migrations.js", "storage/native-maintenance.js", "connectivity.js"])
     copy(`apps/api/dist/${file}`);
   copy("apps/api/db");
   copy("runtime/bin/node");

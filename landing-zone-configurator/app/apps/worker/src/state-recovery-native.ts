@@ -16,6 +16,7 @@ import {
   assertProjectIamScope,
   deriveApplicationRecoveryImports,
   deriveApplicationRecoveryRevocations,
+  prepareNativeProviderLock,
   projectIamConfiguration,
   projectIamMigrationSchema,
   readApplicationExecutionManifest,
@@ -145,6 +146,7 @@ export async function prepareNativeStateRecovery(
   const deadline = Date.now() + 5 * 60_000;
   try {
     await cp(source, folder, { recursive: true });
+    await prepareNativeProviderLock(root, work);
     // Never initialize S3 during proposal preparation. Neither AWS credentials
     // nor a remote backend are passed to this process environment.
     await rm(resolve(work, "backend.tf"));

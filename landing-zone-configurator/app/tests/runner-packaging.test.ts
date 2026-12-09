@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { applicationExecutionRevisions } from "@lzc/contracts";
+import { prepareNativeProviderLock } from "@lzc/contracts/recovery";
 import { expect, it } from "vitest";
 
 const run = promisify(execFile);
@@ -130,6 +131,7 @@ it.runIf(Boolean(publicPackage))(
           })
           .join("\n\n")}\n`,
       );
+      await prepareNativeProviderLock(publicPackage as string, source);
       const lock = await readFile(join(source, ".terraform.lock.hcl"), "utf8");
       await writeFile(
         join(source, "main.tf"),

@@ -29,9 +29,9 @@ import {
 } from "@lzc/contracts";
 import {
   decodeProjectIamPlan,
+  prepareNativeProviderLock,
   readApplicationExecutionManifest,
   readRetirementSource,
-  retirementAdapterCommit,
 } from "@lzc/contracts/recovery";
 import { z } from "zod";
 import type { PlanRunner, SavedPlanArtifact } from "./cloud-foundry.js";
@@ -158,6 +158,7 @@ export class LocalPlanRunner implements PlanRunner {
     private readonly applicationExecution: ApplicationExecutionManifest | null,
     readonly retirementEnabled: boolean,
     private readonly retirementApplicationRevisions: readonly string[],
+    private readonly retirementRevision?: string,
   ) {}
 
   static async open(
@@ -203,13 +204,16 @@ export class LocalPlanRunner implements PlanRunner {
       broker === "application"
         ? await readApplicationExecutionManifest(packageRoot)
         : null;
+    const defaultApplicationRevision =
+      retained && execution
+        ? (execution.profiles.find(
+            (profile) => profile.sourcePath === "application-src",
+          )?.revision ?? applicationExecutionCurrentRevision)
+        : applicationExecutionCurrentRevision;
     if (execution)
-      applicationExecutionProfile(
-        execution,
-        applicationExecutionCurrentRevision,
-      );
+      applicationExecutionProfile(execution, defaultApplicationRevision);
     const source = execution
-      ? applicationExecutionCurrentRevision
+      ? defaultApplicationRevision
       : broker === "platform"
         ? await readFile(
             join(packageRoot, "platform-source.json"),
@@ -293,6 +297,7 @@ export class LocalPlanRunner implements PlanRunner {
             profile.status === "supported" && profile.maintenanceEnabled,
         )
         .map((profile) => profile.revision) ?? [],
+      retirement?.revision,
     );
   }
 
@@ -304,7 +309,7 @@ export class LocalPlanRunner implements PlanRunner {
       return revision === this.acceleratorCommit;
     return (
       (phase === "remove_projects" || phase === "finalize_folders") &&
-      revision === retirementAdapterCommit
+      revision === this.retirementRevision
     );
   }
   get packageId() {
@@ -547,6 +552,7 @@ export class LocalPlanRunner implements PlanRunner {
         filter: (source) =>
           source !== join(this.root, "accelerator/firewall-image.qcow2"),
       });
+      await prepareNativeProviderLock(this.root, work);
       await writeFile(
         join(work, "saved-plan.bin"),
         decodeProjectIamPlan(bytes).native,

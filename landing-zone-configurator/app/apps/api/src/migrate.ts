@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { databaseConfig } from "./storage/database.js";
 import { migrate, migrationFailure } from "./storage/migrations.js";
+import { installNativeRuntimeSuccessors } from "./storage/native-maintenance.js";
 
 const client = new pg.Client(databaseConfig());
 const runId = process.argv[2];
@@ -18,6 +19,11 @@ try {
     (file) => {
       version = file;
     },
+  );
+  phase = "native-runtime-maintenance";
+  await installNativeRuntimeSuccessors(
+    client,
+    process.env.LZC_NATIVE_RUNTIME_SUCCESSORS,
   );
   console.log(
     JSON.stringify({ service: "database-migrations", runId, ok: true }),
