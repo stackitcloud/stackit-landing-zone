@@ -9,7 +9,7 @@ import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { omitHistoricalImage, restoreHistoricalImages } from "../../deploy/cloud-foundry/retained-images.mjs";
 
-import { compressRetainedRuntime, restoreHistoricalArchives } from "../../deploy/cloud-foundry/retained-archives.mjs";
+import { compressRetainedRuntime, removePrivateRuntime, restoreHistoricalArchives } from "../../deploy/cloud-foundry/retained-archives.mjs";
 import { hardenRetainedRuntime, needsNativeMaintenance } from "./harden-retained.mjs";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -157,6 +157,7 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
           await copyFile(join(source,"accelerator/firewall-image.qcow2"),image,constants.COPYFILE_FICLONE|constants.COPYFILE_EXCL).catch(error=>{if(error.code!=="EEXIST")throw error;});
         }
       }
+      const cleanupCorrected=async()=>{if(source.startsWith(join(scratch,"corrected")+"/"))await removePrivateRuntime(source);};
       const identity = JSON.stringify([item.platformInspectionId,item.applicationInspectionId,item.engineVersion,item.firewallImageSha256]);
       const previous = shared.get(identity);
       if(previous?.item?.maintenance && item.maintenance){
@@ -164,6 +165,7 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
         if(JSON.stringify({...first,predecessors:[]})!==JSON.stringify({...second,predecessors:[]}))throw Error("Conflicting native maintenance scope");
         for(const candidate of second.predecessors){const existing=first.predecessors.find(p=>p.dropletId===candidate.dropletId);if(existing&&JSON.stringify(existing)!==JSON.stringify(candidate))throw Error("Conflicting native predecessor proof");if(!existing)first.predecessors.push(candidate);}
         validateEntry(previous.item);
+        await cleanupCorrected();
         continue;
       }
       if(previous){
@@ -171,6 +173,7 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
         item.inspectionArchiveSha256 = previous.sha256;
         item.inspectionArchiveFormat = "xz";
         published.push(item);
+        await cleanupCorrected();
         continue;
       }
       delete item.inspectionArchiveKey;
@@ -185,13 +188,14 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
       item.inspectionArchiveFormat = "xz";
       shared.set(identity,{key:item.archiveSha256,sha256:item.inspectionArchiveSha256,item});
       published.push(item);
+      await cleanupCorrected();
     }
     if(published.length>32)throw Error("Retained runtime capacity reached; review active deployments before cleanup");
     await writeFile(join(directory,"retained-runners.json"),JSON.stringify(published),{mode:0o600,flag:"wx"});
     console.log(`Preserved ${published.length} verified historical runtime packages`);
     const sizes = await Promise.all([...shared.values()].map(item => stat(join(directory,"retained-inspection",item.key+".tar.xz"))));
     console.log(JSON.stringify({event:"retained_runtime_transport",runtimeBindings:published.length,archives:sizes.length,archiveBytes:sizes.reduce((total,item)=>total+item.size,0)}));
-  } finally { await rm(scratch,{recursive:true,force:true}); }
+  } finally { await removePrivateRuntime(scratch); }
 }
 if(process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   process.umask(0o077);

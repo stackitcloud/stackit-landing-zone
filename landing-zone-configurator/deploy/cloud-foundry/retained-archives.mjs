@@ -1,16 +1,31 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { lstat, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
+import { chmod, lstat, mkdtemp, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 const script = new URL('../../app/apps/api/assets/retained-runtime.py', import.meta.url).pathname;
 const digest = /^[a-f0-9]{64}$/;
 export async function retainedArchiveHash(path) { const h=createHash('sha256');for await(const block of createReadStream(path))h.update(block);return h.digest('hex'); }
+// A verified runtime can deliberately contain owner-read-only mirror directories.
+// Make only directories in our disposable copy removable; never follow links or
+// chmod shared executable files linked to the authenticated donor.
+export async function removePrivateRuntime(root) {
+ const info=await lstat(root).catch(e=>{if(e.code!=="ENOENT")throw e;return null;});
+ if(!info)return;
+ if(info.isDirectory()&&!info.isSymbolicLink()){
+  await chmod(root,0o700);
+  for(const name of await readdir(root)){
+   const path=join(root,name),child=await lstat(path);
+   if(child.isDirectory()&&!child.isSymbolicLink())await removePrivateRuntime(path);
+  }
+ }
+ await rm(root,{recursive:true,force:true});
+}
 export async function compressRetainedRuntime(root, encoding="gzip", donor) {
  if(!["gzip","xz"].includes(encoding))throw Error("Unsupported runtime archive encoding");
  const archive=root+(encoding==="xz"?".tar.xz":".tar.gz");
  execFileSync('python3',[script,'pack',root,archive,encoding,...(donor?[donor]:[])],{stdio:'pipe',timeout:300000});
- const sha=await retainedArchiveHash(archive);await rm(root,{recursive:true});return sha;
+ const sha=await retainedArchiveHash(archive);await removePrivateRuntime(root);return sha;
 }
 export async function restoreHistoricalArchives(directory) {
  const catalogue=JSON.parse(await readFile(join(directory,'retained-runners.json'),'utf8').catch(e=>{if(e.code!=='ENOENT')throw e;return '[]';}));

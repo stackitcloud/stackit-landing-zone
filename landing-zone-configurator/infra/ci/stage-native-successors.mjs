@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { validateEntry } from './retain-runtime.mjs';
 import { restoreRuntimeWorkspaceLinks } from './harden-retained.mjs';
+import { removePrivateRuntime } from '../../deploy/cloud-foundry/retained-archives.mjs';
 import { omitHistoricalImage } from '../../deploy/cloud-foundry/retained-images.mjs';
 
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
@@ -71,7 +72,7 @@ export async function stageNativeSuccessors({directory,privateDirectory,spaceId,
         command(['run-task',m.templateName,'--command',check,'--name',`native-${runId}`,'-m','1024M','-k','4096M','--wait'],false);
         const receipt=`${app.guid}:${droplet.guid}:${m.templateName.slice('lzc-plan-template-'.length)}`;
         command(['curl',`/v3/apps/${app.guid}`,'-X','PATCH','-d',JSON.stringify({metadata:{annotations:{'lzc-qualified-runtime':receipt}}})]);
-      }finally{await rm(scratch,{recursive:true,force:true});}
+      }finally{await removePrivateRuntime(scratch);}
     }
     qualified.set(m.templateName,droplet.guid);records.push(...successorRecords(entry,droplet.guid));
     console.log(JSON.stringify({event:'native_successor_qualified',engineVersion:entry.engineVersion,inspectionId:entry.platformInspectionId,dropletId:droplet.guid}));
