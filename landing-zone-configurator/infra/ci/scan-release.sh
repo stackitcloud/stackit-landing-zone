@@ -2,9 +2,14 @@
 # Scan both payloads of the same bundle that the publication job attests.
 set -euo pipefail
 umask 077
+script_directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 bundle=$(realpath "${1:?release archive required}")
 report=$(realpath -m "${2:?inventory destination required}")
 private_report=""
+metadata=""
+if [[ -n ${4:-} ]]; then
+  metadata=$(realpath -m "$4")
+fi
 if [[ -n ${3:-} ]]; then
   private_report=$(realpath -m "$3")
   mkdir -m 700 -- "$private_report"
@@ -47,7 +52,10 @@ jq -e '.matches | group_by(.vulnerability.severity) | map({severity:.[0].vulnera
 if [[ -n $private_report ]]; then
   install -m 600 findings.json "$private_report/findings.json"
 fi
-if [[ $result == 0 ]]; then
+if [[ $result == 0 || -n $metadata ]]; then
   install -m 600 inventory.public.json "$report"
+fi
+if [[ -n $metadata ]]; then
+  node "$script_directory/scan-review-digest.mjs" findings.json "$bundle" inventory.public.json "$metadata"
 fi
 exit "$result"

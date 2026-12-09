@@ -24,6 +24,42 @@ Die ausführbaren Deployments stehen direkt in den Workflows:
 
 Jeder Deployment-Job zeigt die einzelnen Schritte: Credential-Vorbereitung, gegebenenfalls Lesen der vorherigen Backend-Outputs, `tofu init`, `tofu validate`, `tofu plan` beziehungsweise `tofu apply`. Es gibt keinen eigenen JavaScript-Deployment-Runner. Einmalige Recovery-Operationen gehören nicht in diesen normalen Ablauf.
 
+## Kontrollierte Security-Bewertung
+
+Die Veröffentlichung für Prod führt immer den vollständigen gepinnten Artefaktscan
+aus. Standard ist `security_review=false`: Hohe oder kritische Treffer stoppen die
+Veröffentlichung.
+
+Für ein ausdrücklich geprüftes Release verwendet `security_review=true` das
+generische Secret `LZC_SECURITY_ADMISSION` aus dem eigenen Environment
+`lzc-prod-security-review`. Dieses ist auf `main` beschränkt und benötigt eine
+Betreiberfreigabe. Der Betreiber stellt den Beleg erst aus, nachdem die konkrete
+private menschliche Zustimmung, der geprüfte Code-Commit, erfolgreiche private
+Validierung und die vollständige artefakt-, paket- und ortsgebundene Bewertung
+gegen einen frischen vollständigen Scan geprüft sind.
+
+Der öffentliche Workflow wiederholt den vollständigen Scan und prüft Quellversion,
+Build, Artefakt, Inventar, alle hohen und kritischen Befund-Fingerprints, die geprüfte
+Policy-Revision und ein höchstens sechsstündiges Veröffentlichungsfenster. Die
+Schwachstellendatenbank muss gültig und höchstens 48 Stunden alt sein. Geänderte
+oder unvollständige Scans, fehlende Freigaben und abgelaufene Entscheidungen
+verhindern die Veröffentlichung. Workflow-Eingaben und lokale JSON-Dateien können
+keine Freigabe erteilen. Es gibt weder `only-fixed` noch pauschale Advisory-Ausnahmen.
+
+Das geschützte Secret enthält nur generische Prüfsummen, Identitäten und Ablaufdaten.
+Private Befunde, Ausnahmebegründungen, persönliche Token und Kundendaten gelangen
+nicht in den öffentlichen Workflow. Dieser einmalige kontrollierte Weg benötigt
+keine GitHub App, keinen CI-Zugriff auf das private Repository und keinen dauerhaft
+hinterlegten Signaturschlüssel. Die geschützte GitHub-Environment-Konfiguration
+authentifiziert den Beleg; der normale Veröffentlichungsworkflow attestiert ihn und
+die Release-Metadaten mit seiner bestehenden Workload Identity.
+
+Die attestierten Produktionsmetadaten halten das Ablaufdatum der Bewertung fest.
+Auch spätere erneute Deployments lehnen eine abgelaufene Bewertung ab. Vor einer
+weiteren Nutzung ist ein erneuertes, geprüftes Release erforderlich. Laufende Apps
+werden durch den Ablauf nicht gestoppt. Die geschützte Produktionsfreigabe und die
+bisherigen Quellen- und Versionsprüfungen bleiben verpflichtend.
+
 ## Verfügbarkeit der Ubuntu-Abhängigkeiten
 
 Die Python-Paketierung behält die exakten Ubuntu-22.04-Versionen und geprüften
@@ -239,3 +275,5 @@ Der Release-Workflow baut ohne Cloud-Secrets, lädt ein Paket desselben Runs und
 prüft dessen SHA-256. Erst der geschützte Deploy-Job liest Zugangsdaten. Die normalen
 `cf push`-/Task-Logs bleiben sichtbar; Umgebungswerte sind maskiert. Der API-Zugang
 bleibt bis zur Login-Implementierung gesperrt. [Release-Details](../../deploy/cloud-foundry/README.de.md).
+
+Auch ältere native Laufzeitpakete für bestehende Deployments gehören zur privaten Bewertung. Nach der Übernahme und vor dem Staging prüft Produktion jeden Plattform- und Application-Inspection-Fingerprint gegen den freigegebenen Umfang. Ein neues oder geändertes historisches Paket benötigt eine neue Bewertung; die Freigabe des aktuellen Builds allein deckt es nicht ab.
