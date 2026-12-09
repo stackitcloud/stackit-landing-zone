@@ -25,6 +25,17 @@ test('pinned packages fall through independent HTTPS sources without changing th
   assert.ok(urls.every(url => new URL(url).protocol === 'https:'));
 });
 
+test('bundled Expat uses only its approved pool and the same checksum-verifying mirror fallback', () => {
+  const name = 'libexpat1_2.4.7-1ubuntu0.13_amd64.deb';
+  const urls = [];
+  assert.equal(downloadUbuntuPackage(name, sha, url => {
+    urls.push(url);
+    if (urls.length === 1) throw Object.assign(Error('superseded mirror'), { status: 22 });
+    return bytes;
+  }), bytes);
+  assert.deepEqual(urls, ubuntuPackageMirrors.slice(0, 2).map(root => `${root}/pool/main/e/expat/${name}`));
+});
+
 test('reachable modified bytes fail integrity immediately instead of being hidden by fallback', () => {
   let calls = 0;
   assert.throws(() => downloadUbuntuPackage(filename, sha, () => {
@@ -50,7 +61,7 @@ test('unavailable packages terminate after the finite allowlist', () => {
 });
 
 test('invalid filenames and checksum inputs cannot reach the downloader', () => {
-  for (const [name, hash] of [['../evil_amd64.deb', sha], [filename + '?redirect=evil', sha], [filename, 'not-a-hash']])
+  for (const [name, hash] of [['../evil_amd64.deb', sha], ['bash_1_amd64.deb', sha], ['constructor_1_amd64.deb', sha], [filename + '?redirect=evil', sha], [filename, 'not-a-hash']])
     assert.throws(() => downloadUbuntuPackage(name, hash, () => assert.fail('network must not run')), /Invalid pinned/);
 });
 

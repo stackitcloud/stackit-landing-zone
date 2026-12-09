@@ -6,6 +6,12 @@ export const ubuntuPackageMirrors = Object.freeze([
   'https://archive.ubuntu.com/ubuntu',
   'https://ftp.osuosl.org/pub/ubuntu',
 ]);
+const packageDirectories = Object.freeze({
+  'python3.10-minimal': 'pool/main/p/python3.10',
+  'libpython3.10-minimal': 'pool/main/p/python3.10',
+  'libpython3.10-stdlib': 'pool/main/p/python3.10',
+  libexpat1: 'pool/main/e/expat',
+});
 const unavailable = new Set([6, 7, 18, 22, 28, 52, 56]);
 function fetchPackage(url) {
   return execFileSync('curl', ['--disable', '--ipv4', '--fail', '--silent', '--show-error',
@@ -14,12 +20,14 @@ function fetchPackage(url) {
 }
 
 export function downloadUbuntuPackage(filename, sha256, fetch = fetchPackage) {
-  if (!/^[a-z0-9][a-z0-9.+-]*_[a-zA-Z0-9.+~:-]+_amd64\.deb$/.test(filename) || !/^[a-f0-9]{64}$/.test(sha256))
+  const name = filename.split('_')[0];
+  const directory = Object.hasOwn(packageDirectories, name) ? packageDirectories[name] : undefined;
+  if (!directory || !/^[a-z0-9][a-z0-9.+-]*_[a-zA-Z0-9.+~:-]+_amd64\.deb$/.test(filename) || !/^[a-f0-9]{64}$/.test(sha256))
     throw Error('Invalid pinned Ubuntu package');
   for (const mirror of ubuntuPackageMirrors) {
     let bytes;
     try {
-      bytes = fetch(`${mirror}/pool/main/p/python3.10/${filename}`);
+      bytes = fetch(`${mirror}/${directory}/${filename}`);
     } catch (error) {
       if (!unavailable.has(error.status)) throw Error(`Ubuntu package transport failed: ${filename}`, { cause: error });
       continue;

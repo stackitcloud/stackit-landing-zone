@@ -55,9 +55,15 @@ The Runner bundles Ubuntu 22.04 Python packages pinned to
 `package-python.mjs` verifies each downloaded package against its reviewed SHA-256
 before extraction and checks the interpreter and required standard-library imports.
 The HTTPS mirror fallback never accepts a different version or checksum.
+The runtime also bundles pinned `libexpat1` `2.4.7-1ubuntu0.13`: this Python
+update requires `XML_SetHashSalt16Bytes`, which older cflinuxfs4 libraries do not
+provide. Both the Runner wrapper and retained-archive extraction load libraries
+from the bundled `lib` and `usr/lib` directories before the CF stack. The CF
+engine qualification task also checks the packaged Python imports before runtime
+qualification and API activation; a missing native dependency fails deployment there.
 
 When Ubuntu removes superseded packages from its live mirrors, update the version
-and all three hashes together. Verify the archive signature on `jammy-security/InRelease`,
+and its dependency pins and hashes together. Verify the archive signature on `jammy-security/InRelease`,
 then the SHA-256 of `main/binary-amd64/Packages.xz` against that signed release,
 and take the package hashes from the verified index. Rebuild and test the bundled
 runtime before publishing. Previously published Runner artifacts remain unchanged.
