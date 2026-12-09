@@ -48,6 +48,20 @@ Details and limits: [CF staging and cache](../cloud-foundry/README.md#image-stag
 The dispatcher copies its droplet into a new app per job. Direct
 OpenTofu steps are in `run-plan.sh`. Process and approval boundaries: [Plan execution](../../docs/plan-execution.md).
 
+## Bundled Python runtime
+
+The Runner bundles Ubuntu 22.04 Python packages pinned to
+`3.10.12-1~22.04.19` ([USN-9531-1](https://ubuntu.com/security/notices/USN-9531-1)).
+`package-python.mjs` verifies each downloaded package against its reviewed SHA-256
+before extraction and checks the interpreter and required standard-library imports.
+The HTTPS mirror fallback never accepts a different version or checksum.
+
+When Ubuntu removes superseded packages from its live mirrors, update the version
+and all three hashes together. Verify the archive signature on `jammy-security/InRelease`,
+then the SHA-256 of `main/binary-amd64/Packages.xz` against that signed release,
+and take the package hashes from the verified index. Rebuild and test the bundled
+runtime before publishing. Previously published Runner artifacts remain unchanged.
+
 ## Optional one-shot warm pool
 
 The warm pool is default-off (`LZC_RUNNER_POOL_SIZE=0`; the operator

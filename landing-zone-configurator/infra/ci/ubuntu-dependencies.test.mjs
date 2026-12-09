@@ -9,7 +9,7 @@ import { rewriteUbuntuSources, applyUbuntuMirror, fallbackUbuntuMirror } from '.
 import { installBrowser as installBrowserReal, ubuntuRepositoryDnsFails } from './install-browser.mjs';
 const installBrowser = (run, configure, dnsFails = () => false) => installBrowserReal(run, configure, dnsFails);
 
-const filename = 'python3.10-minimal_3.10.12-1~22.04.18_amd64.deb';
+const filename = 'python3.10-minimal_3.10.12-1~22.04.19_amd64.deb';
 const bytes = Buffer.from('synthetic pinned package');
 const sha = createHash('sha256').update(bytes).digest('hex');
 const dnsFailure = { status: 100, diagnostics: "Temporary failure resolving 'security.ubuntu.com'" };
