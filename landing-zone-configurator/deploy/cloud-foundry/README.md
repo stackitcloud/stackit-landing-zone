@@ -79,6 +79,14 @@ operator backfill described below, not a protection bypass.
 
 ### Image staging and caching
 
+Deployment jobs allow 180 minutes for an initial native-runtime maintenance
+rollout across retained source versions. Each new immutable template completes
+its native qualification before activation. Later deployments reuse a
+qualification only when its app, droplet and template identity still match.
+Build timeouts and the individual qualification checks remain unchanged. A
+deployment-only retry reuses the successful immutable build through
+`release_run_id`; it does not require another application build.
+
 Hosted archives omit only the pinned `firewall-image.qcow2`; local Runner
 archives remain self-contained. CI first qualifies the full image-backed package,
 then extracts both thin archives, restores the image through the actual buildpack

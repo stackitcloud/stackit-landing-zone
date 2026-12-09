@@ -220,7 +220,7 @@ jobs:
     needs: source
     if: always() && !cancelled() && needs.source.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 180
     environment:
       name: lzc-prod-release
       url: https://app.landing-zone.runs.onstackit.cloud

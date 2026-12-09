@@ -89,6 +89,14 @@ ausdrücklichen Operator-Backfill, keine Umgehung des Schutzes.
 
 ### Image-Staging und Caching
 
+Deployment-Jobs erlauben 180 Minuten für die erste native Laufzeitwartung über
+erhaltene Quellversionen hinweg. Jede neue unveränderliche Vorlage durchläuft
+vor der Aktivierung ihre native Qualifikation. Spätere Deployments verwenden
+diese nur erneut, wenn App, Droplet und Vorlagenidentität weiterhin passen.
+Build-Zeitlimits und einzelne Qualifikationsprüfungen bleiben unverändert. Ein
+erneuter Deployment-Lauf verwendet den erfolgreichen unveränderlichen Build
+über `release_run_id`; dafür ist kein weiterer Anwendungsbuild erforderlich.
+
 Hosted-Archive lassen ausschließlich das gepinnte `firewall-image.qcow2` aus; lokale Runner-
 Archive bleiben eigenständig vollständig. CI qualifiziert zunächst das vollständige imagegestützte Paket,
 extrahiert dann beide schlanken Archive, stellt das Image über den tatsächlichen Buildpack-
