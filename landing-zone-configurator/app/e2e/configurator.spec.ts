@@ -4046,7 +4046,7 @@ test.describe("explicit saved-plan approval", () => {
   };
   test("seals one-time HA credentials in the browser and requires independent certificate approval", async ({
     page,
-  }) => {
+  }, testInfo) => {
     await setup(page);
     const receiver = await FirewallRunAccessReceiver.create(
       planId,
@@ -4159,6 +4159,19 @@ test.describe("explicit saved-plan approval", () => {
       }),
     ).toBeVisible({ timeout: 15000 });
     await expect(confirm).toBeDisabled();
+    await page
+      .getByText("Fingerabdruck in der Serverkonsole anzeigen", { exact: true })
+      .click();
+    // Check while the full fingerprint is visible, before confirmation removes it.
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      )
+      .toBe(true);
+    await page.screenshot({
+      path: testInfo.outputPath("firewall-certificates.png"),
+      fullPage: true,
+    });
     await page
       .getByRole("checkbox", {
         name: "Der Fingerabdruck stimmt mit der STACKIT-Serverkonsole überein.",

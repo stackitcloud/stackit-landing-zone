@@ -1299,6 +1299,13 @@ select[aria-invalid="true"] {
 .validation-box li + li {
   margin-top: 0.5rem;
 }
+.firewall-certificates {
+  min-width: 0;
+}
+.firewall-certificates code {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .success-banner {
   background: var(--nds-mode-color-background-positive-surface-rest);
   color: var(--text);

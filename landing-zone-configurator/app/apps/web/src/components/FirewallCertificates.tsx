@@ -104,7 +104,7 @@ export function FirewallCertificates({
   if (!requests.length && !sent.length && !error) return null;
   return (
     <section
-      className="validation-box"
+      className="validation-box firewall-certificates"
       aria-label={t("Firewall-Zertifikate prüfen")}
     >
       <h3>{t("Firewall-Zertifikate prüfen")}</h3>
