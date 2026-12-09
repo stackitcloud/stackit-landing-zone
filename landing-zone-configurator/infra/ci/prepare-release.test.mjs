@@ -399,23 +399,30 @@ test("Unqualified Assistant provenance cannot qualify or promote an Assistant re
 });
 test("release archive shares only identical pinned Node bytes and restores both executable paths",()=>{
  const workflow=readFileSync(new URL("../../../.github/workflows/configurator-release.yml",import.meta.url),"utf8");
- const commands=workflow.match(/          cmp (.*)\n          ln -f (.*)\n/)?.slice(1);
- assert.ok(commands);
+ assert.match(workflow,/bash \.\.\/infra\/ci\/archive-release\.sh \.\.\/\.local\/release \.\.\/\.local\/release\.tar\.gz/);
+ const script=new URL("./archive-release.sh",import.meta.url).pathname;
  const directory=mkdtempSync(join(tmpdir(),"lzc-runtime-archive-"));
  const root=join(directory,".local/release"),cwd=join(directory,"app");
  mkdirSync(cwd);
  for(const path of ["runtime/bin","inspection/runtime/bin"])mkdirSync(join(root,path),{recursive:true});
  const api=join(root,"runtime/bin/node"),inspection=join(root,"inspection/runtime/bin/node");
- const run=()=>spawnSync("bash",["-e","-c",`cmp ${commands[0]}\nln -f ${commands[1]}`],{cwd,encoding:"utf8"});
+ const archive=join(directory,"release.tgz");
+ const run=()=>spawnSync("bash",[script,root,archive],{cwd,encoding:"utf8"});
  try{
   writeFileSync(api,"pinned runtime",{mode:0o755});writeFileSync(inspection,"different runtime",{mode:0o755});
   assert.notEqual(run().status,0);assert.notEqual(statSync(api).ino,statSync(inspection).ino);
   assert.equal(readFileSync(inspection,"utf8"),"different runtime");
+  mkdirSync(join(root,"inspection/accelerator"),{recursive:true});
+  writeFileSync(join(root,"inspection/accelerator/firewall-image.qcow2"),"staged separately");
+  writeFileSync(join(root,"additional-release-file"),"preserved");
   writeFileSync(inspection,"pinned runtime");assert.equal(run().status,0);
   assert.equal(statSync(api).ino,statSync(inspection).ino);
-  const archive=join(directory,"release.tgz"),out=join(directory,"out");mkdirSync(out);
-  assert.equal(spawnSync("tar",["-czf",archive,"-C",root,"."]).status,0);
+  const out=join(directory,"out");mkdirSync(out);
+  assert.equal(spawnSync("tar",["-xzf",archive,"-C",out,"./runtime/bin/node"]).status,0);
+  assert.equal(readFileSync(join(out,"runtime/bin/node"),"utf8"),"pinned runtime");
   assert.equal(spawnSync("tar",["-xzf",archive,"-C",out]).status,0);
+  assert.equal(existsSync(join(out,"inspection/accelerator/firewall-image.qcow2")),false);
+  assert.equal(readFileSync(join(out,"additional-release-file"),"utf8"),"preserved");
   for(const path of ["runtime/bin/node","inspection/runtime/bin/node"]){
    assert.equal(readFileSync(join(out,path),"utf8"),"pinned runtime");
    assert.equal(statSync(join(out,path)).mode&0o777,0o755);

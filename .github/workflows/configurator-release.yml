@@ -209,10 +209,7 @@ jobs:
           LZC_NATIVE_BUILDS="$RUNNER_TEMP/lzc-native-builds" LZC_HOSTED_EXECUTION_PACKAGE=true LZC_PACKAGE_APPLICATION_ROOT=true LZC_PACKAGE_PLATFORM_UPGRADE_ROOT=true bash ../deploy/runner/package.sh
           '
           cp -R ../.local/runner ../.local/release/inspection
-          # Store the identical pinned Node executable once in the CF archive.
-          cmp ../.local/release/runtime/bin/node ../.local/release/inspection/runtime/bin/node
-          ln -f ../.local/release/runtime/bin/node ../.local/release/inspection/runtime/bin/node
-          tar --exclude='./inspection/accelerator/firewall-image.qcow2' -czf ../.local/release.tar.gz -C ../.local/release .
+          bash ../infra/ci/archive-release.sh ../.local/release ../.local/release.tar.gz
           (cd ../.local && sha256sum release.tar.gz > release.sha256)
           node scripts/check-staged-runner.mjs ../.local
       - name: Retain browser failure evidence
