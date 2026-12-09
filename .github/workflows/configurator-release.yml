@@ -290,7 +290,7 @@ jobs:
       actions: read
       contents: read
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     environment:
       name: lzc-dev-release
       url: https://lzc-dev-configurator.apps.01.cf.eu01.stackit.cloud
