@@ -250,7 +250,8 @@ test("release uses private inputs, rejects wrong destinations and omits privileg
   const migrationValues=JSON.parse(readFileSync(migration));
   assert.equal(migrationValues.LZC_DATABASE_USER,"configurator_migration");
   assert.equal(migrationValues.LZC_DATABASE_PASSWORD,"migration-only-secret");
-  assert.equal(Object.keys(migrationValues).length,5);
+  assert.equal(Object.keys(migrationValues).length,6);
+  assert.equal(migrationValues.LZC_NATIVE_RUNTIME_SUCCESSORS,"[]");
   env.LZC_AUTH_ENABLED="true";
   assert.notEqual(run("application").status,0);
   env.LZC_GITHUB_CLIENT_ID="test-client";

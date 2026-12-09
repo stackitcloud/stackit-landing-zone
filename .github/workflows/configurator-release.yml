@@ -60,7 +60,7 @@ jobs:
     needs: assistant
     if: always() && !cancelled() && ((inputs.release_mode == 'skip' && github.ref == 'refs/heads/main' && needs.assistant.result == 'skipped') || (inputs.release_mode == 'qualified' && needs.assistant.result == 'success')) && vars.LZC_RELEASE_CI_ENABLED == 'true' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && !inputs.release_run_id && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/landing-zone-configurator')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     services:
       postgres:
         image: postgres@sha256:d74eeac9a635390a49bc21bd49fccd973de707e2a53a76ac49b552b8712ec46f
@@ -116,7 +116,7 @@ jobs:
           node --test ../infra/ci/buildpack-source.test.mjs
           node --test ../infra/ci/image-staging.test.mjs
           node --test ../infra/ci/ubuntu-dependencies.test.mjs
-          node --test ../infra/ci/release-lifecycle.test.mjs ../infra/ci/production.test.mjs ../infra/ci/manual-security-review.test.mjs ../infra/ci/retained-security-admission.test.mjs ../infra/ci/production-readiness.test.mjs ../infra/ci/retain-runtime.test.mjs
+          node --test ../infra/ci/release-lifecycle.test.mjs ../infra/ci/production.test.mjs ../infra/ci/manual-security-review.test.mjs ../infra/ci/retained-security-admission.test.mjs ../infra/ci/production-readiness.test.mjs ../infra/ci/retain-runtime.test.mjs ../infra/ci/harden-retained.test.mjs ../infra/ci/stage-native-successors.test.mjs
           python3 ../infra/ci/test_retained_runtime_extract.py
       - name: Test first preparations and stateful platform Plan/Apply broker
         if: steps.scope.outputs.ui_only != 'true'
@@ -128,8 +128,34 @@ jobs:
           LZC_TEST_DATABASE_URL: postgres://postgres:lzc-test-only@127.0.0.1:5432/configurator_test
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version: '1.27.1'
+          go-version: '1.27.5'
           cache-dependency-path: landing-zone-configurator/tools/hcl-adapter/go.sum
+      - name: Free unused SDK space for native builds
+        run: |
+          # Disposable hosted runner; this build uses Node, Go and OpenTofu.
+          # Preserve those toolchains and the running PostgreSQL service.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          df -h "$RUNNER_TEMP"
+      - name: Restore reviewed native build cache
+        id: native-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/lzc-native-builds
+          key: lzc-native-linux-amd64-${{ hashFiles('landing-zone-configurator/deploy/runner/native/recipes.json', 'landing-zone-configurator/deploy/runner/native/build.py', 'landing-zone-configurator/deploy/runner/native/patches/*.patch') }}
+      - name: Check native build input and cache protections
+        run: python3 -m unittest discover -s ../deploy/runner/native -p test_build.py
+      - name: Build reproducible native security runtimes
+        run: python3 ../deploy/runner/native/build.py --go "$(command -v go)" --cache "$RUNNER_TEMP/lzc-native-cache" --output "$RUNNER_TEMP/lzc-native-builds"
+      - name: Cache verified native executables
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/lzc-native-builds
+          key: lzc-native-linux-amd64-${{ hashFiles('landing-zone-configurator/deploy/runner/native/recipes.json', 'landing-zone-configurator/deploy/runner/native/build.py', 'landing-zone-configurator/deploy/runner/native/patches/*.patch') }}
+      - name: Remove disposable native compiler cache
+        run: |
+          chmod -R u+w "$RUNNER_TEMP/lzc-native-cache"
+          rm -rf -- "$RUNNER_TEMP/lzc-native-cache"
       - name: Verify source templates match the release catalogue
         if: steps.scope.outputs.ui_only != 'true'
         working-directory: landing-zone-configurator/tools/hcl-adapter
@@ -180,7 +206,7 @@ jobs:
             LZC_TEST_TOFU_BIN="$(command -v tofu)" npm run test:export-native
             LZC_TEST_TOFU_BIN="$(command -v tofu)" npm run test:plan
           fi
-          LZC_HOSTED_EXECUTION_PACKAGE=true LZC_PACKAGE_APPLICATION_ROOT=true LZC_PACKAGE_PLATFORM_UPGRADE_ROOT=true bash ../deploy/runner/package.sh
+          LZC_NATIVE_BUILDS="$RUNNER_TEMP/lzc-native-builds" LZC_HOSTED_EXECUTION_PACKAGE=true LZC_PACKAGE_APPLICATION_ROOT=true LZC_PACKAGE_PLATFORM_UPGRADE_ROOT=true bash ../deploy/runner/package.sh
           '
           cp -R ../.local/runner ../.local/release/inspection
           tar --exclude='./inspection/accelerator/firewall-image.qcow2' -czf ../.local/release.tar.gz -C ../.local/release .
@@ -264,7 +290,7 @@ jobs:
       actions: read
       contents: read
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     environment:
       name: lzc-dev-release
       url: https://lzc-dev-configurator.apps.01.cf.eu01.stackit.cloud
@@ -344,6 +370,8 @@ jobs:
       - name: Check UI-only compatibility
         if: inputs.ui_only
         run: test -f infra/ci/deploy-components.mjs
+      - name: Free unused SDK space for retained runtime maintenance
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
       - name: Unpack application
         env:
           LZC_RELEASE_REVISION: ${{ steps.source.outputs.release_revision }}
@@ -543,7 +571,12 @@ jobs:
           rm -f "$LZC_PRIVATE/app-stage.json"
           lanes=()
           if [ -f infra/ci/finish-staged-ui.sh ]; then lanes+=(ui 'node infra/ci/deploy-components.mjs stage-ui'); fi
-          node infra/ci/run-parallel.mjs runner 'bash infra/ci/stage-release-runner.sh' migration 'bash infra/ci/stage-release-migration.sh' application 'bash infra/ci/stage-release-application.sh' "${lanes[@]}"
+          if [[ -f "$LZC_PRIVATE/native-maintenance-required" ]]; then
+            # The migration registry accepts only staged and qualified successors.
+            node infra/ci/run-parallel.mjs runner-migration 'bash infra/ci/stage-release-runner.sh && bash infra/ci/stage-release-migration.sh' application 'bash infra/ci/stage-release-application.sh' "${lanes[@]}"
+          else
+            node infra/ci/run-parallel.mjs runner 'bash infra/ci/stage-release-runner.sh' migration 'bash infra/ci/stage-release-migration.sh' application 'bash infra/ci/stage-release-application.sh' "${lanes[@]}"
+          fi
       - name: Runner staging failure diagnostics
         if: failure() && steps.stage_runner.outcome == 'failure'
         run: |

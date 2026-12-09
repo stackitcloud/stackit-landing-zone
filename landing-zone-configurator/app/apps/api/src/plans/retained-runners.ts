@@ -22,6 +22,28 @@ const entrySchema = z
     inspectionArchiveFormat: z.enum(["gzip", "xz"]).optional(),
     firewallImageSha256: digest.optional(),
     firewallImageUrl: z.string().max(2048).refine(retainedImageUrl).optional(),
+    maintenance: z
+      .strictObject({
+        templateName: z.string().regex(/^lzc-plan-template-[a-f0-9]{64}$/),
+        platformRevision: z.string().regex(/^[a-f0-9]{40}$/),
+        applicationRevisions: z
+          .array(z.string().regex(/^[a-f0-9]{40}$/))
+          .max(32),
+        providerLockSha256: digest,
+        recipeSha256: digest,
+        predecessors: z
+          .array(
+            z.strictObject({
+              templateId: z.uuid(),
+              dropletId: z.uuid(),
+              platformInspectionId: z.uuid(),
+              applicationInspectionId: z.uuid().optional(),
+            }),
+          )
+          .min(1)
+          .max(128),
+      })
+      .optional(),
   })
   .refine((entry) => !entry.firewallImageUrl || !!entry.firewallImageSha256)
   .refine(
@@ -59,6 +81,13 @@ export async function retainedRunnerPackages(
   if (new Set(entries.map((entry) => entry.dropletId)).size !== entries.length)
     throw new Error("Duplicate retained runner droplet");
 
+  const predecessors = new Set<string>();
+  for (const entry of entries)
+    for (const previous of entry.maintenance?.predecessors ?? []) {
+      if (predecessors.has(previous.dropletId))
+        throw new Error("Ambiguous retained native predecessor");
+      predecessors.add(previous.dropletId);
+    }
   const storage = new Map<string, string>();
   const inspected = new Map<
     string,
@@ -160,17 +189,55 @@ export async function retainedRunnerPackages(
       inspected.set(root, cached);
     }
     const inspection = cached.platform;
-    const config = {
+    const baseConfig = {
       ...connection,
       templateId: entry.templateId,
       dropletId: entry.dropletId,
       inspection,
     };
+    const successor = entry.maintenance
+      ? await CloudFoundryPlanRunner.qualifiedTemplate(
+          baseConfig,
+          entry.maintenance.templateName,
+        )
+      : undefined;
+    const config = {
+      ...baseConfig,
+      ...successor,
+      ...(entry.maintenance
+        ? {
+            maintenancePredecessors: entry.maintenance.predecessors.map(
+              (p) => p.dropletId,
+            ),
+          }
+        : {}),
+    };
     platform.push(new CloudFoundryPlanRunner(config));
+    if (entry.maintenance)
+      for (const previous of entry.maintenance.predecessors)
+        platform.push(
+          new CloudFoundryPlanRunner({
+            ...baseConfig,
+            templateId: previous.templateId,
+            dropletId: previous.dropletId,
+            executionRetired: true,
+          }),
+        );
     if (inspection.retirementEnabled)
       retirement.push(
         new CloudFoundryPlanRunner({ ...config, broker: "retirement" }),
       );
+    if (entry.maintenance && inspection.retirementEnabled)
+      for (const previous of entry.maintenance.predecessors)
+        retirement.push(
+          new CloudFoundryPlanRunner({
+            ...baseConfig,
+            templateId: previous.templateId,
+            dropletId: previous.dropletId,
+            broker: "retirement",
+            executionRetired: true,
+          }),
+        );
     if (entry.applicationInspectionId) {
       cached.application ??= await LocalPlanRunner.open(
         root,
@@ -189,6 +256,18 @@ export async function retainedRunnerPackages(
           broker: "application",
         }),
       );
+      if (entry.maintenance)
+        for (const previous of entry.maintenance.predecessors)
+          application.push(
+            new CloudFoundryPlanRunner({
+              ...baseConfig,
+              inspection: app,
+              templateId: previous.templateId,
+              dropletId: previous.dropletId,
+              broker: "application",
+              executionRetired: true,
+            }),
+          );
     }
   }
   return { platform, application, retirement };

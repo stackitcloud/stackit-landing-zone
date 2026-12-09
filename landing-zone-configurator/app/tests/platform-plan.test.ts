@@ -3440,6 +3440,102 @@ describe.skipIf(!enabled)(
       expect(active.start).not.toHaveBeenCalled();
     });
 
+    it("uses a qualified security successor for a fresh platform Plan while retaining its original source binding", async () => {
+      const t = await failedCheckpoint();
+      await t.plans.reconcile(t.owner, t.run.id, {
+        confirmRetainState: true,
+        stateVersion: t.checkpoint.stateVersion,
+        checkpointSha256: t.checkpoint.checkpointSha256,
+      });
+      const preparation = await new Preparations(
+        pool,
+        t.repositories,
+        t.profiles,
+      ).create(t.owner, null, {
+        source: "database",
+        configurationId: t.configurationId,
+        revision: 1,
+        credentialId: t.credentialId,
+      });
+      const previous = (
+        await migration!.query(
+          "SELECT r.runner_droplet_id,p.manifest#>>'{accelerator,commit}' AS revision,r.provider_lock_sha256 FROM lzc.plan_runs r JOIN lzc.deployment_preparations p ON p.id=r.preparation_id WHERE r.id=$1",
+          [t.run.id],
+        )
+      ).rows[0];
+      const corrected = randomUUID();
+      const successor = {
+        ...t.runner,
+        maintenancePredecessors: [previous.runner_droplet_id],
+        supportsArtifact: (id: string) => id === corrected,
+        start: vi.fn(
+          async (
+            id: string,
+            ticket: string,
+            _origin: string,
+            record: (app: string, droplet: string) => Promise<void>,
+          ) => {
+            t.tickets.set(id, ticket);
+            await record(randomUUID(), corrected);
+          },
+        ),
+      };
+      const active = {
+        ...t.runner,
+        supportsArtifact: () => false,
+        start: vi.fn(),
+      };
+      const { installNativeRuntimeSuccessors } = await import(
+        "../apps/api/src/storage/native-maintenance.js"
+      );
+      await installNativeRuntimeSuccessors(
+        migration!,
+        JSON.stringify([
+          {
+            predecessor: previous.runner_droplet_id,
+            successor: corrected,
+            platformRevision: previous.revision,
+            applicationRevisions: [],
+            engineVersion: "1.12.6",
+            providerLockSha256: previous.provider_lock_sha256,
+            recipeSha256: "a".repeat(64),
+            originalInspectionId: randomUUID(),
+            correctedInspectionId: randomUUID(),
+          },
+        ]),
+      );
+      const plans = new Plans(
+        pool,
+        t.profiles,
+        t.secrets,
+        t.repositories,
+        active,
+        "https://configurator.example",
+        t.execution,
+        t.token,
+        undefined,
+        [successor],
+      );
+      const run = await plans.start(t.owner, t.token, preparation.id);
+      await waitForRunnerBinding(t.tickets.get(run.id)!);
+      const row = (
+        await migration!.query(
+          "SELECT runner_droplet_id FROM lzc.plan_runs WHERE id=$1",
+          [run.id],
+        )
+      ).rows[0];
+      expect(row.runner_droplet_id).toBe(corrected);
+      expect(active.start).not.toHaveBeenCalled();
+      expect(
+        (
+          await migration!.query(
+            "SELECT runner_droplet_id FROM lzc.plan_runs WHERE id=$1",
+            [t.run.id],
+          )
+        ).rows[0].runner_droplet_id,
+      ).toBe(previous.runner_droplet_id);
+    });
+
     it.each(["bootstrap", "migration"])(
       "requires owner session, origin, CSRF, current tenant and explicit snapshot confirmation for checkpoint HTTP recovery: %s",
       async (kind) => {

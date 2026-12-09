@@ -29,6 +29,9 @@ while IFS= read -r revision; do
   # No runtime/build fetch: missing reviewed Git objects fail explicitly.
   node scripts/prepare-application-project-contract.ts "$work_dir/$revision" "$revision"
   source_root="$work_dir/$revision/src/application"
+  if [[ -n "${LZC_TEST_NATIVE_RUNTIME_ROOT:-}" ]]; then
+    node --input-type=module -e 'import {prepareNativeProviderLock} from "./packages/contracts/dist/recovery/index.js"; await prepareNativeProviderLock(process.argv[1],process.argv[2]);' "$LZC_TEST_NATIVE_RUNTIME_ROOT" "$source_root"
+  fi
   env -i PATH="$PATH" TF_CLI_CONFIG_FILE="$work_dir/mirror.tfrc" TF_IN_AUTOMATION=true TF_INPUT=0 \
     "$tofu_bin" -chdir="$source_root" init -backend=false -input=false -lockfile=readonly -no-color
   env -i PATH="$PATH" TF_CLI_CONFIG_FILE="$work_dir/mirror.tfrc" TF_IN_AUTOMATION=true TF_INPUT=0 \

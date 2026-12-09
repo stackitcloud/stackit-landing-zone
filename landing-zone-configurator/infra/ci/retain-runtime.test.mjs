@@ -126,3 +126,15 @@ test("historical image transport restores original bytes and rejects changed pro
   await assert.rejects(restoreHistoricalImages(root,join(root,"cache")),/package path/);
  } finally {await rm(root,{recursive:true,force:true});}
 });
+
+test("verified immutable mirrors can be archived and removed without changing shared executable permissions",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"lzc-immutable-archive-"));
+ try{
+  const pkg=join(root,'package'),donor=join(root,'donor');
+  await mkdir(join(pkg,'providers'),{recursive:true});await mkdir(donor);
+  await writeFile(join(pkg,'providers/provider'),'reviewed',{mode:0o500});
+  await chmod(join(pkg,'providers'),0o500);
+  assert.match(await compressRetainedRuntime(pkg,'xz'),/^[a-f0-9]{64}$/);
+  await assert.rejects(readFile(join(pkg,'providers/provider')),{code:'ENOENT'});
+ }finally{await rm(root,{recursive:true,force:true});}
+});

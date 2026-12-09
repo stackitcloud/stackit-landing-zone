@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Run in CI from landing-zone-configurator/app after the ordinary application build.
 set -euo pipefail
+if [[ "${LZC_HOSTED_EXECUTION_PACKAGE:-false}" == true ]]; then
+	test -n "${LZC_NATIVE_BUILDS:-}" || { echo 'Reviewed native security builds are required for hosted runners' >&2; exit 1; }
+fi
 tofu_bin=${LZC_PACKAGE_TOFU_BIN:-$(command -v tofu)}
 package_engine=${LZC_PACKAGE_TOFU_VERSION:-1.12.6}
 case "$package_engine" in 1.12.5|1.12.6) ;; *) echo 'Unqualified Runner engine' >&2; exit 1 ;; esac
@@ -106,10 +109,21 @@ if [[ "${LZC_PACKAGE_APPLICATION_ROOT:-false}" == "true" ]]; then
 fi
 # Every bundled native root must pass the same readonly lock and unpacked provider mirror.
 bash ../deploy/runner/prepare-provider-mirror.sh "$tofu_bin" "$runner_dir/providers" "$runner_dir/accelerator" "$runner_dir/retirement-src/retirement" "${application_sources[@]}"
+cp ../deploy/runner/verify-native-runtime.mjs "$runner_dir/tools/verify-native-runtime.mjs"
+cp packages/contracts/dist/recovery/native-runtime.js "$runner_dir/tools/native-runtime.mjs"
+if [[ -n "${LZC_NATIVE_BUILDS:-}" ]]; then
+	test "$provider_platform" = linux_amd64
+	python3 ../deploy/runner/native/install.py "$runner_dir" "$LZC_NATIVE_BUILDS" "$package_engine"
+	tofu_bin="$(cd "$runner_dir/tools" && pwd)/tofu"
+	checks=(accelerator retirement-src/retirement)
+	for source in "${application_sources[@]}"; do checks+=("${source#"$runner_dir/"}"); done
+	node "$runner_dir/tools/verify-native-runtime.mjs" "${checks[@]}"
+fi
 if [[ "${LZC_PACKAGE_APPLICATION_ROOT:-false}" == "true" ]]; then
 	node scripts/package-application-execution.mjs "$runner_dir"
 	LZC_TEST_TOFU_BIN="$(cd "$(dirname "$tofu_bin")" && pwd)/$(basename "$tofu_bin")" \
 		LZC_TEST_PROVIDER_MIRROR="$(cd "$runner_dir/providers" && pwd)" \
+		LZC_TEST_NATIVE_RUNTIME_ROOT="$(cd "$runner_dir" && pwd)" \
 		bash scripts/test-application-execution-sources.sh
 fi
 LZC_TEST_RUNNER_ROOT="$(cd "$runner_dir" && pwd)" bash scripts/test-initial-plan-contract.sh

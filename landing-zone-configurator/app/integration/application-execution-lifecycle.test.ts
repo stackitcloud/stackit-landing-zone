@@ -1084,3 +1084,113 @@ it("rejects a ticket consumed between runner observation and the final transacti
     ).rows[0],
   ).toEqual({ status: "starting", receipts: "0" });
 });
+
+it("permits qualified native maintenance only for a fresh Plan, never for a saved Apply", async () => {
+  const { installNativeRuntimeSuccessors } = await import(
+    "../apps/api/src/storage/native-maintenance.js"
+  );
+  const { instance } = await historical();
+  const applied = await job(instance, "apply");
+  const previous = await ticket(applied, true, false);
+  const successor = randomUUID();
+  const record = {
+    predecessor: previous.packageId,
+    successor,
+    platformRevision: "f".repeat(40),
+    applicationRevisions: [old],
+    engineVersion: "1.12.6",
+    providerLockSha256: lock,
+    recipeSha256: "e".repeat(64),
+    originalInspectionId: randomUUID(),
+    correctedInspectionId: randomUUID(),
+  };
+  await expect(
+    runtime.query(
+      "INSERT INTO lzc.native_runtime_successors(predecessor) VALUES($1)",
+      [randomUUID()],
+    ),
+  ).rejects.toThrow("permission denied");
+  await installNativeRuntimeSuccessors(migration, JSON.stringify([record]));
+  const plan = await job(instance);
+  expect(
+    (
+      await admin.query(
+        "SELECT lzc_auth.required_application_runtime($1) AS id",
+        [plan],
+      )
+    ).rows[0].id,
+  ).toBe(previous.packageId);
+  // Exercise the real SECURITY DEFINER guard independently of unrelated ticket
+  // admission checks. Historical fixture imports above provide the last writer.
+  await admin.query(
+    "CREATE TEMP TABLE native_guard_binding(job_id uuid,runner_package_id uuid,accelerator_revision text)",
+  );
+  await admin.query(
+    "CREATE TRIGGER native_guard BEFORE INSERT ON native_guard_binding FOR EACH ROW EXECUTE FUNCTION lzc.guard_application_runtime()",
+  );
+  try {
+    await expect(
+      admin.query("INSERT INTO native_guard_binding VALUES($1,$2,$3)", [
+        plan,
+        previous.packageId,
+        old,
+      ]),
+    ).rejects.toThrow("application_apply_package_changed");
+    await expect(
+      admin.query("INSERT INTO native_guard_binding VALUES($1,$2,$3)", [
+        plan,
+        randomUUID(),
+        old,
+      ]),
+    ).rejects.toThrow("application_apply_package_changed");
+    await expect(
+      admin.query("INSERT INTO native_guard_binding VALUES($1,$2,$3)", [
+        plan,
+        successor,
+        latest,
+      ]),
+    ).rejects.toThrow("application_apply_package_changed");
+    await admin.query("INSERT INTO native_guard_binding VALUES($1,$2,$3)", [
+      plan,
+      successor,
+      old,
+    ]);
+    const apply = await job(instance, "apply");
+    await importRows(async () => {
+      await admin.query(
+        "UPDATE lzc.application_jobs SET plan_id=$1 WHERE id=$2",
+        [plan, apply],
+      );
+      await admin.query(
+        "INSERT INTO lzc.application_runner_records(job_id,tenant_id,kind,owner_user_id,ciphertext,sha256,summary,binding_sha256,state_key,runner_package_id) VALUES($1,$2,'artifact',$3,$4,$5,'{}',$5,$6,$7)",
+        [
+          plan,
+          owner.tenantId,
+          owner.userId,
+          Buffer.alloc(32),
+          "a".repeat(64),
+          `applications/${owner.tenantId}/${instance}/terraform.tfstate`,
+          previous.packageId,
+        ],
+      );
+    });
+    for (const id of [previous.packageId, successor])
+      await expect(
+        admin.query("INSERT INTO native_guard_binding VALUES($1,$2,$3)", [
+          apply,
+          id,
+          old,
+        ]),
+      ).rejects.toThrow("application_apply_package_changed");
+    expect(
+      (
+        await admin.query(
+          "SELECT lzc_auth.required_application_runtime($1) AS id",
+          [apply],
+        )
+      ).rows[0].id,
+    ).toBe(previous.packageId);
+  } finally {
+    await admin.query("DROP TABLE native_guard_binding");
+  }
+});

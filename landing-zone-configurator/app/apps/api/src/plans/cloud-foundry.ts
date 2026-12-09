@@ -57,6 +57,8 @@ export interface PlanRunner {
   readonly applicationMaintenanceEnabled?: boolean;
   preview?(saved: SavedPlanArtifact): Promise<unknown>;
   supportsArtifact?(identity: string): boolean;
+  readonly maintenancePredecessors?: readonly string[];
+  readonly executionRetired?: boolean;
   supportsAccelerator?(commit: string): boolean;
   output?(
     id: string,
@@ -82,6 +84,8 @@ export interface WarmRunnerDispatch {
   remove(id: string, appId: string | null): Promise<boolean>;
 }
 export class CloudFoundryPlanRunner implements PlanRunner {
+  readonly maintenancePredecessors: readonly string[];
+  readonly executionRetired: boolean;
   readonly engineVersion?: string;
   readonly firewallPlansEnabled: boolean;
   readonly firewallAccessEnabled: boolean;
@@ -101,8 +105,13 @@ export class CloudFoundryPlanRunner implements PlanRunner {
       dropletId?: string;
       inspection?: PlanRunner & { readonly packageId: string };
       warm?: WarmRunnerDispatch;
+      maintenancePredecessors?: readonly string[];
+      executionRetired?: boolean;
     },
   ) {
+    this.maintenancePredecessors = config.maintenancePredecessors ?? [];
+    this.executionRetired = config.executionRetired === true;
+    for (const id of this.maintenancePredecessors) guid(id);
     if (config.inspection?.engineVersion)
       this.engineVersion = config.inspection.engineVersion;
     this.retirementEnabled = config.inspection?.retirementEnabled === true;
@@ -130,6 +139,8 @@ export class CloudFoundryPlanRunner implements PlanRunner {
       this.applicationMaintenanceEnabled =
         inspection.applicationMaintenanceEnabled === true;
       this.preview = async (saved) => {
+        if (this.executionRetired)
+          throw new Error("Runner package changed; create a fresh Plan");
         if (!this.supportsArtifact(saved.identity))
           throw new Error("Runner package changed");
         return inspection.preview?.({
@@ -138,6 +149,10 @@ export class CloudFoundryPlanRunner implements PlanRunner {
         });
       };
       this.output = async (id, _appId, saved) => {
+        if (this.executionRetired)
+          throw new Error(
+            "Runner package changed; recorded output remains available",
+          );
         if (!saved) return { text: "", truncated: false, kind: "live" };
         if (!this.supportsArtifact(saved.identity))
           throw new Error("Runner package changed");
@@ -149,6 +164,55 @@ export class CloudFoundryPlanRunner implements PlanRunner {
         );
       };
     }
+  }
+
+  /** Resolve only an operator-qualified immutable template in this runner space. */
+  static async qualifiedTemplate(
+    connection: {
+      username: string;
+      password: string;
+      spaceId: string;
+      templateId: string;
+    },
+    name: string,
+  ) {
+    if (!/^lzc-plan-template-[a-f0-9]{64}$/.test(name))
+      throw new Error("Invalid qualified successor name");
+    const probe = new CloudFoundryPlanRunner(connection);
+    const call = await probe.authorized();
+    const listing = z
+      .object({
+        pagination: z.object({ total_results: z.literal(1), next: z.null() }),
+        resources: z.tuple([
+          z.object({
+            guid: z.uuid(),
+            name: z.literal(name),
+            relationships: z.object({
+              space: z.object({
+                data: z.object({ guid: z.literal(connection.spaceId) }),
+              }),
+            }),
+            metadata: z.object({
+              annotations: z.record(z.string(), z.string().nullable()),
+            }),
+          }),
+        ]),
+      })
+      .parse(
+        await call(
+          `apps?space_guids=${guid(connection.spaceId)}&names=${encodeURIComponent(name)}`,
+        ),
+      );
+    const app = listing.resources[0];
+    const droplet = z
+      .object({ guid: z.uuid(), state: z.literal("STAGED") })
+      .parse(await call(`apps/${app.guid}/droplets/current`));
+    if (
+      app.metadata.annotations["lzc-qualified-runtime"] !==
+      `${app.guid}:${droplet.guid}:${name.slice("lzc-plan-template-".length)}`
+    )
+      throw new Error("Successor runner qualification receipt mismatch");
+    return { templateId: app.guid, dropletId: droplet.guid };
   }
 
   supportsRetirement(revision: string, phase: string) {
@@ -230,6 +294,8 @@ export class CloudFoundryPlanRunner implements PlanRunner {
     origin: string,
     record: (appId: string, sourceDropletId: string) => Promise<void>,
   ) {
+    if (this.executionRetired)
+      throw new Error("Runner package changed; create a fresh Plan");
     guid(id);
     if (
       await this.config.warm?.start(
@@ -335,6 +401,8 @@ export class CloudFoundryPlanRunner implements PlanRunner {
     variables: Record<string, string>,
     record: (appId: string, sourceDropletId: string) => Promise<void>,
   ) {
+    if (this.executionRetired)
+      throw new Error("Retired runner execution is forbidden");
     const call = await this.authorized(6 * 60_000);
     const template = await call(`apps/${this.config.templateId}`);
     const verifiedTemplate = z

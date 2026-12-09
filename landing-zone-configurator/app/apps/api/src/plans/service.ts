@@ -96,6 +96,21 @@ export class Plans {
     private readonly retainedRunners: readonly PlanRunner[] = [],
   ) {}
   private runnerFor(identity?: string): PlanRunner {
+    const runner = this.historicalRunner(identity);
+    if (runner.executionRetired) throw invalid("runner_package_changed");
+    return runner;
+  }
+  private preparationRunner(identity?: string): PlanRunner {
+    const successor =
+      identity &&
+      this.retainedRunners.find(
+        (entry) =>
+          !entry.executionRetired &&
+          entry.maintenancePredecessors?.includes(identity),
+      );
+    return successor || this.runnerFor(identity);
+  }
+  private historicalRunner(identity?: string): PlanRunner {
     if (!identity || this.runner.supportsArtifact?.(identity))
       return this.runner;
     const retained = this.retainedRunners.find((entry) =>
@@ -256,7 +271,7 @@ export class Plans {
       !state.cleaned &&
       (!state.runner_app_id ||
         !state.runner_droplet_id ||
-        !(await this.runnerFor(state.runner_droplet_id).isStopped?.(
+        !(await this.historicalRunner(state.runner_droplet_id).isStopped?.(
           id,
           state.runner_app_id,
           state.runner_droplet_id,
@@ -733,7 +748,7 @@ export class Plans {
       ).rows[0];
       if (!row?.credential_id) throw invalid("credential_not_found", 404);
       const manifest = row.manifest as PreparationManifest;
-      const runner = this.runnerFor(manifest.runtime?.droplet);
+      const runner = this.preparationRunner(manifest.runtime?.droplet);
       const revision = manifest.accelerator.commit;
       if (
         (manifest.runtime &&
@@ -774,7 +789,8 @@ export class Plans {
       !!this.federation &&
       manifest.credential.keyId === `wif:${manifest.credential.id}` &&
       initialPlanRequiresFirewallImage(manifest.configuration) &&
-      this.runnerFor(manifest.runtime?.droplet).firewallAccessEnabled === true
+      this.preparationRunner(manifest.runtime?.droplet)
+        .firewallAccessEnabled === true
     );
   }
   private async firewallAppliances(session: Session, id: string) {
@@ -1216,7 +1232,8 @@ export class Plans {
   ) {
     const manifest = await this.preparation(session, preparationId);
     const engine = retainedOpenTofuVersionSchema.parse(
-      this.runnerFor(manifest.runtime?.droplet).engineVersion ?? "1.12.6",
+      this.preparationRunner(manifest.runtime?.droplet).engineVersion ??
+        "1.12.6",
     );
     if (manifest.runtime && manifest.runtime.engine !== engine)
       throw invalid("runner_package_changed");
@@ -1265,7 +1282,7 @@ export class Plans {
       session,
       id,
       ticket,
-      this.runnerFor(manifest.runtime?.droplet),
+      this.preparationRunner(manifest.runtime?.droplet),
     );
     return { id };
   }
@@ -1305,8 +1322,22 @@ export class Plans {
               [id],
             )
           ).rows[0];
-          if (run?.pinned_droplet && run.pinned_droplet !== sourceDropletId)
-            throw invalid("runner_package_changed");
+          if (run?.pinned_droplet && run.pinned_droplet !== sourceDropletId) {
+            // The preparation still describes the last writer. Only a qualified
+            // dependency-maintenance successor may execute its fresh Plan.
+            // Apply additionally requires that fresh Plan's exact artifact below.
+            if (
+              !runner.maintenancePredecessors?.includes(run.pinned_droplet) ||
+              !runner.supportsArtifact?.(sourceDropletId) ||
+              !(
+                await c.query(
+                  "SELECT 1 FROM lzc.native_runtime_successors s JOIN lzc.plan_runs r ON r.id=$3 JOIN lzc.deployment_preparations p ON p.id=r.preparation_id AND p.tenant_id=r.tenant_id WHERE s.predecessor=$1 AND s.successor=$2 AND s.engine_version=r.engine_version AND s.platform_revision=p.manifest#>>'{accelerator,commit}' AND s.provider_lock_sha256=r.provider_lock_sha256",
+                  [run.pinned_droplet, sourceDropletId, id],
+                )
+              ).rowCount
+            )
+              throw invalid("runner_package_changed");
+          }
           if (run && run.engine_version !== (runner.engineVersion ?? "1.12.6"))
             throw invalid("runner_package_changed");
           if (run?.operation === "apply") {

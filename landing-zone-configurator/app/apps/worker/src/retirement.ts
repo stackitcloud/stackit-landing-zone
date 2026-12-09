@@ -31,6 +31,7 @@ import {
   emptyRetirementBuckets,
   exchangeWorkloadAssertion,
   parseServiceAccountKey,
+  prepareNativeProviderLock,
   projectCascadeAddresses,
   readApplicationExecutionManifest,
   readRetirementSource,
@@ -349,6 +350,7 @@ export async function runRetirementWorker(
       );
     }
     workPath = work;
+    await prepareNativeProviderLock(root, work);
     // Replace the reviewed source's backend block; never migrate into a target-owned S3 bucket.
     await rm(join(work, "backend.tf"), { force: true });
     await writeFile(join(work, "backend.tf"), retirementHttpBackendHcl, {

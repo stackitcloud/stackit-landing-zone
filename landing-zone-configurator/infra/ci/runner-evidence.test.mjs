@@ -205,7 +205,7 @@ else if(args[0]==='run-task'&&args.includes('--command')&&args[args.indexOf('--c
   const observed = readFileSync(calls,'utf8').trim().split('\n').map(line=>JSON.parse(line));
   const tasks = observed.filter(args=>args[0]==='run-task');
   assert.equal(tasks.length, 2);
-  assert.match(tasks[1][tasks[1].indexOf('--command')+1], /tools\/python3.*xml\.etree\.ElementTree.*&&.*tools\/tofu/);
+  assert.match(tasks[1][tasks[1].indexOf('--command')+1], /tools\/python3.*xml\.etree\.ElementTree.*&&.*tools\/verify-native-runtime\.mjs accelerator/);
   assert.equal(observed.some(args=>args.includes('PATCH')), false);
  } finally { rmSync(directory,{recursive:true,force:true}); }
 });

@@ -323,9 +323,19 @@ export class Applications {
     const retained = this.dispatch.retained?.find((runner) =>
       runner.supportsArtifact?.(identity),
     );
-    if (!retained)
+    if (!retained || retained.executionRetired)
       throw new ApplicationError(409, "application_apply_package_changed");
     return retained;
+  }
+  private planningRunner(identity: string | null) {
+    const successor =
+      identity &&
+      this.dispatch?.retained?.find(
+        (runner) =>
+          !runner.executionRetired &&
+          runner.maintenancePredecessors?.includes(identity),
+      );
+    return successor || this.jobRunner(identity);
   }
   executionCapabilities() {
     return {
@@ -2945,15 +2955,19 @@ export class Applications {
         const result = await client.query<{
           accelerator_revision: string;
           required_package: string | null;
+          operation: string;
         }>(
-          "SELECT accelerator_revision,lzc_auth.application_dispatch_runtime($3,job_id) AS required_package FROM lzc.application_job_grants WHERE job_id=$1 AND tenant_id=$2",
+          "SELECT accelerator_revision,operation,lzc_auth.application_dispatch_runtime($3,job_id) AS required_package FROM lzc.application_job_grants WHERE job_id=$1 AND tenant_id=$2",
           [jobId, session.tenantId, session.id],
         );
         const revision =
           applicationRunnerPackageSchema.shape.acceleratorRevision.parse(
             result.rows[0]?.accelerator_revision,
           );
-        const runner = this.jobRunner(result.rows[0]?.required_package ?? null);
+        const runner =
+          result.rows[0]?.operation === "plan"
+            ? this.planningRunner(result.rows[0]?.required_package ?? null)
+            : this.jobRunner(result.rows[0]?.required_package ?? null);
         if (runner.supportsAccelerator?.(revision) === false)
           throw new ApplicationError(
             409,

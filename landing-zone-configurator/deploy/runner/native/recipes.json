@@ -1,0 +1,392 @@
+{
+  "schemaVersion": 1,
+  "toolchain": "go1.27.5",
+  "toolchainArchiveSha256": "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91",
+  "recipes": [
+    {
+      "name": "time",
+      "version": "0.14.1",
+      "repository": "hashicorp/terraform-provider-time",
+      "commit": "16a7a5836b431e12a311772dbaf0a4ec8a03c37b",
+      "url": "https://codeload.github.com/hashicorp/terraform-provider-time/tar.gz/16a7a5836b431e12a311772dbaf0a4ec8a03c37b",
+      "sha256": "04a526d7bab82e13cfeed50a0975e933ab19c534f1ee5871eba3e80d5baf50a6",
+      "target": ".",
+      "patch": "time-0.14.1.patch",
+      "patchSha256": "a2fea554ad2d52e15b54379056b94703a5a30b68910ecdf8e09fb2fe158dcf85",
+      "goModSha256": "79b560ce4d4a3a02181e5e6bae339cca5a6e0e840bf6d0e6504b0d68a5d5e6e6",
+      "goSumSha256": "23131a8c4a109a01e020e589b7defbba37ac2cf50f3382d5718f63765968ed22",
+      "binarySha256": "ca71fba386b448a23be74649bbfa82209775b1c61dd065df34698d6a295aea20",
+      "licenses": [
+        {
+          "name": "LICENSE",
+          "sha256": "7c888b9b668fa19ee2e9944e53a2173f43eb3a7f9bcda92274185fa603f51100"
+        }
+      ]
+    },
+    {
+      "name": "time",
+      "version": "0.14.2",
+      "repository": "hashicorp/terraform-provider-time",
+      "commit": "c6ce8a254a3ad0811ad5622772b0dbf5ff98b514",
+      "url": "https://codeload.github.com/hashicorp/terraform-provider-time/tar.gz/c6ce8a254a3ad0811ad5622772b0dbf5ff98b514",
+      "sha256": "6223a998a6cc4e751c70ce6caf911de5c975298f06a6508294f0a242a6fc9de3",
+      "target": ".",
+      "patch": "time-0.14.2.patch",
+      "patchSha256": "750b9d591e0ac71266f07267f83ca81e468387e6576233643695c94e2d6bbf3e",
+      "goModSha256": "22a99896821aadaeb64d75b2a92a5ec035146b6241a36726c546f25ba46d6101",
+      "goSumSha256": "78811a7e2a16f3ce0bd8548efd9120d15f2290b4bfb6d5a2a2b1d2d4f2712995",
+      "binarySha256": "29014c0ac6912c0db565b08ea5a654d15d6df2e508dc9e3958257554fc4e623f",
+      "licenses": [
+        {
+          "name": "LICENSE",
+          "sha256": "7c888b9b668fa19ee2e9944e53a2173f43eb3a7f9bcda92274185fa603f51100"
+        }
+      ]
+    },
+    {
+      "name": "random",
+      "version": "3.9.0",
+      "repository": "hashicorp/terraform-provider-random",
+      "commit": "f8d869dc98d90785f6c8f7131081fa5ef88f9d95",
+      "url": "https://codeload.github.com/hashicorp/terraform-provider-random/tar.gz/f8d869dc98d90785f6c8f7131081fa5ef88f9d95",
+      "sha256": "7fc8a5cedea0667092fa729ffd9484dd4bc3cfdfcc06956c3acf12fa6bed31b0",
+      "target": ".",
+      "patch": "random-3.9.0.patch",
+      "patchSha256": "622b65939d16329946ae80efdad43660bcff481b8a7529ebf51664a9e50c067e",
+      "goModSha256": "01c24bff89a8f3bd13cfe7e2c95c9a9b87e35bd341cf3b96bff69d470d008bf2",
+      "goSumSha256": "c224bab90e527ec5ede8f88556d10a3e205aa7be9972fd091ac5b5ef71ce2e9f",
+      "binarySha256": "3b7804835cfa0ed913db967bec932ed86b10f5512cf323cb82edd8ebb055efc9",
+      "licenses": [
+        {
+          "name": "LICENSE",
+          "sha256": "6cc8b40dbd9225bcae53f83bab17b8c01ad162c2093545c5bb7f1dcf5ae99d72"
+        }
+      ]
+    },
+    {
+      "name": "random",
+      "version": "3.9.1",
+      "repository": "hashicorp/terraform-provider-random",
+      "commit": "b59b1791a688fe2737b5b70ab05fdd0a4190190e",
+      "url": "https://codeload.github.com/hashicorp/terraform-provider-random/tar.gz/b59b1791a688fe2737b5b70ab05fdd0a4190190e",
+      "sha256": "4cbe304f83e067a298c73904a5f4b039f52e577e6e6bc79920efde3086d490f0",
+      "target": ".",
+      "patch": "random-3.9.1.patch",
+      "patchSha256": "daf2fc10502c5979ea92985ff27e33d9502c0f449215c314ee11728acbad80ba",
+      "goModSha256": "d5b17ee492485530f1ed5a28a80684b14cfbc440039e14f7341dffb93525a2df",
+      "goSumSha256": "57fdb6e642223d339e2109a97cbb4f86b083d217f260317781fa680504fa6153",
+      "binarySha256": "212c964d1ab7c08ec2f9501f21f2cef3da7a1817f449ee920886b4c0278368a7",
+      "licenses": [
+        {
+          "name": "LICENSE",
+          "sha256": "6cc8b40dbd9225bcae53f83bab17b8c01ad162c2093545c5bb7f1dcf5ae99d72"
+        }
+      ]
+    },
+    {
+      "name": "kubernetes",
+      "version": "3.2.1",
+      "repository": "hashicorp/terraform-provider-kubernetes",
+      "commit": "28fb611cb6be20c5059efadd6cbf16b9ad64cd6c",
+      "url": "https://codeload.github.com/hashicorp/terraform-provider-kubernetes/tar.gz/28fb611cb6be20c5059efadd6cbf16b9ad64cd6c",
+      "sha256": "5118db1da88912c114a81b81bfecf1c7812907993a21871e1e31afe642f6eec4",
+      "target": ".",
+      "patch": "kubernetes-3.2.1.patch",
+      "patchSha256": "2a49ed94eb511cc87e58355ec22253cdff9acc06f079c157dbba113f621fdd1e",
+      "goModSha256": "538506941d0e2227e143ae4daf5ae0da685d676ad90ae7d53d2eb89f2140cf0b",
+      "goSumSha256": "689a1c205f1adfc9b1a0d39acf40feb2c3a7f9b0835035f41b75e0a3e3955a8e",
+      "binarySha256": "9838a3cbe3b62afe2a9abd7f298cab68236fc4c8050c0ecdc5fb7a8d566b8758",
+      "licenses": [
+        {
+          "name": "LICENSE",
+          "sha256": "4e2bb185ebd706f76329206869ccb348b92b6236100cfb07775fe31530dab0d5"
+        }
+      ],
+      "overlays": [
+        {
+          "name": "kin-openapi",
+          "module": "github.com/getkin/kin-openapi",
+          "version": "v0.111.0",
+          "sum": "h1:zspOcFKBCQOY8d9Yockcbit8iVR2hco9qLaoQoj7kmw=",
+          "patch": "kin-openapi-0.111.0.patch",
+          "patchSha256": "d523594cb1a0910250c05bf6b1258d95b5591cfaabfc011144c98c451d464927",
+          "upstreamFixCommit": "9245cef66c840e27a08409a8a5cd0ee930c5bcff",
+          "tests": [
+            [
+              "./openapi3",
+              "./openapi3filter"
+            ]
+          ],
+          "zipSha256": "5d15549f0fdd228308d067b69e300e8c45187c4a8c79e6643b978d7b714f1cbd"
+        }
+      ],
+      "tests": [
+        [
+          "./manifest/openapi"
+        ]
+      ]
+    },
+    {
+      "name": "kubernetes",
+      "version": "3.6.0",
+      "repository": "hashicorp/terraform-provider-kubernetes",
+      "commit": "6ac66cf7b65b34c5903971f4ed8883f3df3fdb5a",
+      "url": "https://codeload.github.com/hashicorp/terraform-provider-kubernetes/tar.gz/6ac66cf7b65b34c5903971f4ed8883f3df3fdb5a",
+      "sha256": "8447d5c6c3088c67d31530fc2c9ff81dca23a5243fd5e6d1f763e9859e15a7d9",
+      "target": ".",
+      "patch": "kubernetes-3.6.0.patch",
+      "patchSha256": "31b6734ed91b791011ee2d8d3d4053d47f58e0adc9cb8df75c14551cdc64072b",
+      "goModSha256": "0a457b5aa67ec041fb0ef1b41fa5c6e12ec419e2c4f6c677183c5da1d484bd5a",
+      "goSumSha256": "d9b49b216fb4592675919600725c32b6fac3b1f720bc917f26d6afb3cf808137",
+      "binarySha256": "a7c0a566c80b63d45e4d452391a6f49e1bb0b8ee3b6d5bc56ff133f09b43ea5b",
+      "licenses": [
+        {
+          "name": "LICENSE",
+          "sha256": "4e2bb185ebd706f76329206869ccb348b92b6236100cfb07775fe31530dab0d5"
+        }
+      ],
+      "overlays": [
+        {
+          "name": "kin-openapi",
+          "module": "github.com/getkin/kin-openapi",
+          "version": "v0.111.0",
+          "sum": "h1:zspOcFKBCQOY8d9Yockcbit8iVR2hco9qLaoQoj7kmw=",
+          "patch": "kin-openapi-0.111.0.patch",
+          "patchSha256": "d523594cb1a0910250c05bf6b1258d95b5591cfaabfc011144c98c451d464927",
+          "upstreamFixCommit": "9245cef66c840e27a08409a8a5cd0ee930c5bcff",
+          "tests": [
+            [
+              "./openapi3",
+              "./openapi3filter"
+            ]
+          ],
+          "zipSha256": "5d15549f0fdd228308d067b69e300e8c45187c4a8c79e6643b978d7b714f1cbd"
+        }
+      ],
+      "tests": [
+        [
+          "./manifest/openapi"
+        ]
+      ]
+    },
+    {
+      "name": "helm",
+      "version": "3.3.0",
+      "repository": "hashicorp/terraform-provider-helm",
+      "commit": "0e0a60f31821ab5d2948daecb882a1ac27a98405",
+      "url": "https://codeload.github.com/hashicorp/terraform-provider-helm/tar.gz/0e0a60f31821ab5d2948daecb882a1ac27a98405",
+      "sha256": "90a90976d448569237f2105b618fdaa60c108505d751cb5858c2caa03818dd0f",
+      "target": ".",
+      "patch": "helm-3.3.0.patch",
+      "patchSha256": "274f4412028eef09879cf2c91538bf6d07b8a84b9b464b65eb8831b8cfffd6df",
+      "goModSha256": "5c0e7268f3dc2237bb0cb5573159944b9ccb01dbde984567af2b9a0b225f9a23",
+      "goSumSha256": "882c10e91f1cc78a08e888025a49b0b4b41730f874f0e6e545c960a6044a0425",
+      "binarySha256": "87a855b216f4b9ee56b18c8644da007ac92851292e2fecfee9b380815c8e2deb",
+      "licenses": [
+        {
+          "name": "LICENSE",
+          "sha256": "4e2bb185ebd706f76329206869ccb348b92b6236100cfb07775fe31530dab0d5"
+        }
+      ]
+    },
+    {
+      "name": "stackit",
+      "version": "0.114.0",
+      "repository": "stackitcloud/terraform-provider-stackit",
+      "commit": "a7d114b25836f191eebf594adaaffd399f9d9b68",
+      "url": "https://codeload.github.com/stackitcloud/terraform-provider-stackit/tar.gz/a7d114b25836f191eebf594adaaffd399f9d9b68",
+      "sha256": "b68a51f2d5e24ab8d1abe3a60e9aa116bd6cfd9abb3cf5a82ff53f704fb076cc",
+      "target": ".",
+      "patch": "stackit-0.114.0.patch",
+      "patchSha256": "43edfd794d565d09a5403f4baab85ff7dc0228a0555f2060d1c23d56ad76ff7a",
+      "goModSha256": "e67b98ac4b0c8db3e2eb3508a05a522ad86cfd86db4470f4fe16fd8b15e22459",
+      "goSumSha256": "53e3890b0e0e740d48e38cef59fb009d4d9e8837a3e3c5ab810b9d57ccd0ada4",
+      "binarySha256": "2df190eefb5f2e7dbc8d045381d25a64ffe09903ca0a472c684d1bafd525511d",
+      "licenses": []
+    },
+    {
+      "name": "stackit",
+      "version": "0.124.0",
+      "repository": "stackitcloud/terraform-provider-stackit",
+      "commit": "3ef93e9e300bb3112307cd44a9f459d0f3e5cb94",
+      "url": "https://codeload.github.com/stackitcloud/terraform-provider-stackit/tar.gz/3ef93e9e300bb3112307cd44a9f459d0f3e5cb94",
+      "sha256": "c2bee18c27f5ee87cec1f3cadb16f177b375057ce5bf47ca0631d21395293993",
+      "target": ".",
+      "patch": "stackit-0.124.0.patch",
+      "patchSha256": "1ed895bb41d84f6ebfd9973c66296b1848c3744aaae740b9d5da21026e65e2d2",
+      "goModSha256": "8fae167f574183b97daef8d707069bc595594ac7a49d4b79e2073c539d080c15",
+      "goSumSha256": "9da794c873432e47cca13beade1dd9f6709044fde351907afd26321d7f5d41a8",
+      "binarySha256": "cf3e1271dbbe7f414e5bedcf15b0009be38ec4d989932fdd219d83179515e6d2",
+      "licenses": []
+    },
+    {
+      "name": "opnsense",
+      "version": "0.26.0",
+      "repository": "browningluke/terraform-provider-opnsense",
+      "commit": "33c2a03c2bc1a7339cb5aa5b611e15014e27f7ba",
+      "url": "https://codeload.github.com/browningluke/terraform-provider-opnsense/tar.gz/33c2a03c2bc1a7339cb5aa5b611e15014e27f7ba",
+      "sha256": "0a6ff8a1759d938b6beea004c1fabed19a240905c8a91191ff3530bf60ccd6ff",
+      "target": ".",
+      "patch": "opnsense-0.26.0.patch",
+      "patchSha256": "93a0d6858381a903f6f0c2d1337fa9a7884099033a422155778f64d31c2ffea7",
+      "goModSha256": "2b4422c339656df9593ebc14aa03b6fc4dcc2ed55962cc46e293a1140c7c7cc0",
+      "goSumSha256": "a7e29e6416582efdc58724dac9b718fc3c00307cbc568ad0e86fa34735a077b3",
+      "binarySha256": "f9dc5fc0fa1ccc720fcf8085a95dacbd7fb455d7ac1a45400cc9ca2254fdad85",
+      "licenses": [
+        {
+          "name": "LICENSE",
+          "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04"
+        }
+      ]
+    },
+    {
+      "name": "vault",
+      "version": "5.11.0",
+      "repository": "hashicorp/terraform-provider-vault",
+      "commit": "fcb48e97776faec650b949676f2281d916e6e6d8",
+      "url": "https://codeload.github.com/hashicorp/terraform-provider-vault/tar.gz/fcb48e97776faec650b949676f2281d916e6e6d8",
+      "sha256": "e1754f8b092dd1856c060fb91d80cea454c633c60a8cc6505a58e59255a429f0",
+      "target": ".",
+      "patch": "vault-5.11.0.patch",
+      "patchSha256": "694ac92c83d7033a5e3736583716bffc559b9fe32448e7922f3ab83d7dfa2900",
+      "goModSha256": "36ce7d09ac31833467c432aa8b44926d2cad77348c8be12f82c786e2a1e670e4",
+      "goSumSha256": "8ec759aa5625765cd1fd56a8d84de22fd22c4d583a4e8e4c76407a483d6a8cd2",
+      "binarySha256": "748c87954900a70d7229fe982a263569726fccd299db60704dcc4e8320871e96",
+      "licenses": [
+        {
+          "name": "LICENSE",
+          "sha256": "4e2bb185ebd706f76329206869ccb348b92b6236100cfb07775fe31530dab0d5"
+        }
+      ],
+      "overlays": [
+        {
+          "name": "go-jose-v3",
+          "module": "github.com/go-jose/go-jose/v3",
+          "version": "v3.0.5",
+          "sum": "h1:BLLJWbC4nMZOfuPVxoZIxeYsn6Nl2r1fITaJ78UQlVQ=",
+          "patch": "go-jose-v3-3.0.5.patch",
+          "patchSha256": "7a96946f96fc9cdca8a24f8728782a402840b4cc8bf8561449f2036240bffb23",
+          "upstreamFixCommit": "a0111f82742fa92bceec9ede40845e73319e6230",
+          "tests": [
+            [
+              "./..."
+            ]
+          ],
+          "zipSha256": "4e7e6b60541ab03bd402e573fc2c1264297e661726c5f53529ca14ae58625a27"
+        }
+      ]
+    },
+    {
+      "name": "tofu",
+      "version": "1.12.5",
+      "repository": "opentofu/opentofu",
+      "commit": "230349e959a44fb8eb7b83754f9d9b012f3bdb42",
+      "url": "https://codeload.github.com/opentofu/opentofu/tar.gz/230349e959a44fb8eb7b83754f9d9b012f3bdb42",
+      "sha256": "bf7f162b955b119ac36f5b35c0346c87b229c6ab07c2b974c7e78a642a349430",
+      "target": "./cmd/tofu",
+      "patch": "tofu-1.12.5.patch",
+      "patchSha256": "a94ea449c04099bcf4f17797442ed5e8e28f04a2cca6afc21ed87aeefa327cb1",
+      "goModSha256": "b43b014551bb76725e31be09de54e4bb4dcb56ec6af0289e1b7d8a424dac2d3d",
+      "goSumSha256": "d5972f428d9ca6c50982759fca2bc1f5c65f3915aae7037ee4b02f3c6dbc29b9",
+      "binarySha256": "baf374e66c53c255eac90090fc7b1f9c33a24779e6769c9050b95c6054d5ed38",
+      "licenses": [
+        {
+          "name": "LICENSE",
+          "sha256": "142b957651baf401646dd7f3d855cb7c4f6f0921d645faa27e7cb540bc33cf4c"
+        }
+      ],
+      "tests": [
+        [
+          "./internal/backend/remote-state/http",
+          "./internal/states/statefile"
+        ]
+      ]
+    },
+    {
+      "name": "tofu",
+      "version": "1.12.6",
+      "repository": "opentofu/opentofu",
+      "commit": "b4305e5a5dd2fb79a27897ae30784a181d3a26cb",
+      "url": "https://codeload.github.com/opentofu/opentofu/tar.gz/b4305e5a5dd2fb79a27897ae30784a181d3a26cb",
+      "sha256": "d6e7ac184690104ea84ab2ed3804a1f003935b5bd27b33257f2fa5b298edde31",
+      "target": "./cmd/tofu",
+      "patch": "tofu-1.12.6.patch",
+      "patchSha256": "8ecfb543c1ea70d6587984c1ed55fda68a327eeb00420cea76a36684a70764ad",
+      "goModSha256": "f70d970cfa49c1bc7f9a950a4c21e1e3d57f06672c1f122a8e2ce614586ceace",
+      "goSumSha256": "d5972f428d9ca6c50982759fca2bc1f5c65f3915aae7037ee4b02f3c6dbc29b9",
+      "binarySha256": "5adf898366375801bf83373fb31f4e22c8678fd117caae767760372483f26f29",
+      "licenses": [
+        {
+          "name": "LICENSE",
+          "sha256": "142b957651baf401646dd7f3d855cb7c4f6f0921d645faa27e7cb540bc33cf4c"
+        }
+      ],
+      "tests": [
+        [
+          "./internal/backend/remote-state/http",
+          "./internal/states/statefile"
+        ]
+      ]
+    },
+    {
+      "name": "grafana",
+      "version": "4.45.2",
+      "repository": "grafana/terraform-provider-grafana",
+      "commit": "aefa6204256744b6f591a26ec9cab20b987a944c",
+      "url": "https://codeload.github.com/grafana/terraform-provider-grafana/tar.gz/aefa6204256744b6f591a26ec9cab20b987a944c",
+      "sha256": "4c5f74b6250c587670340c192bc3c26029f983eb6f9584f911e0edd640fddf10",
+      "target": ".",
+      "patch": "grafana-4.45.2.patch",
+      "patchSha256": "b01742d2252b3f4fa257e5b030eae76529c0250f316a57264e0e1a9ad351332a",
+      "goModSha256": "963f9f052326dff3f61238c76d3c066673f8d4b64f39012468f85b90ae6b5e46",
+      "goSumSha256": "7f430ffaab115afbec04ac23fc374de8a59f7a181c3f617a1046afa9d5bca89e",
+      "binarySha256": "efa978aee3621f2bf715517ca2768a483d56f1974a8591d74a7107adb9237e04",
+      "licenses": [
+        {
+          "name": "LICENSE",
+          "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+        }
+      ]
+    },
+    {
+      "name": "grafana",
+      "version": "4.57.0",
+      "repository": "grafana/terraform-provider-grafana",
+      "commit": "5f358bc155f866e91c2f56c1838677ce60be4caa",
+      "url": "https://codeload.github.com/grafana/terraform-provider-grafana/tar.gz/5f358bc155f866e91c2f56c1838677ce60be4caa",
+      "sha256": "a41eaf7a0dbb6efe8d631d4d2d7928130199ba4a95618ef45aaff310e30101d5",
+      "target": ".",
+      "patch": "grafana-4.57.0.patch",
+      "patchSha256": "24274f6768a7ed7047469e250c3950a4597840d0a5fa3b19e54d786282dbe71d",
+      "goModSha256": "a453f78ac7bef53d9ff98ebe05436cf25a2eb374118bc4673f574c352fc5c480",
+      "goSumSha256": "16bd75d066af08ede4aa9064989a8e0d25f51b4e073f3acb9632419bd9089840",
+      "binarySha256": "f3b4f547c8f237302f22628209165fe885b0725b01bace37e45692f16a79fc7c",
+      "licenses": [
+        {
+          "name": "LICENSE",
+          "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+        }
+      ]
+    },
+    {
+      "name": "vault",
+      "version": "5.14.0",
+      "repository": "hashicorp/terraform-provider-vault",
+      "commit": "137fcd197d87b0eed92405b709a3bc13d2b4090f",
+      "url": "https://codeload.github.com/hashicorp/terraform-provider-vault/tar.gz/137fcd197d87b0eed92405b709a3bc13d2b4090f",
+      "sha256": "891907f7789b5f64e1ae5cf209a8b1aec1469f1ebf8d2811750f107f02b0cf58",
+      "target": ".",
+      "patch": "vault-5.14.0.patch",
+      "patchSha256": "3bec37e046a784661441e2962ad340958f8a3f77b45ef3fdb1bbbf857d3f77f4",
+      "goModSha256": "145a901ac0b6106bc280678f6e0fd4892d69738f8b5fd28e1f6937f7fb6ca191",
+      "goSumSha256": "c75617625ae434e13a64d17c70b313d04368d6a8a5a7e628fee81f5d4941f7a5",
+      "binarySha256": "08605bbe06731c8a815901b33cac2c3b3faeb58ce172fbdf8cea127ffdbf6a61",
+      "licenses": [
+        {
+          "name": "LICENSE",
+          "sha256": "4e2bb185ebd706f76329206869ccb348b92b6236100cfb07775fe31530dab0d5"
+        }
+      ]
+    }
+  ]
+}

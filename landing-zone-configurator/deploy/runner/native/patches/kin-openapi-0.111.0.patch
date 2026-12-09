@@ -1,0 +1,160 @@
+--- a/openapi3/schema.go
++++ b/openapi3/schema.go
+@@ -822,6 +822,15 @@
+ }
+ 
+ func (schema *Schema) visitJSON(settings *schemaValidationSettings, value interface{}) (err error) {
++	if settings.visitedSchemas == nil {
++		settings.visitedSchemas = make(map[*Schema]struct{})
++	}
++	if _, visited := settings.visitedSchemas[schema]; visited {
++		return nil
++	}
++	settings.visitedSchemas[schema] = struct{}{}
++	defer delete(settings.visitedSchemas, schema)
++
+ 	switch value := value.(type) {
+ 	case nil:
+ 		return schema.visitJSONNull(settings)
+--- a/openapi3/schema_validation_settings.go
++++ b/openapi3/schema_validation_settings.go
+@@ -8,6 +8,7 @@
+ type SchemaValidationOption func(*schemaValidationSettings)
+ 
+ type schemaValidationSettings struct {
++	visitedSchemas            map[*Schema]struct{}
+ 	failfast                  bool
+ 	multiError                bool
+ 	asreq, asrep              bool // exclusive (XOR) fields
+--- a/openapi3filter/req_resp_decoder.go
++++ b/openapi3filter/req_resp_decoder.go
+@@ -256,15 +256,30 @@
+ 	return decodeValue(dec, param.Name, sm, param.Schema, param.Required)
+ }
+ 
++var errCircularSchema = errors.New("circular schema reference detected while decoding")
++
+ func decodeValue(dec valueDecoder, param string, sm *openapi3.SerializationMethod, schema *openapi3.SchemaRef, required bool) (interface{}, bool, error) {
++	return decodeValueGuarded(dec, param, sm, schema, required, nil)
++}
++
++func decodeValueGuarded(dec valueDecoder, param string, sm *openapi3.SerializationMethod, schema *openapi3.SchemaRef, required bool, seen []*openapi3.Schema) (interface{}, bool, error) {
+ 	var found bool
++	if schema == nil || schema.Value == nil {
++		return nil, false, nil
++	}
++	for _, ancestor := range seen {
++		if ancestor == schema.Value {
++			return nil, false, errCircularSchema
++		}
++	}
++	seen = append(seen, schema.Value)
+ 
+ 	if len(schema.Value.AllOf) > 0 {
+ 		var value interface{}
+ 		var err error
+ 		for _, sr := range schema.Value.AllOf {
+ 			var f bool
+-			value, f, err = decodeValue(dec, param, sm, sr, required)
++			value, f, err = decodeValueGuarded(dec, param, sm, sr, required, seen)
+ 			found = found || f
+ 			if value == nil || err != nil {
+ 				break
+@@ -275,7 +290,7 @@
+ 
+ 	if len(schema.Value.AnyOf) > 0 {
+ 		for _, sr := range schema.Value.AnyOf {
+-			value, f, _ := decodeValue(dec, param, sm, sr, required)
++			value, f, _ := decodeValueGuarded(dec, param, sm, sr, required, seen)
+ 			found = found || f
+ 			if value != nil {
+ 				return value, found, nil
+@@ -291,7 +306,7 @@
+ 		isMatched := 0
+ 		var value interface{}
+ 		for _, sr := range schema.Value.OneOf {
+-			v, f, _ := decodeValue(dec, param, sm, sr, required)
++			v, f, _ := decodeValueGuarded(dec, param, sm, sr, required, seen)
+ 			found = found || f
+ 			if v != nil {
+ 				value = v
+--- a/openapi3filter/circular_recursion_test.go
++++ b/openapi3filter/circular_recursion_test.go
+@@ -0,0 +1,77 @@
++package openapi3filter_test
++
++import (
++	"context"
++	"net/http"
++	"strings"
++	"testing"
++
++	"github.com/stretchr/testify/require"
++
++	"github.com/getkin/kin-openapi/openapi3"
++	"github.com/getkin/kin-openapi/openapi3filter"
++	"github.com/getkin/kin-openapi/routers/gorillamux"
++)
++
++// These tests cover a fatal stack overflow triggered by a schema whose
++// allOf/anyOf/oneOf chain refers back to itself. Both the spec loader and
++// Schema.validate() accept such schemas, but the runtime visitor
++// (Schema.visitJSON -> visitXOFOperations) and the request-decoding
++// recursion (openapi3filter.decodeValue) lacked cycle detection and
++// recursed until the goroutine stack was exhausted, aborting the process
++// with an unrecoverable runtime error. Both paths must now terminate
++// with a clean error instead.
++
++func TestCircularAllOf_VisitJSONNoCrash(t *testing.T) {
++	recursive := &openapi3.Schema{
++		Type: "object",
++		Properties: openapi3.Schemas{
++			"name": {Value: &openapi3.Schema{Type: "string"}},
++		},
++	}
++	recursive.AllOf = openapi3.SchemaRefs{{Value: recursive}}
++
++	require.NoError(t, recursive.Validate(context.Background()))
++	_ = recursive.VisitJSON(map[string]interface{}{"name": "test"})
++}
++
++const circularAllOfSpec = `
++openapi: 3.0.0
++info: {title: t, version: '1.0'}
++paths:
++  /q:
++    get:
++      parameters:
++        - name: data
++          in: query
++          schema: {$ref: '#/components/schemas/Recursive'}
++      responses: {"200": {description: OK}}
++components:
++  schemas:
++    Recursive:
++      type: object
++      allOf:
++        - $ref: '#/components/schemas/Recursive'
++      properties:
++        name: {type: string}
++`
++
++func TestCircularAllOf_DecodeValueNoCrash(t *testing.T) {
++	loader := openapi3.NewLoader()
++	doc, err := loader.LoadFromData([]byte(circularAllOfSpec))
++	require.NoError(t, err)
++	require.NoError(t, doc.Validate(loader.Context))
++	router, err := gorillamux.NewRouter(doc)
++	require.NoError(t, err)
++
++	req, err := http.NewRequest(http.MethodGet, "/q?data=x", strings.NewReader(""))
++	require.NoError(t, err)
++	route, pathParams, err := router.FindRoute(req)
++	require.NoError(t, err)
++
++	err = openapi3filter.ValidateRequest(context.Background(), &openapi3filter.RequestValidationInput{
++		Request: req, PathParams: pathParams, Route: route,
++		Options: &openapi3filter.Options{AuthenticationFunc: openapi3filter.NoopAuthenticationFunc},
++	})
++	require.Error(t, err, "must return a clean error, not crash")
++}

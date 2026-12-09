@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { prepareNativeProviderLock } from "../packages/contracts/dist/recovery/index.js";
 
 const repository = fileURLToPath(new URL("../../../", import.meta.url));
 if (!process.argv[2]?.startsWith("/"))
@@ -74,6 +75,7 @@ resource "stackit_image" "firewall" {
 }
 `,
   );
+  await prepareNativeProviderLock(root, work);
   async function command(args) {
     return new Promise((done, reject) => {
       const child = spawn(resolve(root, "tools/tofu"), args, {

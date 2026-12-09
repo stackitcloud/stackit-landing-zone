@@ -8,8 +8,7 @@ runner_root="${LZC_TEST_RUNNER_ROOT:?Set LZC_TEST_RUNNER_ROOT to an immutable ru
 case "$runner_root" in /*) ;; *) echo 'Absolute runner package path required.' >&2; exit 1 ;; esac
 tofu_bin="$runner_root/tools/tofu"
 "$tofu_bin" version -json | node --input-type=module -e 'let s=""; for await (const c of process.stdin) s+=c; if (JSON.parse(s).terraform_version !== "1.12.6") throw new Error("Pinned engine required");'
-work_dir="$repo_dir/.native-initial-plan-$$"
-mkdir -m 700 "$work_dir"
+work_dir="$(mktemp -d "${TMPDIR:-$repo_dir}/lzc-initial-plan.XXXXXXXX")"
 # Provider Unix sockets must stay short even under long CI checkout paths.
 socket_dir="$(mktemp -d /tmp/lzc-ipc.XXXXXX)"
 trap 'rm -rf "$work_dir" "$socket_dir"' EXIT
@@ -40,6 +39,7 @@ else
   cmp "$work_dir/root/.terraform.lock.hcl" "$runner_root/accelerator/.terraform.lock.hcl"
 fi
 cp "$runner_root/accelerator/.terraform.lock.hcl" "$work_dir/root/.terraform.lock.hcl"
+(cd "$app_dir" && node --input-type=module -e 'import {prepareNativeProviderLock} from "./packages/contracts/dist/recovery/index.js"; await prepareNativeProviderLock(process.argv[1],process.argv[2]);' "$runner_root" "$work_dir/root")
 (cd "$app_dir" && node --input-type=module - "$runner_root" "$work_dir/root" <<'NODE'
 import {constants,createReadStream} from "node:fs";
 import {copyFile,lstat,readFile} from "node:fs/promises";

@@ -1,7 +1,7 @@
 // Preserve the previously deployed runtime before any deployment lane changes CF.
 import { createHash } from "node:crypto";
-import { createWriteStream } from "node:fs";
-import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { constants, createWriteStream } from "node:fs";
+import { copyFile, cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -9,7 +9,8 @@ import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { omitHistoricalImage, restoreHistoricalImages } from "../../deploy/cloud-foundry/retained-images.mjs";
 
-import { compressRetainedRuntime, restoreHistoricalArchives } from "../../deploy/cloud-foundry/retained-archives.mjs";
+import { compressRetainedRuntime, removePrivateRuntime, restoreHistoricalArchives } from "../../deploy/cloud-foundry/retained-archives.mjs";
+import { hardenRetainedRuntime, needsNativeMaintenance } from "./harden-retained.mjs";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const digest = /^[0-9a-f]{64}$/;
@@ -18,7 +19,7 @@ export function validHistoricalImageUrl(value) {
   try { const url=new URL(value); return url.protocol==='https:' && !url.username && !url.password && !url.port && !url.search && !url.hash && /^[a-z0-9.-]+\.object\.storage\.eu0[12]\.onstackit\.cloud$/.test(url.hostname); } catch { return false; }
 }
 export function validateEntry(entry) {
-  const allowed = ["archiveSha256", "templateId", "dropletId", "platformInspectionId", "applicationInspectionId", "engineVersion", "firewallImageSha256", "firewallImageUrl", "inspectionArchiveSha256", "inspectionArchiveKey", "inspectionArchiveFormat"];
+  const allowed = ["archiveSha256", "templateId", "dropletId", "platformInspectionId", "applicationInspectionId", "engineVersion", "firewallImageSha256", "firewallImageUrl", "inspectionArchiveSha256", "inspectionArchiveKey", "inspectionArchiveFormat", "maintenance"];
   if (!entry || Object.keys(entry).some(k => !allowed.includes(k)) ||
       (entry.firewallImageUrl !== undefined && (!entry.firewallImageSha256 || !validHistoricalImageUrl(entry.firewallImageUrl))) ||
       (entry.inspectionArchiveSha256 !== undefined && !digest.test(entry.inspectionArchiveSha256)) ||
@@ -30,6 +31,12 @@ export function validateEntry(entry) {
       !["1.12.5", "1.12.6"].includes(entry.engineVersion) ||
       entry.firewallImageSha256 !== undefined && !digest.test(entry.firewallImageSha256))
     throw Error("Invalid retained runtime descriptor");
+  if(entry.maintenance){
+    const m=entry.maintenance,keys=["templateName","platformRevision","applicationRevisions","providerLockSha256","recipeSha256","predecessors"];
+    if(Object.keys(m).sort().join()!==keys.sort().join()||!/^lzc-plan-template-[a-f0-9]{64}$/.test(m.templateName)||!/^[a-f0-9]{40}$/.test(m.platformRevision)||!digest.test(m.providerLockSha256)||!digest.test(m.recipeSha256)||!Array.isArray(m.applicationRevisions)||m.applicationRevisions.length>32||m.applicationRevisions.some(v=>!/^[a-f0-9]{40}$/.test(v))||!Array.isArray(m.predecessors)||!m.predecessors.length||m.predecessors.length>128)
+      throw Error("Invalid retained native maintenance descriptor");
+    const seen=new Set();for(const p of m.predecessors){if(!p||Object.keys(p).some(k=>!["templateId","dropletId","platformInspectionId","applicationInspectionId"].includes(k))||[p.templateId,p.dropletId,p.platformInspectionId].some(v=>!uuid.test(v))||p.applicationInspectionId!==undefined&&!uuid.test(p.applicationInspectionId)||seen.has(p.dropletId))throw Error("Invalid retained native predecessor");seen.add(p.dropletId);}
+  }
   return entry;
 }
 export function verifyDownloadLocation(location) {
@@ -39,7 +46,7 @@ export function verifyDownloadLocation(location) {
     throw Error("Unexpected CF droplet download origin");
   return url;
 }
-export async function retainRuntime({ directory, privateDirectory, spaceId, runnerSpaceId, cf, request = fetch, restoreImages = restoreHistoricalImages }) {
+export async function retainRuntime({ directory, privateDirectory, spaceId, runnerSpaceId, cf, request = fetch, restoreImages = restoreHistoricalImages, maintenance = hardenRetainedRuntime }) {
   if (!uuid.test(spaceId) || !uuid.test(runnerSpaceId)) throw Error("Invalid retention scope");
   const apps = cf(["curl", `/v3/apps?names=landing-zone-configurator&space_guids=${spaceId}`]);
   if (!Array.isArray(apps.resources) || apps.pagination?.total_results !== apps.resources.length || apps.resources.length > 1)
@@ -86,6 +93,7 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
     await restoreHistoricalArchives(root);
     await restoreImages(root, join(scratch,"historical-image-cache"));
     const { fingerprint, LocalPlanRunner } = await import(pathToFileURL(resolve(directory,"apps/api/dist/plans/local.js")));
+    const { CloudFoundryPlanRunner } = await import(pathToFileURL(resolve(directory,"apps/api/dist/plans/cloud-foundry.js"))).catch(error=>{if(error.code!=="ERR_MODULE_NOT_FOUND")throw error;return {};});
     const inspection = join(root,"inspection");
     const metadata = JSON.parse(await readFile(join(inspection,"platform-source.json"),"utf8"));
     const entry = validateEntry({ archiveSha256: droplet.checksum.value, templateId, dropletId,
@@ -98,9 +106,11 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
     if(new Set(catalogue.map(v=>v.dropletId)).size !== catalogue.length)throw Error("Duplicate retained runtime");
     await mkdir(join(directory,"retained-inspection"),{recursive:true,mode:0o700});
     const shared = new Map();
+    const published = [];
+    let maintenanceDonor = false;
     for (const item of catalogue) {
       const sourceKey = item.inspectionArchiveKey ?? item.archiveSha256;
-      const source = item === entry ? inspection : join(root,"retained-inspection",sourceKey);
+      let source = item === entry ? inspection : join(root,"retained-inspection",sourceKey);
       await LocalPlanRunner.open(source,join(scratch,"verify",item.dropletId),"platform",{inspectionId:item.platformInspectionId,engineVersion:item.engineVersion,...(item.firewallImageSha256?{firewallImageSha256:item.firewallImageSha256}:{})});
       if(item.applicationInspectionId)await LocalPlanRunner.open(source,join(scratch,"verify-app",item.dropletId),"application",{inspectionId:item.applicationInspectionId,engineVersion:item.engineVersion});
       if (item.firewallImageSha256) {
@@ -109,12 +119,61 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
         item.firewallImageUrl = platformFirewallImage.url;
         validateEntry(item);
       }
+      const currentInspection=join(directory,"inspection");
+      const hardened=await readFile(join(currentInspection,"tools/native-runtime.json"),"utf8").then(()=>true,error=>{if(error.code!=="ENOENT")throw error;return false;});
+      if(hardened && await needsNativeMaintenance(currentInspection,source,item.engineVersion)){
+        if(!maintenanceDonor){
+          await cp(currentInspection,join(privateDirectory,"native-maintenance-donor"),{recursive:true,mode:constants.COPYFILE_FICLONE,errorOnExist:true,force:false,verbatimSymlinks:true});
+          maintenanceDonor=true;
+        }
+        const previous=item.maintenance?.predecessors??[{templateId:item.templateId,dropletId:item.dropletId,platformInspectionId:item.platformInspectionId,...(item.applicationInspectionId?{applicationInspectionId:item.applicationInspectionId}:{})}];
+        if(item.maintenance){
+          if(!CloudFoundryPlanRunner)throw Error("Native successor lookup unavailable");
+          const actual=await CloudFoundryPlanRunner.qualifiedTemplate({username:process.env.LZC_RUNNER_CF_USERNAME??current.LZC_RUNNER_CF_USERNAME,password:process.env.LZC_RUNNER_CF_PASSWORD??current.LZC_RUNNER_CF_PASSWORD,spaceId:runnerSpaceId,templateId:item.templateId},item.maintenance.templateName);
+          if(!previous.some(p=>p.dropletId===actual.dropletId))previous.push({...actual,platformInspectionId:item.platformInspectionId,...(item.applicationInspectionId?{applicationInspectionId:item.applicationInspectionId}:{})});
+        }
+        const destination=join(scratch,"corrected",item.dropletId);
+        await maintenance(currentInspection,source,destination,item.engineVersion);
+        const originalPlatformId=item.platformInspectionId;
+        item.platformInspectionId=await fingerprint(destination);
+        if(item.applicationInspectionId)item.applicationInspectionId=await fingerprint(destination,"application");
+        const verified=await LocalPlanRunner.open(destination,join(scratch,"verify-corrected",item.dropletId),"platform",{inspectionId:item.platformInspectionId,engineVersion:item.engineVersion,...(item.firewallImageSha256?{firewallImageSha256:item.firewallImageSha256}:{})});
+        const sourceLock=createHash("sha256").update(await readFile(join(destination,"accelerator/.terraform.lock.hcl"))).digest("hex");
+        const appManifest=await readFile(join(destination,"application-execution.json"),"utf8").then(JSON.parse,error=>{if(error.code!=="ENOENT")throw error;return null;});
+        const appMetadata=await readFile(join(destination,"application-source.json"),"utf8").then(JSON.parse,error=>{if(error.code!=="ENOENT")throw error;return null;});
+        const provider=JSON.parse(await readFile(join(destination,"tools/native-runtime.json"),"utf8"));
+        const suffix=createHash("sha256").update(JSON.stringify([item.platformInspectionId,item.applicationInspectionId,item.engineVersion,item.firewallImageSha256])).digest("hex");
+        item.maintenance={templateName:`lzc-plan-template-${suffix}`,platformRevision:verified.acceleratorCommit,applicationRevisions:item.applicationInspectionId?(appManifest?appManifest.profiles.filter(p=>p.status==="supported").map(p=>p.revision):[appMetadata?.acceleratorCommit??"c4b43c36af198985980b17626c48d357795e3fbd"]):[],providerLockSha256:sourceLock,recipeSha256:provider.recipeSha256,predecessors:previous};
+        validateEntry(item);source=destination;
+        await writeFile(join(privateDirectory,"native-maintenance-required"),"true\n",{mode:0o600});
+        console.log(JSON.stringify({event:"retained_native_maintenance",previousInspection:originalPlatformId,correctedInspection:item.platformInspectionId,engineVersion:item.engineVersion}));
+      }
+      if(item.maintenance){
+        if(!maintenanceDonor){await cp(currentInspection,join(privateDirectory,"native-maintenance-donor"),{recursive:true,mode:constants.COPYFILE_FICLONE,errorOnExist:true,force:false,verbatimSymlinks:true});maintenanceDonor=true;}
+        await writeFile(join(privateDirectory,"native-maintenance-required"),"true\n",{mode:0o600});
+        if(item.firewallImageSha256){
+          const cache=join(privateDirectory,"native-maintenance-images");await mkdir(cache,{recursive:true,mode:0o700});
+          const image=join(cache,item.firewallImageSha256+".qcow2");
+          await copyFile(join(source,"accelerator/firewall-image.qcow2"),image,constants.COPYFILE_FICLONE|constants.COPYFILE_EXCL).catch(error=>{if(error.code!=="EEXIST")throw error;});
+        }
+      }
+      const cleanupCorrected=async()=>{if(source.startsWith(join(scratch,"corrected")+"/"))await removePrivateRuntime(source);};
       const identity = JSON.stringify([item.platformInspectionId,item.applicationInspectionId,item.engineVersion,item.firewallImageSha256]);
       const previous = shared.get(identity);
+      if(previous?.item?.maintenance && item.maintenance){
+        const first=previous.item.maintenance,second=item.maintenance;
+        if(JSON.stringify({...first,predecessors:[]})!==JSON.stringify({...second,predecessors:[]}))throw Error("Conflicting native maintenance scope");
+        for(const candidate of second.predecessors){const existing=first.predecessors.find(p=>p.dropletId===candidate.dropletId);if(existing&&JSON.stringify(existing)!==JSON.stringify(candidate))throw Error("Conflicting native predecessor proof");if(!existing)first.predecessors.push(candidate);}
+        validateEntry(previous.item);
+        await cleanupCorrected();
+        continue;
+      }
       if(previous){
         item.inspectionArchiveKey = previous.key;
         item.inspectionArchiveSha256 = previous.sha256;
         item.inspectionArchiveFormat = "xz";
+        published.push(item);
+        await cleanupCorrected();
         continue;
       }
       delete item.inspectionArchiveKey;
@@ -127,13 +186,16 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
       if (item.firewallImageSha256) await omitHistoricalImage(destination,item.firewallImageSha256);
       item.inspectionArchiveSha256 = await compressRetainedRuntime(destination, "xz", join(directory,"inspection"));
       item.inspectionArchiveFormat = "xz";
-      shared.set(identity,{key:item.archiveSha256,sha256:item.inspectionArchiveSha256});
+      shared.set(identity,{key:item.archiveSha256,sha256:item.inspectionArchiveSha256,item});
+      published.push(item);
+      await cleanupCorrected();
     }
-    await writeFile(join(directory,"retained-runners.json"),JSON.stringify(catalogue),{mode:0o600,flag:"wx"});
-    console.log(`Preserved ${catalogue.length} verified historical runtime packages`);
+    if(published.length>32)throw Error("Retained runtime capacity reached; review active deployments before cleanup");
+    await writeFile(join(directory,"retained-runners.json"),JSON.stringify(published),{mode:0o600,flag:"wx"});
+    console.log(`Preserved ${published.length} verified historical runtime packages`);
     const sizes = await Promise.all([...shared.values()].map(item => stat(join(directory,"retained-inspection",item.key+".tar.xz"))));
-    console.log(JSON.stringify({event:"retained_runtime_transport",runtimeBindings:catalogue.length,archives:sizes.length,archiveBytes:sizes.reduce((total,item)=>total+item.size,0)}));
-  } finally { await rm(scratch,{recursive:true,force:true}); }
+    console.log(JSON.stringify({event:"retained_runtime_transport",runtimeBindings:published.length,archives:sizes.length,archiveBytes:sizes.reduce((total,item)=>total+item.size,0)}));
+  } finally { await removePrivateRuntime(scratch); }
 }
 if(process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   process.umask(0o077);
