@@ -55,7 +55,10 @@ export async function restoreRetainedArchive(
           PYTHONPATH: "",
           PYTHONNOUSERSITE: "1",
           PYTHONDONTWRITEBYTECODE: "1",
-          LD_LIBRARY_PATH: join(python, "lib/x86_64-linux-gnu"),
+          LD_LIBRARY_PATH: [
+            resolve(python, "../lib/x86_64-linux-gnu"),
+            join(python, "lib/x86_64-linux-gnu"),
+          ].join(":"),
         },
       },
     );

@@ -59,9 +59,13 @@ Der Runner enthält Ubuntu-22.04-Python-Pakete mit festgelegter Version
 seine geprüfte SHA-256-Prüfsumme und testet den Interpreter sowie die benötigten
 Standardbibliothek-Importe. Der HTTPS-Mirror-Fallback akzeptiert keine andere
 Version oder Prüfsumme.
+Die Laufzeit enthält außerdem `libexpat1` mit festgelegter Version `2.4.7-1ubuntu0.13`:
+Dieses Python-Update benötigt `XML_SetHashSalt16Bytes`, das ältere cflinuxfs4-Bibliotheken
+nicht bereitstellen. Runner-Wrapper und Extraktion historischer Archive laden
+Bibliotheken aus den mitgelieferten `lib`- und `usr/lib`-Verzeichnissen vor dem CF-Stack.
 
 Entfernt Ubuntu überholte Pakete aus seinen aktuellen Mirrors, werden Version und
-alle drei Prüfsummen gemeinsam aktualisiert. Prüfe zuerst die Archivsignatur von
+die Abhängigkeiten und alle Prüfsummen gemeinsam aktualisiert. Prüfe zuerst die Archivsignatur von
 `jammy-security/InRelease`, dann die SHA-256 von `main/binary-amd64/Packages.xz`
 gegen diese signierte Release-Datei. Übernimm die Paket-Prüfsummen aus dem so
 geprüften Index. Baue und teste die mitgelieferte Laufzeit vor der Veröffentlichung
