@@ -244,10 +244,10 @@ test("release pins the final buildpack to the approved source and excludes image
     ),
   );
   assert.ok(
-    workflow.includes(
-      "--exclude='./inspection/accelerator/firewall-image.qcow2'",
-    ),
+    workflow.includes("bash ../infra/ci/archive-release.sh ../.local/release ../.local/release.tar.gz"),
   );
+  const archive = await readFile(resolve(repository, "landing-zone-configurator/infra/ci/archive-release.sh"), "utf8");
+  assert.ok(archive.includes("--exclude='./inspection/accelerator/firewall-image.qcow2'"));
   assert.ok(
     workflow.includes("node scripts/check-staged-runner.mjs ../.local"),
   );
