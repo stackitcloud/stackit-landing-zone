@@ -233,3 +233,27 @@ it("selects a qualified corrected executor while retiring original executors wit
     lookup.mockRestore();
   }
 });
+
+it("rejects competing native successor mappings before inspecting or dispatching a package", async () => {
+  const maintenance = {
+    templateName: `lzc-plan-template-${"a".repeat(64)}`,
+    platformRevision: "a".repeat(40),
+    applicationRevisions: [],
+    providerLockSha256: "b".repeat(64),
+    recipeSha256: "c".repeat(64),
+    predecessors: [
+      { templateId: first, dropletId: first, platformInspectionId: platform },
+    ],
+  };
+  await expect(
+    retainedRunnerPackages(
+      JSON.stringify([
+        { ...entry, maintenance },
+        { ...alias, maintenance },
+      ]),
+      connection,
+      current,
+    ),
+  ).rejects.toThrow("Ambiguous retained native predecessor");
+  expect(mocks.open).not.toHaveBeenCalled();
+});

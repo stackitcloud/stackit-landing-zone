@@ -81,6 +81,13 @@ export async function retainedRunnerPackages(
   if (new Set(entries.map((entry) => entry.dropletId)).size !== entries.length)
     throw new Error("Duplicate retained runner droplet");
 
+  const predecessors = new Set<string>();
+  for (const entry of entries)
+    for (const previous of entry.maintenance?.predecessors ?? []) {
+      if (predecessors.has(previous.dropletId))
+        throw new Error("Ambiguous retained native predecessor");
+      predecessors.add(previous.dropletId);
+    }
   const storage = new Map<string, string>();
   const inspected = new Map<
     string,
