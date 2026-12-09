@@ -772,4 +772,8 @@ jobs:
           cf delete landing-zone-configurator-migrate -f
       - name: Remove private deployment inputs
         if: always()
-        run: rm -rf -- "$RUNNER_TEMP/lzc-release"
+        run: |
+          if [[ -d "$RUNNER_TEMP/lzc-release" && ! -L "$RUNNER_TEMP/lzc-release" ]]; then
+            find -P "$RUNNER_TEMP/lzc-release" -type d -exec chmod u+rwx -- {} +
+          fi
+          rm -rf -- "$RUNNER_TEMP/lzc-release"

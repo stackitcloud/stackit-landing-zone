@@ -97,6 +97,10 @@ the API and its Runner inspection copy only once through a tar hard link.
 Extraction restores both paths with their original executable bytes.
 After qualification, cleanup makes only directories inside the temporary staging tree writable,
 without following symlinks. The original Runner/provider mirror stays unchanged.
+Final deployment cleanup applies the same directory-only preparation to its
+private workspace, including retained-runtime donors. Shared executable files
+keep their bytes and permissions. Private input removal also runs when removal
+of the privileged migration app fails; that failure still fails the job.
 
 `prepare-release.mjs` binds `LZC_IMAGE_BUILDPACK` to
 `lzc-image-buildpack-<approved-source-sha>`, including during promotion.

@@ -459,7 +459,12 @@ jobs:
       - name: Remove private inputs and privileged migration application
         if: always()
         run: |
+          result=0
           if [ -d "$RUNNER_TEMP/lzc-release/cf-migration" ]; then
-            CF_HOME="$RUNNER_TEMP/lzc-release/cf-migration" cf delete landing-zone-configurator-migrate -f
+            CF_HOME="$RUNNER_TEMP/lzc-release/cf-migration" cf delete landing-zone-configurator-migrate -f || result=$?
+          fi
+          if [[ -d "$RUNNER_TEMP/lzc-release" && ! -L "$RUNNER_TEMP/lzc-release" ]]; then
+            find -P "$RUNNER_TEMP/lzc-release" -type d -exec chmod u+rwx -- {} +
           fi
           rm -rf -- "$RUNNER_TEMP/lzc-release"
+          exit "$result"

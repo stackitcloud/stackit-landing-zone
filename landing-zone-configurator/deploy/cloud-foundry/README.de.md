@@ -108,6 +108,11 @@ beide Pfade mit unveränderten ausführbaren Bytes. Nach der Prüfung
 macht die Bereinigung nur Verzeichnisse im temporären Staging-Baum beschreibbar
 und folgt keinen Symlinks. Das ursprüngliche Runner-/Provider-Verzeichnis bleibt
 unverändert.
+Auch die abschließende Deployment-Bereinigung bereitet ausschließlich Verzeichnisse
+im privaten Arbeitsbaum einschließlich der Laufzeit-Donoren vor. Gemeinsam genutzte
+ausführbare Dateien behalten Bytes und Rechte. Private Eingaben werden auch bei
+einem Fehler beim Entfernen der privilegierten Migrations-App gelöscht; dieser
+Fehler lässt den Job weiterhin fehlschlagen.
 
 `prepare-release.mjs` bindet `LZC_IMAGE_BUILDPACK` an
 `lzc-image-buildpack-<approved-source-sha>`, auch bei Promotion.
