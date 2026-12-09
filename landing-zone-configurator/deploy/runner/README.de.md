@@ -59,6 +59,10 @@ Der Runner enthält Ubuntu-22.04-Python-Pakete mit festgelegter Version
 seine geprüfte SHA-256-Prüfsumme und testet den Interpreter sowie die benötigten
 Standardbibliothek-Importe. Der HTTPS-Mirror-Fallback akzeptiert keine andere
 Version oder Prüfsumme.
+Downloads verwenden eine exklusiv angelegte private temporäre Datei. Dadurch
+verwirft curl bei einer Wiederholung die unvollständige Antwort, statt sie mit der
+nächsten Antwort zu verbinden. Die Datei wird bei Erfolg und Fehler gelöscht;
+Prüfsummen- und TLS-Fehler brechen den Paketbau weiterhin ohne Mirror-Wechsel ab.
 Die Laufzeit enthält außerdem `libexpat1` mit festgelegter Version `2.4.7-1ubuntu0.13`:
 Dieses Python-Update benötigt `XML_SetHashSalt16Bytes`, das ältere cflinuxfs4-Bibliotheken
 nicht bereitstellen. Runner-Wrapper und Extraktion historischer Archive laden
