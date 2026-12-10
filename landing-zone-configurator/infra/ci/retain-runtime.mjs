@@ -1,16 +1,15 @@
 // Preserve the previously deployed runtime before any deployment lane changes CF.
 import { createHash } from "node:crypto";
-import { constants, createWriteStream } from "node:fs";
+import { constants } from "node:fs";
 import { copyFile, cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { pipeline } from "node:stream/promises";
-import { Transform } from "node:stream";
 import { omitHistoricalImage, restoreHistoricalImages } from "../../deploy/cloud-foundry/retained-images.mjs";
 
 import { compressRetainedRuntime, removePrivateRuntime, restoreHistoricalArchives } from "../../deploy/cloud-foundry/retained-archives.mjs";
 import { hardenRetainedRuntime, needsNativeMaintenance } from "./harden-retained.mjs";
+import { downloadRetainedDroplet, retentionFailureReason } from "./retained-droplet.mjs";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const digest = /^[0-9a-f]{64}$/;
@@ -67,22 +66,12 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
   const token = cf(["oauth-token"], true).trim();
   if (!/^bearer [^\s]+$/i.test(token)) throw Error("CF authentication unavailable");
   const scratch = await mkdtemp(join(privateDirectory, "retained-runtime-"));
+  let stage = "download";
   try {
-    const response = await request(`https://api.system.01.cf.eu01.stackit.cloud/v3/droplets/${droplet.guid}/download`, {
-      headers: { Authorization: token }, redirect: "manual", signal: AbortSignal.timeout(30000),
-    });
-    if (![302,303,307].includes(response.status)) throw Error("CF droplet redirect unavailable");
-    const location = verifyDownloadLocation(response.headers.get("location"));
-    const blob = await request(location, { redirect: "error", signal: AbortSignal.timeout(300000) });
-    if (!blob.ok || !blob.body) throw Error("CF droplet download failed");
+    const report = detail => console.log(JSON.stringify({ event: "runtime_retention_progress", ...detail }));
     const archive = join(scratch, "droplet.tgz");
-    const hash = createHash("sha256"); let size = 0;
-    await pipeline(blob.body, new Transform({ transform(chunk, encoding, done) {
-      size += chunk.length;
-      if (size > 8 * 1024**3) return done(Error("CF droplet exceeds download budget"));
-      hash.update(chunk); done(null,chunk);
-    }}), createWriteStream(archive, { flags: "wx", mode: 0o600 }));
-    if (hash.digest("hex") !== droplet.checksum.value) throw Error("CF droplet checksum mismatch");
+    await downloadRetainedDroplet({ dropletId: droplet.guid, token, archive, sha256: droplet.checksum.value, request, verifyLocation: verifyDownloadLocation, report });
+    stage = "extract"; report({ stage });
     execFileSync("python3", [new URL("./retained-runtime-extract.py", import.meta.url).pathname, archive, join(scratch,"extracted")], { stdio: "pipe", timeout: 180000 });
     const root = join(scratch,"extracted/app");
     const old = JSON.parse(await readFile(join(root,"retained-runners.json"),"utf8").catch(e => {
@@ -90,12 +79,15 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
     }));
     if (!Array.isArray(old) || old.length > 32) throw Error("Retained runtime capacity reached; review active deployments before cleanup");
     old.forEach(validateEntry);
+    stage = "restore_archives"; report({ stage });
     await restoreHistoricalArchives(root);
+    stage = "restore_images"; report({ stage });
     await restoreImages(root, join(scratch,"historical-image-cache"));
     const { fingerprint, LocalPlanRunner } = await import(pathToFileURL(resolve(directory,"apps/api/dist/plans/local.js")));
     const { CloudFoundryPlanRunner } = await import(pathToFileURL(resolve(directory,"apps/api/dist/plans/cloud-foundry.js"))).catch(error=>{if(error.code!=="ERR_MODULE_NOT_FOUND")throw error;return {};});
     const inspection = join(root,"inspection");
     const metadata = JSON.parse(await readFile(join(inspection,"platform-source.json"),"utf8"));
+    stage = "verify_current"; report({ stage });
     const entry = validateEntry({ archiveSha256: droplet.checksum.value, templateId, dropletId,
       platformInspectionId: await fingerprint(inspection),
       applicationInspectionId: await fingerprint(inspection,"application"),
@@ -111,6 +103,7 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
     for (const item of catalogue) {
       const sourceKey = item.inspectionArchiveKey ?? item.archiveSha256;
       let source = item === entry ? inspection : join(root,"retained-inspection",sourceKey);
+      stage = "verify_historical"; report({ stage, index: published.length });
       await LocalPlanRunner.open(source,join(scratch,"verify",item.dropletId),"platform",{inspectionId:item.platformInspectionId,engineVersion:item.engineVersion,...(item.firewallImageSha256?{firewallImageSha256:item.firewallImageSha256}:{})});
       if(item.applicationInspectionId)await LocalPlanRunner.open(source,join(scratch,"verify-app",item.dropletId),"application",{inspectionId:item.applicationInspectionId,engineVersion:item.engineVersion});
       if (item.firewallImageSha256) {
@@ -133,6 +126,7 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
           if(!previous.some(p=>p.dropletId===actual.dropletId))previous.push({...actual,platformInspectionId:item.platformInspectionId,...(item.applicationInspectionId?{applicationInspectionId:item.applicationInspectionId}:{})});
         }
         const destination=join(scratch,"corrected",item.dropletId);
+        stage = "native_maintenance"; report({ stage });
         await maintenance(currentInspection,source,destination,item.engineVersion);
         const originalPlatformId=item.platformInspectionId;
         item.platformInspectionId=await fingerprint(destination);
@@ -182,8 +176,10 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
       // Its authenticated manifest carries old bytes only where they differ;
       // unchanged public files are reconstructed from exact SHA-256 matches.
       // Never copy an old delta whose donor belongs to another release.
+      stage = "copy_archive"; report({ stage });
       await cp(source,destination,{recursive:true,errorOnExist:true,force:false,preserveTimestamps:true});
       if (item.firewallImageSha256) await omitHistoricalImage(destination,item.firewallImageSha256);
+      stage = "compress_archive"; report({ stage });
       item.inspectionArchiveSha256 = await compressRetainedRuntime(destination, "xz", join(directory,"inspection"));
       item.inspectionArchiveFormat = "xz";
       shared.set(identity,{key:item.archiveSha256,sha256:item.inspectionArchiveSha256,item});
@@ -195,6 +191,9 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
     console.log(`Preserved ${published.length} verified historical runtime packages`);
     const sizes = await Promise.all([...shared.values()].map(item => stat(join(directory,"retained-inspection",item.key+".tar.xz"))));
     console.log(JSON.stringify({event:"retained_runtime_transport",runtimeBindings:published.length,archives:sizes.length,archiveBytes:sizes.reduce((total,item)=>total+item.size,0)}));
+  } catch (error) {
+    console.error(JSON.stringify({ event: "runtime_retention_failed", stage, reason: retentionFailureReason(error) }));
+    throw error;
   } finally { await removePrivateRuntime(scratch); }
 }
 if(process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

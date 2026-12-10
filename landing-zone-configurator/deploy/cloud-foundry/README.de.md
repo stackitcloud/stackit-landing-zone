@@ -369,6 +369,14 @@ und die entpackte Gesamtgröße werden vor der Extraktion geprüft. Kunden-State
 Zugangsdaten und Job-Verzeichnisse sind von dieser gemeinsamen Nutzung ausgeschlossen.
 Dies reduziert das Wachstum komprimierter CF-Droplets über mehrere Releases,
 ohne historische Laufzeiten zu entfernen.
+
+Der Download des bisherigen CF-App-Pakets für die Runtime-Übernahme hat ein
+Gesamtzeitlimit von 30 Minuten und ein Stillstandslimit von 60 Sekunden. Bis zu
+drei Versuche sind ausschließlich bei Netzwerkfehlern möglich; jeder fordert
+eine neue, geprüfte Download-URL an. SHA-256, erlaubte HTTPS-Ziele und das
+8-GiB-Downloadlimit bleiben verbindlich. Das CI-Protokoll zeigt Phasen und
+Byte-Fortschritt, niemals signierte URLs oder Zugangsdaten.
+
 Dev erstellt diese Archive, bevor die Providerprogramme für den kompakten Transport
 aus dem aktuellen API-Inspektionspaket entfernt werden. Die vollständigen Dateien
 müssen noch als geprüfte Quelle vorhanden sein. Erst danach wird der API-Transport
