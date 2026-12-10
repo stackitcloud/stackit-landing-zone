@@ -48,6 +48,48 @@ function document(input: unknown): EditorDraft {
 export class Configurations {
   constructor(private readonly pool: pg.Pool) {}
 
+  forgetPreview(session: Session, id: string, revision: number) {
+    return withTenant(
+      this.pool,
+      session,
+      async (client) =>
+        (
+          await client.query(
+            "SELECT lzc_auth.configuration_forget_preview($1,$2,$3) AS value",
+            [
+              session.id,
+              z.uuid().parse(id),
+              z.number().int().positive().parse(revision),
+            ],
+          )
+        ).rows[0].value,
+    );
+  }
+
+  forget(
+    session: Session,
+    id: string,
+    revision: number,
+    sha256: string,
+    name: string,
+  ) {
+    return withTenant(this.pool, session, async (client) => {
+      await client.query(
+        "SELECT lzc_auth.configuration_forget($1,$2,$3,$4,$5)",
+        [
+          session.id,
+          z.uuid().parse(id),
+          z.number().int().positive().parse(revision),
+          z
+            .string()
+            .regex(/^[a-f0-9]{64}$/)
+            .parse(sha256),
+          z.string().min(1).max(64).parse(name),
+        ],
+      );
+    });
+  }
+
   private work<T>(
     session: Session,
     task: (client: pg.PoolClient) => Promise<T>,

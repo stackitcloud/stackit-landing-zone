@@ -727,6 +727,15 @@ function App() {
     setConfigurationBinding(binding);
     setSavedDraft(binding && draft ? JSON.stringify(draft) : null);
   };
+  const forgetConfiguration = (id: string) => {
+    if (configurationBinding?.id !== id) return;
+    clearLoginDraft(session);
+    setDraft(null);
+    setConfigurationBinding(null);
+    setSavedDraft(null);
+    setDeploymentSelection(null);
+    setDraftEpoch((value) => value + 1);
+  };
   const loadConfiguration = (
     loaded: EditorDraft,
     binding: ConfigurationBinding,
@@ -1312,6 +1321,7 @@ function App() {
                         dirty={draftDirty}
                         compact
                         onSaved={saveConfigurationBinding}
+                        onForgot={forgetConfiguration}
                         onLoad={loadConfiguration}
                         onAdviceChange={(advice) => {
                           planAdvice.current = advice;
@@ -1562,6 +1572,7 @@ function App() {
                     dirty={draftDirty}
                     compact={view === "editor"}
                     onSaved={saveConfigurationBinding}
+                    onForgot={forgetConfiguration}
                     onAdviceChange={
                       view === "editor"
                         ? (advice) => {

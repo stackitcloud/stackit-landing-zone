@@ -13,7 +13,8 @@ export function registerConfigurations(
   configurations: Pick<
     Configurations,
     "list" | "get" | "create" | "update" | "remove"
-  >,
+  > &
+    Partial<Pick<Configurations, "forgetPreview" | "forget">>,
 ) {
   app.register(async (routes) => {
     routes.addHook("preHandler", async (request, reply) => {
@@ -39,10 +40,15 @@ export function registerConfigurations(
           [
             "configuration_execution_active",
             "configuration_instance_exists",
+            "configuration_forget_shared_state",
+            "configuration_forget_scope_unsupported",
+            "configuration_not_found",
           ].includes(code)
         )
           return reply.code(409).send({ error: code });
       }
+      if ((error as { code?: string }).code === "40001")
+        return reply.code(409).send({ error: "configuration_changed" });
       if ((error as { code?: string }).code === "42501")
         return reply.code(403).send({ error: "configuration_access_denied" });
       if ((error as { statusCode?: number }).statusCode === 413)
@@ -55,6 +61,49 @@ export function registerConfigurations(
       );
       return reply.code(503).send({ error: "configuration_operation_failed" });
     });
+    if (configurations.forgetPreview && configurations.forget) {
+      routes.get(
+        "/api/v1/configurations/:id/forget",
+        async (request, reply) => {
+          const session = await authenticatedSession(request, auth);
+          if (!session)
+            return reply.code(401).send({ error: "authentication_required" });
+          const { id } = z.strictObject({ id: z.uuid() }).parse(request.params);
+          const { revision } = z
+            .object({ revision: z.coerce.number().int().positive() })
+            .strict()
+            .parse(request.query);
+          reply.header("Cache-Control", "private, no-store");
+          return configurations.forgetPreview!(session, id, revision);
+        },
+      );
+      routes.post(
+        "/api/v1/configurations/:id/forget",
+        async (request, reply) => {
+          const session = await authenticatedSession(request, auth);
+          if (!session)
+            return reply.code(401).send({ error: "authentication_required" });
+          const { id } = z.strictObject({ id: z.uuid() }).parse(request.params);
+          const body = z
+            .strictObject({
+              revision: z.number().int().positive(),
+              sha256: z.string().regex(/^[a-f0-9]{64}$/),
+              name: z.string().min(1).max(64),
+              confirmLocalDeletion: z.literal(true),
+              confirmCloudUnchanged: z.literal(true),
+            })
+            .parse(request.body);
+          await configurations.forget!(
+            session,
+            id,
+            body.revision,
+            body.sha256,
+            body.name,
+          );
+          return reply.code(204).send();
+        },
+      );
+    }
     routes.get("/api/v1/configurations", async (request, reply) => {
       const session = await authenticatedSession(request, auth);
       if (!session)

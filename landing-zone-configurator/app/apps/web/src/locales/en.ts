@@ -1,4 +1,65 @@
 export const englishMessages: Record<string, string> = {
+  "Technische Details": "Technical details",
+  "Der OpenTofu-Lauf ist erfolgreich beendet. Ausstehend ist die Abschlussprüfung; ein weiterer Löschlauf ist dafür nicht erforderlich.":
+    "The OpenTofu run finished successfully. Completion verification is still pending; it does not require another destroy.",
+  "Die Abschlussprüfung wurde angehalten. Prüfe die Ausführungsnachweise und den gebundenen Zugang.":
+    "Completion verification stopped. Check the execution evidence and bound credentials.",
+  "STACKIT hat die endgültige Projektlöschung noch nicht bestätigt.":
+    "STACKIT has not yet confirmed final project deletion.",
+  "Der gebundene Rückbauzugang konnte nicht bestätigt werden. Prüfe seine Föderation und Berechtigungen.":
+    "The bound retirement identity could not be verified. Check its federation and permissions.",
+  "Die Abschlussprüfung konnte nicht auf die zugehörige Ablage zugreifen. Prüfe den gebundenen Zugang.":
+    "Completion verification could not access the associated storage. Check the bound credentials.",
+  "Ein technischer Löschvermerk ohne Konfigurationsinhalte bleibt erhalten.":
+    "A technical deletion receipt without configuration contents is retained.",
+  "Konfiguration endgültig vergessen": "Permanently forget configuration",
+  "Chat-Daten": "Chat data",
+  "Rückbau-Daten": "Retirement data",
+  "Application-Landing-Zone-Daten": "Application landing zone data",
+  "States und Zuordnungen": "States and mappings",
+  "Plan-, Apply- und Ausführungsdaten": "Plan, Apply and execution data",
+  "Es gibt noch eine laufende oder ungeklärte Ausführung. Kläre zuerst deren Abschluss und den Runner-Status.":
+    "An execution is still running or unresolved. Reconcile its outcome and runner status first.",
+  "Diese Konfiguration teilt Daten mit einer anderen Konfiguration. Gemeinsam genutzte Daten können hier nicht gelöscht werden.":
+    "This configuration shares data with another configuration. Shared data cannot be deleted here.",
+  "Die zugehörigen Daten können nicht vollständig und sicher zugeordnet werden. Es wurde nichts gelöscht.":
+    "The associated data could not be fully and safely identified. Nothing was deleted.",
+  "Der Datenbestand hat sich geändert. Lade die Löschvorschau erneut und prüfe sie.":
+    "The data has changed. Reload and review the deletion preview.",
+  "Nur Workspace-Verantwortliche mit Plattformberechtigung dürfen eine Konfiguration endgültig vergessen.":
+    "Only workspace managers with the Platform Engineer role can permanently forget a configuration.",
+  "Das Ergebnis konnte nicht bestätigt werden. Aktualisiere die Konfigurationsliste, bevor du es erneut versuchst.":
+    "The deletion outcome could not be confirmed. Refresh the configuration list and check your workspace access before retrying.",
+  "Dies entfernt die Konfiguration und alle eindeutig zugehörigen lokalen Daten einschließlich Chat, States, Plänen, Applies, Application-Bestellungen und Rückbauversuchen. Der Vorgang kann nicht rückgängig gemacht werden.":
+    "This removes the configuration and all data uniquely associated with it, including chat, states, plans, applies, application orders and retirement attempts. This cannot be undone.",
+  "Es werden keine Cloud-Ressourcen oder externen State-Objekte gelöscht. Workspace, Benutzer und gemeinsam genutzte Zugangsprofile bleiben erhalten.":
+    "Cloud resources and external state objects are not deleted. The workspace, users and shared credential profiles are retained.",
+  "Datenbestand wird geprüft …": "Checking associated data…",
+  "Zu löschende lokale Datensätze": "Local records to delete",
+  "Konfigurationsnamen zur Bestätigung eingeben":
+    "Enter the configuration name to confirm",
+  "Alle angezeigten lokalen Daten unwiederbringlich löschen.":
+    "Permanently delete all displayed local data.",
+  "Ich habe die Cloud-Umgebung separat bereinigt oder übernehme ihre weitere Bereinigung unabhängig vom Configurator.":
+    "I have cleaned up the cloud environment separately or take responsibility for its cleanup independently of the Configurator.",
+  "Lokale Daten endgültig löschen": "Permanently delete local data",
+  "Löschvorschau erneut laden": "Reload deletion preview",
+  "Konfiguration und zugehörige lokale Daten endgültig gelöscht.":
+    "Configuration and associated local data permanently deleted.",
+  "Die Abschlussprüfung ist mit diesem Konto nicht freigegeben. Prüfe Workspace-Rolle und aktuellen STACKIT-Organisationsnachweis.":
+    "This account is not authorized to verify completion. Check your workspace role and current STACKIT organization proof.",
+  "STACKIT hat die Projektlöschung noch nicht endgültig bestätigt. Der erfolgreiche OpenTofu-Lauf wird nicht wiederholt.":
+    "STACKIT has not yet confirmed final project deletion. The successful OpenTofu run will not be repeated.",
+  "Die Abschlussprüfung kann in diesem Stand nicht erneut angestoßen werden. Prüfe Zugang, Freigabe und den letzten Ausführungsnachweis.":
+    "Completion verification cannot be restarted in this state. Check credentials, approval and the latest execution evidence.",
+  "Die Abschlussprüfung konnte nicht abgeschlossen werden. Prüfe Zugang und Ausführungsnachweise.":
+    "Completion verification could not finish. Check credentials and execution evidence.",
+  "Ergebnis der Abschlussprüfung": "Completion verification result",
+  "Grund der angehaltenen Prüfung": "Reason verification stopped",
+  "OpenTofu hat die Löschung erfolgreich beendet. Nur die Bestätigung der Projektlöschung wird erneut geprüft; es startet kein weiterer Löschlauf.":
+    "OpenTofu completed the deletion successfully. Only project deletion confirmation is checked again; no further destroy is started.",
+  "Abschlussprüfung erneut anstoßen": "Restart completion verification",
+
   "Das Zertifikat konnte nicht freigegeben werden. Prüfe den Laufstatus.":
     "The certificate could not be approved. Check the run status.",
   "Zertifikatsanfragen konnten nicht geladen werden. Prüfe den Laufstatus.":

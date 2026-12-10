@@ -16,6 +16,14 @@ const labels: Record<string, string> = {
   failed: "Automatischer Rückbau benötigt deine Prüfung",
   revoked: "Automatik beendet – manuell fortsetzen",
 };
+const completionReasons: Record<string, string> = {
+  retirement_bucket_cleanup_access_failed:
+    "Die Abschlussprüfung konnte nicht auf die zugehörige Ablage zugreifen. Prüfe den gebundenen Zugang.",
+  retirement_cleanup_identity_unverified:
+    "Der gebundene Rückbauzugang konnte nicht bestätigt werden. Prüfe seine Föderation und Berechtigungen.",
+  application_lifetime_deletion_pending:
+    "STACKIT hat die endgültige Projektlöschung noch nicht bestätigt.",
+};
 export function RetirementAutomationPanel({
   retirement,
   api,
@@ -106,6 +114,28 @@ export function RetirementAutomationPanel({
       setBusy(false);
     }
   }
+  async function retryCompletion() {
+    setBusy(true);
+    setError(false);
+    try {
+      const value = retirementAutomationReviewSchema.parse(
+        await api(`${base}/retry-completion`, {}),
+      );
+      setReview(value);
+      onActive(
+        Boolean(
+          value.approval &&
+            ["scheduled", "planning", "applying", "waiting"].includes(
+              value.approval.status,
+            ),
+        ),
+      );
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
   const approval = review?.approval;
   const active =
     approval &&
@@ -157,11 +187,44 @@ export function RetirementAutomationPanel({
             </>
           )}
           {approval.status === "failed" && (
-            <p>
-              {t(
-                "Prüfe die aktuelle Phase und OpenTofu-Ausgabe. Ein ungeklärter State benötigt eine manuelle Wiederherstellungsprüfung.",
+            <div>
+              <p>
+                {t(
+                  "Prüfe die aktuelle Phase und OpenTofu-Ausgabe. Ein ungeklärter State benötigt eine manuelle Wiederherstellungsprüfung.",
+                )}
+              </p>
+              {approval.errorCode && (
+                <>
+                  <p role="status">
+                    {t(
+                      completionReasons[approval.errorCode] ??
+                        "Die Abschlussprüfung wurde angehalten. Prüfe die Ausführungsnachweise und den gebundenen Zugang.",
+                    )}
+                  </p>
+                  <details>
+                    <summary>{t("Technische Details")}</summary>
+                    <code>{approval.errorCode}</code>
+                  </details>
+                </>
               )}
-            </p>
+              {review?.canRetryCompletion && !paused && (
+                <>
+                  <p>
+                    {t(
+                      "OpenTofu hat die Löschung erfolgreich beendet. Nur die Bestätigung der Projektlöschung wird erneut geprüft; es startet kein weiterer Löschlauf.",
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    className="button primary"
+                    disabled={busy}
+                    onClick={() => void retryCompletion()}
+                  >
+                    {t("Abschlussprüfung erneut anstoßen")}
+                  </button>
+                </>
+              )}
+            </div>
           )}
         </div>
       )}

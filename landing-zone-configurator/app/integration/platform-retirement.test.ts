@@ -96,7 +96,7 @@ async function imported(work: () => Promise<void>) {
     await admin.query("SET session_replication_role=origin");
   }
 }
-async function fixture() {
+async function fixture(actor = owner) {
   const stateKey = `retirement/${randomUUID()}/terraform.tfstate`,
     revision = randomUUID(),
     preparation = randomUUID(),
@@ -106,7 +106,7 @@ async function fixture() {
     instance = randomUUID();
   const org = (
     await admin.query("SELECT organization_id FROM lzc.tenants WHERE id=$1", [
-      owner.tenantId,
+      actor.tenantId,
     ])
   ).rows[0].organization_id;
   await imported(async () => {
@@ -114,29 +114,29 @@ async function fixture() {
       "INSERT INTO lzc.deployment_preparations(id,tenant_id,owner_user_id,name,manifest) VALUES($1,$2,$3,'Fixture',$4)",
       [
         preparation,
-        owner.tenantId,
-        owner.userId,
+        actor.tenantId,
+        actor.userId,
         { organization: { id: org } },
       ],
     );
     await admin.query(
       "INSERT INTO lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,status,mode,cleaned,finished_at) VALUES($1,$2,$3,$4,$5,'succeeded','platform-plan',true,now())",
-      [run, owner.tenantId, owner.userId, preparation, randomUUID()],
+      [run, actor.tenantId, actor.userId, preparation, randomUUID()],
     );
     await admin.query(
       "INSERT INTO lzc.platform_states(state_key,tenant_id,owner_user_id,version,ciphertext) VALUES($1,$2,$3,1,$4)",
-      [stateKey, owner.tenantId, owner.userId, Buffer.alloc(29)],
+      [stateKey, actor.tenantId, actor.userId, Buffer.alloc(29)],
     );
     await admin.query(
       "INSERT INTO lzc.application_platform_contracts(revision,tenant_id,organization_id,approved_by,credential_profile_id,credential_version,credential_key_id,credential_checked_at,document) VALUES($1,$2,$3,$4,$5,1,'fixture',now(),$6)",
       [
         revision,
-        owner.tenantId,
+        actor.tenantId,
         org,
-        owner.userId,
+        actor.userId,
         randomUUID(),
         {
-          tenant_id: owner.tenantId,
+          tenant_id: actor.tenantId,
           revision,
           organization_id: org,
           targets: { public: { folder_id: folder } },
@@ -147,11 +147,11 @@ async function fixture() {
       "INSERT INTO lzc.application_platform_sources(revision,tenant_id,apply_run_id,state_key,state_version,source_contract_revision,document_sha256,approval_session_id,credential_profile_id,credential_version,credential_key_id) VALUES($1,$2,$3,$4,1,$1,$5,$6,$7,1,'fixture')",
       [
         revision,
-        owner.tenantId,
+        actor.tenantId,
         run,
         stateKey,
         "a".repeat(64),
-        owner.id,
+        actor.id,
         randomUUID(),
       ],
     );
@@ -159,16 +159,16 @@ async function fixture() {
       "INSERT INTO lzc.application_template_versions(id,tenant_id,template_id,version,published_by,accelerator_revision,document,platform_revision,target_key) VALUES($1,$2,$3,1,$4,$5,'{}',$6,'public')",
       [
         version,
-        owner.tenantId,
+        actor.tenantId,
         randomUUID(),
-        owner.userId,
+        actor.userId,
         "a".repeat(40),
         revision,
       ],
     );
     await admin.query(
       "INSERT INTO lzc.application_instances(id,tenant_id,version_id,requested_by,idempotency_key,name,parameters,resolved_settings,qualification_blockers) VALUES($1,$2,$3,$4,$5,'Disposable application','{}','{}',jsonb_build_array('fixture'))",
-      [instance, owner.tenantId, version, owner.userId, randomUUID()],
+      [instance, actor.tenantId, version, actor.userId, randomUUID()],
     );
   });
   return { stateKey, revision, preparation, run, folder, version, instance };
@@ -963,6 +963,14 @@ it.each([
           });
           await tick();
           expect(tickets.size).toBe(2);
+          await expect(
+            withTenant(runtime, owner, (client) =>
+              client.query(
+                "SELECT lzc_auth.retry_application_retirement_confirmation($1,$2)",
+                [owner.id, authority.retirement_id],
+              ),
+            ),
+          ).rejects.toMatchObject({ code: "55000" });
           const retry = () =>
             withTenant(runtime, owner, (client) =>
               client.query(
@@ -1031,6 +1039,44 @@ it.each([
           proofKind: "project-marker",
           checkedAt: new Date().toISOString(),
         });
+        vi.mocked(cloud.projectDeletion).mockRejectedValueOnce(
+          new Error("retirement_bucket_cleanup_access_failed"),
+        );
+        await tick();
+        expect(
+          (
+            await admin.query(
+              "SELECT status,error_code FROM lzc.retirement_automations WHERE id=$1",
+              [authority.automation_id],
+            )
+          ).rows[0],
+        ).toMatchObject({
+          status: "failed",
+          error_code: "retirement_bucket_cleanup_access_failed",
+        });
+        await withTenant(runtime, owner, (client) =>
+          client.query(
+            "SELECT lzc_auth.retry_application_retirement_confirmation($1,$2)",
+            [owner.id, authority.retirement_id],
+          ),
+        );
+        expect(tickets.size).toBe(2);
+        expect(
+          (
+            await admin.query(
+              "SELECT status FROM lzc.retirement_automations WHERE id=$1",
+              [authority.automation_id],
+            )
+          ).rows[0].status,
+        ).toBe("applying");
+        await expect(
+          withTenant(runtime, owner, (client) =>
+            client.query(
+              "SELECT lzc_auth.retry_application_retirement_confirmation($1,$2)",
+              [owner.id, authority.retirement_id],
+            ),
+          ),
+        ).rejects.toMatchObject({ code: "55000" });
         vi.mocked(cloud.projectDeletion).mockResolvedValueOnce({
           organizationId: org,
           projectId: project,
@@ -4139,4 +4185,259 @@ it("retains the original credential binding for dependent orders through key rev
       ),
     ),
   ).rejects.toMatchObject({ code: "42501" });
+});
+
+it("force-forgets exactly one configuration and its descendants without cloud rights, retaining other configurations and shared parents", async () => {
+  const subject = await user();
+  const configurations = new Configurations(runtime);
+  const saved = await configurations.create(
+    subject,
+    createEditorConfiguration("standalone", randomUUID()),
+  );
+  const other = await configurations.create(
+    subject,
+    createEditorConfiguration("standalone", randomUUID()),
+  );
+  const f = await fixture(subject),
+    g = await fixture(subject);
+  await imported(async () => {
+    await admin.query("UPDATE lzc.plan_runs SET state_key=$2 WHERE id=$1", [
+      f.run,
+      f.stateKey,
+    ]);
+    await admin.query("UPDATE lzc.plan_runs SET state_key=$2 WHERE id=$1", [
+      g.run,
+      g.stateKey,
+    ]);
+  });
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc.platform_states SET configuration_id=$2 WHERE state_key=$1",
+      [f.stateKey, saved.id],
+    );
+    await admin.query(
+      "UPDATE lzc.platform_states SET configuration_id=$2 WHERE state_key=$1",
+      [g.stateKey, other.id],
+    );
+  });
+  expect((await configurations.get(subject, saved.id)).deletionBlocker).toBe(
+    "instance_exists",
+  );
+  await expect(
+    configurations.forgetPreview(
+      { ...outsider, tenantId: subject.tenantId },
+      saved.id,
+      1,
+    ),
+  ).rejects.toMatchObject({ code: "42501" });
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc.memberships SET manage_members=false WHERE tenant_id=$1 AND user_id=$2",
+      [subject.tenantId, subject.userId],
+    );
+  });
+  await expect(
+    configurations.forgetPreview(subject, saved.id, 1),
+  ).rejects.toMatchObject({ code: "42501" });
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc.memberships SET manage_members=true WHERE tenant_id=$1 AND user_id=$2",
+      [subject.tenantId, subject.userId],
+    );
+    await admin.query(
+      "UPDATE lzc.plan_runs SET status='starting' WHERE id=$1",
+      [f.run],
+    );
+  });
+  await expect(
+    configurations.forgetPreview(subject, saved.id, 1),
+  ).rejects.toMatchObject({
+    code: "55000",
+    message: "configuration_execution_active",
+  });
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc.plan_runs SET status='succeeded' WHERE id=$1",
+      [f.run],
+    );
+    await admin.query(
+      "INSERT INTO lzc.state_configuration_aliases VALUES($1,$2,$3)",
+      [subject.tenantId, other.id, f.stateKey],
+    );
+  });
+  await expect(
+    configurations.forgetPreview(subject, saved.id, 1),
+  ).rejects.toMatchObject({
+    code: "55000",
+    message: "configuration_forget_shared_state",
+  });
+  await imported(async () => {
+    await admin.query(
+      "DELETE FROM lzc.state_configuration_aliases WHERE tenant_id=$1 AND configuration_id=$2",
+      [subject.tenantId, other.id],
+    );
+  });
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc.platform_states SET migration_run_id=$2 WHERE state_key=$1",
+      [g.stateKey, f.run],
+    );
+  });
+  await expect(
+    configurations.forgetPreview(subject, saved.id, 1),
+  ).rejects.toMatchObject({
+    code: "55000",
+    message: "configuration_forget_shared_state",
+  });
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc.platform_states SET migration_run_id=NULL WHERE state_key=$1",
+      [g.stateKey],
+    );
+  });
+  const backend = randomUUID();
+  await imported(async () => {
+    await admin.query(
+      "INSERT INTO lzc.state_backends(id,tenant_id,descriptor,identity_sha256,credentials_ciphertext) VALUES($1,$2,'{}',$3,$4)",
+      [backend, subject.tenantId, "a".repeat(64), Buffer.alloc(29)],
+    );
+    await admin.query(
+      "UPDATE lzc.platform_states SET backend_id=$2,ciphertext=NULL WHERE state_key=$1",
+      [f.stateKey, backend],
+    );
+    await admin.query(
+      "INSERT INTO lzc_auth.notifications(tenant_id,user_id,event_key,topic,kind,resource_type,resource_id,email_status) VALUES($1,$2,$3,'execution-success','execution-succeeded','platform',$4,'suppressed')",
+      [subject.tenantId, subject.userId, randomUUID(), f.run],
+    );
+  });
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc.platform_states SET pending_backend_id=$2 WHERE state_key=$1",
+      [g.stateKey, backend],
+    );
+  });
+  expect(
+    (await configurations.forgetPreview(subject, saved.id, 1)).counts[
+      "lzc.state_backends"
+    ],
+  ).toBeUndefined();
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc.platform_states SET pending_backend_id=NULL WHERE state_key=$1",
+      [g.stateKey],
+    );
+    await admin.query(
+      "UPDATE lzc_auth.notifications SET email_status='sending' WHERE resource_id=$1",
+      [f.run],
+    );
+  });
+  await expect(
+    configurations.forgetPreview(subject, saved.id, 1),
+  ).rejects.toMatchObject({
+    code: "55000",
+    message: "configuration_execution_active",
+  });
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc_auth.notifications SET email_status='suppressed' WHERE resource_id=$1",
+      [f.run],
+    );
+  });
+  const preview = await configurations.forgetPreview(subject, saved.id, 1);
+  expect(preview.counts["lzc.state_backends"]).toBe(1);
+  expect(preview.counts["lzc_auth.notifications"]).toBe(1);
+  expect(preview.counts["lzc.configurations"]).toBe(1);
+  expect(preview.counts["lzc.platform_states"]).toBe(1);
+  expect(preview.counts["lzc.application_instances"]).toBe(1);
+  await expect(
+    configurations.forget(subject, saved.id, 1, preview.sha256, "wrong name"),
+  ).rejects.toMatchObject({ code: "40001" });
+  await expect(
+    configurations.forget(subject, saved.id, 1, "f".repeat(64), saved.name),
+  ).rejects.toMatchObject({ code: "40001" });
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc_auth.notifications SET read_at=now() WHERE resource_id=$1",
+      [f.run],
+    );
+  });
+  await expect(
+    configurations.forget(subject, saved.id, 1, preview.sha256, saved.name),
+  ).rejects.toMatchObject({ code: "40001" });
+  await configurations.update(
+    subject,
+    saved.id,
+    1,
+    createEditorConfiguration("standalone", randomUUID()),
+  );
+  await expect(
+    configurations.forget(subject, saved.id, 1, preview.sha256, saved.name),
+  ).rejects.toMatchObject({ code: "40001" });
+  const current = await configurations.get(subject, saved.id);
+  const fresh = await configurations.forgetPreview(subject, saved.id, 2);
+  await configurations.forget(subject, saved.id, 2, fresh.sha256, current.name);
+  await configurations.forget(subject, saved.id, 2, fresh.sha256, current.name);
+  expect((await configurations.list(subject)).map((c) => c.id)).toEqual([
+    other.id,
+  ]);
+  for (const [table, column, id] of [
+    ["platform_states", "state_key", f.stateKey],
+    ["plan_runs", "id", f.run],
+    ["deployment_preparations", "id", f.preparation],
+    ["application_instances", "id", f.instance],
+    ["application_platform_contracts", "revision", f.revision],
+    ["application_template_versions", "id", f.version],
+  ])
+    expect(
+      (await admin.query(`SELECT 1 FROM lzc.${table} WHERE ${column}=$1`, [id]))
+        .rowCount,
+    ).toBe(0);
+  expect(
+    (
+      await admin.query("SELECT 1 FROM lzc.state_backends WHERE id=$1", [
+        backend,
+      ])
+    ).rowCount,
+  ).toBe(0);
+  expect(
+    (
+      await admin.query(
+        "SELECT 1 FROM lzc_auth.notifications WHERE resource_id=$1",
+        [f.run],
+      )
+    ).rowCount,
+  ).toBe(0);
+  expect(
+    (
+      await admin.query(
+        "SELECT 1 FROM lzc.platform_states WHERE state_key=$1",
+        [g.stateKey],
+      )
+    ).rowCount,
+  ).toBe(1);
+  expect(
+    (
+      await admin.query("SELECT 1 FROM lzc.application_instances WHERE id=$1", [
+        g.instance,
+      ])
+    ).rowCount,
+  ).toBe(1);
+  expect(
+    (
+      await admin.query(
+        "SELECT 1 FROM lzc.configuration_forget_receipts WHERE configuration_id=$1",
+        [saved.id],
+      )
+    ).rowCount,
+  ).toBe(1);
+  expect(
+    (await admin.query("SELECT 1 FROM lzc.configuration_forget_authorizations"))
+      .rowCount,
+  ).toBe(0);
+  await expect(
+    configurations.remove(subject, other.id, 1),
+  ).rejects.toMatchObject({
+    code: "55000",
+    message: "configuration_instance_exists",
+  });
 });

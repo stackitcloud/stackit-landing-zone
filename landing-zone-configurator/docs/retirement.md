@@ -2,6 +2,41 @@
 
 [English](retirement.md) | [Deutsch](retirement.de.md)
 
+## Forget a configuration without cloud access
+
+Workspace managers with the Platform Engineer role use **Permanently forget
+configuration** in the saved configuration list or editor. This is a local data
+deletion, for example after a training organization has been removed separately.
+It requires no current STACKIT organization permission proof or operator ticket.
+It makes no claim that cloud resources have been deleted.
+
+Review the counts of associated local records, enter the configuration name and
+confirm both irreversible deletion and responsibility for separate cloud cleanup.
+The transaction removes the draft, chat, states, plans/applies, uniquely linked
+publications and application orders, retirement attempts and their notifications.
+An exclusively referenced backend registration is removed; shared backend and
+credential profiles, the workspace and users remain. External state objects,
+cloud resources and provider-side history are not changed. The currently loaded
+draft is cleared in this browser when it belongs to the forgotten configuration.
+A minimal deletion receipt retains IDs, actor, time, counts and a review hash,
+without configuration contents or State.
+
+Running or unresolved executions, active scheduler/delivery leases and shared
+States block this action. If anything changes after preview, load a fresh preview
+and confirm again. Ordinary Delete and its retirement checks remain unchanged.
+
+## Retry completion verification
+
+A successful native Apply can remain pending when its final cloud verification
+fails. The retirement view shows the verification error beside that execution.
+For lifetime retirement, the original operator uses **Restart completion
+verification** when the current snapshot approval is still valid. This requeues
+only confirmation of the stopped, successful application deletion; it does not
+start another Plan or Apply or extend the approval. The existing State checksum,
+scope, credential authority and runner stop evidence are checked again. Pending
+STACKIT project deletion is checked later by the scheduler. Failed native Applies
+and interrupted States need their existing reconciliation/replanning workflow.
+
 The [lifecycle concept](../../docs/destroy-lifecycle-concept.md) defines the ownership
 and staged teardown policy. The Configurator implementation is opt-in through
 `LZC_RETIREMENTS_ENABLED`; its default is `false`. Enable it only with a qualified

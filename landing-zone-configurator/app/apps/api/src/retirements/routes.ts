@@ -50,7 +50,8 @@ export function registerRetirements(
     | undefined,
   execution?: RetirementExecutionRoutes,
   preparation?: Pick<RetirementPreparation, "prepare" | "homeProject">,
-  automation?: Pick<RetirementAutomation, "review" | "approve" | "revoke">,
+  automation?: Pick<RetirementAutomation, "review" | "approve" | "revoke"> &
+    Partial<Pick<RetirementAutomation, "retryCompletion">>,
 ) {
   const sessions = new WeakMap<FastifyRequest, Session>();
   const outputStreams = new Map<string, number>();
@@ -192,6 +193,17 @@ export function registerRetirements(
       );
       if (!retirements) return;
       if (automation) {
+        if (automation.retryCompletion)
+          routes.post(
+            "/api/v1/retirements/:id/automation/retry-completion",
+            async (request) => {
+              z.strictObject({}).parse(request.body);
+              return automation.retryCompletion!(
+                sessions.get(request)!,
+                params(request).id,
+              );
+            },
+          );
         routes.get("/api/v1/retirements/:id/automation", (request) =>
           automation.review(sessions.get(request)!, params(request).id),
         );

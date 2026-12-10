@@ -50,6 +50,12 @@ const phaseLabels: Record<string, string> = {
   complete: "Stillgelegt",
 };
 const errors: Record<string, string> = {
+  retirement_access_denied:
+    "Die Abschlussprüfung ist mit diesem Konto nicht freigegeben. Prüfe Workspace-Rolle und aktuellen STACKIT-Organisationsnachweis.",
+  application_lifetime_deletion_pending:
+    "STACKIT hat die Projektlöschung noch nicht endgültig bestätigt. Der erfolgreiche OpenTofu-Lauf wird nicht wiederholt.",
+  retirement_completion_retry_unavailable:
+    "Die Abschlussprüfung kann in diesem Stand nicht erneut angestoßen werden. Prüfe Zugang, Freigabe und den letzten Ausführungsnachweis.",
   retirement_project_compliance_locked:
     "Der Compliance Lock des Projekts blockiert die Löschung.",
   retirement_bucket_cleanup_confirmation_required:
@@ -150,7 +156,7 @@ export function RetirementExecutionPanel({
   const [outputErrors, setOutputErrors] = useState<Record<string, boolean>>({});
   const [pollError, setPollError] = useState(false);
   const [completionErrors, setCompletionErrors] = useState<
-    Record<string, boolean>
+    Record<string, string | null>
   >({});
   const changed = useRef(onChanged);
   changed.current = onChanged;
@@ -475,9 +481,9 @@ export function RetirementExecutionPanel({
             setReview(status);
             setCompletionErrors((previous) => ({
               ...previous,
-              [completed.id]: false,
+              [completed.id]: null,
             }));
-          } catch {
+          } catch (cause) {
             if (
               controller.signal.aborted ||
               current.current !== owner ||
@@ -486,7 +492,9 @@ export function RetirementExecutionPanel({
               return;
             setCompletionErrors((previous) => ({
               ...previous,
-              [completed.id]: true,
+              [completed.id]:
+                errors[cause instanceof Error ? cause.message : ""] ??
+                "Die Abschlussprüfung konnte nicht abgeschlossen werden. Prüfe Zugang und Ausführungsnachweise.",
             }));
           }
         }
@@ -584,6 +592,12 @@ export function RetirementExecutionPanel({
         setRecovery(recoverySchema.parse(result));
         setConfirmRecovery(false);
       } else {
+        const inspection = path.match(/^\/jobs\/([a-f0-9-]{36})\/inspect$/);
+        if (inspection)
+          setCompletionErrors((previous) => ({
+            ...previous,
+            [inspection[1]!]: null,
+          }));
         setPreview(null);
         setRecovery(null);
         setConfirmDelete(false);
@@ -601,6 +615,14 @@ export function RetirementExecutionPanel({
         await onChanged();
       }
     } catch (cause) {
+      const inspection = path.match(/^\/jobs\/([a-f0-9-]{36})\/inspect$/);
+      if (current.current === owner && inspection)
+        setCompletionErrors((previous) => ({
+          ...previous,
+          [inspection[1]!]:
+            errors[cause instanceof Error ? cause.message : ""] ??
+            "Die Abschlussprüfung konnte nicht abgeschlossen werden. Prüfe Zugang und Ausführungsnachweise.",
+        }));
       if (current.current === owner)
         setError(
           errors[cause instanceof Error ? cause.message : ""] ??
@@ -726,6 +748,14 @@ export function RetirementExecutionPanel({
       <p>
         {t("Gestartet")}: {new Date(job.createdAt).toLocaleString()}
       </p>
+      {job.status === "recovery_required" &&
+        job.nativeStatus === "succeeded" && (
+          <p role="status">
+            {t(
+              "Der OpenTofu-Lauf ist erfolgreich beendet. Ausstehend ist die Abschlussprüfung; ein weiterer Löschlauf ist dafür nicht erforderlich.",
+            )}
+          </p>
+        )}
       {job.status === "failed" && job.nativeStatus === null && (
         <p>
           {t(
@@ -738,6 +768,11 @@ export function RetirementExecutionPanel({
           {t(
             "STACKIT hat die Folder-Löschung noch nicht zugelassen. Die fehlgeschlagene Ausführung bleibt dokumentiert. Prüfe den Status später und erstelle einen neuen Folder-Plan.",
           )}
+        </p>
+      )}
+      {!historical && completionErrors[job.id] && (
+        <p role="alert">
+          {t("Ergebnis der Abschlussprüfung")}: {t(completionErrors[job.id]!)}
         </p>
       )}
       {!historical &&

@@ -69,6 +69,7 @@ export const retirementAutomationSchema = z.strictObject({
   currentJobId: z.uuid().nullable(),
 });
 export const retirementAutomationReviewSchema = z.strictObject({
+  canRetryCompletion: z.boolean().optional(),
   approval: retirementAutomationSchema.nullable(),
   snapshot: retirementAutomationSnapshotSchema.nullable(),
   snapshotSha256: z

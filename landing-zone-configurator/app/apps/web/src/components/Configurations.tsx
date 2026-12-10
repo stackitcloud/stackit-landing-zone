@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { currentLanguage, t } from "../i18n";
 import type { Session } from "./Account";
 import type { DeploymentSelection } from "./Deployments";
+import { ForgetConfiguration } from "./ForgetConfiguration";
 
 export type ConfigurationBinding = { id: string; revision: number };
 type Summary = ConfigurationBinding & {
@@ -94,6 +95,7 @@ export function Configurations({
   onAdviceChange,
   compact = false,
   dirty = true,
+  onForgot,
 }: {
   session: Session | null;
   draft: EditorDraft | null;
@@ -107,6 +109,7 @@ export function Configurations({
     | undefined;
   compact?: boolean;
   dirty?: boolean;
+  onForgot?: (id: string) => void;
 }) {
   const [configurations, setConfigurations] = useState<Summary[]>([]);
   const [busy, setBusy] = useState(false);
@@ -310,6 +313,14 @@ export function Configurations({
     });
   }
   const selected = configurations.find((item) => item.id === binding?.id);
+  async function forgotten(item: Summary) {
+    if (binding?.id === item.id) {
+      onSaved(null);
+      onForgot?.(item.id);
+    }
+    setNotice("Konfiguration und zugehörige lokale Daten endgültig gelöscht.");
+    await refresh();
+  }
 
   if (compact)
     return (
@@ -382,6 +393,14 @@ export function Configurations({
                 "Löschen derzeit nicht möglich.",
             )}
           </p>
+        )}
+        {session?.tenant?.manageMembers && selected && (
+          <ForgetConfiguration
+            key={`${session.tenant.id}:${selected.id}:${selected.revision}`}
+            session={session}
+            configuration={selected}
+            onForgot={() => forgotten(selected)}
+          />
         )}
         {error && <p role="alert">{t(error)}</p>}
         {notice && <p role="status">{t(notice)}</p>}
@@ -564,6 +583,14 @@ export function Configurations({
                       "Löschen derzeit nicht möglich.",
                   )}
                 </p>
+              )}
+              {session?.tenant?.manageMembers && (
+                <ForgetConfiguration
+                  key={`${session.tenant.id}:${item.id}:${item.revision}`}
+                  session={session}
+                  configuration={item}
+                  onForgot={() => forgotten(item)}
+                />
               )}
             </div>
           ))}

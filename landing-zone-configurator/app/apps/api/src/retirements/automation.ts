@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import {
   retirementAutomationApproveSchema,
   retirementAutomationReviewSchema,
+  retirementAutomationSchema,
   retirementAutomationSnapshotSchema,
   retirementExecutionReviewSchema,
 } from "@lzc/contracts";
@@ -84,7 +85,25 @@ export class RetirementAutomation {
       execution.scopes.some((s) => s.canPlan)
         ? await this.execution.automationSnapshot(session, id)
         : null;
+    const checkedApproval = retirementAutomationSchema
+      .nullable()
+      .parse(approval);
     return retirementAutomationReviewSchema.parse({
+      canRetryCompletion:
+        checkedApproval?.status === "failed" &&
+        Date.parse(checkedApproval.expiresAt) > Date.now() &&
+        execution.jobs.some(
+          (job) =>
+            job.id === checkedApproval.currentJobId &&
+            job.operatorId === session.userId &&
+            job.operation === "apply" &&
+            job.phase === "remove_application" &&
+            job.status === "recovery_required" &&
+            job.nativeStatus === "succeeded" &&
+            job.canInspect &&
+            !job.recoveryAvailable &&
+            !job.recoveryPending,
+        ),
       approval,
       snapshot,
       snapshotSha256: snapshot ? retirementStateSha256(snapshot) : null,
@@ -118,6 +137,15 @@ export class RetirementAutomation {
         session.id,
         z.uuid().parse(id),
       ]),
+    );
+    return this.review(session, id);
+  }
+  async retryCompletion(session: Session, id: string) {
+    await withRetirementActor(this.pool, session, (c) =>
+      c.query(
+        "SELECT lzc_auth.retry_application_retirement_confirmation($1,$2)",
+        [session.id, z.uuid().parse(id)],
+      ),
     );
     return this.review(session, id);
   }

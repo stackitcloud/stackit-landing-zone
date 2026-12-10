@@ -2,6 +2,44 @@
 
 [English](retirement.md) | [Deutsch](retirement.de.md)
 
+## Konfiguration ohne Cloud-Zugang endgültig vergessen
+
+Workspace-Verantwortliche mit der Rolle Platform Engineer wählen **Konfiguration
+endgültig vergessen** in der Konfigurationsliste oder im Editor. Dieser Weg löscht
+lokale Daten, etwa nach dem separaten Entfernen einer Schulungsorganisation.
+Ein aktueller STACKIT-Organisationsnachweis oder ein Betreiber-Ticket ist dafür
+nicht erforderlich. Damit wird keine Cloud-Löschung bestätigt.
+
+Prüfe die Anzahlen der zugehörigen lokalen Datensätze, gib den Konfigurationsnamen
+ein und bestätige die endgültige Löschung sowie deine Verantwortung für die
+separate Cloud-Bereinigung. Die Transaktion entfernt Entwurf, Chat, States,
+Plan-/Apply-Daten, eindeutig zugehörige Veröffentlichungen und Application-
+Bestellungen, Rückbauversuche und deren Benachrichtigungen. Ausschließlich dafür
+verwendete Backend-Registrierungen werden entfernt. Gemeinsam genutzte Backends,
+Zugangsprofile, Workspace und Benutzer bleiben erhalten. Externe State-Objekte,
+Cloud-Ressourcen und anbieterseitige Historien werden nicht geändert. Der aktuell
+geladene Entwurf wird in diesem Browser geleert, wenn er zur gelöschten Konfiguration
+gehört. Ein minimaler Löschvermerk enthält IDs, Akteur, Zeitpunkt, Anzahlen und
+Prüfhash, keine Konfigurationsinhalte und keinen State.
+
+Laufende oder ungeklärte Ausführungen, aktive Scheduler-/Versandaufträge und
+gemeinsam genutzte States sperren die Aktion. Bei Änderungen nach der Vorschau
+lädst du den aktuellen Umfang neu und bestätigst erneut. Das normale Löschen
+und dessen Rückbauprüfungen bleiben unverändert.
+
+## Abschlussprüfung erneut anstoßen
+
+Ein erfolgreicher nativer Apply kann wegen einer fehlgeschlagenen anschließenden
+Cloud-Prüfung offen bleiben. Der Rückbau zeigt den Fehler direkt bei der Ausführung.
+Beim zeitgesteuerten Application-Rückbau wählt der ursprüngliche Verantwortliche
+**Abschlussprüfung erneut anstoßen**, solange die vorhandene Gesamtfreigabe gültig
+ist. Dies prüft nur den Abschluss des beendeten, erfolgreichen Löschlaufs erneut.
+Es startet keinen neuen Plan oder Apply und verlängert keine Freigabe. State-
+Prüfsumme, Umfang, Zugangsfreigabe und Nachweis des beendeten Runners werden erneut
+geprüft. Eine ausstehende STACKIT-Projektlöschung prüft der Scheduler später weiter.
+Fehlgeschlagene native Applies und unterbrochene States benötigen weiterhin die
+vorhandene Wiederherstellung beziehungsweise einen neuen Plan.
+
 Das [Lifecycle-Konzept](../../docs/destroy-lifecycle-concept.de.md) beschreibt
 Verantwortung und gestuften Rückbau. Die Configurator-Implementierung wird über
 `LZC_RETIREMENTS_ENABLED` ausdrücklich aktiviert; Standard ist `false`. Voraussetzung

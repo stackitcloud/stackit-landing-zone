@@ -1338,6 +1338,11 @@ test("offers explicit completion of a pre-pause run after resume without replayi
       expect(route.request().postDataJSON()).toEqual({ generation: 3 });
       expect(route.request().headers()["x-lzc-tenant"]).toBe(tenant);
       expect(route.request().headers()["x-lzc-csrf"]).toBe("retirement-csrf");
+      if (mutations.length === 1)
+        return route.fulfill({
+          status: 403,
+          json: { error: "retirement_access_denied" },
+        });
       completed = true;
       return route.fulfill({ json: review() });
     }
@@ -1370,9 +1375,17 @@ test("offers explicit completion of a pre-pause run after resume without replayi
     .getByRole("button", { name: "Check completion again", exact: true })
     .click();
   await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "Completion verification result" }),
+  ).toContainText("This account is not authorized to verify completion.");
+  await page
+    .getByRole("button", { name: "Check completion again", exact: true })
+    .click();
+  await expect(
     page.getByRole("button", { name: "Create retirement plan", exact: true }),
   ).toBeEnabled();
-  expect(mutations).toHaveLength(1);
+  expect(mutations).toHaveLength(2);
   await expect(
     page.getByRole("button", { name: "Apply reviewed retirement plan" }),
   ).toHaveCount(0);
@@ -1915,4 +1928,165 @@ test("offers manual retirement by default and requires explicit overall approval
   await expect(
     panel.getByText("Automation stopped – continue manually", { exact: true }),
   ).toBeVisible();
+});
+
+test("restarts only completion verification of a failed lifetime automation without another destroy", async ({
+  page,
+}) => {
+  await mockEmptyApplicationLists(page);
+  await page.route("**/auth/status", (route) =>
+    route.fulfill({
+      json: { stackit: true, github: false, primary: "stackit" },
+    }),
+  );
+  await page.route("**/api/v1/backends", (route) =>
+    route.fulfill({ json: { backends: [] } }),
+  );
+  await page.route("**/api/v1/session", (route) =>
+    route.fulfill({
+      json: {
+        user: { id: user, login: "owner@example.test" },
+        tenant: {
+          id: tenant,
+          name: "Training",
+          kind: "organisation",
+          roles: ["platform-engineer"],
+          manageMembers: true,
+        },
+        csrfToken: "retirement-csrf",
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+        stackitVerified: true,
+      },
+    }),
+  );
+  const scopeId = "66666666-6666-4666-8666-666666666666",
+    jobId = "77777777-7777-4777-8777-777777777777";
+  const now = new Date().toISOString();
+  const retirement = {
+    id,
+    name: "Training",
+    stateKey,
+    organizationId: "44444444-4444-4444-8444-444444444444",
+    createdBy: user,
+    reason: "Expired",
+    notBefore: now,
+    createdAt: now,
+    phase: "TEARING_DOWN",
+    generation: 1,
+    applications: [],
+    blockers: [],
+  };
+  let retried = false;
+  const posts: string[] = [];
+  await page.route("**/api/v1/retirements**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() === "POST") {
+      posts.push(path);
+      expect(path).toBe(
+        `/api/v1/retirements/${id}/automation/retry-completion`,
+      );
+      expect(route.request().postDataJSON()).toEqual({});
+      expect(route.request().headers()["x-lzc-tenant"]).toBe(tenant);
+      expect(route.request().headers()["x-lzc-csrf"]).toBe("retirement-csrf");
+      retried = true;
+    }
+    if (path.includes("/automation"))
+      return route.fulfill({
+        json: {
+          canRetryCompletion: !retried,
+          snapshot: null,
+          snapshotSha256: null,
+          approval: {
+            id: "99999999-9999-4999-8999-999999999999",
+            status: retried ? "applying" : "failed",
+            approvedAt: now,
+            expiresAt: new Date(Date.now() + 86400000).toISOString(),
+            nextAttemptAt: now,
+            purgeAttempts: 0,
+            currentJobId: jobId,
+            errorCode: retried
+              ? null
+              : "retirement_bucket_cleanup_access_failed",
+          },
+        },
+      });
+    if (path.endsWith("/candidates")) return route.fulfill({ json: [] });
+    if (path.endsWith("/output"))
+      return route.fulfill({
+        json: {
+          text: "Apply complete! Resources: 0 added, 0 changed, 3 destroyed.",
+          truncated: false,
+        },
+      });
+    if (path.endsWith("/execution"))
+      return route.fulfill({
+        json: {
+          retirementId: id,
+          generation: 1,
+          hasHandoff: true,
+          prepared: true,
+          canPrepare: false,
+          scopes: [
+            {
+              id: scopeId,
+              name: "Training",
+              instanceId: "55555555-5555-4555-8555-555555555555",
+              stage: "remove_application",
+              stateVersion: "1",
+              canPlan: false,
+            },
+          ],
+          jobs: [
+            {
+              id: jobId,
+              scopeId,
+              operatorId: user,
+              generation: 1,
+              operation: "apply",
+              phase: "remove_application",
+              status: "recovery_required",
+              nativeStatus: "succeeded",
+              createdAt: now,
+              sourceRevision: "a".repeat(40),
+              providerLockSha256: "b".repeat(64),
+              artifactSha256: "c".repeat(64),
+              deleteCount: 3,
+              canApply: false,
+              canInspect: true,
+              recoveryAvailable: false,
+              recoveryPending: false,
+              errorCode: null,
+            },
+          ],
+        },
+      });
+    return route.fulfill({ json: [retirement] });
+  });
+  await page.goto("/deployments/retire");
+  await expect(
+    page.getByText(
+      "Completion verification could not access the associated storage. Check the bound credentials.",
+    ),
+  ).toBeVisible();
+  await page
+    .getByRole("button", {
+      name: "Restart completion verification",
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByText("Executing retirement", { exact: true }),
+  ).toBeVisible();
+  expect(posts).toEqual([
+    `/api/v1/retirements/${id}/automation/retry-completion`,
+  ]);
+  await expect(
+    page.getByRole("button", {
+      name: "Restart completion verification",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Apply reviewed retirement plan" }),
+  ).toHaveCount(0);
 });
