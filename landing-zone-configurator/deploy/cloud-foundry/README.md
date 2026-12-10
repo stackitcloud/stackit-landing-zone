@@ -484,6 +484,13 @@ Production Release**, after publication and protected approval. Deploying Dev
 does not require a separate Prod build. Use the same mode and source revision;
 see the [production runbook](../../docs/production.md).
 
+A controlled promotion (`security_review=true`) also reuses the tested build after
+`main` advances solely for release-pipeline maintenance. It verifies ancestry and
+rejects application, runner, deployment-manifest or infrastructure changes. The
+published metadata and attestations bind the original build and the publishing
+workflow separately. Deployment checks the authenticated metadata checksum before
+using its historical-runtime security scope. No application package is rebuilt.
+
 ## Network verification
 
 The release includes a diagnostic CF task for DNS/TCP and an HTTPS request to the
