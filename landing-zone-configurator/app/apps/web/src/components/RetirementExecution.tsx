@@ -122,14 +122,25 @@ export function RetirementExecutionPanel({
   onChanged,
   readOnly = false,
   paused = false,
+  onProjectDeletionWait,
 }: {
   session: Session;
   retirement: Retirement;
   onChanged: () => Promise<void>;
   readOnly?: boolean;
   paused?: boolean;
+  onProjectDeletionWait?: (retirementId: string, waiting: boolean) => void;
 }) {
   const [automated, setAutomated] = useState(false);
+  const [waitingJobId, setWaitingJobId] = useState<string | null>(null);
+  const reportAutomation = useCallback(
+    (active: boolean, waiting: string | null = null) => {
+      setAutomated(active);
+      setWaitingJobId(active ? waiting : null);
+      onProjectDeletionWait?.(retirement.id, active && waiting !== null);
+    },
+    [retirement.id, onProjectDeletionWait],
+  );
   const [review, setReview] = useState<RetirementExecutionReview | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -155,6 +166,8 @@ export function RetirementExecutionPanel({
   >({});
   const [outputErrors, setOutputErrors] = useState<Record<string, boolean>>({});
   const [pollError, setPollError] = useState(false);
+  const [lastStatusCheck, setLastStatusCheck] = useState<string | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [completionErrors, setCompletionErrors] = useState<
     Record<string, string | null>
   >({});
@@ -280,6 +293,7 @@ export function RetirementExecutionPanel({
     outputControllers.current = {};
     setOutputErrors({});
     setPollError(false);
+    setLastStatusCheck(null);
     setCompletionErrors({});
     setBusy(false);
     setConfirmDelete(false);
@@ -299,8 +313,10 @@ export function RetirementExecutionPanel({
     ])
       .then(([status, credentials]) => {
         if (controller.signal.aborted || current.current !== owner) return;
-        if (sequence === reviewSequence.current)
+        if (sequence === reviewSequence.current) {
           setReview(retirementExecutionReviewSchema.parse(status));
+          setLastStatusCheck(new Date().toISOString());
+        }
         setProfiles(
           z
             .object({
@@ -445,6 +461,7 @@ export function RetirementExecutionPanel({
         )
           return;
         setReview(status);
+        setLastStatusCheck(new Date().toISOString());
         setPollError(false);
         // Reconcile only a reported terminal outcome. Never stop an execution
         // without its result or while interrupted State still needs recovery.
@@ -545,7 +562,7 @@ export function RetirementExecutionPanel({
         if (!controller.signal.aborted) timer = setTimeout(refresh, interval);
       }
     };
-    timer = setTimeout(refresh, 2000);
+    timer = setTimeout(refresh, refreshVersion > 0 ? 0 : 2000);
     const visible = () => {
       if (document.visibilityState === "visible") {
         clearTimeout(timer);
@@ -570,6 +587,7 @@ export function RetirementExecutionPanel({
     readOnly,
     paused,
     automated,
+    refreshVersion,
   ]);
   async function action(
     path: string,
@@ -689,7 +707,12 @@ export function RetirementExecutionPanel({
               applying: "Ressourcen werden entfernt",
               succeeded: "Erfolgreich",
               failed: "Fehlgeschlagen",
-              recovery_required: "Prüfung erforderlich",
+              recovery_required:
+                !historical &&
+                waitingJobId === job.id &&
+                job.nativeStatus === "succeeded"
+                  ? "Projekt gelöscht – wartet auf endgültige Bestätigung"
+                  : "Prüfung erforderlich",
             } as Record<string, string>
           )[job.nativeStatus === "failed" ? "failed" : job.status] ??
             "Prüfung erforderlich",
@@ -706,13 +729,16 @@ export function RetirementExecutionPanel({
             )}
           </p>
         )}
-      {!historical && unresolved(job) && job.operatorId !== session.user.id && (
-        <p role="status">
-          {t(
-            "Die Abschlussprüfung muss vom Benutzer durchgeführt werden, der den Lauf gestartet hat.",
-          )}
-        </p>
-      )}
+      {!historical &&
+        !automated &&
+        unresolved(job) &&
+        job.operatorId !== session.user.id && (
+          <p role="status">
+            {t(
+              "Die Abschlussprüfung muss vom Benutzer durchgeführt werden, der den Lauf gestartet hat.",
+            )}
+          </p>
+        )}
       {!historical &&
         !paused &&
         job.operatorId === session.user.id &&
@@ -749,7 +775,8 @@ export function RetirementExecutionPanel({
         {t("Gestartet")}: {new Date(job.createdAt).toLocaleString()}
       </p>
       {job.status === "recovery_required" &&
-        job.nativeStatus === "succeeded" && (
+        job.nativeStatus === "succeeded" &&
+        waitingJobId !== job.id && (
           <p role="status">
             {t(
               "Der OpenTofu-Lauf ist erfolgreich beendet. Ausstehend ist die Abschlussprüfung; ein weiterer Löschlauf ist dafür nicht erforderlich.",
@@ -801,7 +828,8 @@ export function RetirementExecutionPanel({
         job.generation === retirement.generation &&
         job.nativeStatus &&
         !job.recoveryPending &&
-        !job.recoveryAvailable && (
+        !job.recoveryAvailable &&
+        waitingJobId !== job.id && (
           <p role="status">
             {t(
               completionErrors[job.id]
@@ -1186,12 +1214,12 @@ export function RetirementExecutionPanel({
   return (
     <div className="retirement-execution">
       {error && <p role="alert">{t(error)}</p>}
-      {!readOnly && review?.prepared && (
+      {!readOnly && review && (review.prepared || review.hasHandoff) && (
         <RetirementAutomationPanel
           key={identity}
           retirement={retirement}
           api={api}
-          onActive={setAutomated}
+          onActive={reportAutomation}
           paused={paused}
         />
       )}
@@ -1207,11 +1235,27 @@ export function RetirementExecutionPanel({
         <p>{t("In diesem Versuch wurden keine Rückbauschritte ausgeführt.")}</p>
       )}
       {pollError && (
-        <p role="status">
-          {t(
-            "Der Status konnte gerade nicht aktualisiert werden. Die Anzeige wird automatisch erneut geprüft.",
+        <div role="status">
+          <p>
+            {t(
+              "Die Statusaktualisierung ist vorübergehend nicht möglich. Der zuletzt bestätigte Stand bleibt sichtbar; die Abfrage wird automatisch wiederholt.",
+            )}
+          </p>
+          {lastStatusCheck && (
+            <p>
+              {t("Letzte erfolgreiche Statusprüfung")}:{" "}
+              {new Date(lastStatusCheck).toLocaleString()}
+            </p>
           )}
-        </p>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={busy}
+            onClick={() => setRefreshVersion((value) => value + 1)}
+          >
+            {t("Anzeige aktualisieren")}
+          </button>
+        </div>
       )}
       {!readOnly &&
         review &&
