@@ -8,6 +8,9 @@ import { verifyReleaseManifest, releaseMode } from "./release-artifact.mjs";
 export function productionRelease(metadata, release, revision) {
   if (!/^v(?:[2-9]|[1-9][0-9]+)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(release?.tag_name ?? "") || release.draft || release.prerelease || !release.published_at) throw new Error("Production requires a published stable GitHub Release");
   if (metadata?.schemaVersion !== 1 || metadata.repository !== "stackitcloud/stackit-landing-zone" || metadata.tag !== release.tag_name || metadata.revision !== revision || !/^[a-f0-9]{40}$/.test(revision ?? "") || !/^[1-9][0-9]*$/.test(String(metadata.runId))) throw new Error("Published release source binding is invalid");
+  if ((metadata.publisherRevision !== undefined || metadata.publisherRunId !== undefined) &&
+      (!/^[a-f0-9]{40}$/.test(metadata.publisherRevision ?? '') || !/^[1-9][0-9]*$/.test(String(metadata.publisherRunId))))
+    throw new Error('Published release publisher binding is invalid');
   const mode = releaseMode(metadata.mode);
   if (!["qualified", "skip", "accepted-assistant-limitations"].includes(mode)) throw new Error("Dev exception artifacts cannot enter production");
   if (metadata.manualSecurityReview !== undefined) {
@@ -18,6 +21,16 @@ export function productionRelease(metadata, release, revision) {
         Date.parse(review.expiresAt) > Date.parse(release.published_at) + 31 * 86400000 || !validInspectionIds(review.retainedInspectionIds))
       throw new Error("Manual security assessment is expired or invalid; obtain a fresh reviewed release");
   }
+  return metadata;
+}
+export function verifyProductionPublisher(run, jobs, metadata, active = {}) {
+  const sameRun=String(run.id)===active.runId && run.head_sha===active.revision;
+  if (String(run.id)!==String(metadata.publisherRunId) || run.head_sha!==metadata.publisherRevision ||
+      run.path!=='.github/workflows/configurator-production.yml' || run.head_branch!=='main' ||
+      run.head_repository?.full_name!=='stackitcloud/stackit-landing-zone' || run.event!=='workflow_dispatch' || run.run_attempt!==1 ||
+      !(run.status==='completed' && run.conclusion==='success' || sameRun && run.status==='in_progress' && run.conclusion===null) ||
+      !['scan','publish'].every(name=>jobs.some(job=>job.name===name && job.conclusion==='success')))
+    throw Error('Published assets do not originate from a successful trusted publisher');
   return metadata;
 }
 export function verifyProductionBuild(run, jobs, metadata, revision) {
@@ -38,6 +51,8 @@ export function verifyProductionBuild(run, jobs, metadata, revision) {
 if (process.argv[2] === "metadata") {
   const tag = process.env.LZC_RELEASE_TAG;
   const value = {schemaVersion:1,repository:process.env.GITHUB_REPOSITORY,tag,revision:process.env.LZC_RELEASE_REVISION,runId:process.env.LZC_RELEASE_RUN_ID,mode:process.env.LZC_RELEASE_MODE};
+  value.publisherRevision=process.env.GITHUB_SHA;
+  value.publisherRunId=process.env.GITHUB_RUN_ID;
   if (process.env.LZC_MANUAL_SECURITY_REVIEW === "true") {
     const bytes = readFileSync(".local/security-review.json");
     const review = JSON.parse(bytes);
@@ -61,9 +76,15 @@ if (process.argv[2] === "metadata") {
   if (ref.type !== "commit") throw new Error("Release tag does not resolve to a commit");
   const metadata=JSON.parse(readFileSync(".local/production-release.json","utf8"));
   productionRelease(metadata,release,ref.sha);
-  gh(["attestation","verify",".local/production-release.json","--repo",repo,"--signer-workflow",`${repo}/.github/workflows/configurator-production.yml`,"--source-ref","refs/heads/main","--source-digest",ref.sha,"--signer-digest",ref.sha,"--deny-self-hosted-runners"]);
+  const publisher=metadata.publisherRevision??ref.sha;
+  gh(["attestation","verify",".local/production-release.json","--repo",repo,"--signer-workflow",`${repo}/.github/workflows/configurator-production.yml`,"--source-ref","refs/heads/main","--source-digest",publisher,"--signer-digest",publisher,"--deny-self-hosted-runners"]);
+  if(metadata.publisherRevision){
+    const publication=JSON.parse(gh(['api',`repos/${repo}/actions/runs/${metadata.publisherRunId}`]));
+    const publicationJobs=JSON.parse(gh(['api',`repos/${repo}/actions/runs/${metadata.publisherRunId}/jobs?per_page=100`]));
+    verifyProductionPublisher(publication,publicationJobs.jobs,metadata,{runId:process.env.GITHUB_RUN_ID,revision:process.env.GITHUB_SHA});
+  }
   const run=JSON.parse(gh(["api",`repos/${repo}/actions/runs/${metadata.runId}`]));
   const jobs=JSON.parse(gh(["api",`repos/${repo}/actions/runs/${metadata.runId}/jobs?per_page=100`]));
   verifyProductionBuild(run, jobs.jobs, metadata, ref.sha);
-  appendFileSync(process.env.GITHUB_OUTPUT,`revision=${metadata.revision}\nrun_id=${metadata.runId}\nmode=${metadata.mode}\n`);
+  appendFileSync(process.env.GITHUB_OUTPUT,`revision=${metadata.revision}\nrun_id=${metadata.runId}\nmode=${metadata.mode}\npublisher_revision=${publisher}\nmetadata_sha256=${createHash('sha256').update(readFileSync('.local/production-release.json')).digest('hex')}\n`);
 }

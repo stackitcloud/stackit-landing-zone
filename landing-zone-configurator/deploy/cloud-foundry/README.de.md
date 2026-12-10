@@ -522,6 +522,14 @@ Production Release**, nach Veröffentlichung und geschützter Freigabe. Ein Dev-
 Deployment erfordert keinen zusätzlichen Prod-Build. Gleichen Modus und dieselbe
 Quellrevision verwenden; siehe [Produktionshandbuch](../../docs/production.de.md).
 
+Eine kontrollierte Promotion (`security_review=true`) übernimmt den getesteten
+Build auch nach reinen Release-Pipeline-Korrekturen auf `main`. Sie prüft die
+Commit-Abstammung und lehnt Änderungen an Anwendung, Runner, Deployment-Manifest
+oder Infrastruktur ab. Veröffentlichte Metadaten und Attestierungen binden den
+ursprünglichen Build und den veröffentlichenden Workflow getrennt. Das Deployment
+prüft die authentifizierte Metadaten-Prüfsumme vor Verwendung der Security-Freigabe
+historischer Laufzeiten. Die Anwendungspakete werden nicht neu gebaut.
+
 <a id="network-verification"></a>
 
 ## Netzwerkprüfung

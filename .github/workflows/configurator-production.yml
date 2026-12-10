@@ -79,8 +79,9 @@ jobs:
         run: node infra/ci/release-artifact.mjs source
       - name: Bind publication to this reviewed main revision
         env:
-          REVISION: ${{ steps.source.outputs.release_revision }}
-        run: test "$REVISION" = "$GITHUB_SHA"
+          LZC_RELEASE_REVISION: ${{ steps.source.outputs.release_revision }}
+          LZC_MANUAL_SECURITY_REVIEW: ${{ inputs.security_review }}
+        run: node infra/ci/publication-source.mjs
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           artifact-ids: ${{ steps.source.outputs.artifact_id }}
@@ -194,6 +195,8 @@ jobs:
       revision: ${{ steps.source.outputs.revision }}
       run_id: ${{ steps.source.outputs.run_id }}
       mode: ${{ steps.source.outputs.mode }}
+      publisher_revision: ${{ steps.source.outputs.publisher_revision }}
+      metadata_sha256: ${{ steps.source.outputs.metadata_sha256 }}
     defaults:
       run:
         working-directory: landing-zone-configurator
@@ -232,6 +235,8 @@ jobs:
       LZC_PUBLISHED_RELEASE: 'true'
       LZC_PROJECT_ID: ${{ vars.LZC_PROJECT_ID }}
       LZC_RELEASE_REVISION: ${{ needs.source.outputs.revision }}
+      LZC_PUBLISHER_REVISION: ${{ needs.source.outputs.publisher_revision }}
+      LZC_PRODUCTION_METADATA_SHA256: ${{ needs.source.outputs.metadata_sha256 }}
       LZC_RELEASE_RUN_ID: ${{ needs.source.outputs.run_id }}
       LZC_RELEASE_MODE: ${{ needs.source.outputs.mode }}
       LZC_UI_MIN_INSTANCES: ${{ vars.LZC_UI_MIN_INSTANCES }}
@@ -256,9 +261,10 @@ jobs:
       - name: Download immutable published assets
         run: |
           mkdir -p .local
-          gh release download "$LZC_RELEASE_TAG" --pattern configurator-release.tar.gz --pattern configurator-release.sha256 --dir .local
+          gh release download "$LZC_RELEASE_TAG" --pattern configurator-release.tar.gz --pattern configurator-release.sha256 --pattern production-release.json --dir .local
+          echo "$LZC_PRODUCTION_METADATA_SHA256  .local/production-release.json" | sha256sum --check
           (cd .local && sha256sum --check configurator-release.sha256)
-          gh attestation verify .local/configurator-release.tar.gz --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/configurator-production.yml" --source-ref refs/heads/main --source-digest "$LZC_RELEASE_REVISION" --signer-digest "$LZC_RELEASE_REVISION" --deny-self-hosted-runners
+          gh attestation verify .local/configurator-release.tar.gz --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/configurator-production.yml" --source-ref refs/heads/main --source-digest "$LZC_PUBLISHER_REVISION" --signer-digest "$LZC_PUBLISHER_REVISION" --deny-self-hosted-runners
           tar -xzf .local/configurator-release.tar.gz -C .local
           node infra/ci/release-artifact.mjs verify .local
           node infra/ci/buildpack-source.mjs
