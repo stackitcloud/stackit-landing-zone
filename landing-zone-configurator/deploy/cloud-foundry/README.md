@@ -373,7 +373,9 @@ exact qualified provider bytes. The independent Runner transport keeps its earli
 full-package fingerprint and compaction step.
 
 The compact Dev provider transport includes deterministic gzip payloads of the
-already qualified executables. It restores those exact bytes locally, including
+already qualified executables. Missing destination directories omitted by file-only
+CF uploads are recreated component by component; existing symlinks are rejected.
+It restores those exact bytes locally, including
 rebuilt providers and unversioned executable names. It does not redownload provider
 binaries from a registry. The descriptor binds path, mode, size, executable SHA-256
 and compressed-payload SHA-256. Restoration rejects changed payloads, unsafe paths,
