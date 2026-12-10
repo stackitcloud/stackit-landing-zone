@@ -385,7 +385,9 @@ Der unabhängige Runner-Transport behält seine vorherige vollständige Prüfsum
 und seinen bisherigen Kompaktierungsschritt.
 
 Der kompakte Dev-Providertransport enthält deterministische Gzip-Dateien der
-bereits qualifizierten Programme. Das Staging stellt daraus lokal exakt dieselben
+bereits qualifizierten Programme. Durch dateibasierte CF-Uploads ausgelassene
+Zielverzeichnisse werden einzeln angelegt; vorhandene Symlinks werden abgelehnt.
+Das Staging stellt daraus lokal exakt dieselben
 Bytes wieder her, auch bei selbst gebauten Providern und Dateinamen ohne Version.
 Provider-Binärdateien werden nicht erneut aus einer Registry geladen. Der Deskriptor
 bindet Pfad, Dateimodus, Größe, Programm-SHA-256 und SHA-256 der komprimierten Datei.

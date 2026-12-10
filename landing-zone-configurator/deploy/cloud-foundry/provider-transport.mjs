@@ -18,11 +18,23 @@ async function digest(file) {
   for await (const chunk of createReadStream(file)) hash.update(chunk);
   return hash.digest("hex");
 }
-async function directory(root, path) {
+async function directory(root, path, create = false) {
   let current = root;
   for (const part of path.split("/")) {
     current = join(current, part);
-    const stat = await lstat(current);
+    let stat = await lstat(current).catch(error => {
+      if (!create || error.code !== "ENOENT") throw error;
+      return null;
+    });
+    if (stat === null) {
+      // CF's file-only ZIP/resource uploads omit directories emptied by pack().
+      // Create one component at a time and inspect it; recursive mkdir could
+      // follow an existing symlink outside the provider mirror.
+      await mkdir(current, {mode: 0o755}).catch(error => {
+        if (error.code !== "EEXIST") throw error;
+      });
+      stat = await lstat(current);
+    }
     if (!stat.isDirectory() || stat.isSymbolicLink()) throw Error("Unsafe provider directory");
   }
   return current;
@@ -93,11 +105,11 @@ export async function restore(value) {
   const entries = descriptor(JSON.parse(raw));
   await directory(root, blobs);
   for (const e of entries) {
-    await directory(root, `providers/${e.path.split("/").slice(0, -1).join("/")}`);
     const blob = join(root, blobs, `${e.sha256}.gz`), stat = await lstat(blob);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > maxBytes || await digest(blob) !== e.compressedSha256) throw Error("Provider payload digest mismatch");
   }
   for (const e of entries) {
+    await directory(root, `providers/${e.path.split("/").slice(0, -1).join("/")}`, true);
     const file = join(root, "providers", e.path), temporary = `${file}.restore-${randomUUID()}`;
     let written = 0;
     try {

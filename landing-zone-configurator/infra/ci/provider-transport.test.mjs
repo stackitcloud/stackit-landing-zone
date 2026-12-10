@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -35,6 +36,29 @@ test("packing produces stable payload bytes for CF resource matching",()=>fixtur
   await cp(root,copy,{recursive:true});await pack(root);await pack(copy);
   assert.deepEqual(await readFile(join(root,"dev-provider-transport.json")),await readFile(join(copy,"dev-provider-transport.json")));
  }finally{await rm(copy,{recursive:true,force:true});}
+}));
+test("restores a file-only ZIP upload which omits empty provider directories",()=>fixture(async({root,data})=>{
+ await pack(root);
+ const extracted=root+"-uploaded";
+ try {
+  execFileSync("python3",["-c",`
+import pathlib,sys,zipfile
+source,destination=map(pathlib.Path,sys.argv[1:])
+with zipfile.ZipFile(source/'upload.zip','w') as archive:
+ for path in source.rglob('*'):
+  if path.is_file() and path.name!='upload.zip':archive.write(path,path.relative_to(source))
+with zipfile.ZipFile(source/'upload.zip') as archive:archive.extractall(destination)
+`,root,extracted]);
+  await assert.rejects(lstat(join(extracted,"providers")),{code:"ENOENT"});
+  await restore(extracted);
+  const file=join(extracted,"providers",path);
+  assert.deepEqual(await readFile(file),data);assert.equal((await lstat(file)).mode&0o777,0o555);
+ } finally {
+  for(const name of await readdir(extracted,{recursive:true}).catch(()=>[])) {
+   const p=join(extracted,name);if((await lstat(p)).isDirectory())await chmod(p,0o755);
+  }
+  await rm(extracted,{recursive:true,force:true});
+ }
 }));
 for(const kind of ["payload","raw-digest","size","path","version","duplicate","unknown-field","symlink"]) test(`rejects ${kind} corruption before publishing an invalid executable`,()=>fixture(async({root,file})=>{
  await pack(root);const manifest=join(root,"dev-provider-transport.json"),d=JSON.parse(await readFile(manifest,"utf8")),e=d.entries[0];
