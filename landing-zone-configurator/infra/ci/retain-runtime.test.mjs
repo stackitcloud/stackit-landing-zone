@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmod, cp, mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { chmod, cp, mkdtemp, mkdir, writeFile, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -137,4 +137,64 @@ test("verified immutable mirrors can be archived and removed without changing sh
   assert.match(await compressRetainedRuntime(pkg,'xz'),/^[a-f0-9]{64}$/);
   await assert.rejects(readFile(join(pkg,'providers/provider')),{code:'ENOENT'});
  }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test("large droplet transfer retries only transient reads with a fresh verified redirect and no bearer on the blob", async () => {
+ const { downloadRetainedDroplet, retentionTransferPolicy } = await import('./retained-droplet.mjs');
+ assert.equal(retentionTransferPolicy.totalMilliseconds, 1800000);
+ assert.equal(retentionTransferPolicy.idleMilliseconds, 60000);
+ assert.equal(retentionTransferPolicy.maxBytes, 8 * 1024**3);
+ const dir=await mkdtemp(join(tmpdir(),'retention-transfer-'));
+ try {
+  const file=join(dir,'droplet.tgz'),bytes=Buffer.from('checksum-bound immutable code'),sha=createHash('sha256').update(bytes).digest('hex');
+  const calls=[],events=[];
+  let blobs=0;
+  await downloadRetainedDroplet({dropletId:id,token:'bearer sensitive-test-token',archive:file,sha256:sha,verifyLocation:verifyDownloadLocation,report:event=>events.push(event),request:async(url,options)=>{
+   calls.push({url:String(url),options});
+   if(options.redirect==='manual')return new Response(null,{status:302,headers:{location:'https://blobstore.system.01.cf.eu01.stackit.cloud/object?private-signature=hidden'}});
+   assert.equal(options.headers,undefined);
+   if(++blobs===1)return new Response(new ReadableStream({start(controller){controller.enqueue(new Uint8Array([1,2,3]));controller.error(Object.assign(new TypeError('signed URL and token must never be logged'),{cause:{code:'UND_ERR_SOCKET'}}));}}));
+   return new Response(bytes);
+  }});
+  assert.deepEqual(await readFile(file),bytes);
+  assert.equal(calls.length,4);
+  assert.equal(calls.filter(x=>x.options.headers?.Authorization==='bearer sensitive-test-token').length,2);
+  assert.equal(events.filter(x=>x.stage==='download_retry').length,1);
+  assert.equal((await readdir(dir)).length,1);
+  assert.doesNotMatch(JSON.stringify(events),/hidden|sensitive|signed|https:/);
+ } finally {await rm(dir,{recursive:true,force:true});}
+});
+test("checksum, origin and size failures never retry or leave unverified droplets",async()=>{
+ const { downloadRetainedDroplet, retentionFailureReason, retentionTransferPolicy }=await import('./retained-droplet.mjs');
+ for(const failure of ['checksum','origin','size']){
+  const dir=await mkdtemp(join(tmpdir(),'retention-reject-'));
+  try {
+   const file=join(dir,'droplet.tgz'),bytes=Buffer.from('immutable code');let calls=0;
+   await assert.rejects(downloadRetainedDroplet({dropletId:id,token:'bearer hidden',archive:file,sha256:'f'.repeat(64),verifyLocation:verifyDownloadLocation,policy:{...retentionTransferPolicy,maxBytes:failure==='size'?1:retentionTransferPolicy.maxBytes},request:async()=>{
+    calls++;return calls===1?new Response(null,{status:302,headers:{location:failure==='origin'?'https://attacker.test/download?hidden':'https://blobstore.system.01.cf.eu01.stackit.cloud/object?hidden'}}):new Response(bytes);
+   }}),failure==='origin'?/origin/:failure==='size'?/budget/:/checksum/);
+   assert.equal(calls,failure==='origin'?1:2);
+   await assert.rejects(readFile(file),{code:'ENOENT'});
+   assert.deepEqual(await readdir(dir),[]);
+  } finally {await rm(dir,{recursive:true,force:true});}
+ }
+ assert.equal(retentionFailureReason(new Error('private data https://hidden.example?secret=hidden')),'verification_failed');
+ assert.equal(retentionFailureReason(Object.assign(new Error('hidden'),{code:'ETIMEDOUT'})),'process_timeout');
+});
+
+test("a stalled body is cancelled and partial files are removed without publishing; existing droplets survive",async()=>{
+ const { downloadRetainedDroplet, retentionTransferPolicy }=await import('./retained-droplet.mjs');
+ const dir=await mkdtemp(join(tmpdir(),'retention-idle-'));
+ try {
+  const file=join(dir,'droplet.tgz'),bytes=Buffer.from('immutable code'),sha=createHash('sha256').update(bytes).digest('hex');
+  let calls=0,cancelled=false;
+  await assert.rejects(downloadRetainedDroplet({dropletId:id,token:'bearer hidden',archive:file,sha256:sha,verifyLocation:verifyDownloadLocation,policy:{...retentionTransferPolicy,idleMilliseconds:20,attempts:1},request:async()=>{
+   if(++calls===1)return new Response(null,{status:302,headers:{location:'https://blobstore.system.01.cf.eu01.stackit.cloud/object'}});
+   return new Response(new ReadableStream({cancel(){cancelled=true;}}));
+  }}),error=>['AbortError','TimeoutError'].includes(error.name));
+  assert.equal(cancelled,true);assert.deepEqual(await readdir(dir),[]);
+  await writeFile(file,'existing');calls=0;
+  await assert.rejects(downloadRetainedDroplet({dropletId:id,token:'bearer hidden',archive:file,sha256:sha,verifyLocation:verifyDownloadLocation,request:async()=>++calls===1?new Response(null,{status:302,headers:{location:'https://blobstore.system.01.cf.eu01.stackit.cloud/object'}}):new Response(bytes)}),{code:'EEXIST'});
+  assert.equal(await readFile(file,'utf8'),'existing');assert.equal((await readdir(dir)).length,1);
+ } finally {await rm(dir,{recursive:true,force:true});}
 });

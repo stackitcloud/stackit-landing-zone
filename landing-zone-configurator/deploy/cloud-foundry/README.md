@@ -358,6 +358,14 @@ current package. Missing or changed donor files fail readiness. Archive paths,
 file types and expanded size limits are checked before extraction. No customer state,
 credentials or job directories participate in this sharing. This reduces compressed
 droplet growth across releases without discarding historical runtimes.
+
+Downloading the previous CF application droplet for runtime retention has a
+30-minute overall budget and a 60-second inactivity limit. Up to three attempts
+are made only for transient network failures, each obtaining a fresh validated
+download URL. SHA-256 verification, allowed HTTPS destinations and the 8-GiB
+download limit remain mandatory. CI logs show phases and byte progress without
+logging signed URLs or credentials.
+
 Dev constructs these archives before removing provider executables from the current
 API inspection for compact transport. The complete files must still be present as
 the verified donor. Only then is the API transport compacted; staging restores the
