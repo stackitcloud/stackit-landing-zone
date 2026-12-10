@@ -39,7 +39,9 @@ are accepted as additional payload. Deterministic export additionally produces
 Strings remain data, even with `${…}` and `%{…}`. Export uses the
 validated Standalone configuration including unchanged template attributes.
 Previous JSON-only configurations receive the second file on next save.
-The JSON file remains the editor's source; manual tfvars changes are not imported.
+The JSON file remains the editor's source; manual tfvars changes are not
+automatically synchronized. Use [Import configuration](configuration-import.md)
+to review a variable file and save it as a new configuration.
 Output is a variable file, not complete cloud/Plan acceptance.
 The Configurator starts no Plan/Apply when saving. Repository-specific
 GitHub workflows remain subject to their configured commit triggers.

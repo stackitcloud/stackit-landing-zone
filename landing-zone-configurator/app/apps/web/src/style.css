@@ -2832,6 +2832,102 @@ button.template-node:hover {
   height: 0.35rem;
 }
 
+.configuration-import-dialog {
+  width: min(46rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1.5rem;
+  border: 1px solid var(--color-border, #c0cbd3);
+  border-radius: 0.5rem;
+  overflow: auto;
+}
+.configuration-import-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+.configuration-import-dialog form {
+  display: grid;
+  gap: 1rem;
+}
+.configuration-import-dialog p {
+  margin: 0;
+}
+.configuration-import-dialog h3,
+.configuration-import-dialog h4 {
+  margin: 0 0 0.5rem;
+}
+.configuration-import-dialog ol {
+  margin: 0;
+}
+.configuration-import-dialog ul {
+  margin: 0.5rem 0;
+}
+.configuration-import-dialog label {
+  display: grid;
+  gap: 0.35rem;
+}
+.configuration-import-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: start;
+}
+.configuration-import-heading h2 {
+  margin: 0;
+}
+.configuration-import-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  padding-left: 1.3rem;
+  font-size: 0.9rem;
+}
+.configuration-import-steps [aria-current="step"] {
+  font-weight: 700;
+}
+.configuration-import-preview {
+  border-top: 1px solid #c0cbd3;
+  padding-top: 1rem;
+}
+.configuration-import-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 1rem;
+}
+.configuration-import-summary dt {
+  font-weight: 600;
+}
+.configuration-import-summary dd {
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+}
+.configuration-import-groups {
+  list-style: none;
+  padding: 0;
+}
+.configuration-import-groups li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid #e6eaed;
+}
+.configuration-import-actions {
+  justify-content: flex-end;
+}
+.configuration-import-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.configuration-import-file span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.configuration-import-source {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+}
 .configuration-forget-dialog {
   max-width: min(42rem, calc(100vw - 2rem));
   max-height: 90vh;

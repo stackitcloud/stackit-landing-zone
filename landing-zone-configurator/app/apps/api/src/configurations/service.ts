@@ -1,10 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { type EditorDraft, readEditorDraft } from "@lzc/domain";
+import {
+  type EditorDraft,
+  importTfvarsValues,
+  readEditorDraft,
+} from "@lzc/domain";
 import type pg from "pg";
 import { z } from "zod";
 import { buildAssistantKnowledge } from "../assistant/knowledge.js";
 import type { Session } from "../auth/store.js";
 import { withTenant } from "../storage/database.js";
+import { parseTfvarsImport } from "./tfvars-import.js";
 
 export class ConfigurationError extends Error {
   constructor(
@@ -46,7 +51,20 @@ function document(input: unknown): EditorDraft {
 }
 
 export class Configurations {
-  constructor(private readonly pool: pg.Pool) {}
+  constructor(
+    private readonly pool: pg.Pool,
+    private readonly parseImport = parseTfvarsImport,
+  ) {}
+
+  async importPreview(
+    session: Session,
+    input: { content: string; format: "hcl" | "json"; name: string },
+  ) {
+    await this.work(session, async () => {});
+    const result = await this.parseImport(input.content, input.format);
+    if (result.issues?.length) return { issues: result.issues };
+    return importTfvarsValues(result.values, randomUUID(), input.name);
+  }
 
   forgetPreview(session: Session, id: string, revision: number) {
     return withTenant(

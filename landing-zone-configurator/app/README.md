@@ -10,6 +10,10 @@ TypeScript workspace with React/Vite, Fastify, a domain model and API contracts.
 
 ## Install and check
 
+The native variable-file importer and its tests require Go **1.27.5** on `PATH`.
+`npm test` builds the static HCL adapter; `npm run import:build` prepares it for
+local API development. See [Import configurations](../docs/configuration-import.md).
+
 In the `landing-zone-configurator/app` directory:
 
 ```sh

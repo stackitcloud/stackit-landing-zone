@@ -4,6 +4,10 @@
 
 [English](README.md) | [Deutsch](README.de.md)
 
+Der native `.tfvars`-/`.tfvars.json`-Import steht unter **Konfigurationen →
+Konfiguration importieren** mit Vorschau und ausdrücklichem Speichern als neue
+Konfiguration bereit. Siehe [Konfigurationen importieren](../../../docs/configuration-import.de.md).
+
 Geplant: React/TypeScript, Fachformulare, Topologie, Chat und Plan-/Run-Ansicht. Keine Cloud- oder GitHub-Tokens im Browser.
 
 <a id="template-editor-initial-domain-implementation"></a>

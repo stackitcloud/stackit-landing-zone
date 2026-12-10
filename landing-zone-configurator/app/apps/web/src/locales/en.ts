@@ -1,4 +1,58 @@
 export const englishMessages: Record<string, string> = {
+  "Datei oder Namen ändern": "Change file or name",
+  "Keine Datei ausgewählt": "No file selected",
+  "Konfiguration importieren": "Import configuration",
+  "Die Datei ist größer als 256 KiB. Bitte verkleinere sie.":
+    "The file exceeds 256 KiB. Please reduce its size.",
+  "Es werden gerade andere Dateien geprüft. Bitte versuche es gleich erneut.":
+    "Other files are being checked. Please try again shortly.",
+  "Der Dateiimport ist gerade nicht verfügbar. Deine Datei wurde nicht gespeichert. Bitte versuche es später erneut.":
+    "File import is currently unavailable. Your file has not been saved. Please try again later.",
+  "Du hast in diesem Arbeitsbereich keine Berechtigung, Konfigurationen zu importieren.":
+    "You do not have permission to import configurations in this workspace.",
+  "Die Datei enthält einen Syntaxfehler.": "The file contains a syntax error.",
+  "Erlaubt sind Variablenzuweisungen, keine Ressourcen-, Provider- oder Modulblöcke.":
+    "Use variable assignments, without resource, provider or module blocks.",
+  "Verwende konkrete Werte statt Variablenreferenzen oder Funktionsaufrufen.":
+    "Use explicit values instead of variable references or function calls.",
+  "Zugangsdaten gehören in ein Zugangsprofil. Entferne dieses Feld aus der Datei.":
+    "Credentials belong in an access profile. Remove this field from the file.",
+  "Dieses Feld wird vom aktuellen Accelerator nicht unterstützt.":
+    "This field is not supported by the current Accelerator.",
+  "Die Datei enthält keine Konfiguration.":
+    "The file does not contain a configuration.",
+  "Die Konfiguration ist zu groß oder zu tief verschachtelt.":
+    "The configuration is too large or deeply nested.",
+  "Der Import konnte nicht abgeschlossen werden. Prüfe deine Berechtigung und versuche es erneut.":
+    "The import could not be completed. Check your permissions and try again.",
+  "Der Import konnte nicht abgeschlossen werden.":
+    "The import could not be completed.",
+  "Importiere eine Accelerator-Konfiguration, prüfe die Vorschau und speichere sie als neue Konfiguration.":
+    "Import an Accelerator configuration, review the preview and save it as a new configuration.",
+  Importschritte: "Import steps",
+  "Datei auswählen": "Choose file",
+  "Vorschau prüfen": "Review preview",
+  "Als neue Konfiguration speichern": "Save as new configuration",
+  Konfigurationsdatei: "Configuration file",
+  "Unterstützt: .tfvars und .tfvars.json · maximal 256 KiB. Zugangsdaten separat im Zugangsprofil hinterlegen.":
+    "Supported: .tfvars and .tfvars.json · up to 256 KiB. Store credentials separately in an access profile.",
+  "Name der neuen Konfiguration": "New configuration name",
+  "Bitte korrigiere die Datei": "Please correct the file",
+  "Der Wert entspricht nicht dem Accelerator-Schema.":
+    "The value does not match the Accelerator schema.",
+  "Zeile {{value0}}, Spalte {{value1}}": "Line {{value0}}, column {{value1}}",
+  Importvorschau: "Import preview",
+  "Bereit zum Import": "Ready to import",
+  "Die Datei ist mit dem aktuellen Konfigurationsschema kompatibel. Fachliche Abhängigkeiten und Cloud-Zugänge werden beim Plan separat geprüft.":
+    "The file is compatible with the current configuration schema. Service dependencies and cloud access are checked separately during planning.",
+  "Enthaltene Einstellungen": "Included settings",
+  "Der Import übernimmt keine bestehenden Cloud-Ressourcen, States oder Zugangsprofile. Vorhandene Konfigurationen bleiben unverändert.":
+    "Import does not adopt existing cloud resources, states or access profiles. Existing configurations remain unchanged.",
+  "Wird verarbeitet …": "Processing …",
+  "Als neue Konfiguration importieren": "Import as new configuration",
+  "Vorschau erstellen": "Create preview",
+  "Aktuellen Entwurf durch die importierte Konfiguration ersetzen?":
+    "Replace the current draft with the imported configuration?",
   "Die gespeicherte Vorlagenrevision wird von dieser Instanz noch nicht unterstützt. Die Konfiguration bleibt erhalten. Wende dich an den Betreiber, damit diese Revision geprüft und unterstützt wird.":
     "The saved template revision is not supported by this instance yet. Your configuration is preserved. Contact the operator to have this revision reviewed and supported.",
   "Projekt gelöscht – wartet auf endgültige Bestätigung":
