@@ -54,6 +54,10 @@ GitHub-Verbindung ersetzt weder die STACKIT-Anmeldung noch Cloud-Berechtigungen.
 <a id="create-and-review-a-configuration"></a>
 ## Konfiguration erstellen und prüfen
 
+Für eine bestehende native Variablendatei verwende **Konfigurationen →
+Konfiguration importieren**. Prüfe die Vorschau vor dem Speichern einer neuen
+Konfiguration; siehe [Konfigurationen importieren](configuration-import.de.md).
+
 Öffne **Konfigurationen**, um einen Entwurf anzulegen oder eine gespeicherte Konfiguration über **Bearbeiten** zu ändern. Der Editor gehört zu Konfigurationen; **Deployments** enthält Plan, Apply und Verlauf. Speichern allein startet kein Deployment.
 
 Beginne mit einer Plattformvorlage oder einer bestehenden Konfiguration. Vorlagen sind

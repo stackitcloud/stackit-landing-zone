@@ -15,7 +15,7 @@ export function registerConfigurations(
     Configurations,
     "list" | "get" | "create" | "update" | "remove"
   > &
-    Partial<Pick<Configurations, "forgetPreview" | "forget">>,
+    Partial<Pick<Configurations, "forgetPreview" | "forget" | "importPreview">>,
 ) {
   app.register(async (routes) => {
     routes.addHook("preHandler", async (request, reply) => {
@@ -66,6 +66,28 @@ export function registerConfigurations(
       );
       return reply.code(503).send({ error: "configuration_operation_failed" });
     });
+    if (configurations.importPreview) {
+      routes.post(
+        "/api/v1/configurations/import/preview",
+        async (request, reply) => {
+          const session = await authenticatedSession(request, auth);
+          if (!session)
+            return reply.code(401).send({ error: "authentication_required" });
+          const input = z
+            .strictObject({
+              content: z
+                .string()
+                .min(1)
+                .max(256 * 1024),
+              format: z.enum(["hcl", "json"]),
+              name: z.string().trim().min(1).max(64),
+            })
+            .parse(request.body);
+          reply.header("Cache-Control", "private, no-store");
+          return configurations.importPreview!(session, input);
+        },
+      );
+    }
     if (configurations.forgetPreview && configurations.forget) {
       routes.get(
         "/api/v1/configurations/:id/forget",

@@ -13,6 +13,7 @@
     "packages/*"
   ],
   "scripts": {
+    "import:build": "node scripts/build-tfvars-import.mjs",
     "dev": "npm run build:packages && npm run dev --workspace=@lzc/api",
     "dev:login": "npm run build:packages && node --use-system-ca --import tsx scripts/local-stackit-login.ts",
     "dev:chat": "npm run build:packages && node --use-system-ca --import tsx scripts/local-assistant.ts",
@@ -30,7 +31,7 @@
     "build": "npm run typecheck && npm run build --workspace=@lzc/web",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "test": "npm run build:packages && vitest run tests",
+    "test": "npm run import:build && npm run build:packages && vitest run tests",
     "check": "npm run assistant:check && npm run lint && npm run build && npm test",
     "start": "npm run start --workspace=@lzc/api",
     "platform:check": "node --use-system-ca scripts/platform-check.mjs",

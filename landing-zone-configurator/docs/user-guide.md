@@ -46,6 +46,10 @@ connection is not a replacement for STACKIT login or cloud permissions.
 
 ## Create and review a configuration
 
+To start from an existing native variable file, use **Configurations → Import
+configuration**. Review the preview before saving a new configuration; see
+[Import configurations](configuration-import.md).
+
 Open **Configurations** to create a draft or **Edit** a saved configuration. The editor belongs to Configurations; **Deployments** contains Plan, Apply and history. Saving alone starts no deployment.
 
 Start from a platform template or an existing configuration. Templates are

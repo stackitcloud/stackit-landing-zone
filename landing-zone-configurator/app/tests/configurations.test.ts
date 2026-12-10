@@ -43,6 +43,7 @@ it("protects database configurations without requiring GitHub, rejects CSRF and 
     remove: vi.fn(),
     forgetPreview: vi.fn(),
     forget: vi.fn(async () => {}),
+    importPreview: vi.fn(async () => ({ issues: [] })),
   };
   const app = buildApp({ auth, configurations });
   const headers = {
@@ -52,6 +53,52 @@ it("protects database configurations without requiring GitHub, rejects CSRF and 
   };
   const draft = createEditorConfiguration("standalone", randomUUID());
   try {
+    const previewInput = {
+      content: 'company_name = "MCP"',
+      format: "hcl",
+      name: "Imported",
+    };
+    const previewUrl = "/api/v1/configurations/import/preview";
+    for (const [requestHeaders, status] of [
+      [{}, 401],
+      [{ ...headers, origin: "https://attacker.example" }, 403],
+      [{ ...headers, "x-lzc-csrf": "wrong" }, 403],
+    ] as const) {
+      expect(
+        (
+          await app.inject({
+            method: "POST",
+            url: previewUrl,
+            headers: requestHeaders,
+            payload: previewInput,
+          })
+        ).statusCode,
+      ).toBe(status);
+    }
+    expect(configurations.importPreview).not.toHaveBeenCalled();
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: previewUrl,
+          headers,
+          payload: { ...previewInput, tenantId: randomUUID() },
+        })
+      ).statusCode,
+    ).toBe(400);
+    const importResponse = await app.inject({
+      method: "POST",
+      url: previewUrl,
+      headers,
+      payload: previewInput,
+    });
+    expect(importResponse.statusCode).toBe(200);
+    expect(importResponse.headers["cache-control"]).toBe("no-store");
+    expect(configurations.importPreview).toHaveBeenCalledExactlyOnceWith(
+      session,
+      previewInput,
+    );
+    expect(configurations.create).not.toHaveBeenCalled();
     expect(
       (
         await app.inject({

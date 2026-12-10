@@ -81,11 +81,19 @@ func catalogue(dir string) ([]byte, error) {
 }
 
 func main() {
+	importStdin := flag.Bool("import-stdin", false, "parse bounded untrusted tfvars from stdin; no filesystem or function evaluation")
+	format := flag.String("format", "hcl", "stdin format: hcl or json")
 	dir := flag.String("source", "../../../src/config", "trusted repository template directory")
 	out := flag.String("output", "../../app/packages/domain/src/catalogue.json", "catalogue output")
 	check := flag.Bool("check", false, "fail if committed output differs; do not write")
 	variables := flag.String("variables-source", "", "trusted variable declarations; switches from template catalogue to variable inventory")
 	flag.Parse()
+	if *importStdin {
+		if err := importInput(os.Stdin, os.Stdout, *format); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	var data []byte
 	var err error
 	if *variables != "" {

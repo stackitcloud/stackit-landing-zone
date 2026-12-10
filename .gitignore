@@ -15,6 +15,7 @@ override.tf.json
 
 # Provider lock file
 .terraform.lock.hcl
+landing-zone-configurator/app/apps/api/assets/hcl-import
 !src/.terraform.lock.hcl
 !src/application/.terraform.lock.hcl
 
