@@ -184,7 +184,7 @@ jobs:
           if [[ "$LZC_MANUAL_SECURITY_REVIEW" == true ]]; then
             assets+=(.local/security-review.json)
           fi
-          gh release create "$LZC_RELEASE_TAG" "${assets[@]}" --target "$REVISION" --title "$LZC_RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
+          LZC_RELEASE_NOTES="$RUNNER_TEMP/release-notes.md" node infra/ci/publish-release.mjs "${assets[@]}"
 
   source:
     needs: publish

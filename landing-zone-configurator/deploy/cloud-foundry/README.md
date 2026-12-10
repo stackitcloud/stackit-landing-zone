@@ -490,6 +490,10 @@ rejects application, runner, deployment-manifest or infrastructure changes. The
 published metadata and attestations bind the original build and the publishing
 workflow separately. Deployment checks the authenticated metadata checksum before
 using its historical-runtime security scope. No application package is rebuilt.
+For a historical build, the operator first creates the release tag at that exact
+build commit. Publication verifies the existing tag and omits `target_commitish`,
+so the workflow token needs no additional workflow-write permission. A missing or
+different tag stops publication; existing tags are never moved.
 
 ## Network verification
 
