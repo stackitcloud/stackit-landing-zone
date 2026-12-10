@@ -13,12 +13,12 @@
     "@lzc/domain": "0.1.0",
     "i18next": "26.4.2",
     "lucide-react": "1.53.0",
-    "react": "19.3.0",
+    "react": "19.3.1",
     "react-dom": "19.3.0",
     "react-i18next": "17.0.15"
   },
   "devDependencies": {
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.1",
     "vite": "8.3.8"
