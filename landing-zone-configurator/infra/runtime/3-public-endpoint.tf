@@ -40,3 +40,14 @@ resource "cloudfoundry_domain" "application" {
   }
 }
 
+
+resource "stackit_dns_record_set" "mcp" {
+  for_each = var.production ? toset(["mcp", "mcp-dev"]) : toset([])
+
+  project_id = var.project_id
+  zone_id    = stackit_dns_zone.application[0].zone_id
+  name       = "${each.key}.${var.dns_zone}."
+  type       = "CNAME"
+  records    = stackit_dns_record_set.application[0].records
+  ttl        = stackit_dns_record_set.application[0].ttl
+}

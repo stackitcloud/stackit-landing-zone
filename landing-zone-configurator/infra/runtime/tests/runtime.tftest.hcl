@@ -68,6 +68,10 @@ run "production_scoped_deployers_and_domain" {
     condition     = stackit_dns_record_set.application[0].type == "CNAME" && cloudfoundry_domain.application[0].org == var.cf_org_id
     error_message = "Production must map the owned application domain to its application organization."
   }
+  assert {
+    condition     = toset(keys(stackit_dns_record_set.mcp)) == toset(["mcp", "mcp-dev"]) && alltrue([for record in stackit_dns_record_set.mcp : record.zone_id == stackit_dns_zone.application[0].zone_id && record.type == "CNAME"])
+    error_message = "Both MCP hosts must be CNAMEs in the existing Configurator DNS zone."
+  }
 }
 run "reject_unreviewed_production_domain" {
   command = plan

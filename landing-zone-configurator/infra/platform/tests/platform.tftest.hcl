@@ -114,3 +114,14 @@ run "production_replica_set" {
     error_message = "Production needs the selected replica-set flavor."
   }
 }
+
+run "dedicated_mcp_org" {
+  command = plan
+  variables {
+    name_prefix = "lzc-dev"
+  }
+  assert {
+    condition     = stackit_scf_organization.mcp[0].name == "lzc-dev-mcp" && stackit_scf_organization.mcp[0].name != stackit_scf_organization.configurator.name
+    error_message = "The Dev MCP organization must be isolated from the Configurator organization."
+  }
+}

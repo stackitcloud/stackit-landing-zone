@@ -31,6 +31,14 @@ Die Plattform verwaltet getrennte Model-Serving-Token für die Anwendung und die
 
 <a id="deployment-direct-opentofu-steps-in-ci"></a>
 
+## Landing Zone MCP-Dienst
+
+Der Root `platform` legt für `lzc-dev` und `lzc-prod` je eine eigene Cloud-Foundry-Organisation im bestehenden Configurator-Projekt an. Er verwendet die pro Umgebung ausgewählte Foundation und Quota. Die vertrauliche Ausgabe `mcp_cf_runtime` gehört in die private Betreiberablage. Die initialen Zugangsdaten des Organisationsmanagers gehören weder in die App noch in den regulären Release-Job.
+
+Der Produktions-Root `runtime` verwaltet `mcp-dev.landing-zone.runs.onstackit.cloud` und `mcp.landing-zone.runs.onstackit.cloud` in derselben DNS-Zone wie die Configurator-Oberfläche. Jeder Host verweist auf den Space `mcp` in seiner eigenen Organisation. Space-Initialisierung und Dienst-Release erfolgen über das [MCP-Repository](https://github.com/stackitcloud/stackit-landing-zone-mcp). Prüfe TLS und OAuth für jeden Hostnamen, bevor du ihn als Client-Endpunkt verwendest.
+
+<a id="deployment-direkte-opentofu-schritte-in-ci"></a>
+
 ## Deployment: direkte OpenTofu-Schritte in CI
 
 [Bootstrap-Workflow](../../.github/workflows/configurator-bootstrap.yml), [Plattform-Workflow](../../.github/workflows/configurator-platform.yml) und [Runtime-Workflow](../../.github/workflows/configurator-runtime.yml) führen `tofu init`, `validate`, `plan` und `apply` direkt aus. Normale CLI-Ausgaben sind live sichtbar. Kleine Hilfsprogramme bereiten Credentials vor, prüfen das gespeicherte Plan-Artefakt und verschlüsseln Recovery-Snapshots; sie führen keine Deployments aus.

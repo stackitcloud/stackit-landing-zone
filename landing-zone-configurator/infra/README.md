@@ -29,6 +29,12 @@ The STACKIT provider enables Object Storage and Model Serving when the first res
 
 The platform manages separate Model Serving tokens for the application and synthetic Assistant tests. The sensitive output `assistant_test_model_serving_token` belongs exclusively in the GitHub Environment `assistant-tests`, not in the CF application binding. Both tokens have a lifetime of 90 days; deliberate rotation through `credential_generation` then requires updating the respective binding or CI secret. Adding the test token does not change the existing application token.
 
+## Landing Zone MCP service
+
+The `platform` root creates a separate Cloud Foundry organization in the existing Configurator project for `lzc-dev` and `lzc-prod`. It uses the foundation and quota selected for each stage. The sensitive `mcp_cf_runtime` output belongs in private operator storage. Keep the bootstrap organization-manager credentials out of the app and routine release job.
+
+The production `runtime` root manages both `mcp-dev.landing-zone.runs.onstackit.cloud` and `mcp.landing-zone.runs.onstackit.cloud` in the same DNS zone as the Configurator UI. Each host maps to the `mcp` space in its dedicated organization. Space initialization and service release use the [MCP repository](https://github.com/stackitcloud/stackit-landing-zone-mcp). Verify TLS and OAuth for each hostname before using it as a client endpoint.
+
 <a id="deployment-direkte-opentofu-schritte-in-ci"></a>
 
 ## Deployment: direct OpenTofu steps in CI
