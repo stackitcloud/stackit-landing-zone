@@ -2090,3 +2090,173 @@ test("restarts only completion verification of a failed lifetime automation with
     page.getByRole("button", { name: "Apply reviewed retirement plan" }),
   ).toHaveCount(0);
 });
+
+test("shows a pending application project deletion as waiting and recovers a transient status failure", async ({
+  page,
+}) => {
+  await mockEmptyApplicationLists(page);
+  await page.route("**/auth/status", (route) =>
+    route.fulfill({
+      json: { stackit: true, github: false, primary: "stackit" },
+    }),
+  );
+  await page.route("**/api/v1/backends", (route) =>
+    route.fulfill({ json: { backends: [] } }),
+  );
+  await page.route("**/api/v1/session", (route) =>
+    route.fulfill({
+      json: {
+        user: { id: user, login: "owner@example.test" },
+        tenant: {
+          id: tenant,
+          name: "Training",
+          kind: "organisation",
+          roles: ["platform-engineer"],
+          manageMembers: true,
+        },
+        csrfToken: "retirement-csrf",
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+        stackitVerified: true,
+      },
+    }),
+  );
+  const scopeId = "66666666-6666-4666-8666-666666666666",
+    jobId = "77777777-7777-4777-8777-777777777777";
+  const now = new Date().toISOString();
+  const retirement = {
+    id,
+    name: "Training",
+    stateKey,
+    organizationId: "44444444-4444-4444-8444-444444444444",
+    createdBy: user,
+    reason: "Expired",
+    notBefore: now,
+    createdAt: now,
+    phase: "TEARING_DOWN",
+    generation: 1,
+    applications: [],
+    blockers: [],
+  };
+  let failStatusReads = false;
+  const posts: string[] = [];
+  await page.route("**/api/v1/retirements**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() === "POST") {
+      posts.push(path);
+      throw Error("Waiting must not start another execution");
+    }
+    if (path.includes("/automation"))
+      return route.fulfill({
+        json: {
+          canRetryCompletion: false,
+          snapshot: null,
+          snapshotSha256: null,
+          approval: {
+            id: "99999999-9999-4999-8999-999999999999",
+            status: "scheduled",
+            approvedAt: now,
+            expiresAt: new Date(Date.now() + 86400000).toISOString(),
+            nextAttemptAt: now,
+            purgeAttempts: 0,
+            currentJobId: jobId,
+            errorCode: "application_lifetime_deletion_pending",
+          },
+        },
+      });
+    if (path.endsWith("/candidates")) return route.fulfill({ json: [] });
+    if (path.endsWith("/output"))
+      return route.fulfill({
+        json: {
+          text: "Apply complete! Resources: 0 added, 0 changed, 3 destroyed.",
+          truncated: false,
+        },
+      });
+    if (path.endsWith("/execution") && failStatusReads)
+      return route.fulfill({
+        status: 503,
+        json: { error: "retirement_unavailable" },
+      });
+    if (path.endsWith("/execution"))
+      return route.fulfill({
+        json: {
+          retirementId: id,
+          generation: 1,
+          hasHandoff: true,
+          prepared: true,
+          canPrepare: false,
+          scopes: [
+            {
+              id: scopeId,
+              name: "Training",
+              instanceId: "55555555-5555-4555-8555-555555555555",
+              stage: "remove_application",
+              stateVersion: "1",
+              canPlan: false,
+            },
+          ],
+          jobs: [
+            {
+              id: jobId,
+              scopeId,
+              operatorId: user,
+              generation: 1,
+              operation: "apply",
+              phase: "remove_application",
+              status: "recovery_required",
+              nativeStatus: "succeeded",
+              createdAt: now,
+              sourceRevision: "a".repeat(40),
+              providerLockSha256: "b".repeat(64),
+              artifactSha256: "c".repeat(64),
+              deleteCount: 3,
+              canApply: false,
+              canInspect: true,
+              recoveryAvailable: false,
+              recoveryPending: false,
+              errorCode: null,
+            },
+          ],
+        },
+      });
+    return route.fulfill({ json: [retirement] });
+  });
+  await page.goto("/deployments/retire");
+  await expect(
+    page
+      .getByText("Project deleted – awaiting final confirmation", {
+        exact: true,
+      })
+      .first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText("No action required.", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Review required", { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByText("Deletion has been executed.", { exact: false }),
+  ).toBeVisible();
+  failStatusReads = true;
+  const warning = page.getByText(
+    "Status updates are temporarily unavailable.",
+    { exact: false },
+  );
+  await expect(warning).toBeVisible({ timeout: 15000 });
+  await expect(
+    page.getByText("Last successful status check", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByText("Project deleted – awaiting final confirmation", {
+        exact: true,
+      })
+      .first(),
+  ).toBeVisible();
+  failStatusReads = false;
+  await page
+    .getByRole("button", { name: "Refresh display", exact: true })
+    .click();
+  await expect(warning).toHaveCount(0);
+  expect(posts).toEqual([]);
+});

@@ -32,7 +32,7 @@ export function RetirementAutomationPanel({
 }: {
   retirement: Retirement;
   api: (path: string, body?: unknown, signal?: AbortSignal) => Promise<unknown>;
-  onActive: (active: boolean) => void;
+  onActive: (active: boolean, waitingJobId?: string | null) => void;
   paused: boolean;
 }) {
   const [review, setReview] = useState<Review | null>(null);
@@ -62,6 +62,9 @@ export function RetirementAutomationPanel({
                 value.approval.status,
               ),
           ),
+          value.approval?.errorCode === "application_lifetime_deletion_pending"
+            ? value.approval.currentJobId
+            : null,
         );
         setError(false);
       } catch {
@@ -105,6 +108,9 @@ export function RetirementAutomationPanel({
               value.approval.status,
             ),
         ),
+        value.approval?.errorCode === "application_lifetime_deletion_pending"
+          ? value.approval.currentJobId
+          : null,
       );
       setConfirm([false, false, false]);
       setSelected(false);
@@ -129,6 +135,9 @@ export function RetirementAutomationPanel({
               value.approval.status,
             ),
         ),
+        value.approval?.errorCode === "application_lifetime_deletion_pending"
+          ? value.approval.currentJobId
+          : null,
       );
     } catch {
       setError(true);
@@ -140,6 +149,9 @@ export function RetirementAutomationPanel({
   const active =
     approval &&
     ["scheduled", "planning", "applying", "waiting"].includes(approval.status);
+  const waitingForProject = Boolean(
+    active && approval?.errorCode === "application_lifetime_deletion_pending",
+  );
   return (
     <section
       className="retirement-automation"
@@ -155,7 +167,25 @@ export function RetirementAutomationPanel({
       )}
       {approval && (
         <div role="status">
-          <strong>{t(labels[approval.status])}</strong>
+          <strong>
+            {t(
+              waitingForProject
+                ? "Projekt gelöscht – wartet auf endgültige Bestätigung"
+                : labels[approval.status],
+            )}
+          </strong>
+          {waitingForProject && (
+            <>
+              <p>
+                {t(
+                  "Die Löschung wurde ausgeführt. STACKIT führt das Projekt noch im Löschstatus. Die App prüft die endgültige Löschung automatisch. Für diese Application Landing Zone folgt kein weiterer Löschschritt.",
+                )}
+              </p>
+              {Date.parse(approval.expiresAt) > Date.now() && (
+                <p>{t("Keine Aktion erforderlich.")}</p>
+              )}
+            </>
+          )}
           {active && (
             <>
               <p>

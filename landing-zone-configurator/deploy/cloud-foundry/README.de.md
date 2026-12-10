@@ -384,6 +384,17 @@ kompaktiert; das Staging stellt die exakt qualifizierten Providerbytes wieder he
 Der unabhängige Runner-Transport behält seine vorherige vollständige Prüfsumme
 und seinen bisherigen Kompaktierungsschritt.
 
+Der kompakte Dev-Providertransport enthält deterministische Gzip-Dateien der
+bereits qualifizierten Programme. Das Staging stellt daraus lokal exakt dieselben
+Bytes wieder her, auch bei selbst gebauten Providern und Dateinamen ohne Version.
+Provider-Binärdateien werden nicht erneut aus einer Registry geladen. Der Deskriptor
+bindet Pfad, Dateimodus, Größe, Programm-SHA-256 und SHA-256 der komprimierten Datei.
+Veränderte Nutzdaten, unsichere Pfade, Symlinks, zu große Ausgaben und vorhandene
+Zieldateien werden abgelehnt. Große Nutzdateien können bei ansonsten unveränderten
+Dev-Builds den Ressourcenabgleich von Cloud Foundry nutzen. Der Ausweichweg über
+das vollständige geprüfte Paket bleibt erhalten; Integritätsprüfungen entfallen nicht.
+
+
 Historische Inspektionspakete lassen ihr Firewall-Image nach Prüfung der ursprünglichen
 Prüfsumme beim CF-Upload aus und werden für Upload und Staging als komprimierte,
 prüfsummengeschützte Archive gespeichert. Bevor die API Aufträge annimmt, entpackt

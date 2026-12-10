@@ -13,7 +13,7 @@ const phases: Record<Retirement["phase"], string> = {
   RETIRING: "Rückbau angekündigt",
   DRAINING: "Laufende Ausführungen klären",
   PREPARED: "Rückbau vorbereitet",
-  TEARING_DOWN: "Ressourcen werden entfernt",
+  TEARING_DOWN: "Rückbau läuft",
   WAITING_FOR_PURGE: "STACKIT-Projektlöschung abwarten",
   FINALIZING: "Leere Ordner entfernen",
   COMPLETE: "Stillgelegt",
@@ -49,6 +49,17 @@ export function RetirementPanel({
   const [rows, setRows] = useState<Retirement[]>([]);
   const [newRetirementOpen, setNewRetirementOpen] = useState(true);
   const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
+  const [projectDeletionWaits, setProjectDeletionWaits] = useState<
+    Record<string, boolean>
+  >({});
+  const reportProjectDeletionWait = useCallback(
+    (id: string, waiting: boolean) => {
+      setProjectDeletionWaits((previous) =>
+        previous[id] === waiting ? previous : { ...previous, [id]: waiting },
+      );
+    },
+    [],
+  );
   const [candidates, setCandidates] = useState<
     z.infer<typeof retirementCandidateSchema>[]
   >([]);
@@ -94,6 +105,7 @@ export function RetirementPanel({
     const abort = new AbortController();
     const requestedIdentity = identity;
     setRows([]);
+    setProjectDeletionWaits({});
     setHistoryOpen({});
     setNewRetirementOpen(true);
     setCandidates([]);
@@ -191,7 +203,13 @@ export function RetirementPanel({
       id={`retirement-${row.id}`}
     >
       <h3>{row.name}</h3>
-      <p role="status">{t(phases[row.phase])}</p>
+      <p role="status">
+        {t(
+          !archived && projectDeletionWaits[row.id]
+            ? "Projekt gelöscht – wartet auf endgültige Bestätigung"
+            : phases[row.phase],
+        )}
+      </p>
       {!archived && Date.parse(row.notBefore) > Date.now() && (
         <p>
           {t("Löschung frühestens ab:")}{" "}
@@ -262,6 +280,7 @@ export function RetirementPanel({
           key={`${identity}:${row.id}`}
           session={session}
           retirement={row}
+          onProjectDeletionWait={reportProjectDeletionWait}
           onChanged={async () => {
             const owner = identity;
             const result = z.array(retirementSchema).parse(await call(""));

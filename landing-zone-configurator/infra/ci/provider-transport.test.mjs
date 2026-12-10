@@ -1,0 +1,69 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pack, restore } from "../../deploy/cloud-foundry/provider-transport.mjs";
+
+const path = "registry.opentofu.org/stackitcloud/stackit/0.114.0/linux_amd64/terraform-provider-stackit";
+async function fixture(run) {
+ const root=await mkdtemp(join(tmpdir(),"lzc-provider-transport-"));
+ try {
+  const file=join(root,"providers",path);await mkdir(join(file,".."),{recursive:true});
+  const data=Buffer.from("qualified locally rebuilt executable; not a registry archive".repeat(4000));
+  await writeFile(file,data,{mode:0o555});
+  await run({root,file,data});
+ } finally {
+  for(const name of await readdir(root,{recursive:true}).catch(()=>[])) {
+   const p=join(root,name);if((await lstat(p)).isDirectory())await chmod(p,0o755);
+  }
+  await rm(root,{recursive:true,force:true});
+ }
+}
+test("roundtrips an unversioned locally rebuilt provider without registry access",()=>fixture(async({root,file,data})=>{
+ await pack(root);await assert.rejects(lstat(file),{code:"ENOENT"});
+ const d=JSON.parse(await readFile(join(root,"dev-provider-transport.json"),"utf8"));
+ assert.equal(d.version,2);assert.equal(d.entries[0].path,path);assert.equal(d.entries[0].sha256,createHash("sha256").update(data).digest("hex"));
+ assert((await lstat(join(root,"dev-provider-payloads",d.entries[0].sha256+".gz"))).size<data.length);
+ await restore(root);assert.deepEqual(await readFile(file),data);assert.equal((await lstat(file)).mode&0o777,0o555);
+ await assert.rejects(lstat(join(root,"dev-provider-transport.json")),{code:"ENOENT"});
+ assert.deepEqual(await readdir(join(root,"dev-provider-payloads")),[]);
+}));
+test("packing produces stable payload bytes for CF resource matching",()=>fixture(async({root})=>{
+ const copy=root+"-copy";try{
+  await cp(root,copy,{recursive:true});await pack(root);await pack(copy);
+  assert.deepEqual(await readFile(join(root,"dev-provider-transport.json")),await readFile(join(copy,"dev-provider-transport.json")));
+ }finally{await rm(copy,{recursive:true,force:true});}
+}));
+for(const kind of ["payload","raw-digest","size","path","version","duplicate","unknown-field","symlink"]) test(`rejects ${kind} corruption before publishing an invalid executable`,()=>fixture(async({root,file})=>{
+ await pack(root);const manifest=join(root,"dev-provider-transport.json"),d=JSON.parse(await readFile(manifest,"utf8")),e=d.entries[0];
+ const blob=join(root,"dev-provider-payloads",e.sha256+".gz");
+ if(kind==="payload")await writeFile(blob,"changed");
+ if(kind==="raw-digest") {const target="f".repeat(64);await cp(blob,join(root,"dev-provider-payloads",target+".gz"));e.sha256=target;}
+ if(kind==="size")e.size=1;
+ if(kind==="path")e.path="../../outside";
+ if(kind==="version")d.version=1;
+ if(kind==="duplicate")d.entries.push({...e});
+ if(kind==="unknown-field")e.url="https://untrusted.invalid/provider";
+ if(kind==="symlink") {await rm(blob);await symlink(file,blob);}
+ await writeFile(manifest,JSON.stringify(d));await assert.rejects(restore(root));await assert.rejects(lstat(file),{code:"ENOENT"});
+ assert(!(await readdir(join(file,".."))).some(n=>n.includes(".restore-")));
+}));
+test("never overwrites a pre-existing executable",()=>fixture(async({root,file})=>{
+ await pack(root);await writeFile(file,"existing",{mode:0o555});
+ await assert.rejects(restore(root),{code:"EEXIST"});assert.equal(await readFile(file,"utf8"),"existing");
+}));
+test("complete release packages do not need transport manifests",()=>fixture(async({root,file,data})=>{
+ await restore(root);assert.deepEqual(await readFile(file),data);
+}));
+test("deduplicated payloads restore every qualified destination",()=>fixture(async({root,file,data})=>{
+ const second=join(root,"providers",path.replace("terraform-provider-stackit","terraform-provider-stackit_v0.114.0"));await writeFile(second,data,{mode:0o555});
+ await pack(root);assert.equal((await readdir(join(root,"dev-provider-payloads"))).length,1);
+ await restore(root);assert.deepEqual(await readFile(file),data);assert.deepEqual(await readFile(second),data);
+}));
+test("rejects a provider-directory symlink before writing outside the mirror",()=>fixture(async({root,file})=>{
+ await pack(root);const parent=join(file,".."),outside=join(root,"outside");
+ await mkdir(outside);await rm(parent,{recursive:true});await symlink(outside,parent);
+ await assert.rejects(restore(root),/Unsafe provider directory/);assert.deepEqual(await readdir(outside),[]);
+}));

@@ -1,70 +1,123 @@
 // Dev transport only. Release artifacts retain their complete, qualified provider mirror.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { chmod, lstat, mkdtemp, readdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
-import { tmpdir } from "node:os";
-import { execFileSync, spawn } from "node:child_process";
+import { chmod, link, lstat, mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { pathToFileURL } from "node:url";
+import { createGunzip, createGzip } from "node:zlib";
 
-const pathPattern = /^registry\.opentofu\.org\/([a-z0-9-]+)\/([a-z0-9-]+)\/(\d+\.\d+\.\d+)\/linux_amd64\/(terraform-provider-[a-zA-Z0-9._-]+)$/;
+const pathPattern = /^registry\.opentofu\.org\/[a-z0-9-]+\/[a-z0-9-]+\/\d+\.\d+\.\d+\/linux_amd64\/terraform-provider-[a-zA-Z0-9._-]+$/;
 const manifest = "dev-provider-transport.json";
+const blobs = "dev-provider-payloads";
+const hashPattern = /^[a-f0-9]{64}$/;
+const maxBytes = 8 * 1024 ** 3;
 
 async function digest(file) {
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(file)) hash.update(chunk);
   return hash.digest("hex");
 }
-
-export async function pack(root) {
-  const mirror = join(root, "providers");
-  const entries = [];
-  for (const path of await readdir(mirror, {recursive: true})) {
-    if (!pathPattern.test(path)) continue;
-    const file = join(mirror, path);
-    const stat = await lstat(file);
-    if (!stat.isFile() || stat.nlink < 1) throw Error("Invalid provider executable");
-    entries.push({path, sha256: await digest(file), mode: stat.mode & 0o777});
+async function directory(root, path) {
+  let current = root;
+  for (const part of path.split("/")) {
+    current = join(current, part);
+    const stat = await lstat(current);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) throw Error("Unsafe provider directory");
   }
-  if (!entries.length) throw Error("Expected qualified Linux providers");
-  await writeFile(join(root, manifest), JSON.stringify(entries), {flag: "wx"});
-  for (const entry of entries) {
-    const file = join(mirror, entry.path);
-    await chmod(join(file,".."), 0o755);
-    await unlink(file);
+  return current;
+}
+function descriptor(raw) {
+  if (!raw || typeof raw !== "object" || Object.keys(raw).sort().join() !== "entries,version" || raw.version !== 2 || !Array.isArray(raw.entries) || !raw.entries.length || raw.entries.length > 256)
+    throw Error("Unsupported provider transport; use the full qualified package");
+  const seen = new Set();
+  let total = 0;
+  for (const e of raw.entries) {
+    if (!e || typeof e !== "object" || Object.keys(e).sort().join() !== "compressedSha256,mode,path,sha256,size" || typeof e.path !== "string" || !pathPattern.test(e.path) || !hashPattern.test(e.sha256) || !hashPattern.test(e.compressedSha256) || !Number.isSafeInteger(e.size) || e.size < 1 || !Number.isInteger(e.mode) || e.mode < 0 || e.mode > 0o777 || !(e.mode & 0o111) || seen.has(e.path))
+      throw Error("Invalid provider transport descriptor");
+    seen.add(e.path);
+    total += e.size;
+    if (!Number.isSafeInteger(total) || total > maxBytes) throw Error("Provider transport exceeds budget");
   }
-  console.log(`Prepared compact Dev transport for ${entries.length} provider executables`);
+  return raw.entries;
 }
 
-const curl = ["--fail","--silent","--show-error","--location","--proto","=https","--proto-redir","=https","--retry","2","--connect-timeout","10","--max-time","150"];
-export async function restore(root) {
-  const entries = await readFile(join(root, manifest), "utf8").catch(e => {
+export async function pack(value) {
+  const root = resolve(value), mirror = join(root, "providers");
+  await directory(root, "providers");
+  const entries = [];
+  for (const path of (await readdir(mirror, {recursive: true})).sort()) {
+    if (!pathPattern.test(path)) continue;
+    await directory(root, `providers/${path.split("/").slice(0, -1).join("/")}`);
+    const file = join(mirror, path), stat = await lstat(file);
+    if (!stat.isFile() || stat.isSymbolicLink() || !(stat.mode & 0o111)) throw Error("Invalid provider executable");
+    entries.push({path, sha256: await digest(file), size: stat.size, mode: stat.mode & 0o777});
+  }
+  if (!entries.length) throw Error("Expected qualified Linux providers");
+  // Payloads contain the qualified bytes, including locally rebuilt providers.
+  // Registry packages need not have the same executable name or binary hash.
+  await mkdir(join(root, blobs));
+  const created = new Set();
+  for (const entry of entries) {
+    const blob = join(root, blobs, `${entry.sha256}.gz`);
+    if (!created.has(entry.sha256)) {
+      const observed = createHash("sha256"); let size = 0;
+      await pipeline(createReadStream(join(mirror, entry.path)), async function* (source) {
+        for await (const chunk of source) { size += chunk.length; observed.update(chunk); yield chunk; }
+      }, createGzip({level: 6}), createWriteStream(blob, {flags: "wx", mode: 0o600}));
+      if (size !== entry.size || observed.digest("hex") !== entry.sha256) throw Error("Qualified provider changed during packing");
+      created.add(entry.sha256);
+    }
+    entry.compressedSha256 = await digest(blob);
+  }
+  descriptor({version: 2, entries});
+  await writeFile(join(root, manifest), JSON.stringify({version: 2, entries}), {flag: "wx", mode: 0o600});
+  // Do not remove qualified executables until every payload is safely materialized.
+  for (const entry of entries) {
+    const file = join(mirror, entry.path);
+    await chmod(join(file, ".."), 0o755);
+    await unlink(file);
+  }
+  console.log(`Prepared compact Dev transport for ${entries.length} qualified provider executables`);
+}
+
+export async function restore(value) {
+  const root = resolve(value);
+  const metadata = await lstat(join(root, manifest)).catch(e => {
     if (e.code !== "ENOENT") throw e;
     return null;
   });
-  if (entries === null) return;
-  const temp = await mkdtemp(join(tmpdir(),"lzc-providers-"));
-  try {
-    for (const entry of JSON.parse(entries)) {
-      const match = pathPattern.exec(entry.path);
-      if (!match || !/^[a-f0-9]{64}$/.test(entry.sha256) || !Number.isInteger(entry.mode) || entry.mode < 0 || entry.mode > 0o777) throw Error("Invalid provider transport descriptor");
-      const [,namespace,name,version] = match;
-      const metadata = JSON.parse(execFileSync("curl",[...curl,`https://registry.opentofu.org/v1/providers/${namespace}/${name}/${version}/download/linux/amd64`],{encoding:"utf8"}));
-      const archive = join(temp,"provider.zip");
-      execFileSync("curl",[...curl,"--output",archive,metadata.download_url]);
-      if (await digest(archive) !== metadata.shasum) throw Error("Provider archive digest mismatch");
-      const file = join(root,"providers",entry.path);
-      const child = spawn("unzip",["-p",archive,basename(file)],{stdio:["ignore","pipe","inherit"]});
-      const completed = new Promise((ok,fail) => {child.once("error",fail);child.once("close",code=>code===0?ok():fail(Error("Provider extraction failed")));});
-      await Promise.all([completed,pipeline(child.stdout,createWriteStream(file,{flags:"wx",mode:0o600}))]);
-      if (await digest(file) !== entry.sha256) throw Error("Restored executable differs from the qualified release");
-      await chmod(file,entry.mode);
-      await chmod(join(file,".."),0o555);
-    }
-    await unlink(join(root,manifest));
-    console.log("Restored and verified all Dev provider executables");
-  } finally { await rm(temp,{recursive:true,force:true}); }
+  if (metadata === null) return;
+  if (!metadata.isFile() || metadata.isSymbolicLink() || metadata.size > 1024 * 1024) throw Error("Invalid provider transport descriptor");
+  const raw = await readFile(join(root, manifest), "utf8");
+  const entries = descriptor(JSON.parse(raw));
+  await directory(root, blobs);
+  for (const e of entries) {
+    await directory(root, `providers/${e.path.split("/").slice(0, -1).join("/")}`);
+    const blob = join(root, blobs, `${e.sha256}.gz`), stat = await lstat(blob);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > maxBytes || await digest(blob) !== e.compressedSha256) throw Error("Provider payload digest mismatch");
+  }
+  for (const e of entries) {
+    const file = join(root, "providers", e.path), temporary = `${file}.restore-${randomUUID()}`;
+    let written = 0;
+    try {
+      await pipeline(createReadStream(join(root, blobs, `${e.sha256}.gz`)), createGunzip(), async function* (source) {
+        for await (const chunk of source) {
+          written += chunk.length;
+          if (written > e.size) throw Error("Provider payload exceeds qualified size");
+          yield chunk;
+        }
+      }, createWriteStream(temporary, {flags: "wx", mode: 0o600}));
+      if (written !== e.size || await digest(temporary) !== e.sha256) throw Error("Restored executable differs from the qualified release");
+      await chmod(temporary, e.mode);
+      // Exclusive publication never overwrites an existing provider executable.
+      await link(temporary, file);
+    } finally { await unlink(temporary).catch(error => { if (error.code !== "ENOENT") throw error; }); }
+  }
+  for (const e of entries) await chmod(join(root, "providers", e.path, ".."), 0o555);
+  for (const hash of new Set(entries.map(e => e.sha256))) await unlink(join(root, blobs, `${hash}.gz`));
+  await unlink(join(root, manifest));
+  console.log("Restored and verified all qualified Dev provider executables without registry downloads");
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   await ({pack,restore})[process.argv[2]](process.argv[3]);
