@@ -8,7 +8,10 @@ import {
 } from "../auth/routes.js";
 import { parseServiceAccountKey } from "./key.js";
 import { CredentialError, type CredentialProfiles } from "./profiles.js";
-import type { WorkloadFederation } from "./workload-federation.js";
+import {
+  KeyInventoryError,
+  type WorkloadFederation,
+} from "./workload-federation.js";
 
 const customerVaultToken = z
   .string()
@@ -50,7 +53,10 @@ export function registerCredentials(
           .send({ error: "invalid_request_origin_or_csrf" });
     });
     routes.setErrorHandler((error, _request, reply) => {
-      if (error instanceof CredentialError)
+      if (
+        error instanceof CredentialError ||
+        error instanceof KeyInventoryError
+      )
         return reply.code(error.status).send({ error: error.code });
       if (error instanceof z.ZodError)
         return reply.code(400).send({ error: "invalid_credential_request" });

@@ -1,4 +1,38 @@
 export const englishMessages: Record<string, string> = {
+  "Der Widerruf ist noch nicht bestätigt. Entferne den angezeigten alten Schlüssel zuerst bei STACKIT und prüfe danach erneut. Dieser Button löscht keinen Schlüssel. Dein Profil bleibt erhalten.":
+    "Revocation is not confirmed yet. First remove the displayed old key in STACKIT, then check again. This button does not delete a key. Your profile is preserved.",
+  "STACKIT erlaubt diesem Zugang nicht, die Schlüsselliste zu lesen. Prüfe im Erstellungsprojekt des Service Accounts die Berechtigung zum Auflisten seiner Schlüssel. Der Widerruf bleibt ungeprüft; dein Profil bleibt erhalten.":
+    "STACKIT does not allow this identity to read the key inventory. Check permission to list this service account’s keys in its creation project. Revocation remains unverified; your profile is preserved.",
+  "Der Service Account wurde im angegebenen Projekt nicht gefunden. Verwende die Projekt-ID, in der dieser Service Account angelegt wurde. Dein Profil bleibt erhalten.":
+    "The service account was not found in the specified project. Use the ID of the project where this service account was created. Your profile is preserved.",
+  "Die STACKIT-Schlüsselliste ist derzeit nicht erreichbar. Versuche die Prüfung später erneut. Dein Profil bleibt erhalten.":
+    "The STACKIT key inventory is currently unavailable. Try checking again later. Your profile is preserved.",
+  "STACKIT hat keine vollständig prüfbare Schlüsselliste geliefert. Der Widerruf bleibt ungeprüft. Versuche es später erneut; dein Profil bleibt erhalten.":
+    "STACKIT did not return a fully verifiable key inventory. Revocation remains unverified. Try again later; your profile is preserved.",
+  "Die Aktion konnte nicht bestätigt werden. Versuche es erneut oder lade die Liste neu. Dein Profil bleibt erhalten.":
+    "The action could not be confirmed. Try again or refresh the list. Your profile is preserved.",
+  "Die Föderation ist aktiv. Schließe unten die Prüfung des alten Schlüssels ab. Die Firewall-Einrichtung ist davon getrennt.":
+    "Federation is active. Complete the old key check below. Firewall setup is separate.",
+  "Optional: Zugang für eine neue Firewall vorbereiten":
+    "Optional: prepare access for a new firewall",
+  "Nur für eine neue Firewall: Hier wird ein Passwort im Kunden-Secrets-Manager erzeugt. Das Passwort einer bestehenden Firewall wird dadurch nicht geändert. Für die Schlüsselprüfung brauchst du diese Felder nicht.":
+    "For a new firewall only: this generates a password in the customer Secrets Manager. It does not change an existing firewall’s password. You do not need these fields to check key revocation.",
+  "Für den vorhandenen Firewall-Zugang: Wähle die Secrets-Manager-Instanz im Management-Projekt deiner Landing Zone. Verwende einen Benutzer dieser Instanz mit Lese- und Schreibzugriff.":
+    "For existing firewall credentials: choose the Secrets Manager instance in your landing zone’s management project. Use a user of this instance with read and write access.",
+  "Die Auftrags-ID des erfolgreich abgeschlossenen Plattform-Apply, der das Management-Projekt angelegt hat. Keine Plan-ID oder Projekt-ID.":
+    "The job ID of the successful platform Apply that created the management project. This is not a Plan ID or project ID.",
+  "Die UUID der Secrets-Manager-Instanz im Management-Projekt deiner Landing Zone in EU01. Nicht die Projekt-ID oder die Instanz des Configurator-Betreibers.":
+    "The UUID of the Secrets Manager instance in your landing zone’s management project in EU01. Not the project ID or the Configurator operator’s instance.",
+  "Das Projekt, in dem der oben angezeigte Service Account angelegt wurde (oft das Bootstrap-Projekt). Die UUID findest du im STACKIT Portal oder als projectId in deiner ursprünglichen Schlüsseldatei. Lade die Datei dafür nicht erneut hoch.":
+    "The project where the service account shown above was created (often the bootstrap project). Find its UUID in the STACKIT Portal or as projectId in your original key file. Do not upload the file again for this check.",
+  "Diese Prüfung liest die Schlüsselliste bei STACKIT. Sie widerruft keinen Schlüssel und verändert keine Cloud-Ressourcen.":
+    "This check reads the STACKIT key inventory. It does not revoke a key or change cloud resources.",
+  "Der vorhandene Firewall-Zugang wurde in den Kunden-Secrets-Manager übertragen und geprüft.":
+    "Existing firewall credentials were transferred to the customer Secrets Manager and verified.",
+  "Das Passwort für eine neue Firewall wurde im Kunden-Secrets-Manager erzeugt.":
+    "The password for a new firewall was generated in the customer Secrets Manager.",
+  "Föderation und Schlüsselmigration": "Federation and key migration",
+
   "Technische Details": "Technical details",
   "Der OpenTofu-Lauf ist erfolgreich beendet. Ausstehend ist die Abschlussprüfung; ein weiterer Löschlauf ist dafür nicht erforderlich.":
     "The OpenTofu run finished successfully. Completion verification is still pending; it does not require another destroy.",

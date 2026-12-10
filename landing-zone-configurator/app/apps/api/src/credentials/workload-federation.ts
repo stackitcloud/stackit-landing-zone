@@ -7,6 +7,15 @@ import type { workloadDiscovery } from "./workload-discovery.js";
 
 const audience = "sts.accounts.stackit.cloud";
 
+export class KeyInventoryError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(code);
+  }
+}
+
 export class WorkloadFederation {
   private readonly signer;
   private readonly kid: string;
@@ -166,44 +175,81 @@ export class WorkloadFederation {
     oldKey: string,
   ) {
     const token = await this.exchange(workspaceId, profile);
-    if (!token) return false;
+    if (!token) throw new KeyInventoryError(409, "federation_unverified");
     const url =
       "https://service-account.api.stackit.cloud/v2/projects/" +
       z.uuid().parse(projectId) +
       "/service-accounts";
     const read = async (path: string) => {
-      const result = await this.request(path, {
-        headers: { Authorization: `Bearer ${token}` },
-        redirect: "error",
-        signal: AbortSignal.timeout(10000),
-      });
+      let result: Response;
+      try {
+        result = await this.request(path, {
+          headers: { Authorization: `Bearer ${token}` },
+          redirect: "error",
+          signal: AbortSignal.timeout(10000),
+        });
+      } catch {
+        throw new KeyInventoryError(503, "credential_revocation_unavailable");
+      }
       if (result.status !== 200) {
         await result.body?.cancel();
-        throw new Error("Cannot verify service account inventory");
+        if (result.status === 403)
+          throw new KeyInventoryError(
+            403,
+            "credential_revocation_access_denied",
+          );
+        if (result.status === 401)
+          throw new KeyInventoryError(409, "federation_unverified");
+        if (result.status === 404)
+          throw new KeyInventoryError(
+            409,
+            "credential_revocation_account_not_found",
+          );
+        throw new KeyInventoryError(503, "credential_revocation_unavailable");
       }
-      return result.json();
+      try {
+        return await result.json();
+      } catch {
+        throw new KeyInventoryError(
+          503,
+          "credential_revocation_inventory_incomplete",
+        );
+      }
     };
     const accounts = z
       .strictObject({
         items: z.array(z.object({ email: z.string(), projectId: z.uuid() })),
       })
-      .parse(await read(url));
+      .safeParse(await read(url));
+    if (!accounts.success)
+      throw new KeyInventoryError(
+        503,
+        "credential_revocation_inventory_incomplete",
+      );
     if (
-      !accounts.items.some(
+      !accounts.data.items.some(
         (account) =>
           account.projectId === projectId &&
           account.email === profile.serviceAccount,
       )
     )
-      return false;
+      throw new KeyInventoryError(
+        409,
+        "credential_revocation_account_not_found",
+      );
     const keys = z
       .strictObject({ items: z.array(z.object({ id: z.string().min(1) })) })
-      .parse(
+      .safeParse(
         await read(
           url + "/" + encodeURIComponent(profile.serviceAccount) + "/keys",
         ),
       );
-    return !keys.items.some((key) => key.id === oldKey);
+    if (!keys.success)
+      throw new KeyInventoryError(
+        503,
+        "credential_revocation_inventory_incomplete",
+      );
+    return !keys.data.items.some((key) => key.id === oldKey);
   }
 
   async exchange(

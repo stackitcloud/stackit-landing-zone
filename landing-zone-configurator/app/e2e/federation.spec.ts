@@ -143,9 +143,6 @@ test("owner transfers firewall access before finalizing a legacy profile", async
     return r.fulfill({ status: 204 });
   });
   await page.goto("/credentials");
-  await page
-    .getByText("Föderation für dieses Profil einrichten", { exact: true })
-    .click();
   const finish = page.getByRole("button", {
     name: "Dieses Profil auf Föderation umstellen",
   });
@@ -177,8 +174,17 @@ test("owner transfers firewall access before finalizing a legacy profile", async
     "Föderation aktiv · Widerruf des alten Schlüssels ausstehend",
   );
   await expect(pending).toBeVisible();
+  let verificationError = "credential_revocation_unverified";
   await page.route(`**/api/v1/credentials/${id}/check-revocation`, (r) => {
     expect(r.request().postDataJSON()).toEqual({ projectId: workspace });
+    if (verificationError)
+      return r.fulfill({
+        status:
+          verificationError === "credential_revocation_access_denied"
+            ? 403
+            : 409,
+        json: { error: verificationError },
+      });
     revoked = true;
     return r.fulfill({ status: 204 });
   });
@@ -186,6 +192,96 @@ test("owner transfers firewall access before finalizing a legacy profile", async
   await page
     .getByRole("button", { name: "Widerruf bei STACKIT prüfen" })
     .click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Entferne den angezeigten alten Schlüssel zuerst bei STACKIT",
+  );
+  await expect(pending).toBeVisible();
+  await expect(page.getByLabel("Projekt-ID des Service Accounts")).toHaveValue(
+    workspace,
+  );
+  verificationError = "credential_revocation_access_denied";
+  await page
+    .getByRole("button", { name: "Widerruf bei STACKIT prüfen" })
+    .click();
+  await expect(page.getByRole("alert")).toContainText(
+    "STACKIT erlaubt diesem Zugang nicht, die Schlüsselliste zu lesen",
+  );
+  await expect(page.getByRole("alert")).not.toContainText("neu anlegen");
+  await expect(pending).toBeVisible();
+  verificationError = "";
+  await page
+    .getByRole("button", { name: "Widerruf bei STACKIT prüfen" })
+    .click();
   await expect(pending).toHaveCount(0);
   await expect(page.getByText("Widerruf bei STACKIT bestätigt.")).toBeVisible();
+});
+
+test("revocation remains visible without opening optional firewall setup", async ({
+  page,
+}) => {
+  const id = "11111111-2222-4333-8444-555555555555";
+  await page.route("**/auth/status", (r) =>
+    r.fulfill({ json: { github: true } }),
+  );
+  await page.route("**/api/v1/session", (r) =>
+    r.fulfill({
+      json: {
+        user: { id: "alice", login: "alice" },
+        csrfToken: "a".repeat(43),
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+      },
+    }),
+  );
+  await page.route("**/api/v1/credentials", (r) =>
+    r.fulfill({
+      json: {
+        registrationMode: "federation",
+        profiles: [
+          {
+            id,
+            name: "Company account",
+            serviceAccount: "test@sa.stackit.cloud",
+            keyId: null,
+            pendingRevocationKeyId: "old",
+            state: "federation_pending",
+            federation: {
+              issuer: "https://example.test",
+              audience: "fixture",
+              subject: `lzc:workspace:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee:profile:${id}`,
+            },
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/credentials");
+  await expect(
+    page.getByRole("button", { name: "Widerruf bei STACKIT prüfen" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Secrets-Manager-Passwort")).not.toBeVisible();
+  await expect(
+    page.getByLabel("Plattform-Apply des Management-Projekts"),
+  ).not.toBeVisible();
+  await expect(
+    page.getByText("Die Föderation ist aktiv.", { exact: false }),
+  ).toBeVisible();
+  await page
+    .getByText("Optional: Zugang für eine neue Firewall vorbereiten", {
+      exact: true,
+    })
+    .click();
+  await expect(page.getByLabel("Secrets-Manager-Passwort")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Das Passwort einer bestehenden Firewall wird dadurch nicht geändert.",
+      { exact: false },
+    ),
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    )
+    .toBe(true);
 });

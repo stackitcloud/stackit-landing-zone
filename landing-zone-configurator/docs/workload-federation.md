@@ -59,6 +59,21 @@ Adding a trust relationship leaves previously issued keys valid. Migration also 
 
 **Storage during automatic retirement.** The API stores encrypted retirement state, saved plans and runner output in PostgreSQL. Their encryption key includes a random 32-byte value stored in the customer's original state bucket under the application's prefix. PostgreSQL stores the object's reference and fingerprint. The API reads the customer value into memory for authorized operations. Keep this object while the retirement or recovery evidence is needed. A database backup and the SaaS artifact key alone cannot decrypt these records. The SaaS identity can exercise permissions granted by the customer, including temporary access to this bucket. Previous backups retain their original protection. Normal application change plans against legacy S3 state have a separate migration path and remain unavailable until supported.
 
+The project ID for the revocation check identifies the project **where the service
+account was created**, often the bootstrap project. It is not automatically the
+landing zone's management project. Find it in the STACKIT Portal or in `projectId`
+of the original key file; do not upload that file again. The check only reads the
+inventory and never revokes a key. A remaining key, denied inventory access,
+an unavailable service and an incomplete response produce separate messages.
+In each case the profile remains intact and revocation remains unverified.
+
+For an already federated profile, firewall setup is a separate, optional disclosure.
+Its Apply ID refers to the successful platform Apply that created the management
+project; its instance ID refers to that project's EU01 Secrets Manager instance.
+Generating a new firewall secret does not change an existing device's password.
+An existing stored firewall credential must still be transferred and verified
+before the legacy profile can finish migration.
+
 ### OPNsense firewall access
 
 The STACKIT access profile and the firewall administrator serve different purposes. Federation verification tests the STACKIT login. It does not change the OPNsense account or its password.

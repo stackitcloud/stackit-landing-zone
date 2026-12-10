@@ -24,7 +24,15 @@ const messages: Record<string, string> = {
   federation_unverified:
     "STACKIT konnte die Föderation für dieses Profil nicht bestätigen.",
   credential_revocation_unverified:
-    "Der Widerruf ist noch nicht bestätigt. Prüfe Bootstrap-Projekt, Föderation und Schlüssel-ID bei STACKIT.",
+    "Der Widerruf ist noch nicht bestätigt. Entferne den angezeigten alten Schlüssel zuerst bei STACKIT und prüfe danach erneut. Dieser Button löscht keinen Schlüssel. Dein Profil bleibt erhalten.",
+  credential_revocation_access_denied:
+    "STACKIT erlaubt diesem Zugang nicht, die Schlüsselliste zu lesen. Prüfe im Erstellungsprojekt des Service Accounts die Berechtigung zum Auflisten seiner Schlüssel. Der Widerruf bleibt ungeprüft; dein Profil bleibt erhalten.",
+  credential_revocation_account_not_found:
+    "Der Service Account wurde im angegebenen Projekt nicht gefunden. Verwende die Projekt-ID, in der dieser Service Account angelegt wurde. Dein Profil bleibt erhalten.",
+  credential_revocation_unavailable:
+    "Die STACKIT-Schlüsselliste ist derzeit nicht erreichbar. Versuche die Prüfung später erneut. Dein Profil bleibt erhalten.",
+  credential_revocation_inventory_incomplete:
+    "STACKIT hat keine vollständig prüfbare Schlüsselliste geliefert. Der Widerruf bleibt ungeprüft. Versuche es später erneut; dein Profil bleibt erhalten.",
   credential_migration_required:
     "Schließe die Migration dieses Profils ab. Übertrage einen vorhandenen Firewall-Zugang zuerst in den Secrets Manager deines Management-Projekts.",
   authentication_required: "Bitte melde dich erneut an.",
@@ -85,7 +93,7 @@ export function Credentials({
       const value = await response.json().catch(() => ({}));
       throw new Error(
         messages[value.error] ??
-          "Die Aktion konnte nicht bestätigt werden. Aktualisiere die Liste. Unvollständige Profile kannst du löschen und neu anlegen.",
+          "Die Aktion konnte nicht bestätigt werden. Versuche es erneut oder lade die Liste neu. Dein Profil bleibt erhalten.",
       );
     }
     return response;
@@ -390,85 +398,90 @@ export function Credentials({
                       {profile.serviceAccount}
                     </p>
                     {profile.federation && (
-                      <details
-                        open={newFederatedId === profile.id || undefined}
+                      <section
+                        aria-label={t("Föderation und Schlüsselmigration")}
                       >
-                        <summary>
-                          {t("Föderation für dieses Profil einrichten")}
-                        </summary>
-                        <p>
-                          {t(
-                            "Trage diese Werte beim angezeigten Service Account unter Federated identity providers ein. Für aud und sub muss der Wert genau übereinstimmen.",
-                          )}
-                        </p>
-                        <dl>
-                          <dt>{t("Aussteller (iss)")}</dt>
-                          <dd>
-                            <code>{profile.federation.issuer}</code>
-                          </dd>
-                          <dt>{t("Empfänger (aud)")}</dt>
-                          <dd>
-                            <code>{profile.federation.audience}</code>
-                          </dd>
-                          <dt>{t("Identität (sub)")}</dt>
-                          <dd>
-                            <code>{profile.federation.subject}</code>
-                          </dd>
-                        </dl>
-                        <button
-                          type="button"
-                          className="button secondary"
-                          disabled={busy}
-                          onClick={() =>
-                            void perform(async () => {
-                              const response = await fetch(
-                                `/api/v1/credentials/${profile.id}/federation`,
-                                {
-                                  method: "POST",
-                                  credentials: "same-origin",
-                                  signal: lifetime.current?.signal ?? null,
-                                  headers: { "X-LZC-CSRF": session.csrfToken },
-                                },
-                              );
-                              if (
-                                response.status === 409 &&
-                                (await response.clone().json()).verified ===
-                                  false
-                              )
-                                throw new Error(
-                                  "STACKIT hat die Föderation abgelehnt. Prüfe Aussteller, Audience und Subject beim Service Account.",
-                                );
-                              await checked(response);
-                              if ((await response.json()).verified !== true)
-                                throw new Error(
-                                  "Die Föderationsprüfung konnte nicht bestätigt werden. Bitte erneut versuchen.",
-                                );
-                              setNotice(
-                                profile.state === "federation_pending"
-                                  ? "STACKIT hat die Föderation für dieses Profil bestätigt."
-                                  : "STACKIT hat die Föderation bestätigt. Prüfe vor dem Widerruf, wo der bisherige Schlüssel noch verwendet wird.",
-                              );
-                            }, profile.id)
+                        {profile.pendingRevocationKeyId && (
+                          <p>
+                            {t(
+                              "Die Föderation ist aktiv. Schließe unten die Prüfung des alten Schlüssels ab. Die Firewall-Einrichtung ist davon getrennt.",
+                            )}
+                          </p>
+                        )}
+                        <details
+                          open={
+                            newFederatedId === profile.id ||
+                            profile.state === "stored" ||
+                            undefined
                           }
                         >
-                          {t(
-                            busy && feedbackProfile === profile.id
-                              ? "Föderation wird geprüft …"
-                              : "Föderation prüfen",
-                          )}
-                        </button>
-                        {feedbackProfile === profile.id && (
-                          <>
-                            <p role="status">
-                              {t(busy ? "Föderation wird geprüft …" : notice)}
-                            </p>
-                            {error && (
-                              <p className="field-error" role="alert">
-                                {t(error)}
-                              </p>
+                          <summary>
+                            {t("Föderation für dieses Profil einrichten")}
+                          </summary>
+                          <p>
+                            {t(
+                              "Trage diese Werte beim angezeigten Service Account unter Federated identity providers ein. Für aud und sub muss der Wert genau übereinstimmen.",
                             )}
-                          </>
-                        )}
+                          </p>
+                          <dl>
+                            <dt>{t("Aussteller (iss)")}</dt>
+                            <dd>
+                              <code>{profile.federation.issuer}</code>
+                            </dd>
+                            <dt>{t("Empfänger (aud)")}</dt>
+                            <dd>
+                              <code>{profile.federation.audience}</code>
+                            </dd>
+                            <dt>{t("Identität (sub)")}</dt>
+                            <dd>
+                              <code>{profile.federation.subject}</code>
+                            </dd>
+                          </dl>
+                          <button
+                            type="button"
+                            className="button secondary"
+                            disabled={busy}
+                            onClick={() =>
+                              void perform(async () => {
+                                const response = await fetch(
+                                  `/api/v1/credentials/${profile.id}/federation`,
+                                  {
+                                    method: "POST",
+                                    credentials: "same-origin",
+                                    signal: lifetime.current?.signal ?? null,
+                                    headers: {
+                                      "X-LZC-CSRF": session.csrfToken,
+                                    },
+                                  },
+                                );
+                                if (
+                                  response.status === 409 &&
+                                  (await response.clone().json()).verified ===
+                                    false
+                                )
+                                  throw new Error(
+                                    "STACKIT hat die Föderation abgelehnt. Prüfe Aussteller, Audience und Subject beim Service Account.",
+                                  );
+                                await checked(response);
+                                if ((await response.json()).verified !== true)
+                                  throw new Error(
+                                    "Die Föderationsprüfung konnte nicht bestätigt werden. Bitte erneut versuchen.",
+                                  );
+                                setNotice(
+                                  profile.state === "federation_pending"
+                                    ? "STACKIT hat die Föderation für dieses Profil bestätigt."
+                                    : "STACKIT hat die Föderation bestätigt. Prüfe vor dem Widerruf, wo der bisherige Schlüssel noch verwendet wird.",
+                                );
+                              }, profile.id)
+                            }
+                          >
+                            {t(
+                              busy && feedbackProfile === profile.id
+                                ? "Föderation wird geprüft …"
+                                : "Föderation prüfen",
+                            )}
+                          </button>
+                        </details>
                         {profile.firewallSecretInstance && (
                           <p>
                             {t("Firewall-Zugang im Kunden-Secrets-Manager")} ·{" "}
@@ -482,155 +495,196 @@ export function Credentials({
                           profile.firewallAdministrationConfigured) ||
                           profile.state === "federation_pending") &&
                           !profile.firewallSecretInstance && (
-                            <form
-                              onSubmit={(event) => {
-                                event.preventDefault();
-                                const form = event.currentTarget;
-                                const data = new FormData(form);
-                                const instance = String(
-                                  data.get("instance"),
-                                ).trim();
-                                const access = tokenProfiles[profile.id]
-                                  ? { token: String(data.get("token")) }
-                                  : {
-                                      userpass: {
-                                        username: String(
-                                          data.get("smUsername"),
-                                        ).trim(),
-                                        password: String(
-                                          data.get("smPassword"),
-                                        ),
-                                      },
-                                    };
-                                const applyId = String(
-                                  data.get("applyId") ?? "",
-                                ).trim();
-                                const setup =
-                                  profile.state === "federation_pending";
-                                form.reset();
-                                void perform(async () => {
-                                  await checked(
-                                    await fetch(
-                                      `/api/v1/credentials/${profile.id}/${setup ? "firewall-setup" : "firewall-transfer"}`,
-                                      {
-                                        method: "POST",
-                                        credentials: "same-origin",
-                                        signal:
-                                          lifetime.current?.signal ?? null,
-                                        headers: {
-                                          "Content-Type": "application/json",
-                                          "X-LZC-CSRF": session.csrfToken,
-                                        },
-                                        body: JSON.stringify({
-                                          instance,
-                                          ...access,
-                                          ...(setup ? { applyId } : {}),
-                                        }),
-                                      },
-                                    ),
-                                  );
-                                  await refresh(lifetime.current?.signal);
-                                });
-                              }}
+                            <details
+                              open={profile.state === "stored" || undefined}
                             >
-                              {profile.state === "federation_pending" && (
-                                <label>
-                                  {t("Plattform-Apply des Management-Projekts")}
-                                  <input
-                                    name="applyId"
-                                    required
-                                    disabled={busy}
-                                  />
-                                </label>
-                              )}
-                              <label>
-                                {t(
-                                  "Secrets-Manager-Instanz im Management-Projekt (EU01)",
-                                )}
-                                <input
-                                  name="instance"
-                                  required
-                                  disabled={busy}
-                                />
-                              </label>
-                              <label>
-                                {t("Anmeldung am Secrets Manager")}
-                                <select
-                                  value={
-                                    tokenProfiles[profile.id]
-                                      ? "token"
-                                      : "userpass"
-                                  }
-                                  disabled={busy}
-                                  onChange={(event) =>
-                                    setTokenProfiles({
-                                      ...tokenProfiles,
-                                      [profile.id]:
-                                        event.target.value === "token",
-                                    })
-                                  }
-                                >
-                                  <option value="userpass">
-                                    {t("Benutzername und Passwort")}
-                                  </option>
-                                  <option value="token">
-                                    {t("Vorhandenes Vault-Token")}
-                                  </option>
-                                </select>
-                              </label>
-                              {tokenProfiles[profile.id] ? (
-                                <label>
-                                  {t(
-                                    "Temporäres Vault-Token mit Lese- und Schreibzugriff",
-                                  )}
-                                  <input
-                                    name="token"
-                                    required
-                                    type="password"
-                                    autoComplete="off"
-                                    disabled={busy}
-                                  />
-                                </label>
-                              ) : (
-                                <>
-                                  <label>
-                                    {t("Secrets-Manager-Benutzername")}
-                                    <input
-                                      name="smUsername"
-                                      required
-                                      autoComplete="off"
-                                      disabled={busy}
-                                    />
-                                  </label>
-                                  <label>
-                                    {t("Secrets-Manager-Passwort")}
-                                    <input
-                                      type="password"
-                                      name="smPassword"
-                                      required
-                                      autoComplete="off"
-                                      disabled={busy}
-                                    />
-                                  </label>
-                                  <p>
-                                    {t(
-                                      "Verwende einen Benutzer dieser Instanz mit Lese- und Schreibzugriff. Der Configurator verwendet das Passwort nur für diese Anmeldung.",
-                                    )}
-                                  </p>
-                                </>
-                              )}
-                              <button
-                                type="submit"
-                                className="button secondary"
-                                disabled={busy}
-                              >
+                              <summary>
                                 {t(
                                   profile.state === "stored"
                                     ? "Firewall-Zugang übertragen und prüfen"
-                                    : "Firewall-Passwort im Kundenprojekt erzeugen",
+                                    : "Optional: Zugang für eine neue Firewall vorbereiten",
                                 )}
-                              </button>
-                            </form>
+                              </summary>
+                              <p>
+                                {t(
+                                  profile.state === "stored"
+                                    ? "Für den vorhandenen Firewall-Zugang: Wähle die Secrets-Manager-Instanz im Management-Projekt deiner Landing Zone. Verwende einen Benutzer dieser Instanz mit Lese- und Schreibzugriff."
+                                    : "Nur für eine neue Firewall: Hier wird ein Passwort im Kunden-Secrets-Manager erzeugt. Das Passwort einer bestehenden Firewall wird dadurch nicht geändert. Für die Schlüsselprüfung brauchst du diese Felder nicht.",
+                                )}
+                              </p>
+                              <form
+                                onSubmit={(event) => {
+                                  event.preventDefault();
+                                  const form = event.currentTarget;
+                                  const data = new FormData(form);
+                                  const instance = String(
+                                    data.get("instance"),
+                                  ).trim();
+                                  const access = tokenProfiles[profile.id]
+                                    ? { token: String(data.get("token")) }
+                                    : {
+                                        userpass: {
+                                          username: String(
+                                            data.get("smUsername"),
+                                          ).trim(),
+                                          password: String(
+                                            data.get("smPassword"),
+                                          ),
+                                        },
+                                      };
+                                  const applyId = String(
+                                    data.get("applyId") ?? "",
+                                  ).trim();
+                                  const setup =
+                                    profile.state === "federation_pending";
+                                  for (const name of ["smPassword", "token"]) {
+                                    const input = form.elements.namedItem(name);
+                                    if (input instanceof HTMLInputElement)
+                                      input.value = "";
+                                  }
+                                  void perform(async () => {
+                                    await checked(
+                                      await fetch(
+                                        `/api/v1/credentials/${profile.id}/${setup ? "firewall-setup" : "firewall-transfer"}`,
+                                        {
+                                          method: "POST",
+                                          credentials: "same-origin",
+                                          signal:
+                                            lifetime.current?.signal ?? null,
+                                          headers: {
+                                            "Content-Type": "application/json",
+                                            "X-LZC-CSRF": session.csrfToken,
+                                          },
+                                          body: JSON.stringify({
+                                            instance,
+                                            ...access,
+                                            ...(setup ? { applyId } : {}),
+                                          }),
+                                        },
+                                      ),
+                                    );
+                                    setNotice(
+                                      setup
+                                        ? "Das Passwort für eine neue Firewall wurde im Kunden-Secrets-Manager erzeugt."
+                                        : "Der vorhandene Firewall-Zugang wurde in den Kunden-Secrets-Manager übertragen und geprüft.",
+                                    );
+                                    await refresh(lifetime.current?.signal);
+                                  }, profile.id);
+                                }}
+                              >
+                                {profile.state === "federation_pending" && (
+                                  <label>
+                                    {t(
+                                      "Plattform-Apply des Management-Projekts",
+                                    )}
+                                    <input
+                                      name="applyId"
+                                      aria-describedby={`apply-hint-${profile.id}`}
+                                      required
+                                      disabled={busy}
+                                    />
+                                    <span id={`apply-hint-${profile.id}`}>
+                                      {t(
+                                        "Die Auftrags-ID des erfolgreich abgeschlossenen Plattform-Apply, der das Management-Projekt angelegt hat. Keine Plan-ID oder Projekt-ID.",
+                                      )}
+                                    </span>
+                                  </label>
+                                )}
+                                <label>
+                                  {t(
+                                    "Secrets-Manager-Instanz im Management-Projekt (EU01)",
+                                  )}
+                                  <input
+                                    name="instance"
+                                    aria-describedby={`instance-hint-${profile.id}`}
+                                    required
+                                    disabled={busy}
+                                  />
+                                </label>
+                                <p id={`instance-hint-${profile.id}`}>
+                                  {t(
+                                    "Die UUID der Secrets-Manager-Instanz im Management-Projekt deiner Landing Zone in EU01. Nicht die Projekt-ID oder die Instanz des Configurator-Betreibers.",
+                                  )}
+                                </p>
+                                <label>
+                                  {t("Anmeldung am Secrets Manager")}
+                                  <select
+                                    value={
+                                      tokenProfiles[profile.id]
+                                        ? "token"
+                                        : "userpass"
+                                    }
+                                    disabled={busy}
+                                    onChange={(event) =>
+                                      setTokenProfiles({
+                                        ...tokenProfiles,
+                                        [profile.id]:
+                                          event.target.value === "token",
+                                      })
+                                    }
+                                  >
+                                    <option value="userpass">
+                                      {t("Benutzername und Passwort")}
+                                    </option>
+                                    <option value="token">
+                                      {t("Vorhandenes Vault-Token")}
+                                    </option>
+                                  </select>
+                                </label>
+                                {tokenProfiles[profile.id] ? (
+                                  <label>
+                                    {t(
+                                      "Temporäres Vault-Token mit Lese- und Schreibzugriff",
+                                    )}
+                                    <input
+                                      name="token"
+                                      required
+                                      type="password"
+                                      autoComplete="off"
+                                      disabled={busy}
+                                    />
+                                  </label>
+                                ) : (
+                                  <>
+                                    <label>
+                                      {t("Secrets-Manager-Benutzername")}
+                                      <input
+                                        name="smUsername"
+                                        required
+                                        autoComplete="off"
+                                        disabled={busy}
+                                      />
+                                    </label>
+                                    <label>
+                                      {t("Secrets-Manager-Passwort")}
+                                      <input
+                                        type="password"
+                                        name="smPassword"
+                                        required
+                                        autoComplete="off"
+                                        disabled={busy}
+                                      />
+                                    </label>
+                                    <p>
+                                      {t(
+                                        "Verwende einen Benutzer dieser Instanz mit Lese- und Schreibzugriff. Der Configurator verwendet das Passwort nur für diese Anmeldung.",
+                                      )}
+                                    </p>
+                                  </>
+                                )}
+                                <button
+                                  type="submit"
+                                  className="button secondary"
+                                  disabled={busy}
+                                >
+                                  {t(
+                                    profile.state === "stored"
+                                      ? "Firewall-Zugang übertragen und prüfen"
+                                      : "Firewall-Passwort im Kundenprojekt erzeugen",
+                                  )}
+                                </button>
+                              </form>
+                            </details>
                           )}
                         {((profile.state === "stored" &&
                           (!profile.firewallAdministrationConfigured ||
@@ -652,6 +706,7 @@ export function Credentials({
                               <Field
                                 id={`bootstrap-project-${profile.id}`}
                                 label="Projekt-ID des Service Accounts"
+                                hint="Das Projekt, in dem der oben angezeigte Service Account angelegt wurde (oft das Bootstrap-Projekt). Die UUID findest du im STACKIT Portal oder als projectId in deiner ursprünglichen Schlüsseldatei. Lade die Datei dafür nicht erneut hoch."
                                 value={bootstrapProjects[profile.id] ?? ""}
                                 onChange={(value) =>
                                   setBootstrapProjects((previous) => ({
@@ -660,6 +715,13 @@ export function Credentials({
                                   }))
                                 }
                               />
+                            )}
+                            {profile.pendingRevocationKeyId && (
+                              <p>
+                                {t(
+                                  "Diese Prüfung liest die Schlüsselliste bei STACKIT. Sie widerruft keinen Schlüssel und verändert keine Cloud-Ressourcen.",
+                                )}
+                              </p>
                             )}
                             <button
                               type="button"
@@ -702,7 +764,7 @@ export function Credentials({
                                       : "Schlüsselkopien des Profils gelöscht. Das Profil verwendet jetzt Föderation.",
                                   );
                                   await refresh(lifetime.current?.signal);
-                                })
+                                }, profile.id)
                               }
                             >
                               {t(
@@ -713,7 +775,17 @@ export function Credentials({
                             </button>
                           </>
                         )}
-                      </details>
+                        {feedbackProfile === profile.id && (
+                          <>
+                            {notice && <p role="status">{t(notice)}</p>}
+                            {error && (
+                              <p className="field-error" role="alert">
+                                {t(error)}
+                              </p>
+                            )}
+                          </>
+                        )}
+                      </section>
                     )}
                     {profile.state === "stored" &&
                       profile.firewallAdministrationConfigured && (

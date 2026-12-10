@@ -21,6 +21,7 @@ import {
   MigrationGuardedSecrets,
   VaultCredentialSecrets,
 } from "../apps/api/src/credentials/secrets.js";
+import { KeyInventoryError } from "../apps/api/src/credentials/workload-federation.js";
 import { VaultConnection } from "../apps/api/src/storage/vault.js";
 
 const privateKey = generateKeyPairSync("rsa", { modulusLength: 2048 })
@@ -263,7 +264,13 @@ it("protects credential routes with the session and CSRF, rejects identity injec
   const federation = { registration: vi.fn(), verifyTrust: vi.fn() };
   const federatedApp = buildApp({
     auth,
-    credentials: { ...profiles, createFederated },
+    credentials: {
+      ...profiles,
+      createFederated,
+      checkRevocation: vi.fn(async () => {
+        throw new KeyInventoryError(403, "credential_revocation_access_denied");
+      }),
+    },
     workloadFederation: federation,
   });
   apps.push(federatedApp);
@@ -272,6 +279,16 @@ it("protects credential routes with the session and CSRF, rejects identity injec
     origin: auth.origin,
     "x-lzc-csrf": session.csrfToken,
   };
+  const denial = await federatedApp.inject({
+    method: "POST",
+    url: `/api/v1/credentials/${randomUUID()}/check-revocation`,
+    headers,
+    payload: { projectId: randomUUID() },
+  });
+  expect(denial.statusCode).toBe(403);
+  expect(denial.json()).toEqual({
+    error: "credential_revocation_access_denied",
+  });
   const verificationUrl = `/api/v1/credentials/${randomUUID()}/federation`;
   expect(
     (
