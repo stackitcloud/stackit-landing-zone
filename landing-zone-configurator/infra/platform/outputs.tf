@@ -41,3 +41,24 @@ output "database_migration" {
     password = stackit_postgresflex_user.migration.password
   }
 }
+
+output "mcp_cf_runtime" {
+  description = "Dedicated MCP organization bootstrap credentials. Keep in private operator storage."
+  sensitive   = true
+  value = length(stackit_scf_organization.mcp) == 1 ? {
+    api_url  = data.stackit_scf_platform.configurator.api_url
+    org_id   = stackit_scf_organization.mcp[0].org_id
+    username = stackit_scf_organization_manager.mcp[0].username
+    password = stackit_scf_organization_manager.mcp[0].password
+  } : null
+}
+
+output "mcp_cf_target" {
+  description = "MCP organization destination metadata without credentials for release-stage verification."
+  value = length(stackit_scf_organization.mcp) == 1 ? {
+    project_id = var.project_id
+    org_id     = stackit_scf_organization.mcp[0].org_id
+    org_name   = stackit_scf_organization.mcp[0].name
+    api_url    = data.stackit_scf_platform.configurator.api_url
+  } : null
+}
