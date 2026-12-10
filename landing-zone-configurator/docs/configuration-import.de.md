@@ -30,6 +30,11 @@ Funktionsaufrufe und Ressourcen-, Provider- oder Modulblöcke werden abgelehnt.
 Unbekannte Felder und unpassende Werttypen werden gemeldet statt stillschweigend
 entfernt.
 
+Ersetze HCL-Comprehensions und Splats vor dem Import durch konkrete Werte. Tiefe
+Verschachtelungen und Zahlen außerhalb des unterstützten Zahlenbereichs werden
+vor der Serialisierung abgelehnt; Variablendateien liefern Daten und führen
+keine Berechnungen aus.
+
 Service-Account-JSON-Schlüssel, Firewall-Passwörter, VPN-Secrets und andere
 geschützte Eingaben gehören nicht in die Variablendatei. Verwende die normalen
 Zugangsprofil- und Zugangsdatenabläufe. Der Import lehnt geschützte

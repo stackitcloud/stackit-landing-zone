@@ -26,6 +26,10 @@ strings remain literal data. HCL references, function calls and resource, provid
 or module blocks are rejected. Unknown fields and incompatible value types are
 reported rather than silently discarded.
 
+Expand HCL comprehensions and splats to explicit values before importing. Deeply
+nested structures and numbers outside the supported numeric range are rejected
+before serialization; variable files are data, not a way to run computations.
+
 Keep service-account JSON keys, firewall passwords, VPN secrets and other protected
 inputs out of variable files. Configure access through the normal access-profile
 and credential flows. The importer rejects protected Accelerator inputs and never
