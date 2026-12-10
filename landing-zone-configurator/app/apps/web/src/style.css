@@ -2831,3 +2831,18 @@ button.template-node:hover {
   width: 100%;
   height: 0.35rem;
 }
+
+.configuration-forget-dialog {
+  max-width: min(42rem, calc(100vw - 2rem));
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 1.5rem;
+  border-radius: 0.5rem;
+}
+.configuration-forget-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+.configuration-forget-dialog form {
+  display: grid;
+  gap: 1rem;
+}

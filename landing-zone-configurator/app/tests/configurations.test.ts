@@ -38,6 +38,8 @@ it("protects database configurations without requiring GitHub, rejects CSRF and 
     create: vi.fn(),
     update: vi.fn(),
     remove: vi.fn(),
+    forgetPreview: vi.fn(),
+    forget: vi.fn(async () => {}),
   };
   const app = buildApp({ auth, configurations });
   const headers = {
@@ -158,6 +160,82 @@ it("protects database configurations without requiring GitHub, rejects CSRF and 
         })
       ).statusCode,
     ).toBe(204);
+    const preview = {
+      configurationId: id,
+      revision: 1,
+      sha256: "a".repeat(64),
+      counts: { "lzc.configurations": 1 },
+    };
+    configurations.forgetPreview.mockResolvedValue(preview);
+    expect(
+      (await app.inject({ method: "GET", url: url + "/forget?revision=1" }))
+        .statusCode,
+    ).toBe(401);
+    expect(
+      (
+        await app.inject({
+          method: "GET",
+          url: url + "/forget?revision=1",
+          headers,
+        })
+      ).json(),
+    ).toEqual(preview);
+    expect(configurations.forgetPreview).toHaveBeenCalledWith(session, id, 1);
+    const confirmation = {
+      revision: 1,
+      sha256: preview.sha256,
+      name: "Training",
+      confirmLocalDeletion: true,
+      confirmCloudUnchanged: true,
+    };
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: url + "/forget",
+          headers: { ...headers, "x-lzc-csrf": "wrong" },
+          payload: confirmation,
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: url + "/forget",
+          headers,
+          payload: { ...confirmation, confirmCloudUnchanged: false },
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: url + "/forget",
+          headers,
+          payload: { ...confirmation, tenantId: randomUUID() },
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect(configurations.forget).not.toHaveBeenCalled();
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: url + "/forget",
+          headers,
+          payload: confirmation,
+        })
+      ).statusCode,
+    ).toBe(204);
+    expect(configurations.forget).toHaveBeenCalledExactlyOnceWith(
+      session,
+      id,
+      1,
+      preview.sha256,
+      "Training",
+    );
     session.tenantKind = "organisation";
     session.productRoles = ["application-owner"];
     expect(

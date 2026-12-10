@@ -75,7 +75,8 @@ export function buildApp(
     retirementAutomation?: Pick<
       RetirementAutomation,
       "review" | "approve" | "revoke"
-    >;
+    > &
+      Partial<Pick<RetirementAutomation, "retryCompletion">>;
     retirementPreparation?: Pick<
       RetirementPreparation,
       "prepare" | "homeProject"
@@ -99,7 +100,8 @@ export function buildApp(
     configurations?: Pick<
       Configurations,
       "list" | "get" | "create" | "update" | "remove"
-    >;
+    > &
+      Partial<Pick<Configurations, "forgetPreview" | "forget">>;
     applications?: Pick<
       Applications,
       | "listTemplates"
