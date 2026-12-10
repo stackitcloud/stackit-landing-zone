@@ -235,3 +235,4 @@ test("one stage-neutral skip build is promotable to Dev and Prod without qualify
   assert.throws(()=>verifyReleaseManifest(directory,source),/checksum/);
  }finally{rmSync(directory,{recursive:true,force:true});}
 });
+import './publish-release.test.mjs';
