@@ -41,7 +41,9 @@ werden als zusätzliche Nutzdaten angenommen. Der deterministische Export erzeug
 Zeichenketten bleiben Daten, auch bei `${…}` und `%{…}`. Der Export übernimmt die
 validierte Standalone-Konfiguration einschließlich unveränderter Vorlagenattribute.
 Bisherige JSON-only-Konfigurationen erhalten beim nächsten Speichern die zweite Datei.
-Die JSON-Datei bleibt die Quelle für den Editor; manuelle tfvars-Änderungen werden nicht importiert.
+Die JSON-Datei bleibt die Quelle für den Editor; manuelle tfvars-Änderungen werden
+nicht automatisch synchronisiert. Über [Konfiguration importieren](configuration-import.de.md)
+lässt sich eine Variablendatei prüfen und als neue Konfiguration speichern.
 Die Ausgabe ist eine Variablendatei, keine abgeschlossene Cloud-/Plan-Abnahme.
 Der Configurator startet beim Speichern keinen Plan/Apply. Repository-eigene
 GitHub-Workflows unterliegen weiterhin den dort konfigurierten Commit-Triggern.

@@ -84,6 +84,10 @@ jobs:
           node-version: '24.23.0'
           cache: npm
           cache-dependency-path: landing-zone-configurator/app/package-lock.json
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: landing-zone-configurator/tools/hcl-adapter/go.sum
       - name: Verify source of automatic build
         if: inputs.main_validation_run != ''
         env:
@@ -126,10 +130,6 @@ jobs:
         run: npm run test:database -- --maxWorkers=2 --testTimeout=30000
         env:
           LZC_TEST_DATABASE_URL: postgres://postgres:lzc-test-only@127.0.0.1:5432/configurator_test
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version: '1.27.5'
-          cache-dependency-path: landing-zone-configurator/tools/hcl-adapter/go.sum
       - name: Free unused SDK space for native builds
         run: |
           # Disposable hosted runner; this build uses Node, Go and OpenTofu.
@@ -166,6 +166,7 @@ jobs:
           go run . -variables-source ../../../src/variables.tf -output ../../app/packages/domain/src/accelerator-inputs.json -check
       - name: Package production application and pinned Node runtime
         run: |
+          npm run import:build
           mkdir -p ../.local/release/apps/api ../.local/release/packages/contracts ../.local/release/packages/domain ../.local/release/public ../.local/release/runtime
           cp package.json package-lock.json ../.local/release/
           cp apps/api/package.json ../.local/release/apps/api/

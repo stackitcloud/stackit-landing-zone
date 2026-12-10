@@ -25,8 +25,13 @@ SHA-256 of the unchanged source file and all active attribute values.
 Comments are not configuration and are not imported. Unsupported
 references, functions, HCL blocks and syntax errors abort generation.
 
-The current adapter processes only trusted repository templates
-during development/build. It is not an API for executing arbitrary user files.
+Catalogue generation processes trusted repository templates during development/build.
+The separate `-import-stdin -format hcl` or `-format json` mode reads at most
+256 KiB from stdin and returns values or fixed diagnostic codes/positions. It
+does not execute user files, resolve functions or read files through expressions.
+The API ships this mode as a static Go 1.27.5 executable with a bounded process
+environment and validates its output against the domain contract before preview;
+see [Import configurations](../../docs/configuration-import.md).
 No default values from `variables.tf` are materialized automatically.
 Untouched attributes are preserved when creating a standalone draft.
 

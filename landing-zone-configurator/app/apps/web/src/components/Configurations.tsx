@@ -12,6 +12,7 @@ import { currentLanguage, t } from "../i18n";
 import type { Session } from "./Account";
 import type { DeploymentSelection } from "./Deployments";
 import { ForgetConfiguration } from "./ForgetConfiguration";
+import { ImportConfiguration } from "./ImportConfiguration";
 
 export type ConfigurationBinding = { id: string; revision: number };
 type Summary = ConfigurationBinding & {
@@ -436,6 +437,26 @@ export function Configurations({
       ) : (
         <>
           <div className="actions">
+            <ImportConfiguration
+              key={session.tenant?.id}
+              session={session}
+              beforeSave={() =>
+                !currentDraft.current.draft ||
+                !currentDraft.current.dirty ||
+                window.confirm(
+                  t(
+                    "Aktuellen Entwurf durch die importierte Konfiguration ersetzen?",
+                  ),
+                )
+              }
+              onImported={async (configuration) => {
+                void refresh().catch(() => {});
+                onLoad(configuration.draft, {
+                  id: configuration.id,
+                  revision: configuration.revision,
+                });
+              }}
+            />
             <button
               type="button"
               className="button primary"

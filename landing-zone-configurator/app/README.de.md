@@ -10,6 +10,10 @@ TypeScript-Workspace mit React/Vite, Fastify, Fachmodell und API-Verträgen. Abh
 
 ## Installieren und prüfen
 
+Der native Variablendatei-Import und seine Tests benötigen Go **1.27.5** im `PATH`.
+`npm test` baut den statischen HCL-Adapter; `npm run import:build` bereitet ihn für
+die lokale API-Entwicklung vor. Siehe [Konfigurationen importieren](../docs/configuration-import.de.md).
+
 Im Verzeichnis `landing-zone-configurator/app`:
 
 ```sh

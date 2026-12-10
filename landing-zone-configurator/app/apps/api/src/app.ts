@@ -101,7 +101,9 @@ export function buildApp(
       Configurations,
       "list" | "get" | "create" | "update" | "remove"
     > &
-      Partial<Pick<Configurations, "forgetPreview" | "forget">>;
+      Partial<
+        Pick<Configurations, "forgetPreview" | "forget" | "importPreview">
+      >;
     applications?: Pick<
       Applications,
       | "listTemplates"

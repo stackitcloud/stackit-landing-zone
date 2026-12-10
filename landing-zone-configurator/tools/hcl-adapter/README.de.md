@@ -25,8 +25,13 @@ SHA-256 der unveränderten Quelldatei sowie alle aktiven Attributwerte.
 Kommentare sind keine Konfiguration und werden nicht importiert. Nicht unterstützte
 Referenzen, Funktionen, HCL-Blöcke und Syntaxfehler brechen die Generierung ab.
 
-Der derzeitige Adapter verarbeitet nur vertrauenswürdige Repository-Vorlagen
-beim Entwickeln/Build. Er ist keine API zum Ausführen beliebiger Benutzerdateien.
+Die Katalogerzeugung verarbeitet vertrauenswürdige Repository-Vorlagen beim Build.
+Der getrennte Modus `-import-stdin -format hcl` beziehungsweise `-format json`
+liest höchstens 256 KiB von stdin und liefert Werte oder feste Fehlercodes mit
+Positionen. Er führt keine Benutzerdateien aus und löst weder Funktionen noch
+Dateizugriffe durch Ausdrücke auf. Die API enthält diesen Modus als statisches
+Go-1.27.5-Programm mit begrenzter Prozessumgebung und prüft die Ausgabe vor der
+Vorschau gegen den Fachvertrag; siehe [Konfigurationen importieren](../../docs/configuration-import.de.md).
 Es werden keine Defaultwerte aus `variables.tf` automatisch materialisiert.
 Unberührte Attribute bleiben bei der Erstellung eines Standalone-Entwurfs erhalten.
 
