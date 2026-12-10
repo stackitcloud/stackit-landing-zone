@@ -4,8 +4,6 @@
 
 [English](common-editor.md) | [Deutsch](common-editor.de.md)
 
-Stand: 2026-10-15. Veröffentlichung auf `lzc-dev` ausschließlich vom Feature-Branch.
-
 <a id="usage"></a>
 
 ## Bedienung
@@ -523,3 +521,21 @@ einschließlich ACLs. Der Server prüft Fähigkeiten vor Vorbereitung und
 Assistant-Vorschlagsübernahme erneut. Der Assistant erhält dieselben sicheren
 Merkmale und geprüften Fallback-Fakten. Weder Katalogzugriff noch
 Vorschlagsübernahme erlauben Apply.
+
+## Herkunft gespeicherter Vorlagen
+
+Eine gespeicherte Konfiguration behält die Vorlagenquelle und SHA-256 vom Zeitpunkt
+ihrer Erstellung. Bekannte, geprüfte frühere Vorlagenrevisionen bleiben nach einer
+Änderung des mitgelieferten Beispiels lesbar. Öffnen und Speichern ersetzen keine
+vorhandenen Firewall-Einstellungen durch neue Beispielvorgaben und schreiben die
+Herkunft nicht um. Die Ausführung verwendet weiterhin die bestehenden Freigaben
+und Zuordnungen zu Quelle, State und Laufzeit.
+
+Die hinterlegten Herkunftsnachweise in
+[`retained-template-origins.ts`](../app/packages/domain/src/retained-template-origins.ts)
+vergleichen Vorlagen-ID, Quellpfad und Hash exakt. Andere Hashes und Quellpfade
+bleiben nicht unterstützt; Eingaben und Ressourcenidentitäten werden weiterhin
+vollständig geprüft. Betreiber prüfen einen früheren vertrauenswürdigen Katalog,
+bevor sie einen Herkunftsnachweis ergänzen. Eine nicht unterstützte gespeicherte
+Revision erhält eine eindeutige Kompatibilitätsmeldung statt eines vermeintlichen
+Dienstausfalls. Die Konfiguration bleibt gespeichert.

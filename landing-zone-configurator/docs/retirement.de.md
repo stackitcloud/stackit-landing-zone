@@ -50,6 +50,22 @@ eine Aktivierung in Produktion ist eine gesonderte Entscheidung.
 
 Für eine über Workload Federation ausgerollte Plattform verwendet der Rückbau das Zugangsprofil, mit dem ihr verschlüsselter HTTP-State geschrieben wurde. Öffne **Rückbau** im Workspace der Plattform. Ist der Rückbau einer zugehörigen Application Landing Zone noch offen, meldet der Configurator dies vor dem Start des eigenständigen Plattform-Rückbaus. Während du die zugehörigen Bestellungen prüfst, bleibt die Plattform verfügbar.
 
+## Auf die endgültige Projektlöschung warten
+
+Nach einem erfolgreichen Application-Destroy kann STACKIT das Projekt noch als
+`DELETING` führen. Der Configurator zeigt **Projekt gelöscht – wartet auf endgültige
+Bestätigung**, **Keine Aktion erforderlich** und den nächsten automatischen
+Prüftermin. Die Löschung ist bereits ausgeführt; offen ist nur die lesende
+Abschlussprüfung. Bei einer Application Landing Zone folgt kein weiterer
+Löschschritt. Beim Plattform-Rückbau bleibt dagegen die anschließende Ordnerlöschung
+als eigene Phase erhalten. Die ursprüngliche Freigabe, der Berechtigungsnachweis
+und die State-Prüfungen bleiben erforderlich.
+
+Schlägt eine Statusabfrage fehl, bleibt der zuletzt bestätigte Stand mit seinem
+Prüfzeitpunkt sichtbar. **Anzeige aktualisieren** wiederholt die Statusabfrage;
+es startet keinen weiteren Destroy.
+
+
 ## Native Laufzeit und Ressourcenprüfung
 
 Ein gespeicherter Rückbauplan und sein Apply verwenden dasselbe unveränderliche

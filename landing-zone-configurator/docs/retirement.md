@@ -46,6 +46,20 @@ receipt, and production activation is a separate decision.
 
 For a platform applied through workload federation, the retirement uses the access profile that wrote its encrypted HTTP state. Open **Retire** in the platform workspace. An associated Application Landing Zone with an outstanding retirement prevents a standalone platform retirement from starting. The platform remains available while you review its dependent orders.
 
+## Waiting for final project deletion
+
+After a successful application Destroy, STACKIT can still report the project as
+`DELETING`. The Configurator shows **Project deleted – awaiting final confirmation**,
+**No action required**, and the next automatic check. The deletion itself has
+already run; the remaining work is a read-only confirmation. No further deletion
+phase follows for an Application Landing Zone. Platform retirement instead retains
+its separate folder-removal phase after the final project deletion is confirmed.
+The original approval, ownership proof and State checks remain required.
+
+A failed status refresh retains the last confirmed view and its check time.
+**Refresh display** retries the status read; it does not start another Destroy.
+
+
 ## Native runtime and resource checks
 
 Each saved retirement Plan and its Apply use the same immutable Runner package.

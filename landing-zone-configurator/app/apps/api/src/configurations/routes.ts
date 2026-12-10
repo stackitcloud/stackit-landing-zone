@@ -1,3 +1,4 @@
+import { UnsupportedTemplateRevisionError } from "@lzc/domain";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
@@ -30,6 +31,10 @@ export function registerConfigurations(
           .send({ error: "invalid_request_origin_or_csrf" });
     });
     routes.setErrorHandler((error, _request, reply) => {
+      if (error instanceof UnsupportedTemplateRevisionError)
+        return reply
+          .code(409)
+          .send({ error: "configuration_template_revision_unsupported" });
       if (error instanceof ConfigurationError)
         return reply.code(error.status).send({ error: error.code });
       if (error instanceof z.ZodError)

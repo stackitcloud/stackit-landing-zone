@@ -3,8 +3,6 @@
 
 [English](common-editor.md) | [Deutsch](common-editor.de.md)
 
-As of 2026-10-15. Publication on `lzc-dev` exclusively from the feature branch.
-
 <a id="bedienung"></a>
 ## Usage
 
@@ -509,3 +507,19 @@ drops them. Live-aware validation preserves unrelated validation, including ACLs
 The server rechecks capabilities before preparation and Assistant proposal
 acceptance. The Assistant receives the same safe capability flags and reviewed
 fallback facts. Neither catalogue access nor proposal acceptance authorizes Apply.
+
+## Saved template provenance
+
+A saved configuration keeps the template source and SHA-256 from its creation.
+Known, reviewed earlier template revisions remain readable after a bundled
+example changes. Opening or saving does not replace existing firewall settings
+with new example defaults or rewrite that provenance. Execution continues to
+follow the existing approved source and State/runtime binding.
+
+The retained origins in
+[`retained-template-origins.ts`](../app/packages/domain/src/retained-template-origins.ts)
+match template ID, source path and hash exactly. Other hashes and source paths
+remain unsupported, and all input and resource-identity validation still applies.
+Operators review a previous trusted catalogue before adding an origin to this list.
+An unsupported saved revision returns an explicit compatibility message rather
+than an application-unavailable error; the configuration remains stored.

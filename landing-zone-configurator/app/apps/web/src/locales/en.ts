@@ -1,4 +1,17 @@
 export const englishMessages: Record<string, string> = {
+  "Die gespeicherte Vorlagenrevision wird von dieser Instanz noch nicht unterstützt. Die Konfiguration bleibt erhalten. Wende dich an den Betreiber, damit diese Revision geprüft und unterstützt wird.":
+    "The saved template revision is not supported by this instance yet. Your configuration is preserved. Contact the operator to have this revision reviewed and supported.",
+  "Projekt gelöscht – wartet auf endgültige Bestätigung":
+    "Project deleted – awaiting final confirmation",
+  "Die Löschung wurde ausgeführt. STACKIT führt das Projekt noch im Löschstatus. Die App prüft die endgültige Löschung automatisch. Für diese Application Landing Zone folgt kein weiterer Löschschritt.":
+    "Deletion has been executed. STACKIT still reports the project as deleting. The app checks final deletion automatically. No further deletion phase follows for this application landing zone.",
+  "Keine Aktion erforderlich.": "No action required.",
+  "Die Statusaktualisierung ist vorübergehend nicht möglich. Der zuletzt bestätigte Stand bleibt sichtbar; die Abfrage wird automatisch wiederholt.":
+    "Status updates are temporarily unavailable. The last confirmed state remains visible; the request will be retried automatically.",
+  "Letzte erfolgreiche Statusprüfung": "Last successful status check",
+  "Anzeige aktualisieren": "Refresh display",
+  "Rückbau läuft": "Retirement in progress",
+
   "Der Widerruf ist noch nicht bestätigt. Entferne den angezeigten alten Schlüssel zuerst bei STACKIT und prüfe danach erneut. Dieser Button löscht keinen Schlüssel. Dein Profil bleibt erhalten.":
     "Revocation is not confirmed yet. First remove the displayed old key in STACKIT, then check again. This button does not delete a key. Your profile is preserved.",
   "STACKIT erlaubt diesem Zugang nicht, die Schlüsselliste zu lesen. Prüfe im Erstellungsprojekt des Service Accounts die Berechtigung zum Auflisten seiner Schlüssel. Der Widerruf bleibt ungeprüft; dein Profil bleibt erhalten.":
