@@ -1214,7 +1214,7 @@ export function RetirementExecutionPanel({
   return (
     <div className="retirement-execution">
       {error && <p role="alert">{t(error)}</p>}
-      {!readOnly && review?.prepared && (
+      {!readOnly && review && (review.prepared || review.hasHandoff) && (
         <RetirementAutomationPanel
           key={identity}
           retirement={retirement}

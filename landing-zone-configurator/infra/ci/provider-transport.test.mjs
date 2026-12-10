@@ -28,7 +28,7 @@ test("roundtrips an unversioned locally rebuilt provider without registry access
  assert((await lstat(join(root,"dev-provider-payloads",d.entries[0].sha256+".gz"))).size<data.length);
  await restore(root);assert.deepEqual(await readFile(file),data);assert.equal((await lstat(file)).mode&0o777,0o555);
  await assert.rejects(lstat(join(root,"dev-provider-transport.json")),{code:"ENOENT"});
- assert.deepEqual(await readdir(join(root,"dev-provider-payloads")),[]);
+ await assert.rejects(lstat(join(root,"dev-provider-payloads")),{code:"ENOENT"});
 }));
 test("packing produces stable payload bytes for CF resource matching",()=>fixture(async({root})=>{
  const copy=root+"-copy";try{

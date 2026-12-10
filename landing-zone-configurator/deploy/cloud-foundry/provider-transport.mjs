@@ -1,7 +1,7 @@
 // Dev transport only. Release artifacts retain their complete, qualified provider mirror.
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { chmod, link, lstat, mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { chmod, link, lstat, mkdir, readdir, readFile, rmdir, unlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { pathToFileURL } from "node:url";
@@ -116,6 +116,7 @@ export async function restore(value) {
   }
   for (const e of entries) await chmod(join(root, "providers", e.path, ".."), 0o555);
   for (const hash of new Set(entries.map(e => e.sha256))) await unlink(join(root, blobs, `${hash}.gz`));
+  await rmdir(join(root, blobs));
   await unlink(join(root, manifest));
   console.log("Restored and verified all qualified Dev provider executables without registry downloads");
 }
