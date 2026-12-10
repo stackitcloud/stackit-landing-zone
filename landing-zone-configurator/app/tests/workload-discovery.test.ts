@@ -198,22 +198,48 @@ it("requires a matching project account and a complete key inventory to confirm 
   token();
   account();
   request.mockResolvedValueOnce(new Response(null, { status: 403 }));
-  await expect(verify()).rejects.toThrow();
+  await expect(verify()).rejects.toMatchObject({
+    status: 403,
+    code: "credential_revocation_access_denied",
+  });
   token();
   request.mockResolvedValueOnce(Response.json({ items: [] }));
-  expect(await verify()).toBe(false);
+  await expect(verify()).rejects.toMatchObject({
+    code: "credential_revocation_account_not_found",
+  });
   token();
   account();
   request.mockResolvedValueOnce(
     Response.json({ items: [], next: "another-page" }),
   );
-  await expect(verify()).rejects.toThrow();
+  await expect(verify()).rejects.toMatchObject({
+    code: "credential_revocation_inventory_incomplete",
+  });
   token();
   account();
   request.mockResolvedValueOnce(
     Response.json({ items: [{ id: "another-key" }] }),
   );
   expect(await verify()).toBe(true);
+  token();
+  account();
+  request.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await expect(verify()).rejects.toMatchObject({
+    status: 503,
+    code: "credential_revocation_unavailable",
+  });
+  token();
+  account();
+  request.mockResolvedValueOnce(new Response(null, { status: 401 }));
+  await expect(verify()).rejects.toMatchObject({
+    code: "federation_unverified",
+  });
+  token();
+  account();
+  request.mockRejectedValueOnce(new Error("private upstream URL or token"));
+  await expect(verify()).rejects.toMatchObject({
+    message: "credential_revocation_unavailable",
+  });
   expect(request.mock.lastCall?.[0]).toBe(
     `https://service-account.api.stackit.cloud/v2/projects/${project}/service-accounts/dev%40sa.stackit.cloud/keys`,
   );

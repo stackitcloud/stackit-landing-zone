@@ -59,6 +59,23 @@ Beim Einrichten der Vertrauensbeziehung bleiben bereits ausgestellte Schlüssel 
 
 **Speicherung beim automatischen Rückbau.** Die API speichert Rückbau-State, gespeicherte Pläne und Runner-Ausgaben verschlüsselt in PostgreSQL. In den Verschlüsselungsschlüssel fließt ein zufälliger 32-Byte-Wert ein. Dieser liegt unter dem Präfix der Bestellung im ursprünglichen State-Bucket des Kunden. PostgreSQL speichert Objektreferenz und Prüfsumme. Die API liest den Wert für autorisierte Vorgänge in den Arbeitsspeicher. Bewahre das Objekt auf, solange Rückbau oder Wiederherstellungsnachweise benötigt werden. Eine Datenbanksicherung und der SaaS-Artefaktschlüssel allein reichen zur Entschlüsselung dieser Daten nicht aus. Die SaaS-Identität kann die vom Kunden delegierten Rechte ausüben, einschließlich des temporären Bucket-Zugriffs. Frühere Sicherungen behalten ihren ursprünglichen Schutz. Reguläre Änderungspläne für Application Landing Zones mit bestehendem S3-State benötigen eine eigene Migration und sind bis dahin gesperrt.
 
+Die Projekt-ID für die Widerrufsprüfung bezeichnet das Projekt, **in dem der
+Service Account angelegt wurde**, häufig das Bootstrap-Projekt. Sie ist nicht
+automatisch die ID des Management-Projekts der Landing Zone. Du findest sie im
+STACKIT Portal oder als `projectId` in der ursprünglichen Schlüsseldatei; lade
+diese Datei dafür nicht erneut hoch. Die Prüfung liest nur die Schlüsselliste
+und widerruft keinen Schlüssel. Ein noch vorhandener Schlüssel, verweigerte
+Leserechte, ein nicht erreichbarer Dienst und eine unvollständige Antwort erhalten
+getrennte Meldungen. In allen Fällen bleibt das Profil erhalten und der Widerruf
+ungeprüft.
+
+Bei einem bereits föderierten Profil ist die Firewall-Einrichtung separat und
+optional aufklappbar. Ihre Apply-ID bezeichnet den erfolgreichen Plattform-Apply,
+der das Management-Projekt angelegt hat; ihre Instanz-ID bezeichnet dessen
+Secrets-Manager-Instanz in EU01. Ein neues Firewall-Secret ändert nicht das Passwort
+eines bestehenden Geräts. Ein bereits gespeicherter Firewall-Zugang muss weiterhin
+übertragen und geprüft werden, bevor die Migration des Schlüsselprofils abschließt.
+
 ### Zugang zur OPNsense-Firewall
 
 Das STACKIT-Zugangsprofil und der Administrator auf der Firewall haben unterschiedliche Aufgaben. Die Föderationsprüfung testet die STACKIT-Anmeldung. Sie verändert weder das OPNsense-Konto noch sein Passwort.
