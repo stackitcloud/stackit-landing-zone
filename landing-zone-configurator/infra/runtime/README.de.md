@@ -20,6 +20,7 @@ Der technische Referenzblock wird aus der englischen IaC-Quelle generiert.
 | Name | Version |
 | ---- | ------- |
 | <a name="provider_cloudfoundry"></a> [cloudfoundry](#provider\_cloudfoundry) | 1.17.0 |
+| <a name="provider_cloudfoundry.mcp"></a> [cloudfoundry.mcp](#provider\_cloudfoundry.mcp) | 1.17.0 |
 | <a name="provider_cloudfoundry.runners"></a> [cloudfoundry.runners](#provider\_cloudfoundry.runners) | 1.17.0 |
 | <a name="provider_stackit"></a> [stackit](#provider\_stackit) | 0.114.0 |
 
@@ -32,17 +33,24 @@ No modules.
 | Name | Type |
 | ---- | ---- |
 | [cloudfoundry_domain.application](https://registry.terraform.io/providers/cloudfoundry/cloudfoundry/1.17.0/docs/resources/domain) | resource |
+| [cloudfoundry_domain.mcp](https://registry.terraform.io/providers/cloudfoundry/cloudfoundry/1.17.0/docs/resources/domain) | resource |
 | [cloudfoundry_org_role.deployer_member](https://registry.terraform.io/providers/cloudfoundry/cloudfoundry/1.17.0/docs/resources/org_role) | resource |
+| [cloudfoundry_org_role.mcp_member](https://registry.terraform.io/providers/cloudfoundry/cloudfoundry/1.17.0/docs/resources/org_role) | resource |
 | [cloudfoundry_org_role.runner_member](https://registry.terraform.io/providers/cloudfoundry/cloudfoundry/1.17.0/docs/resources/org_role) | resource |
 | [cloudfoundry_service_credential_binding.dispatcher](https://registry.terraform.io/providers/cloudfoundry/cloudfoundry/1.17.0/docs/resources/service_credential_binding) | resource |
+| [cloudfoundry_service_credential_binding.mcp_release](https://registry.terraform.io/providers/cloudfoundry/cloudfoundry/1.17.0/docs/resources/service_credential_binding) | resource |
 | [cloudfoundry_service_credential_binding.release](https://registry.terraform.io/providers/cloudfoundry/cloudfoundry/1.17.0/docs/resources/service_credential_binding) | resource |
 | [cloudfoundry_service_instance.dispatcher](https://registry.terraform.io/providers/cloudfoundry/cloudfoundry/1.17.0/docs/resources/service_instance) | resource |
+| [cloudfoundry_service_instance.mcp_release](https://registry.terraform.io/providers/cloudfoundry/cloudfoundry/1.17.0/docs/resources/service_instance) | resource |
 | [cloudfoundry_service_instance.release](https://registry.terraform.io/providers/cloudfoundry/cloudfoundry/1.17.0/docs/resources/service_instance) | resource |
 | [cloudfoundry_space.configurator](https://registry.terraform.io/providers/cloudfoundry/cloudfoundry/1.17.0/docs/resources/space) | resource |
+| [cloudfoundry_space.mcp](https://registry.terraform.io/providers/cloudfoundry/cloudfoundry/1.17.0/docs/resources/space) | resource |
 | [cloudfoundry_space.plan_runners](https://registry.terraform.io/providers/cloudfoundry/cloudfoundry/1.17.0/docs/resources/space) | resource |
 | [cloudfoundry_space_role.deployer](https://registry.terraform.io/providers/cloudfoundry/cloudfoundry/1.17.0/docs/resources/space_role) | resource |
+| [cloudfoundry_space_role.mcp_bootstrap](https://registry.terraform.io/providers/cloudfoundry/cloudfoundry/1.17.0/docs/resources/space_role) | resource |
 | [cloudfoundry_space_role.runner_developer](https://registry.terraform.io/providers/cloudfoundry/cloudfoundry/1.17.0/docs/resources/space_role) | resource |
 | [stackit_dns_record_set.application](https://registry.terraform.io/providers/stackitcloud/stackit/0.114.0/docs/resources/dns_record_set) | resource |
+| [stackit_dns_record_set.mcp](https://registry.terraform.io/providers/stackitcloud/stackit/0.114.0/docs/resources/dns_record_set) | resource |
 | [stackit_dns_zone.application](https://registry.terraform.io/providers/stackitcloud/stackit/0.114.0/docs/resources/dns_zone) | resource |
 | [stackit_postgresflex_user.application](https://registry.terraform.io/providers/stackitcloud/stackit/0.114.0/docs/resources/postgresflex_user) | resource |
 | [stackit_secretsmanager_user.application](https://registry.terraform.io/providers/stackitcloud/stackit/0.114.0/docs/resources/secretsmanager_user) | resource |
@@ -58,6 +66,7 @@ No modules.
 | <a name="input_database_instance_id"></a> [database\_instance\_id](#input\_database\_instance\_id) | n/a | `string` | n/a | yes |
 | <a name="input_dns_contact_email"></a> [dns\_contact\_email](#input\_dns\_contact\_email) | Central operator contact for the DNS zone. | `string` | `null` | no |
 | <a name="input_dns_zone"></a> [dns\_zone](#input\_dns\_zone) | Dedicated DNS zone for the application endpoint. | `string` | `null` | no |
+| <a name="input_mcp_cf"></a> [mcp\_cf](#input\_mcp\_cf) | The dedicated MCP organization bootstrap identity from the platform state. | <pre>object({<br/>    org_id   = string<br/>    username = string<br/>    password = string<br/>  })</pre> | `null` | no |
 | <a name="input_model_serving_token"></a> [model\_serving\_token](#input\_model\_serving\_token) | n/a | `string` | n/a | yes |
 | <a name="input_production"></a> [production](#input\_production) | Create isolated production deployment identities and the public endpoint. | `bool` | `false` | no |
 | <a name="input_project_id"></a> [project\_id](#input\_project\_id) | n/a | `string` | n/a | yes |
@@ -74,6 +83,7 @@ No modules.
 | ---- | ----------- |
 | <a name="output_app_environment"></a> [app\_environment](#output\_app\_environment) | Backend-only runtime credentials; never print or include in frontend assets. |
 | <a name="output_dispatcher_credentials"></a> [dispatcher\_credentials](#output\_dispatcher\_credentials) | Space-scoped Runner dispatcher; has no access to application bindings. |
+| <a name="output_mcp_release_binding"></a> [mcp\_release\_binding](#output\_mcp\_release\_binding) | Only the dedicated MCP space deployer and destination metadata. Use as the protected production MCP release binding. |
 | <a name="output_public_endpoint"></a> [public\_endpoint](#output\_public\_endpoint) | DNS and private CF domain; TLS issuance is checked independently after route mapping. |
 | <a name="output_release_credentials"></a> [release\_credentials](#output\_release\_credentials) | Space-scoped application deployer; never publish organization-manager credentials to release. |
 | <a name="output_runner_space"></a> [runner\_space](#output\_runner\_space) | n/a |

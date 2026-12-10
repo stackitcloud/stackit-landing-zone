@@ -90,6 +90,14 @@ if (mode === "validation") {
     publish("TF_VAR_runner_cf_org_id", runner.org_id);
     publish("TF_VAR_runner_cf_username", runner.username, true);
     publish("TF_VAR_runner_cf_password", runner.password, true);
+    const mcp = platform.mcp_cf_runtime?.value;
+    if (mcp) {
+      const target = platform.mcp_cf_target?.value;
+      if (!target || target.project_id !== inputs.project || target.org_name !== `${inputs.prefix}-mcp` || target.org_id !== mcp.org_id || mcp.api_url !== cf.api_url || !/^[a-f0-9-]{36}$/.test(mcp.org_id) || [cf.org_id, runner.org_id].includes(mcp.org_id) || !mcp.username || !mcp.password) throw new Error("Invalid isolated MCP organization identity");
+      mask(mcp.username);
+      mask(mcp.password);
+      publish("TF_VAR_mcp_cf", JSON.stringify({org_id:mcp.org_id,username:mcp.username,password:mcp.password}), true);
+    }
     publish("TF_VAR_cf_org_id", cf.org_id);
     publish("TF_VAR_cf_username", cf.username, true);
     publish("TF_VAR_database_instance_id", ids.database_instance_id);

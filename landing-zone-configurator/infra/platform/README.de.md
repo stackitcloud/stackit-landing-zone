@@ -67,6 +67,7 @@ No modules.
 | <a name="output_cf_runtime"></a> [cf\_runtime](#output\_cf\_runtime) | Sensitive credentials for the later CF runtime root; do not emit into logs. |
 | <a name="output_database_migration"></a> [database\_migration](#output\_database\_migration) | Database-owner credentials for a short-lived, route-free migration task only. |
 | <a name="output_mcp_cf_runtime"></a> [mcp\_cf\_runtime](#output\_mcp\_cf\_runtime) | Dedicated MCP organization bootstrap credentials. Keep in private operator storage. |
+| <a name="output_mcp_cf_target"></a> [mcp\_cf\_target](#output\_mcp\_cf\_target) | MCP organization destination metadata without credentials for release-stage verification. |
 | <a name="output_model_serving_token"></a> [model\_serving\_token](#output\_model\_serving\_token) | Backend-only inference token for the later CF binding; never include in the frontend. |
 | <a name="output_plan_runner_cf"></a> [plan\_runner\_cf](#output\_plan\_runner\_cf) | Plan dispatcher only. Never inject these into a customer runner. |
 | <a name="output_service_ids"></a> [service\_ids](#output\_service\_ids) | Platform resources for subsequent runtime configuration; not customer deployments. |

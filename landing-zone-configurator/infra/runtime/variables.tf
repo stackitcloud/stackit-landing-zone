@@ -48,3 +48,14 @@ variable "dns_contact_email" {
   description = "Central operator contact for the DNS zone."
   default     = null
 }
+
+variable "mcp_cf" {
+  type = object({
+    org_id   = string
+    username = string
+    password = string
+  })
+  description = "The dedicated MCP organization bootstrap identity from the platform state."
+  sensitive   = true
+  default     = null
+}

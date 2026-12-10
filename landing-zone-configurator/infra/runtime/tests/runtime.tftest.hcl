@@ -83,3 +83,29 @@ run "reject_unreviewed_production_domain" {
   }
   expect_failures = [stackit_dns_zone.application]
 }
+
+
+mock_provider "cloudfoundry" {
+  alias = "mcp"
+  mock_resource "cloudfoundry_service_credential_binding" {
+    defaults = { credential_binding = "{\"username\":\"mcp-space-account\",\"password\":\"test-only\"}" }
+  }
+  mock_resource "cloudfoundry_space" {
+    defaults = { id = "00000000-0000-4000-8000-000000000022" }
+  }
+}
+
+run "isolated_mcp_release_binding" {
+  command = plan
+  variables {
+    mcp_cf = {
+      org_id   = "00000000-0000-4000-8000-000000000021"
+      username = "mcp-manager@example.invalid"
+      password = "test-manager-only"
+    }
+  }
+  assert {
+    condition     = nonsensitive(output.mcp_release_binding.username == "mcp-space-account") && cloudfoundry_space.mcp[0].name == "mcp" && cloudfoundry_space.mcp[0].allow_ssh == false && cloudfoundry_service_instance.mcp_release[0].service_plan_name == "space-deployer"
+    error_message = "MCP deployment must use a dedicated space-scoped account."
+  }
+}
