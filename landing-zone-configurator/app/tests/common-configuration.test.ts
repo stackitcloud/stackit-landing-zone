@@ -294,6 +294,38 @@ describe("shared accelerator feature contract", () => {
       })[0]?.code,
     ).toBe("unknown-attribute");
   });
+  it("reads the retained firewall template without rewriting its provenance or instance name", () => {
+    const source = create("hub-and-spoke-firewall");
+    const connectivity = objectValue(values(source).connectivity);
+    const document = editCommonInput(source, "connectivity", {
+      ...connectivity,
+      firewall: {
+        ...objectValue(connectivity.firewall),
+        name: "opnsense-26.1",
+      },
+    });
+    document.origin.sha256 =
+      "79352e9384ddf09a38c6742a3be08c4030d57b047daafd62c883361cb3bf91f5";
+    const before = structuredClone(document);
+    const loaded = readCommonConfiguration(
+      JSON.parse(JSON.stringify(document)),
+    );
+    expect(loaded).toEqual(before);
+    expect(
+      objectValue(objectValue(values(loaded).connectivity).firewall).name,
+    ).toBe("opnsense-26.1");
+    expect(exportCommonTfvars(loaded)).toContain("opnsense-26.1");
+    expect(document).toEqual(before);
+    const wrongSource = structuredClone(document);
+    wrongSource.origin.source = "src/config/other.tfvars";
+    expect(() => readCommonConfiguration(wrongSource)).toThrow("revision");
+    const wrongTemplate = create();
+    wrongTemplate.origin.sha256 = document.origin.sha256;
+    expect(() => readCommonConfiguration(wrongTemplate)).toThrow("revision");
+    const unknownRevision = structuredClone(document);
+    unknownRevision.origin.sha256 = "f".repeat(64);
+    expect(() => readCommonConfiguration(unknownRevision)).toThrow("revision");
+  });
   it("rejects invalid provenance, prototype pollution and identity tampering", () => {
     const document = create();
     document.origin.sha256 = "changed";

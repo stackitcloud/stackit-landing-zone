@@ -59,6 +59,8 @@ const messages: Record<string, string> = {
     "Für diese Konfiguration läuft noch eine Ausführung oder eine Wiederherstellung ist offen. Schließe diese zuerst ab.",
   configuration_changed:
     "Die gespeicherte Konfiguration wurde inzwischen geändert. Öffne den aktuellen Stand oder speichere deinen Entwurf als neue Kopie.",
+  configuration_template_revision_unsupported:
+    "Die gespeicherte Vorlagenrevision wird von dieser Instanz noch nicht unterstützt. Die Konfiguration bleibt erhalten. Wende dich an den Betreiber, damit diese Revision geprüft und unterstützt wird.",
   configuration_not_found:
     "Die Konfiguration wurde entfernt oder ist nicht zugänglich.",
   configuration_access_denied:

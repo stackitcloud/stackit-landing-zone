@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { createEditorConfiguration } from "@lzc/domain";
+import {
+  createEditorConfiguration,
+  UnsupportedTemplateRevisionError,
+} from "@lzc/domain";
 import type pg from "pg";
 import { expect, it, vi } from "vitest";
 import { buildApp } from "../apps/api/src/app.js";
@@ -113,6 +116,14 @@ it("protects database configurations without requiring GitHub, rejects CSRF and 
     ).toBe(200);
     const id = randomUUID();
     const url = `/api/v1/configurations/${id}`;
+    configurations.get.mockRejectedValueOnce(
+      new UnsupportedTemplateRevisionError(),
+    );
+    const unsupported = await app.inject({ method: "GET", url, headers });
+    expect(unsupported.statusCode).toBe(409);
+    expect(unsupported.json()).toEqual({
+      error: "configuration_template_revision_unsupported",
+    });
     expect(
       (
         await app.inject({
@@ -276,5 +287,46 @@ it("validates drafts before database access and rolls back stale revision update
     service.update(session, randomUUID(), 1, draft),
   ).rejects.toMatchObject({ status: 409, code: "configuration_changed" });
   expect(query).toHaveBeenCalledWith("ROLLBACK");
+  expect(release).toHaveBeenCalledWith(false);
+});
+
+it("opens a saved supported legacy template even when execution blocks deletion, without updating the row", async () => {
+  const draft = createEditorConfiguration(
+    "hub-and-spoke-firewall",
+    randomUUID(),
+  );
+  draft.origin.sha256 =
+    "79352e9384ddf09a38c6742a3be08c4030d57b047daafd62c883361cb3bf91f5";
+  const row = {
+    id: randomUUID(),
+    name: draft.name,
+    revision: 19,
+    updated_at: new Date(),
+    document: structuredClone(draft),
+    deletion_blocker: "execution_active",
+  };
+  const query = vi.fn(async (sql: string) => ({
+    rows: sql.startsWith("SELECT *,") ? [row] : [],
+    rowCount: sql.startsWith("SELECT *,") ? 1 : 0,
+  }));
+  const release = vi.fn();
+  const pool = {
+    connect: vi.fn(async () => ({ query, release })),
+  } as unknown as pg.Pool;
+  const service = new Configurations(pool);
+  const session = {
+    id: randomUUID(),
+    userId: randomUUID(),
+    tenantId: randomUUID(),
+  } as Session;
+  const loaded = await service.get(session, row.id);
+  expect(loaded.revision).toBe(19);
+  expect(loaded.draft).toEqual(draft);
+  expect(loaded.canDelete).toBe(false);
+  expect(row.document).toEqual(draft);
+  expect(
+    query.mock.calls.some(([sql]) => /^\s*(UPDATE|INSERT|DELETE)\b/i.test(sql)),
+  ).toBe(false);
+  expect(query).toHaveBeenCalledWith("COMMIT");
   expect(release).toHaveBeenCalledWith(false);
 });

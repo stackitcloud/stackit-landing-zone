@@ -1,4 +1,6 @@
 export const englishMessages: Record<string, string> = {
+  "Die gespeicherte Vorlagenrevision wird von dieser Instanz noch nicht unterstützt. Die Konfiguration bleibt erhalten. Wende dich an den Betreiber, damit diese Revision geprüft und unterstützt wird.":
+    "The saved template revision is not supported by this instance yet. Your configuration is preserved. Contact the operator to have this revision reviewed and supported.",
   "Der Widerruf ist noch nicht bestätigt. Entferne den angezeigten alten Schlüssel zuerst bei STACKIT und prüfe danach erneut. Dieser Button löscht keinen Schlüssel. Dein Profil bleibt erhalten.":
     "Revocation is not confirmed yet. First remove the displayed old key in STACKIT, then check again. This button does not delete a key. Your profile is preserved.",
   "STACKIT erlaubt diesem Zugang nicht, die Schlüsselliste zu lesen. Prüfe im Erstellungsprojekt des Service Accounts die Berechtigung zum Auflisten seiner Schlüssel. Der Widerruf bleibt ungeprüft; dein Profil bleibt erhalten.":

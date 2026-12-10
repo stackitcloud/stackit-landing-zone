@@ -21,7 +21,15 @@ import {
   projectTemplateDraftSchema,
   validateProjectTemplateDraft,
 } from "./project-templates.js";
+import { supportsTemplateOrigin } from "./retained-template-origins.js";
 import { serializeTfvars } from "./tfvars.js";
+
+export class UnsupportedTemplateRevisionError extends Error {
+  constructor() {
+    super("Unsupported template revision");
+    this.name = "UnsupportedTemplateRevisionError";
+  }
+}
 
 const valuesSchema = z.record(z.string(), z.json());
 const featuresSchema = z
@@ -209,11 +217,8 @@ export function readCommonConfiguration(input: unknown): CommonConfiguration {
   assertBoundedJson(input);
   const parsed = commonConfigurationSchema.parse(input);
   const template = templateById(parsed.origin.templateId);
-  if (
-    parsed.origin.source !== template.source ||
-    parsed.origin.sha256 !== template.sha256
-  )
-    throw new Error("Unsupported template revision");
+  if (!supportsTemplateOrigin(template, parsed.origin))
+    throw new UnsupportedTemplateRevisionError();
   const values = flatten(parsed);
   if (validatePublicInputs(values).length)
     throw new Error("Invalid Accelerator input contract");
