@@ -23,7 +23,8 @@ export class RunnerCleanup {
     private readonly driver: Pick<
       CloudFoundryPlanRunner,
       "cleanupPage" | "deleteStoppedRunner" | "cleanupAbsent" | "cleanupSpaceId"
-    >,
+    > &
+      Partial<Pick<CloudFoundryPlanRunner, "forgetRunner">>,
     private readonly origin: string,
   ) {}
   async maintain() {
@@ -39,6 +40,30 @@ export class RunnerCleanup {
         cleanupErrors: 0,
       };
       const scope = [this.driver.cleanupSpaceId, this.origin];
+      if (this.driver.forgetRunner) {
+        const pending = await this.database.query<{
+          kind: "plan" | "warm" | "recovery";
+          runner_id: string;
+          app_id: string | null;
+        }>("SELECT * FROM lzc_auth.pending_configuration_forget_runners()");
+        for (const entry of pending.rows) {
+          try {
+            const absent = await this.driver.forgetRunner(
+              entry.kind,
+              entry.runner_id,
+              entry.app_id,
+              this.origin,
+            );
+            if (absent)
+              await this.database.query(
+                "SELECT lzc_auth.confirm_configuration_forget_runner($1,$2)",
+                [entry.kind, entry.runner_id],
+              );
+          } catch {
+            summary.cleanupErrors++;
+          }
+        }
+      }
       const confirm = async (appId: string) => {
         await this.database.query(
           "SELECT lzc_auth.confirm_runner_cleanup($1,$2,$3)",

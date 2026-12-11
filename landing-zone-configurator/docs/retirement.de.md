@@ -22,10 +22,23 @@ geladene Entwurf wird in diesem Browser geleert, wenn er zur gelöschten Konfigu
 gehört. Ein minimaler Löschvermerk enthält IDs, Akteur, Zeitpunkt, Anzahlen und
 Prüfhash, keine Konfigurationsinhalte und keinen State.
 
-Laufende oder ungeklärte Ausführungen, aktive Scheduler-/Versandaufträge und
-gemeinsam genutzte States sperren die Aktion. Bei Änderungen nach der Vorschau
-lädst du den aktuellen Umfang neu und bestätigst erneut. Das normale Löschen
-und dessen Rückbauprüfungen bleiben unverändert.
+Laufende oder ungeklärte Ausführungen und Scheduler-/Versandaufträge sperren
+diese ausdrückliche lokale Löschung nicht. Ihre gespeicherten Ausführungsfreigaben,
+Tickets und geplanten Aufträge werden in derselben Transaktion entfernt.
+Warm-Runner-Zuweisungen werden entzogen. Der Configurator beendet seine zugehörigen
+einmaligen Runner über eine interne Warteschlange. Sie bleibt auch bei API-Neustarts
+und vorübergehenden Cloud-Foundry-Fehlern erhalten und enthält ausschließlich
+technische Runner-/Konfigurationskennungen und Zeitpunkte, keine States oder
+Zugangsdaten. Die Abschaltung erfolgt asynchron: Eine bereits laufende Cloud-Aktion
+oder ein begonnener Mailversand kann vorher noch enden. Die lokale Löschung macht
+deren Wirkung nicht rückgängig und widerruft keine bereits ausgestellten kurzlebigen
+STACKIT-Tokens.
+
+Gemeinsam genutzte States bleiben geschützt, damit keine andere Konfiguration
+beschädigt wird. Eine andere Konfigurationsrevision oder ein geänderter Umfang
+zugehöriger Datensätze erfordert eine neue Vorschau. Reine Ausgabe-/Statusänderungen
+machen sie nicht ungültig. Das normale Löschen und dessen Rückbauprüfungen bleiben
+unverändert.
 
 ## Abschlussprüfung erneut anstoßen
 

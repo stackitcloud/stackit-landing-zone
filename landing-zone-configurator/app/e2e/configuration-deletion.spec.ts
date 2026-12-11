@@ -134,7 +134,7 @@ for (const outcome of ["forgotten", "changed"] as const) {
       revision: 2,
       updatedAt: new Date().toISOString(),
       canDelete: false,
-      deletionBlocker: "instance_exists",
+      deletionBlocker: "execution_active",
       draft: {
         ...createEditorConfiguration(
           "standalone",

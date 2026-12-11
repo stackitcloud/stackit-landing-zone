@@ -114,13 +114,13 @@ export const englishMessages: Record<string, string> = {
   "Ein technischer Löschvermerk ohne Konfigurationsinhalte bleibt erhalten.":
     "A technical deletion receipt without configuration contents is retained.",
   "Konfiguration endgültig vergessen": "Permanently forget configuration",
+  "Offene Ausführungsfreigaben und automatische Aufträge werden entfernt. Eigene Runner werden im Hintergrund beendet. Bereits erfolgte Cloud-Änderungen werden nicht rückgängig gemacht.":
+    "Outstanding execution permissions and scheduled jobs are removed. Configurator runners are terminated in the background. Cloud changes already made are not undone.",
   "Chat-Daten": "Chat data",
   "Rückbau-Daten": "Retirement data",
   "Application-Landing-Zone-Daten": "Application landing zone data",
   "States und Zuordnungen": "States and mappings",
   "Plan-, Apply- und Ausführungsdaten": "Plan, Apply and execution data",
-  "Es gibt noch eine laufende oder ungeklärte Ausführung. Kläre zuerst deren Abschluss und den Runner-Status.":
-    "An execution is still running or unresolved. Reconcile its outcome and runner status first.",
   "Diese Konfiguration teilt Daten mit einer anderen Konfiguration. Gemeinsam genutzte Daten können hier nicht gelöscht werden.":
     "This configuration shares data with another configuration. Shared data cannot be deleted here.",
   "Die zugehörigen Daten können nicht vollständig und sicher zugeordnet werden. Es wurde nichts gelöscht.":
