@@ -209,6 +209,7 @@ test("Platform Owner edits the same saved configuration inline before platform b
     "Katalog",
     "Bestellungen",
     "Meine Landing Zones",
+    "Rückbau",
   ]);
   await expect(
     tabs.getByRole("tab", { name: "Vorlagen", exact: true }),
@@ -304,6 +305,7 @@ test("Application Owner receives the catalogue without platform editor, binding 
     "Katalog",
     "Bestellungen",
     "Meine Landing Zones",
+    "Rückbau",
   ]);
   await expect(
     tabs.getByRole("tab", { name: "Katalog", exact: true }),
@@ -903,6 +905,7 @@ for (const language of ["de", "en"] as const) {
       "Katalog",
       "Bestellungen",
       "Meine Landing Zones",
+      "Rückbau",
     ]);
     await page
       .getByRole("button", { name: "Vorlagen bereitstellen", exact: true })
