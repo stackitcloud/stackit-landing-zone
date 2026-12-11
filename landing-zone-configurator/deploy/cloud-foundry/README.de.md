@@ -377,14 +377,14 @@ eine neue, geprüfte Download-URL an. SHA-256, erlaubte HTTPS-Ziele und das
 8-GiB-Downloadlimit bleiben verbindlich. Das CI-Protokoll zeigt Phasen und
 Byte-Fortschritt, niemals signierte URLs oder Zugangsdaten.
 
-Dev erstellt diese Archive, bevor die Providerprogramme für den kompakten Transport
+Dev und Prod erstellen diese Archive, bevor die Providerprogramme für den kompakten Transport
 aus dem aktuellen API-Inspektionspaket entfernt werden. Die vollständigen Dateien
 müssen noch als geprüfte Quelle vorhanden sein. Erst danach wird der API-Transport
 kompaktiert; das Staging stellt die exakt qualifizierten Providerbytes wieder her.
 Der unabhängige Runner-Transport behält seine vorherige vollständige Prüfsumme
 und seinen bisherigen Kompaktierungsschritt.
 
-Der kompakte Dev-Providertransport enthält deterministische Gzip-Dateien der
+Der kompakte Providertransport beider Umgebungen enthält deterministische Gzip-Dateien der
 bereits qualifizierten Programme. Durch dateibasierte CF-Uploads ausgelassene
 Zielverzeichnisse werden einzeln angelegt; vorhandene Symlinks werden abgelehnt.
 Das Staging stellt daraus lokal exakt dieselben
@@ -393,7 +393,11 @@ Provider-Binärdateien werden nicht erneut aus einer Registry geladen. Der Deskr
 bindet Pfad, Dateimodus, Größe, Programm-SHA-256 und SHA-256 der komprimierten Datei.
 Veränderte Nutzdaten, unsichere Pfade, Symlinks, zu große Ausgaben und vorhandene
 Zieldateien werden abgelehnt. Große Nutzdateien können bei ansonsten unveränderten
-Dev-Builds den Ressourcenabgleich von Cloud Foundry nutzen. Der Ausweichweg über
+Deployments den Ressourcenabgleich von Cloud Foundry nutzen. Prod kompaktiert
+den Runner- und API-Transport erst nach erfolgreicher Sicherheitszulassung der
+historischen Laufzeiten. Veröffentlichte Archive, ihre Prüfsummen und die
+Runner-Template-Identität bleiben unverändert; das fest gebundene Buildpack stellt
+die qualifizierten Programme wieder her. Der Ausweichweg über
 das vollständige geprüfte Paket bleibt erhalten; Integritätsprüfungen entfallen nicht.
 
 
