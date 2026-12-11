@@ -149,8 +149,8 @@ Wenn Sie die Variante Hub-Spoke + Firewall bereitstellen, laden Sie das OPNsense
 
 ```bash
 curl --fail --show-error --location --proto '=https' --proto-redir '=https' \
-  --output firewall-image.qcow2.part https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.10p2-amd64-20261204.qcow2 &&
-  echo 'f6578edce5d25748b0163b49c406e5edd05f8c1e24ba9af65fe27a93319e803f  firewall-image.qcow2.part' | sha256sum --check --strict &&
+  --output firewall-image.qcow2.part https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.11-amd64-20261211.qcow2 &&
+  echo '8f2c27875a40f4ba33ef4b03eabf75c200935990da4122c69faab5dea0aae577  firewall-image.qcow2.part' | sha256sum --check --strict &&
   mv firewall-image.qcow2.part firewall-image.qcow2
 ```
 
