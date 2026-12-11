@@ -518,6 +518,14 @@ rejects application, runner, deployment-manifest or infrastructure changes. The
 published metadata and attestations bind the original build and the publishing
 workflow separately. Deployment checks the authenticated metadata checksum before
 using its historical-runtime security scope. No application package is rebuilt.
+After artifact and buildpack verification, the deployment checks the pinned
+publisher comparison again with the artifact checkout's unchanged maintenance
+allowlist. It then materializes only flat `infra/ci` helper files from that exact
+publisher commit, checking Git blob identities and regular-file modes. This runs
+before privileged bindings are prepared. Application code, manifests, buildpack
+source and downloaded application bytes stay at their qualified artifact source.
+A same-source release needs no materialization; older transport helpers remain
+available as the compatibility path.
 For a historical build, the operator first creates the release tag at that exact
 build commit. Publication verifies the existing tag and omits `target_commitish`,
 so the workflow token needs no additional workflow-write permission. A missing or

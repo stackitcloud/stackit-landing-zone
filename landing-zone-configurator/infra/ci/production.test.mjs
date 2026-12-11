@@ -1,3 +1,4 @@
+import './publication-maintenance-tests.mjs';
 import test from "node:test";
 import assert from "node:assert/strict";
 import {mkdtempSync,writeFileSync,readFileSync,rmSync,mkdirSync,symlinkSync,existsSync} from "node:fs";
