@@ -19,6 +19,10 @@ Der Import legt immer eine neue Konfiguration an. Er überschreibt keine bestehe
 gespeicherte Konfiguration und startet weder Plan noch Apply. Bevor ein
 ungespeicherter Editor-Entwurf ersetzt wird, fragt die Oberfläche nach.
 
+Die Dateiauswahl zeigt alle Dateitypen, damit Browser auch `.tfvars`-Dateien ohne
+Dateitypzuordnung im Betriebssystem auswählen lassen. Die Vorschau prüft den
+Inhalt, bevor etwas gespeichert wird.
+
 <a id="accepted-values"></a>
 ## Unterstützte Werte
 

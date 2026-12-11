@@ -17,6 +17,10 @@ Import always creates a new configuration. It does not overwrite existing saved
 configurations or start a Plan or Apply. Before replacing an unsaved editor draft,
 the interface asks for confirmation.
 
+The file picker shows all file types so that browsers also allow selecting `.tfvars`
+files without an operating-system file type association. Preview validates the
+contents before anything is saved.
+
 ## Accepted values
 
 The file contains native Accelerator input names and explicit values. Comments,
