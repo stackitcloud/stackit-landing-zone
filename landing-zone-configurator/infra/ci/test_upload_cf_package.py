@@ -29,7 +29,9 @@ class UploadTests(unittest.TestCase):
     def test_upload_deadline_scales_with_size_and_keeps_absolute_limits(self):
         self.assertEqual(m.upload_deadline(1),900)
         self.assertEqual(m.upload_deadline(449823626),1800)
-        self.assertEqual(m.upload_deadline(160*1024**2),1400)
+        self.assertEqual(m.upload_deadline(160*1024**2),1800)
+        self.assertEqual(m.upload_deadline(126527596),1800)
+        self.assertEqual(m.upload_deadline(64*1024**2),1144)
         self.assertEqual(m.upload_deadline(m.MAX_ZIP),1800)
         for size in [0,-1,True,1.5,m.MAX_ZIP+1]:
             with self.assertRaisesRegex(m.UploadError,'size'):m.upload_deadline(size)
@@ -43,11 +45,11 @@ class UploadTests(unittest.TestCase):
             def send(_, data):pass
             def getresponse(_):return SimpleNamespace(status=201,read=lambda limit:b'')
             def close(_):_.closed=True
-        for size,success in [(449823626,True),(1,False)]:
+        for size,success in [(449823626,True),(126527596,True),(1,False)]:
             connection=Connection()
             with patch.object(m.Path,'stat',return_value=SimpleNamespace(st_size=size)), \
                  patch.object(m.http.client,'HTTPSConnection',return_value=connection), \
-                 patch.object(m.time,'monotonic',side_effect=[0,1000]), \
+                 patch.object(m.time,'monotonic',side_effect=[0,1550]), \
                  patch.object(m.sys,'stderr',new_callable=io.StringIO) as diagnostics:
                 if success:m.upload_multipart(PACKAGE,self.root/'runtime/node',[],'Bearer test-only')
                 else:
