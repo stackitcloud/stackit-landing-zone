@@ -366,13 +366,13 @@ download URL. SHA-256 verification, allowed HTTPS destinations and the 8-GiB
 download limit remain mandatory. CI logs show phases and byte progress without
 logging signed URLs or credentials.
 
-Dev constructs these archives before removing provider executables from the current
+Dev and Prod construct these archives before removing provider executables from the current
 API inspection for compact transport. The complete files must still be present as
 the verified donor. Only then is the API transport compacted; staging restores the
 exact qualified provider bytes. The independent Runner transport keeps its earlier
 full-package fingerprint and compaction step.
 
-The compact Dev provider transport includes deterministic gzip payloads of the
+The compact provider transport in both environments includes deterministic gzip payloads of the
 already qualified executables. Missing destination directories omitted by file-only
 CF uploads are recreated component by component; existing symlinks are rejected.
 It restores those exact bytes locally, including
@@ -380,7 +380,11 @@ rebuilt providers and unversioned executable names. It does not redownload provi
 binaries from a registry. The descriptor binds path, mode, size, executable SHA-256
 and compressed-payload SHA-256. Restoration rejects changed payloads, unsafe paths,
 symlinks, oversized output and existing destination files. Large payload files can
-use Cloud Foundry resource matching across otherwise unchanged Dev builds. The
+use Cloud Foundry resource matching across otherwise unchanged deployments. Prod
+compacts both the Runner and API transport only after retained-runtime security
+admission succeeds. Published archives, their checksums and the Runner template
+identity remain unchanged; the pinned buildpack restores the qualified executables.
+The
 full verified-package fallback remains available; integrity checks are never skipped.
 
 Retention remains bounded by the documented package count and available disk capacity;

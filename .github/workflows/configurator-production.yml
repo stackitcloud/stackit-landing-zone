@@ -485,6 +485,13 @@ jobs:
         env:
           COMPONENTS: ${{ inputs.ui_only && 'ui' || 'prepare' }}
         run: |
+          if [ "$COMPONENTS" != ui ]; then
+            # Retained donors and their security admission are verified first.
+            # The pinned buildpack restores the exact qualified provider bytes.
+            transport=deploy/cloud-foundry/provider-transport.mjs
+            node "$transport" pack .local/runner
+            node "$transport" pack .local/release/inspection
+          fi
           if [ -f infra/ci/deploy-components.mjs ]; then
             node infra/ci/package-ui.mjs .local/release .local/ui
             node infra/ci/deploy-components.mjs "$COMPONENTS"

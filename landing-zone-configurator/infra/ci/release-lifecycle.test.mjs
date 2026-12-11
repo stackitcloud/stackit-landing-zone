@@ -59,6 +59,20 @@ test("Dev retains the complete API donor before removing provider executables", 
   assert.ok(workflow.indexOf("dev-runner.sha256") < compactRunner && compactRunner < retain, "The full runner is fingerprinted before its independent transport is compacted");
 });
 
+test("Prod compacts only verified native bytes after retention admission and before staging", () => {
+  const workflow = readFileSync(join(root, "../.github/workflows/configurator-production.yml"), "utf8");
+  const retain = workflow.indexOf("node infra/ci/retain-runtime.mjs");
+  const admission = workflow.indexOf("run: node infra/ci/retained-security-admission.mjs");
+  const compact = workflow.indexOf("- name: Prepare independent component packages and autoscaling");
+  const stage = workflow.indexOf("- name: Stage runner, migration and application");
+  assert.ok(retain >= 0 && admission > retain && compact > admission && stage > compact);
+  const block = workflow.slice(compact, stage);
+  assert.match(block, /if \[ "\$COMPONENTS" != ui \]; then/);
+  assert.match(block, /node "\$transport" pack \.local\/runner/);
+  assert.match(block, /node "\$transport" pack \.local\/release\/inspection/);
+  assert.doesNotMatch(block, /\|\| true|continue-on-error/);
+});
+
 test("parallel lanes overlap and any failed lane prevents continuation", () => {
   const dir = mkdtempSync(join(tmpdir(), "lzc-parallel-"));
   try {
