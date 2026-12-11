@@ -567,6 +567,15 @@ oder Infrastruktur ab. Veröffentlichte Metadaten und Attestierungen binden den
 ursprünglichen Build und den veröffentlichenden Workflow getrennt. Das Deployment
 prüft die authentifizierte Metadaten-Prüfsumme vor Verwendung der Security-Freigabe
 historischer Laufzeiten. Die Anwendungspakete werden nicht neu gebaut.
+Nach Artefakt- und Buildpack-Prüfung kontrolliert das Deployment den fest gebundenen
+Publisher-Vergleich erneut mit der unveränderten Wartungs-Allowlist des
+Artefakt-Checkouts. Erst danach übernimmt es ausschließlich flache `infra/ci`-
+Hilfsdateien aus genau diesem Publisher-Commit und prüft Git-Blob-Identitäten sowie
+reguläre Dateimodi. Dies geschieht vor der Vorbereitung privilegierter Bindungen.
+Anwendungscode, Manifeste, Buildpack-Quelle und heruntergeladene Anwendungspakete
+bleiben an ihre qualifizierte Artefaktquelle gebunden. Bei gleicher Quell- und
+Publisher-Revision wird nichts übernommen; ältere Transporthelfer bleiben als
+Kompatibilitätsweg erhalten.
 
 GitHub-Attestierungen werden nach einem Fehler mit 20 Sekunden Abstand höchstens
 dreimal versucht. Sowohl die Release-Dateien als auch, falls aktiviert, der
