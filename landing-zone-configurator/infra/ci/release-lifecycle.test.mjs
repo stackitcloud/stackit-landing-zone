@@ -67,6 +67,7 @@ test("Prod compacts only verified native bytes after retention admission and bef
   const stage = workflow.indexOf("- name: Stage runner, migration and application");
   assert.ok(retain >= 0 && admission > retain && compact > admission && stage > compact);
   const block = workflow.slice(compact, stage);
+  assert.match(block, /transport=infra\/ci\/portable-provider-transport\.mjs/);
   assert.match(block, /if \[ "\$COMPONENTS" != ui \]; then/);
   assert.match(block, /node "\$transport" pack \.local\/runner/);
   assert.match(block, /node "\$transport" pack \.local\/release\/inspection/);

@@ -384,7 +384,7 @@ kompaktiert; das Staging stellt die exakt qualifizierten Providerbytes wieder he
 Der unabhängige Runner-Transport behält seine vorherige vollständige Prüfsumme
 und seinen bisherigen Kompaktierungsschritt.
 
-Der kompakte Providertransport beider Umgebungen enthält deterministische Gzip-Dateien der
+Der kompakte Providertransport beider Umgebungen enthält Gzip-Dateien der
 bereits qualifizierten Programme. Durch dateibasierte CF-Uploads ausgelassene
 Zielverzeichnisse werden einzeln angelegt; vorhandene Symlinks werden abgelehnt.
 Das Staging stellt daraus lokal exakt dieselben
@@ -399,6 +399,13 @@ historischen Laufzeiten. Veröffentlichte Archive, ihre Prüfsummen und die
 Runner-Template-Identität bleiben unverändert; das fest gebundene Buildpack stellt
 die qualifizierten Programme wieder her. Der Ausweichweg über
 das vollständige geprüfte Paket bleibt erhalten; Integritätsprüfungen entfallen nicht.
+
+Prod normalisiert die Nutzdateien mit der im geprüften Paket enthaltenen Python-/zlib-
+Laufzeit. Betreiber-Vorbereitung und CI verwenden damit dieselbe Komprimierung.
+Der Deskriptor behält Programmprüfsumme, Größe und Dateimodus bei und bindet die
+normalisierten komprimierten Bytes. Unterschiedlich codierte gültige Gzip-Dateien
+werden zu demselben Transport normalisiert; das ursprüngliche Buildpack prüft die
+wiederhergestellten Programme weiterhin.
 
 
 Historische Inspektionspakete lassen ihr Firewall-Image nach Prüfung der ursprünglichen
