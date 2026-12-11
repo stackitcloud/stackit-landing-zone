@@ -557,6 +557,15 @@ ursprünglichen Build und den veröffentlichenden Workflow getrennt. Das Deploym
 prüft die authentifizierte Metadaten-Prüfsumme vor Verwendung der Security-Freigabe
 historischer Laufzeiten. Die Anwendungspakete werden nicht neu gebaut.
 
+GitHub-Attestierungen werden nach einem Fehler mit 20 Sekunden Abstand höchstens
+dreimal versucht. Sowohl die Release-Dateien als auch, falls aktiviert, der
+kontrollierte Freigabenachweis benötigen vor der Veröffentlichung einen tatsächlich
+erfolgreichen Action-Ausgang. Schlagen alle Versuche fehl, bleiben Veröffentlichung
+und Deployment gesperrt. Die Wiederholungen verwenden dieselben unveränderlichen
+Dateien; sie bauen die Anwendung nicht neu und lockern keine Prüfung.
+Änderungen außerhalb der geprüften Wartungs-Allowlist, einschließlich generierter
+Dateien, erfordern einen neuen quellgebundenen Build und dessen Dev-Abnahme.
+
 <a id="network-verification"></a>
 
 ## Netzwerkprüfung

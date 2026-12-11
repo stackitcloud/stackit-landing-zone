@@ -163,17 +163,84 @@ jobs:
           node infra/ci/production-release.mjs metadata
           node infra/ci/buildpack-source.mjs
       - name: Attest exact release assets
+        id: attest_assets_1
+        continue-on-error: true
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: |
             landing-zone-configurator/.local/configurator-release.tar.gz
             landing-zone-configurator/.local/production-release.json
             landing-zone-configurator/.local/inventory.json
-      - name: Attest controlled admission for the published artifact
-        if: inputs.security_review
+      - name: Wait before attest_assets attempt 2
+        if: steps.attest_assets_1.outcome == 'failure'
+        run: sleep 20
+      - name: Attest exact release assets (attempt 2)
+        id: attest_assets_2
+        if: steps.attest_assets_1.outcome == 'failure'
+        continue-on-error: true
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
-          subject-path: landing-zone-configurator/.local/security-review.json
+          subject-path: |
+            landing-zone-configurator/.local/configurator-release.tar.gz
+            landing-zone-configurator/.local/production-release.json
+            landing-zone-configurator/.local/inventory.json
+      - name: Wait before attest_assets attempt 3
+        if: steps.attest_assets_1.outcome == 'failure' && steps.attest_assets_2.outcome == 'failure'
+        run: sleep 20
+      - name: Attest exact release assets (attempt 3)
+        id: attest_assets_3
+        if: steps.attest_assets_1.outcome == 'failure' && steps.attest_assets_2.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: |
+            landing-zone-configurator/.local/configurator-release.tar.gz
+            landing-zone-configurator/.local/production-release.json
+            landing-zone-configurator/.local/inventory.json
+      - name: Require successful attest_assets attestation
+        if: always() && !cancelled()
+        run: |
+          bash infra/ci/require-attestation.sh \
+            "${{ steps.attest_assets_1.outcome }}" \
+            "${{ steps.attest_assets_2.outcome }}" \
+            "${{ steps.attest_assets_3.outcome }}"
+      - name: Attest controlled admission for the published artifact
+        id: attest_admission_1
+        if: inputs.security_review
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: |
+            landing-zone-configurator/.local/security-review.json
+      - name: Wait before attest_admission attempt 2
+        if: inputs.security_review && steps.attest_admission_1.outcome == 'failure'
+        run: sleep 20
+      - name: Attest controlled admission for the published artifact (attempt 2)
+        id: attest_admission_2
+        if: inputs.security_review && steps.attest_admission_1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: |
+            landing-zone-configurator/.local/security-review.json
+      - name: Wait before attest_admission attempt 3
+        if: inputs.security_review && steps.attest_admission_1.outcome == 'failure' && steps.attest_admission_2.outcome == 'failure'
+        run: sleep 20
+      - name: Attest controlled admission for the published artifact (attempt 3)
+        id: attest_admission_3
+        if: inputs.security_review && steps.attest_admission_1.outcome == 'failure' && steps.attest_admission_2.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: |
+            landing-zone-configurator/.local/security-review.json
+      - name: Require successful attest_admission attestation
+        if: always() && !cancelled() && inputs.security_review
+        run: |
+          bash infra/ci/require-attestation.sh \
+            "${{ steps.attest_admission_1.outcome }}" \
+            "${{ steps.attest_admission_2.outcome }}" \
+            "${{ steps.attest_admission_3.outcome }}"
       - name: Publish versioned release with concise notes
         env:
           REVISION: ${{ needs.scan.outputs.revision }}
