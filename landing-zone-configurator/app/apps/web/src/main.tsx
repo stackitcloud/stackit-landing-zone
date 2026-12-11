@@ -1241,16 +1241,14 @@ function App() {
               }}
             />
           )}
-          {session &&
-            !session.workspaceRequired &&
-            (view === "retire" || view === "applications") && (
-              <RetirementPanel
-                key={`retirements:${workspaceKey(session)}`}
-                session={session}
-                manage={platformAccess && view === "retire"}
-                standalone={view === "retire"}
-              />
-            )}
+          {session && !session.workspaceRequired && view === "retire" && (
+            <RetirementPanel
+              key={`retirements:${workspaceKey(session)}`}
+              session={session}
+              manage={platformAccess && view === "retire"}
+              standalone={view === "retire"}
+            />
+          )}
           {planDialogOpen && session && platformAccess && (
             <PlanDialog
               key={`plan:${workspaceKey(session)}`}

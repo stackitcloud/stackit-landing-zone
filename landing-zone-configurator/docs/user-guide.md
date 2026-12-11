@@ -2,6 +2,15 @@
 
 [English](user-guide.md) | [Deutsch](user-guide.de.md)
 
+## Application retirement notices
+
+Open **Application Landing Zones → Retirement** to see announced retirements,
+preparation deadlines, affected Landing Zones and their current status. The
+notices stay in this tab while you use the catalogue, orders or My Landing Zones.
+Links from a Landing Zone's lifetime information open the relevant retirement
+notice directly. Platform Owners manage platform retirement under **Deployments →
+Retire**; moving the notices does not change permissions or execution approvals.
+
 ## Delete configurations and workspaces
 
 Delete a saved configuration from **Configurations → Delete** or use **Delete

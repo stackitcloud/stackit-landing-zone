@@ -4288,6 +4288,8 @@ export const englishMessages: Record<string, string> = {
     "A new approval policy has been published for this upgrade. Adopt it under Updates, then create a new plan. The existing plan is not approved retroactively.",
   "Zu den Update-Optionen": "Go to update options",
   "Angekündigter Rückbau": "Retirement notices",
+  Rückbau: "Retirement",
+  "Keine angekündigten Rückbauten.": "No retirement notices.",
   Stilllegen: "Retire",
   "Der Rückbau ist auf dieser Instanz nicht aktiviert.":
     "Retirement is not enabled on this instance.",

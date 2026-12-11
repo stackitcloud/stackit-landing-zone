@@ -74,6 +74,7 @@ import {
   PlatformContractDetails,
   platformContractLabel,
 } from "./platform-contract-label";
+import { RetirementPanel } from "./Retirements";
 import { templateObservabilityConfigurable } from "./TemplateParameters";
 
 const errors: Record<string, string> = {
@@ -414,7 +415,10 @@ function orderRoute() {
     tab:
       resource && params.get("tab") !== "landing-zones"
         ? "orders"
-        : params.get("tab"),
+        : (params.get("tab") ??
+          (/^#retirement-[a-f0-9-]{36}$/.test(window.location.hash)
+            ? "retirement"
+            : null)),
     view: ([
       "overview",
       "plan",
@@ -2846,7 +2850,13 @@ export function Applications({
       window.history.back();
       return;
     }
-    if (tab === "orders" || resource || orderRoute().tab) navigateOrders(tab);
+    if (
+      tab === "orders" ||
+      tab === "retirement" ||
+      resource ||
+      orderRoute().tab
+    )
+      navigateOrders(tab);
     else setActiveTab(tab);
     if (tab === "orders" && resource) restoreOrderList();
   }
@@ -3084,6 +3094,7 @@ export function Applications({
     { id: "catalogue", label: "Katalog" },
     { id: "orders", label: "Bestellungen" },
     { id: "landing-zones", label: "Meine Landing Zones" },
+    { id: "retirement", label: "Rückbau" },
     ...(canPublish && expertMode ? [{ id: "archive", label: "Archiv" }] : []),
   ];
   const selectedTab = tabs.some((tab) => tab.id === activeTab)
@@ -3750,6 +3761,7 @@ export function Applications({
     <div className="application-self-service">
       {orderQuota &&
         selectedTab !== "landing-zones" &&
+        selectedTab !== "retirement" &&
         !(selectedTab === "orders" && resource) && (
           <ApplicationOrderQuota
             quota={orderQuota}
@@ -3814,6 +3826,14 @@ export function Applications({
           </button>
         ))}
       </div>
+      <section
+        id="application-panel-retirement"
+        role="tabpanel"
+        aria-labelledby="application-tab-retirement"
+        hidden={selectedTab !== "retirement"}
+      >
+        <RetirementPanel session={session} standalone />
+      </section>
       {error && (
         <p role="alert" className="validation-box">
           {t(error)}
