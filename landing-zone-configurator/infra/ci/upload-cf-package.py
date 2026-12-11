@@ -177,9 +177,9 @@ class CfClient:
 def upload_deadline(size):
     if type(size) is not int or size <= 0 or size > MAX_ZIP:
         raise UploadError('Invalid upload size')
-    # Historical runtime changes can legitimately grow the delta. Allow a
-    # bounded transfer at 256 KiB/s plus setup, rather than a fixed ten minutes.
-    return min(1800, max(600, 120 + math.ceil(size / (256 * 1024))))
+    # Parallel CF uploads have measured below 128 KiB/s. Allow a fifteen-minute
+    # floor plus size-based headroom, retaining the existing thirty-minute cap.
+    return min(1800, max(900, 120 + math.ceil(size / (128 * 1024))))
 
 
 def upload_multipart(package, archive, resources, token):
