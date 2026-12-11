@@ -10,6 +10,8 @@ import (
 func TestUntrustedImport(t *testing.T) {
 	for _, tc := range []struct{ source, format, code string }{
 		{`company_name = "Training"`, "hcl", ""},
+		{`company_name = "Café"`, "hcl", ""},
+		{"company_name = \"bad\xff\"", "hcl", "syntax"},
 		{`{"company_name":"Training","labels":{"literal":"# text"},"devops":null}`, "json", ""},
 		{"x = 1\nx = 2", "hcl", "syntax"},
 		{`{"x":1,"x":2}`, "json", "syntax"},
