@@ -372,7 +372,7 @@ the verified donor. Only then is the API transport compacted; staging restores t
 exact qualified provider bytes. The independent Runner transport keeps its earlier
 full-package fingerprint and compaction step.
 
-The compact provider transport in both environments includes deterministic gzip payloads of the
+The compact provider transport in both environments includes gzip payloads of the
 already qualified executables. Missing destination directories omitted by file-only
 CF uploads are recreated component by component; existing symlinks are rejected.
 It restores those exact bytes locally, including
@@ -384,8 +384,12 @@ use Cloud Foundry resource matching across otherwise unchanged deployments. Prod
 compacts both the Runner and API transport only after retained-runtime security
 admission succeeds. Published archives, their checksums and the Runner template
 identity remain unchanged; the pinned buildpack restores the qualified executables.
-The
-full verified-package fallback remains available; integrity checks are never skipped.
+Production normalizes these payloads with the Python/zlib runtime sealed in the
+verified package. Operator preparation and CI use the same compression implementation;
+its descriptor keeps the original executable hash, size and mode while binding the
+normalized compressed bytes. Differently encoded valid gzip streams normalize to
+the same transport, and the original buildpack verifies the restored executables.
+The full verified-package fallback remains available; integrity checks are never skipped.
 
 Retention remains bounded by the documented package count and available disk capacity;
 operators review active deployments before removing any runtime.

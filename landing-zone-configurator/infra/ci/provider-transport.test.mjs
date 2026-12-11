@@ -1,8 +1,9 @@
-import { test } from "node:test";
+import {portableProviderTransport} from './portable-provider-transport.mjs';
+import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pack, restore } from "../../deploy/cloud-foundry/provider-transport.mjs";
@@ -91,3 +92,73 @@ test("rejects a provider-directory symlink before writing outside the mirror",()
  await mkdir(outside);await rm(parent,{recursive:true});await symlink(outside,parent);
  await assert.rejects(restore(root),/Unsafe provider directory/);assert.deepEqual(await readdir(outside),[]);
 }));
+
+
+describe("portable provider transport", () => {
+const path = 'registry.opentofu.org/stackitcloud/stackit/0.114.0/linux_amd64/terraform-provider-stackit';
+const bytes = Buffer.from('qualified rebuilt provider\0'.repeat(65536));
+const sha = value => createHash('sha256').update(value).digest('hex');
+async function cleanup(root) {
+  await chmod(join(root, 'providers', path, '..'), 0o755);
+  await rm(root, {recursive:true, force:true});
+}
+async function fixture() {
+  const root = await mkdtemp(join(tmpdir(), 'lzc-portable-provider-'));
+  await mkdir(join(root, 'providers', path, '..'), {recursive:true});
+  await writeFile(join(root, 'providers', path), bytes, {mode:0o555});
+  await mkdir(join(root, 'tools'));
+  await writeFile(join(root, 'tools/python3'), '#!/bin/sh\nexec /usr/bin/python3 "$@"\n', {mode:0o755});
+  return root;
+}
+
+test('portable transport normalizes different valid gzip representations and restores exact qualified bytes/modes', async () => {
+  const roots = await Promise.all([fixture(), fixture()]);
+  try {
+    await pack(roots[0]); await pack(roots[1]);
+    const manifestPath = join(roots[1], 'dev-provider-transport.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    const payload = join(roots[1], 'dev-provider-payloads', `${manifest.entries[0].sha256}.gz`);
+    const representation = await readFile(payload);
+    representation.writeUInt32LE(12345, 4); representation[9] = 255;
+    await writeFile(payload, representation);
+    manifest.entries[0].compressedSha256 = sha(representation);
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    await portableProviderTransport(roots[0], {alreadyPacked:true});
+    await portableProviderTransport(roots[1], {alreadyPacked:true});
+    assert.deepEqual(await readFile(join(roots[0], 'dev-provider-transport.json')), await readFile(manifestPath));
+    const normal = JSON.parse(await readFile(manifestPath, 'utf8'));
+    assert.equal(normal.entries[0].sha256, sha(bytes));
+    assert.equal(normal.entries[0].mode, 0o555);
+    for (const root of roots) {
+      await restore(root);
+      assert.deepEqual(await readFile(join(root, 'providers', path)), bytes);
+      assert.equal((await stat(join(root, 'providers', path))).mode & 0o777, 0o555);
+      await assert.rejects(lstat(join(root, 'dev-provider-transport.json')), {code:'ENOENT'});
+    }
+  } finally {for (const root of roots) await cleanup(root);}
+});
+
+test('portable packing uses the packaged executable and fails on changed compressed payloads', async () => {
+  const root = await fixture();
+  try {
+    await portableProviderTransport(root);
+    const manifestPath = join(root, 'dev-provider-transport.json');
+    const original = await readFile(manifestPath);
+    const entry = JSON.parse(original).entries[0];
+    await writeFile(join(root, 'dev-provider-payloads', `${entry.sha256}.gz`), 'corrupt');
+    await assert.rejects(portableProviderTransport(root, {alreadyPacked:true}));
+    assert.deepEqual(await readFile(manifestPath), original);
+  } finally {await cleanup(root);}
+});
+
+test('portable transport rejects a linked package Python before packing any providers', async () => {
+  const root = await fixture();
+  try {
+    await rm(join(root, 'tools/python3'));
+    await symlink('/usr/bin/python3', join(root, 'tools/python3'));
+    await assert.rejects(portableProviderTransport(root), /verified package Python/);
+    assert.deepEqual(await readFile(join(root, 'providers', path)), bytes);
+  } finally {await cleanup(root);}
+});
+
+});
