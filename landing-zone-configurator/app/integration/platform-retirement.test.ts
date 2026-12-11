@@ -4249,12 +4249,9 @@ it("force-forgets exactly one configuration and its descendants without cloud ri
       [f.run],
     );
   });
-  await expect(
-    configurations.forgetPreview(subject, saved.id, 1),
-  ).rejects.toMatchObject({
-    code: "55000",
-    message: "configuration_execution_active",
-  });
+  expect(
+    (await configurations.forgetPreview(subject, saved.id, 1)).configurationId,
+  ).toBe(saved.id);
   await imported(async () => {
     await admin.query(
       "UPDATE lzc.plan_runs SET status='succeeded' WHERE id=$1",
@@ -4331,12 +4328,9 @@ it("force-forgets exactly one configuration and its descendants without cloud ri
       [f.run],
     );
   });
-  await expect(
-    configurations.forgetPreview(subject, saved.id, 1),
-  ).rejects.toMatchObject({
-    code: "55000",
-    message: "configuration_execution_active",
-  });
+  expect(
+    (await configurations.forgetPreview(subject, saved.id, 1)).configurationId,
+  ).toBe(saved.id);
   await imported(async () => {
     await admin.query(
       "UPDATE lzc_auth.notifications SET email_status='suppressed' WHERE resource_id=$1",
@@ -4357,8 +4351,8 @@ it("force-forgets exactly one configuration and its descendants without cloud ri
   ).rejects.toMatchObject({ code: "40001" });
   await imported(async () => {
     await admin.query(
-      "UPDATE lzc_auth.notifications SET read_at=now() WHERE resource_id=$1",
-      [f.run],
+      "INSERT INTO lzc_auth.notifications(tenant_id,user_id,event_key,topic,kind,resource_type,resource_id,email_status) VALUES($1,$2,$3,'execution-success','execution-succeeded','platform',$4,'suppressed')",
+      [subject.tenantId, subject.userId, randomUUID(), f.run],
     );
   });
   await expect(
@@ -4440,4 +4434,145 @@ it("force-forgets exactly one configuration and its descendants without cloud ri
     code: "55000",
     message: "configuration_instance_exists",
   });
+});
+
+for (const status of ["starting", "applying", "recovery_required", "failed"]) {
+  it(`force-forgets ${status} execution without reconciliation, revoking its warm assignment and retaining only cleanup identifiers`, async () => {
+    const subject = await user();
+    const configurations = new Configurations(runtime);
+    const saved = await configurations.create(
+      subject,
+      createEditorConfiguration("standalone", randomUUID()),
+    );
+    const f = await fixture(subject);
+    const app = randomUUID(),
+      slot = randomUUID(),
+      space = randomUUID(),
+      source = randomUUID();
+    await imported(async () => {
+      await admin.query(
+        "UPDATE lzc.plan_runs SET state_key=$2,status=$3,input_claimed=true,cleaned=false,runner_app_id=$4 WHERE id=$1",
+        [f.run, f.stateKey, status, app],
+      );
+      await admin.query(
+        "UPDATE lzc.platform_states SET configuration_id=$2,lock_run_id=$3,lock_id='force-forget-test' WHERE state_key=$1",
+        [f.stateKey, saved.id, f.run],
+      );
+      await admin.query(
+        "INSERT INTO lzc.runner_pool_slots(id,pool_key,origin,space_id,source_droplet_id,app_id,token_hash,status,job_id,assignment,expires_at) VALUES($1,'forget-test','https://configurator.example',$2,$3,$4,$5,'assigned',$6,$7,now()+interval '1 hour')",
+        [slot, space, source, app, "a".repeat(64), f.run, Buffer.alloc(29)],
+      );
+    });
+    await expect(
+      configurations.remove(subject, saved.id, 1),
+    ).rejects.toMatchObject({ message: "configuration_execution_active" });
+    const preview = await configurations.forgetPreview(subject, saved.id, 1);
+    // Live progress and diagnostics must not make a reviewed scope impossible to confirm.
+    await imported(async () => {
+      await admin.query(
+        "UPDATE lzc.plan_runs SET error_code='progress_changed' WHERE id=$1",
+        [f.run],
+      );
+    });
+    expect(
+      (await configurations.forgetPreview(subject, saved.id, 1)).sha256,
+    ).toBe(preview.sha256);
+    await configurations.forget(
+      subject,
+      saved.id,
+      1,
+      preview.sha256,
+      saved.name,
+    );
+    expect(
+      (await configurations.list(subject)).some((c) => c.id === saved.id),
+    ).toBe(false);
+    expect(
+      (await admin.query("SELECT id FROM lzc.plan_runs WHERE id=$1", [f.run]))
+        .rowCount,
+    ).toBe(0);
+    expect(
+      (
+        await admin.query(
+          "SELECT status,assignment,token_hash FROM lzc.runner_pool_slots WHERE id=$1",
+          [slot],
+        )
+      ).rows,
+    ).toEqual([{ status: "retiring", assignment: null, token_hash: null }]);
+    expect(
+      (
+        await admin.query(
+          "SELECT kind,runner_id,app_id FROM lzc.configuration_forget_runner_cleanup WHERE configuration_id=$1 ORDER BY kind",
+          [saved.id],
+        )
+      ).rows,
+    ).toEqual([
+      { kind: "plan", runner_id: f.run, app_id: app },
+      { kind: "recovery", runner_id: f.run, app_id: null },
+      { kind: "warm", runner_id: slot, app_id: app },
+    ]);
+    await expect(
+      withTenant(runtime, subject, (c) =>
+        c.query(
+          "INSERT INTO lzc.configuration_forget_runner_cleanup(kind,runner_id,configuration_id) VALUES('plan',$1,$2)",
+          [randomUUID(), saved.id],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
+  });
+}
+
+it("keeps forgotten-runner cleanup durable through late creation, leases and restarts without storing input payloads", async () => {
+  const runner = randomUUID(),
+    configuration = randomUUID();
+  await admin.query(
+    "INSERT INTO lzc.configuration_forget_runner_cleanup(kind,runner_id,configuration_id) VALUES('plan',$1,$2)",
+    [runner, configuration],
+  );
+  const pending = async () =>
+    (
+      await runtime.query(
+        "SELECT * FROM lzc_auth.pending_configuration_forget_runners()",
+      )
+    ).rows;
+  expect(await pending()).toContainEqual({
+    kind: "plan",
+    runner_id: runner,
+    app_id: null,
+  });
+  expect((await pending()).some((r) => r.runner_id === runner)).toBe(false);
+  await runtime.query(
+    "SELECT lzc_auth.confirm_configuration_forget_runner('plan',$1)",
+    [runner],
+  );
+  expect(
+    (
+      await admin.query(
+        "SELECT confirmed_at FROM lzc.configuration_forget_runner_cleanup WHERE runner_id=$1",
+        [runner],
+      )
+    ).rows[0].confirmed_at,
+  ).toBeNull();
+  await admin.query(
+    "UPDATE lzc.configuration_forget_runner_cleanup SET requested_at=now()-interval '2 hours',last_attempt_at=NULL WHERE runner_id=$1",
+    [runner],
+  );
+  expect(await pending()).toContainEqual({
+    kind: "plan",
+    runner_id: runner,
+    app_id: null,
+  });
+  await runtime.query(
+    "SELECT lzc_auth.confirm_configuration_forget_runner('plan',$1)",
+    [runner],
+  );
+  expect(
+    (
+      await admin.query(
+        "SELECT confirmed_at FROM lzc.configuration_forget_runner_cleanup WHERE runner_id=$1",
+        [runner],
+      )
+    ).rows[0].confirmed_at,
+  ).not.toBeNull();
+  expect((await pending()).some((r) => r.runner_id === runner)).toBe(false);
 });

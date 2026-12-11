@@ -174,7 +174,7 @@ function cfFixture() {
     spaceId: space,
     templateId: randomUUID(),
   });
-  return { app, data, process, deletes, runner, deletion };
+  return { app, data, process, deletes, runner, deletion, space };
 }
 it("deletes only the exact stopped route-free unbound app with terminal processes and tasks", async () => {
   const f = cfFixture();
@@ -343,4 +343,99 @@ it("continues the sweep after one app fails final cleanup", async () => {
     deleted: 1,
     scanned: 2,
   });
+});
+
+it.each(["plan", "warm", "recovery"] as const)(
+  "requests shutdown only for an owned forgotten %s runner, even while running",
+  async (kind) => {
+    const f = cfFixture(),
+      id = randomUUID();
+    const name = `lzc-${kind}-${id}`;
+    f.data[`apps?space_guids=${f.space}&names=${name}`] = {
+      pagination: { next: null },
+      resources: [
+        {
+          guid: f.app.id,
+          name,
+          state: "STARTED",
+          relationships: { space: { data: { guid: f.space } } },
+          metadata: { labels: { "lzc.runner-owner": runnerOwner(origin) } },
+        },
+      ],
+    };
+    await f.runner.forgetRunner(kind, id, f.app.id, origin);
+    expect(f.deletes).toEqual([`apps/${f.app.id}`]);
+  },
+);
+it.each(["owner", "app", "space", "binding", "pagination"])(
+  "refuses forgotten runner cleanup with a mismatched %s",
+  async (reason) => {
+    const f = cfFixture(),
+      id = randomUUID();
+    const name = `lzc-plan-${id}`;
+    const app = {
+      guid: f.app.id,
+      name,
+      relationships: { space: { data: { guid: f.space } } },
+      metadata: { labels: { "lzc.runner-owner": runnerOwner(origin) } },
+    };
+    const found = {
+      pagination: { next: null as null | { href: string } },
+      resources: [app],
+    };
+    f.data[`apps?space_guids=${f.space}&names=${name}`] = found;
+    if (reason === "owner")
+      app.metadata.labels["lzc.runner-owner"] = runnerOwner(
+        "https://another.example",
+      );
+    if (reason === "space") app.relationships.space.data.guid = randomUUID();
+    if (reason === "pagination") found.pagination.next = { href: "unexpected" };
+    if (reason === "binding")
+      f.data[`service_credential_bindings?app_guids=${f.app.id}`] = {
+        pagination: { next: null },
+        resources: [{}],
+      };
+    await expect(
+      f.runner.forgetRunner(
+        "plan",
+        id,
+        reason === "app" ? randomUUID() : f.app.id,
+        origin,
+      ),
+    ).rejects.toThrow();
+    expect(f.deletes).toEqual([]);
+  },
+);
+it("retries forgotten-runner shutdown after an API restart and a temporary CF failure", async () => {
+  const f = fixture(),
+    id = randomUUID();
+  const forgetRunner = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("CF temporarily unavailable"))
+    .mockResolvedValue(true);
+  const original = f.database.query.getMockImplementation();
+  f.database.query.mockImplementation(async (sql, values) =>
+    sql.includes("pending_configuration_forget_runners")
+      ? { rows: [{ kind: "plan", runner_id: id, app_id: f.app.id }] }
+      : original!(sql, values),
+  );
+  const cleanup = () =>
+    new RunnerCleanup(
+      f.database as unknown as pg.Pool,
+      { ...f.driver, forgetRunner },
+      origin,
+    );
+  expect((await cleanup().maintain())?.cleanupErrors).toBe(1);
+  expect(
+    f.database.query.mock.calls.some((c) =>
+      c[0].includes("confirm_configuration_forget_runner"),
+    ),
+  ).toBe(false);
+  await cleanup().maintain();
+  expect(forgetRunner).toHaveBeenLastCalledWith("plan", id, f.app.id, origin);
+  expect(
+    f.database.query.mock.calls.some((c) =>
+      c[0].includes("confirm_configuration_forget_runner"),
+    ),
+  ).toBe(true);
 });

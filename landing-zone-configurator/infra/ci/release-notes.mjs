@@ -1,6 +1,14 @@
 const tag=process.env.LZC_RELEASE_TAG;
 if(!/^v(?:[2-9]|[1-9][0-9]+)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(tag??""))throw new Error("Expected a stable product release tag");
 const notes={
+ "v2.6.2": {
+  introduction:"Reliable local removal of obsolete Configurator configurations.",
+  changes:[
+   "Permanently forget a configuration and its associated local records without requiring cloud access, completed retirement or reconciliation of old executions.",
+   "Revoke associated execution permissions and warm-runner assignments during deletion, with internal background cleanup of Configurator runners.",
+   "Keep deletion previews usable while status and output update; retain explicit confirmation and isolation of other workspace configurations.",
+  ],
+ },
  "v2.6.1": {
   introduction:"Configuration imports and clearer retirement navigation for the Landing Zone Configurator.",
   changes:[

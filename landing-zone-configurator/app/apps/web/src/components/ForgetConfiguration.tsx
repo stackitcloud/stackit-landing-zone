@@ -10,8 +10,6 @@ const previewSchema = z.strictObject({
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
 });
 const failures: Record<string, string> = {
-  configuration_execution_active:
-    "Es gibt noch eine laufende oder ungeklärte Ausführung. Kläre zuerst deren Abschluss und den Runner-Status.",
   configuration_forget_shared_state:
     "Diese Konfiguration teilt Daten mit einer anderen Konfiguration. Gemeinsam genutzte Daten können hier nicht gelöscht werden.",
   configuration_forget_scope_unsupported:
@@ -174,6 +172,11 @@ export function ForgetConfiguration({
           <p>
             {t(
               "Ein technischer Löschvermerk ohne Konfigurationsinhalte bleibt erhalten.",
+            )}
+          </p>
+          <p>
+            {t(
+              "Offene Ausführungsfreigaben und automatische Aufträge werden entfernt. Eigene Runner werden im Hintergrund beendet. Bereits erfolgte Cloud-Änderungen werden nicht rückgängig gemacht.",
             )}
           </p>
           <p>
