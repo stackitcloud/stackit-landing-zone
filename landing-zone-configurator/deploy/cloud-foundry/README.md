@@ -515,6 +515,14 @@ build commit. Publication verifies the existing tag and omits `target_commitish`
 so the workflow token needs no additional workflow-write permission. A missing or
 different tag stops publication; existing tags are never moved.
 
+GitHub attestation calls have at most three attempts with a 20-second pause after
+failure. Both the release assets and, when enabled, the controlled-admission
+receipt require a real successful action outcome before publication. If every
+attempt fails, publication and deployment stay blocked. These retries reuse the
+same immutable files and do not rebuild the application or relax verification.
+Changes outside the reviewed maintenance allowlist, including generated files,
+require a new source-bound build and its Dev acceptance.
+
 ## Network verification
 
 The release includes a diagnostic CF task for DNS/TCP and an HTTPS request to the
