@@ -78,6 +78,15 @@ for (const language of ["de", "en"] as const)
         })
         .click();
       const dialog = page.getByRole("dialog");
+      const fileChooserPromise = page.waitForEvent("filechooser");
+      await dialog
+        .getByRole("button", {
+          name: language === "de" ? "Datei auswählen" : "Choose file",
+          exact: true,
+        })
+        .click();
+      const fileChooser = await fileChooserPromise;
+      expect(await fileChooser.element().getAttribute("accept")).toBeNull();
       await dialog
         .getByLabel(
           language === "de" ? "Konfigurationsdatei" : "Configuration file",

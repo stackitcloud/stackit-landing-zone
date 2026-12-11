@@ -4,6 +4,16 @@
 [English](user-guide.md) | [Deutsch](user-guide.de.md)
 
 <a id="access-and-roles"></a>
+## Rückbauankündigungen für Applications
+
+Unter **Application Landing Zones → Rückbau** findest du angekündigte Rückbauten,
+Vorbereitungsfristen, betroffene Landing Zones und deren aktuellen Status. Die
+Ankündigungen bleiben in diesem Reiter, während du Katalog, Bestellungen oder
+Meine Landing Zones nutzt. Links aus den Laufzeitinformationen einer Landing Zone
+öffnen direkt die zugehörige Rückbauankündigung. Platform Owner verwalten den
+Plattform-Rückbau unter **Bereitstellungen → Rückbau**; die Verschiebung der
+Ankündigungen ändert keine Berechtigungen oder Ausführungsfreigaben.
+
 ## Konfigurationen und Arbeitsbereiche löschen
 
 Lösche eine gespeicherte Konfiguration unter **Konfigurationen → Löschen** oder

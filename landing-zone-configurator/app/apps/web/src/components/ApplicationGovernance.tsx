@@ -260,7 +260,7 @@ export function ApplicationGovernance({
                   state.retirement.workerAvailable !== false && (
                     <a
                       className="button"
-                      href={`${state.canManage ? "/deployments/retire" : "/applications"}#retirement-${state.retirement.id}`}
+                      href={`${state.canManage ? "/deployments/retire" : "/applications?tab=retirement"}#retirement-${state.retirement.id}`}
                     >
                       {t("Rückbaudetails öffnen")}
                     </a>

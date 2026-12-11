@@ -354,7 +354,10 @@ export function RetirementPanel({
         {t("Der Rückbau ist auf dieser Instanz nicht aktiviert.")}
       </p>
     );
-  if ((!available && !error) || (!manage && rows.length === 0 && !error))
+  if (
+    (!available && !error) ||
+    (!manage && !standalone && rows.length === 0 && !error)
+  )
     return null;
   return (
     <section
@@ -367,6 +370,9 @@ export function RetirementPanel({
         {t(manage ? "Landing Zones stilllegen" : "Angekündigter Rückbau")}
       </h2>
       {error && <p role="alert">{t(error)}</p>}
+      {available && !error && !manage && rows.length === 0 && (
+        <p role="status">{t("Keine angekündigten Rückbauten.")}</p>
+      )}
       {available &&
         !error &&
         manage &&

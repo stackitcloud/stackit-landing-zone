@@ -203,12 +203,13 @@ export function ImportConfiguration({
               <>
                 <label>
                   {t("Konfigurationsdatei")}
+                  {/* Native file filters can hide unregistered .tfvars files.
+                      The preview parser validates their contents. */}
                   <input
                     ref={fileInput}
                     className="sr-only"
                     aria-label={t("Konfigurationsdatei")}
                     type="file"
-                    accept=".tfvars,.tfvars.json,application/json"
                     disabled={busy}
                     onChange={(event) => {
                       const next = event.target.files?.[0] ?? null;
