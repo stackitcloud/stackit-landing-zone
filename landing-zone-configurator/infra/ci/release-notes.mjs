@@ -1,6 +1,16 @@
 const tag=process.env.LZC_RELEASE_TAG;
 if(!/^v(?:[2-9]|[1-9][0-9]+)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(tag??""))throw new Error("Expected a stable product release tag");
 const notes={
+ "v2.6.1": {
+  introduction:"Configuration imports and clearer retirement navigation for the Landing Zone Configurator.",
+  changes:[
+   "Import Accelerator .tfvars and .tfvars.json files with a preview and explicit save as a new shared workspace configuration.",
+   "Keep retirement notices in a dedicated Application Landing Zones tab, with direct links and clear empty states.",
+   "Allow selecting .tfvars files without an operating-system file type association.",
+   "Open supported older saved configurations and show pending project deletion as an automatic confirmation wait.",
+   "Restore verified compact provider packages through Cloud Foundry file-only uploads without the full-package fallback.",
+  ],
+ },
  "v2.6.0": {
   introduction:"Workspace-scoped workload federation, job-bound firewall access and more reliable execution.",
   changes:[
