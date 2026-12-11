@@ -341,11 +341,11 @@ jobs:
           import {execFileSync} from 'node:child_process';
           import {lstatSync, writeFileSync, chmodSync, rmSync} from 'node:fs';
           import {resolve, basename} from 'node:path';
-          
+
           const repository = 'stackitcloud/stackit-landing-zone';
           const prefix = 'landing-zone-configurator/infra/ci/';
           const revision = /^[a-f0-9]{40}$/;
-          
+
           export async function applyPublicationMaintenance({directory = process.cwd(), release, source, publisher,
             git = args => execFileSync('git', args, {cwd:directory, maxBuffer:1024 * 1024, stdio:['ignore','pipe','pipe']}),
             comparison = () => JSON.parse(execFileSync('gh', ['api', `repos/${repository}/compare/${source}...${publisher}`], {encoding:'utf8', maxBuffer:4 * 1024 * 1024, stdio:['ignore','pipe','pipe']})),
@@ -389,7 +389,7 @@ jobs:
             }
             return planned.length;
           }
-          
+
           import {readFileSync} from 'node:fs';
           const count = await applyPublicationMaintenance({directory:resolve('..'), release:JSON.parse(readFileSync('.local/production-release.json','utf8')), source:process.env.LZC_RELEASE_REVISION, publisher:process.env.LZC_PUBLISHER_REVISION});
           console.log(JSON.stringify({event:'reviewed_publication_maintenance', files:count}));

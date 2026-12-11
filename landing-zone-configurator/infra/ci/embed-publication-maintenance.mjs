@@ -9,7 +9,7 @@ const source = readFileSync(new URL('./publication-maintenance.mjs', import.meta
   .replace("import('./publication-source.mjs')", "import('./infra/ci/publication-source.mjs')");
 const invoke = `\nimport {readFileSync} from 'node:fs';\nconst count = await applyPublicationMaintenance({directory:resolve('..'), release:JSON.parse(readFileSync('.local/production-release.json','utf8')), source:process.env.LZC_RELEASE_REVISION, publisher:process.env.LZC_PUBLISHER_REVISION});\nconsole.log(JSON.stringify({event:'reviewed_publication_maintenance', files:count}));\n`;
 const code = start + '\n          node --input-type=module - <<\'LZC_PUBLICATION_MAINTENANCE\'\n' +
-  (source + invoke).trimEnd().split('\n').map(line => '          ' + line).join('\n') +
+  (source + invoke).trimEnd().split('\n').map(line => line ? '          ' + line : '').join('\n') +
   '\n          LZC_PUBLICATION_MAINTENANCE\n' + end;
 const original = readFileSync(target, 'utf8');
 let updated;
