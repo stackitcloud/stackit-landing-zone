@@ -7,6 +7,7 @@ const notes={
    "Import Accelerator .tfvars and .tfvars.json files with a preview and explicit save as a new shared workspace configuration.",
    "Keep retirement notices in a dedicated Application Landing Zones tab, with direct links and clear empty states.",
    "Allow selecting .tfvars files without an operating-system file type association.",
+   "Update the import parser dependencies and verify Unicode and malformed-input handling.",
    "Open supported older saved configurations and show pending project deletion as an automatic confirmation wait.",
    "Restore verified compact provider packages through Cloud Foundry file-only uploads without the full-package fallback.",
   ],
