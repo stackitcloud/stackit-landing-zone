@@ -166,7 +166,7 @@ changed bytes or incomplete packages fail before staging or activation. This
 keeps historical runtimes intact without repeating a full upload that exceeds
 the CF gateway deadline.
 The verified delta upload uses a size-based deadline of 15–30 minutes, allowing
-128 KiB/s plus setup time within that cap. Progress reports contain only byte counts
+64 KiB/s plus setup time within that cap. Progress reports contain only byte counts
 and elapsed/budgeted seconds. Socket timeouts, byte limits, redirect
 restrictions and full assembled-package SHA-256 verification remain mandatory.
 A failed upload cannot stage or activate an application.
