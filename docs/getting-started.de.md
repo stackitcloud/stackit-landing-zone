@@ -145,14 +145,26 @@ cd stackit-landing-zone/src
 <a id="2-download-the-opnsense-firewall-image-hub-spoke--firewall-only"></a>
 ### 2. OPNsense-Firewall-Image herunterladen (nur Hub-Spoke + Firewall)
 
-Wenn Sie die Variante Hub-Spoke + Firewall bereitstellen, laden Sie das OPNsense-Image in das Verzeichnis `src/` herunter:
+Verwende für eine neue Firewall-Installation Node.js ab Version 22 im Verzeichnis
+`src/`. Der Accelerator enthält den signierten Katalog und den vertrauenswürdigen
+öffentlichen Ed25519-Schlüssel. Ein Zugang zum Image-Repository ist nicht nötig.
+Verwende pro Deployment eine eigene Lockdatei. Führe `select` einmal aus. Eine
+vorhandene Lockdatei wird nicht überschrieben.
 
 ```bash
-curl --fail --show-error --location --proto '=https' --proto-redir '=https' \
-  --output firewall-image.qcow2.part https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.11-amd64-20261211.qcow2 &&
-  echo '8f2c27875a40f4ba33ef4b03eabf75c200935990da4122c69faab5dea0aae577  firewall-image.qcow2.part' | sha256sum --check --strict &&
-  mv firewall-image.qcow2.part firewall-image.qcow2
+node ../bin/opnsense-image.mjs select ./opnsense.lock.json
+node ../bin/opnsense-image.mjs prepare ./opnsense.lock.json
 ```
+
+Bewahre die Lockdatei und den genauen Accelerator-Stand zusammen mit dem Plan
+auf. Führe `prepare` mit derselben Lockdatei vor jedem Plan und Apply aus,
+auch auf einem neuen Rechner. Der Befehl prüft Katalog, Moduldateien,
+Provider-Versionen und Image-Prüfsumme. Eine passende Datei wird erneut
+verwendet. Bei abweichendem Inhalt bricht der Befehl ab. Mit `verify` anstelle
+von `prepare` prüfst du eine vorhandene Datei ohne Download. Bei einer älteren
+Installation ohne Lockdatei behältst du den ursprünglichen Checkout und das
+Image bei, bis Version und SHA-256 eindeutig zugeordnet sind. Die aktuelle
+Stable-Version gibt keinen Aufschluss über ein früher installiertes Image.
 
 Das Modul lädt die Datei beim Anlegen der STACKIT-Image-Ressource hoch. Beide HA-Knoten verwenden deren Image-ID für ihre Boot-Volumes. Eine neue Datei am selben Pfad aktualisiert weder das registrierte Image noch laufende Firewalls. Auch ein später ergänzter HA-Knoten verwendet die vorhandene Image-ID. Plane Firmware-Upgrades bestehender Appliances separat: Sichere die Konfiguration beider Knoten, aktualisiere den Backup-Knoten, prüfe die Verkehrsübernahme und aktualisiere dann den Primary. Eine erzwungene Ersetzung des gemeinsamen Images kann beide Boot-Volumes und Server ersetzen. [OPNsense-Anleitung für HA-Upgrades](https://docs.opnsense.org/manual/how-tos/carp.html)
 

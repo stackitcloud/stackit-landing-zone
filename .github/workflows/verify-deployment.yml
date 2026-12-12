@@ -30,8 +30,6 @@ env:
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "false"
   VAR_FILE: ${{ inputs.var_file }}
-  OPNSENSE_IMAGE_URL: "https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.11-amd64-20261211.qcow2"
-  OPNSENSE_IMAGE_SHA256: "8f2c27875a40f4ba33ef4b03eabf75c200935990da4122c69faab5dea0aae577"
 
 jobs:
   cycle:
@@ -116,33 +114,26 @@ jobs:
           fi
           echo "file=$rendered" >> "$GITHUB_OUTPUT"
 
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Select signed OPNsense release
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          digest=$(node bin/opnsense-image.mjs select "$RUNNER_TEMP/opnsense.lock.json")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
       - name: Restore OPNsense image cache
-        id: opnsense-image-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src/firewall-image.qcow2
-          key: opnsense-image-${{ env.OPNSENSE_IMAGE_SHA256 }}
+          key: opnsense-image-${{ steps.image.outputs.digest }}
 
-      - name: Download OPNsense image
-        if: steps.opnsense-image-cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          curl \
-            --fail \
-            --location \
-            --retry 3 \
-            --retry-all-errors \
-            --connect-timeout 20 \
-            --output src/firewall-image.qcow2.part \
-            "$OPNSENSE_IMAGE_URL"
-          mv src/firewall-image.qcow2.part src/firewall-image.qcow2
-
-      - name: Verify OPNsense image
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "$OPNSENSE_IMAGE_SHA256  src/firewall-image.qcow2" | sha256sum --check --strict
+      - name: Prepare and verify the selected image
+        run: node bin/opnsense-image.mjs prepare "$RUNNER_TEMP/opnsense.lock.json"
 
       - name: Setup OpenTofu
         uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
@@ -199,6 +190,9 @@ jobs:
             -no-color \
             -var-file="${{ steps.render.outputs.file }}" \
             -out=tfplan
+
+      - name: Check image against the original selection before Apply
+        run: node bin/opnsense-image.mjs verify "$RUNNER_TEMP/opnsense.lock.json"
 
       - name: Apply the plan
         env:
