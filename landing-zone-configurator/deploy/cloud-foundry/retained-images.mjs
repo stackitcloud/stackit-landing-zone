@@ -32,9 +32,10 @@ export async function restoreHistoricalImages(build, cache, prepare = prepareFir
     const key = entry.inspectionArchiveKey ?? entry.archiveSha256;
     if (!digest.test(entry.archiveSha256) || !digest.test(key))
       throw Error("Invalid historical package path");
-    const descriptor = JSON.stringify([entry.platformInspectionId,entry.applicationInspectionId,entry.engineVersion,entry.firewallImageSha256]);
+    const descriptor = JSON.stringify([entry.platformInspectionId,entry.applicationInspectionId,entry.engineVersion,entry.firewallImageSha256,entry.firewallImageDelivery]);
     if(seen.has(key)){if(seen.get(key)!==descriptor)throw Error("Conflicting historical package identity");continue;}
     seen.set(key,descriptor);
+    if (entry.firewallImageDelivery === "on-demand-v1" && digest.test(entry.firewallImageSha256)) continue;
     if (!entry.firewallImageSha256) continue;
     if (!digest.test(entry.firewallImageSha256)) throw Error("Invalid historical image digest");
     const root = resolve(build, "retained-inspection", key);

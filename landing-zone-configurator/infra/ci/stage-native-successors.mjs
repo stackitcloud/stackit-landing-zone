@@ -49,7 +49,7 @@ export async function stageNativeSuccessors({directory,privateDirectory,spaceId,
         const root=join(scratch,'runner'),key=entry.inspectionArchiveKey??entry.archiveSha256;
         if(entry.inspectionArchiveFormat!=='xz'||!entry.inspectionArchiveSha256)throw Error('Native archive proof missing');
         execFileSync('python3',[new URL('../../app/apps/api/assets/retained-runtime.py',import.meta.url).pathname,'unpack',join(directory,'retained-inspection',key+'.tar.xz'),entry.inspectionArchiveSha256,root,join(privateDirectory,'native-maintenance-donor')],{timeout:300000,stdio:'pipe'});
-        if(entry.firewallImageSha256){
+        if(entry.firewallImageSha256 && !entry.firewallImageDelivery){
           const image=join(privateDirectory,'native-maintenance-images',entry.firewallImageSha256+'.qcow2');
           if(await sha(image)!==entry.firewallImageSha256)throw Error('Native image checksum changed');
           await copyFile(image,join(root,'accelerator/firewall-image.qcow2'),constants.COPYFILE_FICLONE);
@@ -60,7 +60,7 @@ export async function stageNativeSuccessors({directory,privateDirectory,spaceId,
         const sources=['accelerator'];
         for(const relative of ['application-src/application','retirement-src/retirement'])if(await lstat(join(root,relative)).catch(e=>{if(e.code!=='ENOENT')throw e;return null;}))sources.push(relative);
         for(const name of await readdir(join(root,'application-sources')).catch(e=>{if(e.code!=='ENOENT')throw e;return [];}))if(/^[a-f0-9]{40}$/.test(name))sources.push(`application-sources/${name}/application`);
-        if(entry.firewallImageSha256)await omitHistoricalImage(root,entry.firewallImageSha256);
+        if(entry.firewallImageSha256 && !entry.firewallImageDelivery)await omitHistoricalImage(root,entry.firewallImageSha256);
         await restoreRuntimeWorkspaceLinks(root);
         command(['push','--task','-f','deploy/runner/manifest.yml','-p',root,'--var',`LZC_RUNNER_TEMPLATE_NAME=${m.templateName}`,'--vars-file',join(privateDirectory,'runner-vars.json'),'--redact-env'],false);
         const staged=command(['curl',`/v3/apps?space_guids=${spaceId}&names=${m.templateName}`]);

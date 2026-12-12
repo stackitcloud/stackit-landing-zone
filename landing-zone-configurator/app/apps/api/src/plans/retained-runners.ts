@@ -21,6 +21,7 @@ const entrySchema = z
     inspectionArchiveKey: digest.optional(),
     inspectionArchiveFormat: z.enum(["gzip", "xz"]).optional(),
     firewallImageSha256: digest.optional(),
+    firewallImageDelivery: z.literal("on-demand-v1").optional(),
     firewallImageUrl: z.string().max(2048).refine(retainedImageUrl).optional(),
     maintenance: z
       .strictObject({
@@ -45,6 +46,9 @@ const entrySchema = z
       })
       .optional(),
   })
+  .refine(
+    (entry) => !entry.firewallImageDelivery || !!entry.firewallImageSha256,
+  )
   .refine((entry) => !entry.firewallImageUrl || !!entry.firewallImageSha256)
   .refine(
     (entry) => !entry.inspectionArchiveKey || !!entry.inspectionArchiveSha256,
@@ -102,13 +106,20 @@ export async function retainedRunnerPackages(
     join(currentInspection, "platform-source.json"),
     "utf8",
   ).then(
-    (value) => JSON.parse(value) as { firewallImageSha256?: string },
+    (value) =>
+      JSON.parse(value) as {
+        firewallImageSha256?: string;
+        firewallImageDelivery?: string;
+      },
     (error: NodeJS.ErrnoException) => {
       if (error.code !== "ENOENT") throw error;
       return null;
     },
   );
-  if (typeof currentImage?.firewallImageSha256 === "string")
+  if (
+    typeof currentImage?.firewallImageSha256 === "string" &&
+    !currentImage.firewallImageDelivery
+  )
     imageFiles.set(
       currentImage.firewallImageSha256,
       join(currentInspection, "accelerator/firewall-image.qcow2"),
@@ -120,6 +131,7 @@ export async function retainedRunnerPackages(
       entry.applicationInspectionId,
       entry.engineVersion,
       entry.firewallImageSha256,
+      entry.firewallImageDelivery,
     ]);
     const stored = JSON.stringify([
       descriptor,
@@ -152,7 +164,7 @@ export async function retainedRunnerPackages(
             currentInspection,
             entry.inspectionArchiveFormat,
           );
-        if (entry.firewallImageSha256) {
+        if (entry.firewallImageSha256 && !entry.firewallImageDelivery) {
           const sharedImage = imageFiles.get(entry.firewallImageSha256);
           await restoreRetainedImage(
             root,

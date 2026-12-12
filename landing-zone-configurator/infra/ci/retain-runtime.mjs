@@ -18,8 +18,9 @@ export function validHistoricalImageUrl(value) {
   try { const url=new URL(value); return url.protocol==='https:' && !url.username && !url.password && !url.port && !url.search && !url.hash && /^[a-z0-9.-]+\.object\.storage\.eu0[12]\.onstackit\.cloud$/.test(url.hostname); } catch { return false; }
 }
 export function validateEntry(entry) {
-  const allowed = ["archiveSha256", "templateId", "dropletId", "platformInspectionId", "applicationInspectionId", "engineVersion", "firewallImageSha256", "firewallImageUrl", "inspectionArchiveSha256", "inspectionArchiveKey", "inspectionArchiveFormat", "maintenance"];
+  const allowed = ["archiveSha256", "templateId", "dropletId", "platformInspectionId", "applicationInspectionId", "engineVersion", "firewallImageSha256", "firewallImageDelivery", "firewallImageUrl", "inspectionArchiveSha256", "inspectionArchiveKey", "inspectionArchiveFormat", "maintenance"];
   if (!entry || Object.keys(entry).some(k => !allowed.includes(k)) ||
+      (entry.firewallImageDelivery !== undefined && (entry.firewallImageDelivery !== "on-demand-v1" || !entry.firewallImageSha256)) ||
       (entry.firewallImageUrl !== undefined && (!entry.firewallImageSha256 || !validHistoricalImageUrl(entry.firewallImageUrl))) ||
       (entry.inspectionArchiveSha256 !== undefined && !digest.test(entry.inspectionArchiveSha256)) ||
       (entry.inspectionArchiveKey !== undefined && (!digest.test(entry.inspectionArchiveKey) || !digest.test(entry.inspectionArchiveSha256))) ||
@@ -91,7 +92,7 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
     const entry = validateEntry({ archiveSha256: droplet.checksum.value, templateId, dropletId,
       platformInspectionId: await fingerprint(inspection),
       applicationInspectionId: await fingerprint(inspection,"application"),
-      engineVersion: JSON.parse(execFileSync(join(inspection,"tools/tofu"),["version","-json"],{encoding:"utf8",timeout:10000,env:{PATH:"/usr/bin:/bin",CHECKPOINT_DISABLE:"1"}})).terraform_version, ...(metadata.firewallImageSha256 ? {firewallImageSha256:metadata.firewallImageSha256}: {}) });
+      engineVersion: JSON.parse(execFileSync(join(inspection,"tools/tofu"),["version","-json"],{encoding:"utf8",timeout:10000,env:{PATH:"/usr/bin:/bin",CHECKPOINT_DISABLE:"1"}})).terraform_version, ...(metadata.firewallImageDelivery ? {firewallImageDelivery:metadata.firewallImageDelivery}:{}), ...(metadata.firewallImageSha256 ? {firewallImageSha256:metadata.firewallImageSha256}: {}) });
     const catalogue = old.filter(value => validateEntry(value).dropletId !== dropletId);
     catalogue.push(entry);
     if(catalogue.length > 32)throw Error("Retained runtime capacity reached; review active deployments before cleanup");
@@ -145,7 +146,7 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
       if(item.maintenance){
         if(!maintenanceDonor){await cp(currentInspection,join(privateDirectory,"native-maintenance-donor"),{recursive:true,mode:constants.COPYFILE_FICLONE,errorOnExist:true,force:false,verbatimSymlinks:true});maintenanceDonor=true;}
         await writeFile(join(privateDirectory,"native-maintenance-required"),"true\n",{mode:0o600});
-        if(item.firewallImageSha256){
+        if(item.firewallImageSha256 && !item.firewallImageDelivery){
           const cache=join(privateDirectory,"native-maintenance-images");await mkdir(cache,{recursive:true,mode:0o700});
           const image=join(cache,item.firewallImageSha256+".qcow2");
           await copyFile(join(source,"accelerator/firewall-image.qcow2"),image,constants.COPYFILE_FICLONE|constants.COPYFILE_EXCL).catch(error=>{if(error.code!=="EEXIST")throw error;});
@@ -178,7 +179,7 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
       // Never copy an old delta whose donor belongs to another release.
       stage = "copy_archive"; report({ stage });
       await cp(source,destination,{recursive:true,errorOnExist:true,force:false,preserveTimestamps:true});
-      if (item.firewallImageSha256) await omitHistoricalImage(destination,item.firewallImageSha256);
+      if (item.firewallImageSha256 && !item.firewallImageDelivery) await omitHistoricalImage(destination,item.firewallImageSha256);
       stage = "compress_archive"; report({ stage });
       item.inspectionArchiveSha256 = await compressRetainedRuntime(destination, "xz", join(directory,"inspection"));
       item.inspectionArchiveFormat = "xz";

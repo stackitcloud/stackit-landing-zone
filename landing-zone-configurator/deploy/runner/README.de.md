@@ -40,13 +40,11 @@ Droplet-Komprimierung. Tasks pro Auftrag und warme Prozesse behalten ihr explizi
 4096-MiB-Laufzeitlimit.
 Der finale Image-Buildpack wird über `LZC_IMAGE_BUILDPACK` auf den freigegebenen
 Release-Commit gepinnt; die geschützte Pipeline liefert die Runner-Variablendatei.
-Hosted-Archive enthalten die qualifizierte Image-SHA statt der großen QCOW2-Datei.
-Beim Staging wird diese aus STACKIT Object Storage geladen, SHA-geprüft und
-ohne zusätzliche Dateikopie am ursprünglichen Pfad ins Droplet verschoben.
-Das unveränderliche CF-Droplet ist der dauerhafte Cache; ein redundantes großes
-Buildpack-Cache-Archiv wird vermieden.
-CI prüft dafür die bytegleiche Wiederherstellung und unveränderte Paketidentität.
-Lokale Archive bleiben vollständig. Es gibt keinen Download pro Nutzer oder Plan.
+Gehostete Pakete verwenden `on-demand-v1`. CI prüft den signierten Accelerator-Katalog,
+die qualifizierte Quellversion, die Provider-Versionen und die Image-Angaben im Runner.
+Sie testet das vollständige Image und legt die Versionsbindung unter `tools/` ab.
+Das Buildpack stellt Runner und API-Prüfkopie ohne QCOW2 bereit. Ein temporärer
+Task lädt und prüft das Image für jede neue Runner-Vorlage.
 Details und Grenzen: [CF-Staging und Cache](../cloud-foundry/README.de.md#image-staging-and-caching).
 Der Dispatcher kopiert dessen Droplet in eine neue App pro Auftrag. Direkte
 OpenTofu-Schritte stehen in `run-plan.sh`. Ablauf und Freigabegrenzen: [Plan-Ausführung](../../docs/plan-execution.de.md).
@@ -121,9 +119,9 @@ gemeinsam den Modus `on-demand-v1`. Der Build prüft zuerst das vollständige
 Paket und entfernt das Image vor der Archivierung. Firewall-Plan und Apply laden
 die Datei jeweils ins private Arbeitsverzeichnis und prüfen SHA-256 vor der
 Initialisierung. Ohne Firewall entfällt der Download. Die Quelle und Prüfsumme
-sind in dieser Version fest im Paket verankert. Der signierte Katalog ist noch
-nicht angebunden. Gehostete und reguläre lokale Pakete behalten ihr geprüftes
-Image und kopieren es nur für Firewall-Aufträge.
+sind im Paket festgelegt. Apply verwendet auch nach einem Stable-Wechsel
+die gebundene Laufzeit. Das ursprüngliche Objekt muss über die Lebensdauer der
+Deployments abrufbar bleiben. Reguläre lokale Pakete enthalten das Image weiterhin.
 
 Die Paketierung entpackt gepinnte Provider-Archive einmalig in das entpackte
 Layout des Dateisystem-Mirrors, entfernt die Archive und setzt den Mirror auf

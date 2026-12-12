@@ -43,7 +43,7 @@ fi
 LZC_RUNNER_TEMPLATE_ID="$(cf app "$template" --guid)"
 LZC_RUNNER_DROPLET_ID="$(cf curl "/v3/apps/$LZC_RUNNER_TEMPLATE_ID/droplets/current" | jq -er 'select(.state=="STAGED") | .guid')"
 export LZC_RUNNER_TEMPLATE_ID LZC_RUNNER_DROPLET_ID
-cf run-task "$template" --command "./runtime/bin/node --input-type=module -e 'import { platformFirewallImage } from \"@lzc/contracts\"; console.log(platformFirewallImage.sha256 + \"  accelerator/firewall-image.qcow2\");' | sha256sum --check" --name "image-$GITHUB_RUN_ID" -m 128M -k 4096M --wait
+cf run-task "$template" --command './runtime/bin/node tools/check-image.mjs' --name "image-$GITHUB_RUN_ID" -m 256M -k 4096M --wait
 cf run-task "$template" --command './tools/python3 -c "import gzip, lzma, ssl, xml.etree.ElementTree" && ./runtime/bin/node tools/verify-native-runtime.mjs accelerator' --name "engine-$GITHUB_RUN_ID" -m 1024M -k 4096M --wait
 cf run-task "$template" --command './runtime/bin/node tools/verify-native-runtime.mjs application-src/application' --name "application-engine-$GITHUB_RUN_ID" -m 1024M -k 4096M --wait
 

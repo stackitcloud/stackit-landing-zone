@@ -11,6 +11,7 @@ const { platformFirewallImage, platformRunnerSourceSchema } = await import(
   pathToFileURL(resolve(build, "packages/contracts/dist/index.js"))
 );
 const roots = [];
+let onDemand = false;
 for (const candidate of [build, resolve(build, "inspection")]) {
   const metadata = await readFile(
     resolve(candidate, "platform-source.json"),
@@ -31,12 +32,22 @@ for (const candidate of [build, resolve(build, "inspection")]) {
     const info = await lstat(root);
     if (!info.isDirectory() || info.isSymbolicLink())
       throw new Error("Invalid staged accelerator directory");
+    onDemand = metadata.firewallImageDelivery === "on-demand-v1";
     roots.push(root);
   }
 }
 if (roots.length !== 1)
   throw new Error("Exactly one qualified runner root required");
 await restore(resolve(roots[0], ".."));
+if (onDemand) {
+  const file = resolve(roots[0], "firewall-image.qcow2");
+  await lstat(file).then(
+    () => { throw new Error("Unexpected image in on-demand package"); },
+    error => { if (error.code !== "ENOENT") throw error; },
+  );
+  console.log("Firewall image pinned for retrieval by the job");
+  process.exit(0);
+}
 const result = await prepareFirewallImage(
   platformFirewallImage,
   resolve(cache, "lzc-firewall-images"),

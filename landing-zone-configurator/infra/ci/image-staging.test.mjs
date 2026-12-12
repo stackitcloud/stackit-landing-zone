@@ -176,6 +176,16 @@ for (const kind of ["runner", "inspection"]) {
         spawnSync(resolve(repository, "bin/detect"), [build]).status,
         0,
       );
+      const slim = JSON.stringify({ firewallImageSha256: image.sha256, firewallImageDelivery: "on-demand-v1" });
+      await writeFile(metadata, slim);
+      const noImage = finalize();
+      assert.equal(noImage.status, 0, noImage.stderr);
+      const unexpected = resolve(root,"accelerator/firewall-image.qcow2");
+      await assert.rejects(lstat(unexpected), {code:"ENOENT"});
+      await writeFile(unexpected,bytes);
+      assert.notEqual(finalize().status,0);
+      await rm(unexpected);
+      await writeFile(metadata, JSON.stringify({firewallImageSha256:image.sha256}));
       const cold = finalize();
       assert.equal(cold.status, 0, cold.stderr);
       assert.match(cold.stdout, /"cacheHit":false/);

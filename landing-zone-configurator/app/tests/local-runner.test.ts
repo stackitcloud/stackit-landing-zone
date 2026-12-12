@@ -134,6 +134,20 @@ it("requires the current pinned source to enable an image-free package", async (
   const slim = await LocalPlanRunner.open(root, jobs);
   expect(slim.firewallPlansEnabled).toBe(true);
   expect(slim.packageId).not.toBe(runner.packageId);
+  const retained = {
+    inspectionId: slim.packageId,
+    engineVersion: "1.12.6" as const,
+    firewallImageSha256: platformFirewallImage.sha256,
+  };
+  expect(
+    (await LocalPlanRunner.open(root, jobs, "platform", retained)).packageId,
+  ).toBe(slim.packageId);
+  await expect(
+    LocalPlanRunner.open(root, jobs, "platform", {
+      ...retained,
+      firewallImageSha256: "f".repeat(64),
+    }),
+  ).rejects.toThrow();
 });
 
 it("does not advertise firewall plans without the actual checksum-verified packaged image", async () => {

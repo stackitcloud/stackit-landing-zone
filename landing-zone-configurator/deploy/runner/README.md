@@ -37,13 +37,11 @@ The zero-instance template uses 6144 MiB disk for staging and droplet compressio
 Per-job tasks and warm processes retain an explicit 4096-MiB runtime disk limit.
 The final image buildpack is pinned to the approved release commit through
 `LZC_IMAGE_BUILDPACK`; the protected pipeline supplies the Runner variables file.
-Hosted archives contain the qualified image SHA instead of the large QCOW2 file.
-During staging, it is downloaded from STACKIT Object Storage, SHA-verified and
-moved into the droplet at the original path without an additional file copy.
-The immutable CF droplet is the durable cache; a redundant large
-buildpack cache archive is avoided.
-CI checks byte-identical restoration and unchanged package identity.
-Local archives remain complete. There is no download per user or Plan.
+Hosted packages use `on-demand-v1`. CI checks the signed Accelerator catalogue,
+qualified native revision, provider versions and compiled image descriptor.
+It tests the full image and packages the selection lock under `tools/`.
+The buildpack stages the Runner and API inspection copy without the QCOW2.
+A transient task downloads and verifies the image for each new Runner template.
 Details and limits: [CF staging and cache](../cloud-foundry/README.md#image-staging-and-caching).
 The dispatcher copies its droplet into a new app per job. Direct
 OpenTofu steps are in `run-plan.sh`. Process and approval boundaries: [Plan execution](../../docs/plan-execution.md).
@@ -112,8 +110,9 @@ to enable `on-demand-v1`. The build qualifies the full package, then removes
 the image before archiving. Firewall Plan and Apply each download the file into
 their private job directory and verify SHA-256 before initialization. Jobs
 without a firewall skip the download. This version pins the source and digest
-in the package. Signed catalogue integration is pending. Hosted and default
-local packages keep their verified image and copy it only for firewall jobs.
+in the package. Apply uses the same pinned runtime even if Stable changes.
+Keep the original object available for the lifetime of those deployments.
+Default local packages still contain the image.
 
 Packaging expands the pinned provider archives once into the filesystem mirror's
 unpacked layout, removes the archives and makes the mirror read-only. It then

@@ -75,9 +75,12 @@ test('qualifies initial platform capabilities against source identity and lock b
  assert.ok(mirrorPreparation>0&&mirrorPreparation<qualification);
  const contracts=readFileSync(fileURLToPath(new URL('../../app/packages/contracts/src/plan.ts',import.meta.url)),'utf8');
  const distribution=readFileSync(fileURLToPath(new URL('../../../.github/workflows/verify-deployment.yml',import.meta.url)),'utf8');
- for(const pin of ['https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.11-amd64-20261211.qcow2','8f2c27875a40f4ba33ef4b03eabf75c200935990da4122c69faab5dea0aae577']){
-  assert.ok(contracts.includes(pin));assert.ok(distribution.includes(pin));
- }
+ const snapshot=JSON.parse(readFileSync(new URL('../../../bin/opnsense/snapshot.json',import.meta.url)));
+ const catalogue=JSON.parse(Buffer.from(snapshot.catalogue,'base64'));
+ const approved=catalogue.releases.find(r=>r.manifest.release===catalogue.stable).manifest;
+ for(const pin of [approved.source,approved.sha256,approved.accelerator])assert.ok(contracts.includes(pin));
+ assert.ok(distribution.includes('opnsense-image.mjs select'));
+ assert.ok(source.includes('opnsense-image.mjs select') && source.includes('verify-image-selection.mjs'));
 });
 
 test('verifies the staged runner image before activating the web application',()=>{
@@ -87,9 +90,11 @@ test('verifies the staged runner image before activating the web application',()
  assert.ok(imageTask>runner.indexOf('cf push --task -f deploy/runner/manifest.yml'));
  assert.ok(workflow.indexOf('stage-release-runner.sh')<workflow.indexOf('run: node infra/ci/activate-release.mjs'));
  const command=runner.slice(runner.lastIndexOf('cf run-task',imageTask),imageTask);
- assert.ok(command.includes('import { platformFirewallImage }'));
- assert.ok(command.includes('accelerator/firewall-image.qcow2'));
- assert.ok(command.includes('sha256sum --check'));
+ assert.ok(command.includes('tools/check-image.mjs'));
+ const probe=readFileSync(new URL('../../deploy/runner/check-image.mjs',import.meta.url),'utf8');
+ assert.match(probe,/materializeFirewallImage\(work, platformFirewallImage\)/);
+ assert.ok(probe.includes('accelerator/firewall-image.qcow2') && probe.includes('ENOENT'));
+ assert.ok(probe.includes('lock.sha256, source.firewallImageSha256'));
  assert.ok(runner.slice(imageTask,runner.indexOf('\n',imageTask)).includes('-k 4096M --wait'));
 });
 

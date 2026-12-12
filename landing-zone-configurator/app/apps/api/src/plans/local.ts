@@ -231,10 +231,11 @@ export class LocalPlanRunner implements PlanRunner {
               onDemandImage = metadata.firewallImageDelivery === "on-demand-v1";
               if (
                 onDemandImage &&
-                (retained ||
+                ((!retained &&
                   metadata.acceleratorCommit !==
-                    platformUpgradeAcceleratorCommit ||
-                  metadata.firewallImageSha256 !== platformFirewallImage.sha256)
+                    platformUpgradeAcceleratorCommit) ||
+                  metadata.firewallImageSha256 !== expectedImage ||
+                  (retained && !retained.firewallImageSha256))
               )
                 throw new Error("Unsupported on-demand image profile");
               firewallPlansEnabled =

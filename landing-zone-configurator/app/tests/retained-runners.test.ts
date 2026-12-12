@@ -257,3 +257,15 @@ it("rejects competing native successor mappings before inspecting or dispatching
   ).rejects.toThrow("Ambiguous retained native predecessor");
   expect(mocks.open).not.toHaveBeenCalled();
 });
+
+it("keeps image-free historical inspections bound to their own runner", async () => {
+  await retainedRunnerPackages(
+    JSON.stringify([{ ...entry, firewallImageDelivery: "on-demand-v1" }]),
+    connection,
+    current,
+    "/qualified/current",
+  );
+  expect(mocks.archive).toHaveBeenCalledOnce();
+  expect(mocks.image).not.toHaveBeenCalled();
+  expect(mocks.open).toHaveBeenCalledTimes(2);
+});
