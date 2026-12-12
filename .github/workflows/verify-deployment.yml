@@ -30,8 +30,8 @@ env:
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "false"
   VAR_FILE: ${{ inputs.var_file }}
-  OPNSENSE_IMAGE_URL: "https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.10p2-amd64-20261204.qcow2"
-  OPNSENSE_IMAGE_SHA256: "f6578edce5d25748b0163b49c406e5edd05f8c1e24ba9af65fe27a93319e803f"
+  OPNSENSE_IMAGE_URL: "https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.11-amd64-20261211.qcow2"
+  OPNSENSE_IMAGE_SHA256: "8f2c27875a40f4ba33ef4b03eabf75c200935990da4122c69faab5dea0aae577"
 
 jobs:
   cycle:

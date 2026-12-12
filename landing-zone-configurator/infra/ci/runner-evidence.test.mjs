@@ -75,7 +75,7 @@ test('qualifies initial platform capabilities against source identity and lock b
  assert.ok(mirrorPreparation>0&&mirrorPreparation<qualification);
  const contracts=readFileSync(fileURLToPath(new URL('../../app/packages/contracts/src/plan.ts',import.meta.url)),'utf8');
  const distribution=readFileSync(fileURLToPath(new URL('../../../.github/workflows/verify-deployment.yml',import.meta.url)),'utf8');
- for(const pin of ['https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.10p2-amd64-20261204.qcow2','f6578edce5d25748b0163b49c406e5edd05f8c1e24ba9af65fe27a93319e803f']){
+ for(const pin of ['https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.11-amd64-20261211.qcow2','8f2c27875a40f4ba33ef4b03eabf75c200935990da4122c69faab5dea0aae577']){
   assert.ok(contracts.includes(pin));assert.ok(distribution.includes(pin));
  }
 });
