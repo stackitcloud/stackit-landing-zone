@@ -21,7 +21,9 @@ export function reportOperationFailure(
     typeof value === "string" && /^[a-z][a-z0-9_]{0,62}$/.test(value)
       ? value
       : undefined;
-  const database = ["lzc", "lzc_auth"].includes(String(error?.schema));
+  const database =
+    typeof error?.schema === "string" &&
+    ["lzc", "lzc_auth"].includes(error.schema);
   // Deliberately do not log the Error object: PG detail/where/query can contain
   // complete rows, credentials, encrypted state or caller-provided values.
   request.log.error(
