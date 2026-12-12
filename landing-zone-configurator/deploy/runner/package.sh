@@ -128,6 +128,20 @@ if [[ "${LZC_PACKAGE_APPLICATION_ROOT:-false}" == "true" ]]; then
 fi
 LZC_TEST_RUNNER_ROOT="$(cd "$runner_dir" && pwd)" bash scripts/test-initial-plan-contract.sh
 if [[ "${LZC_LOCAL_RUNNER_PACKAGE:-false}" == "true" ]]; then
+    if [[ "${LZC_LOCAL_ON_DEMAND_IMAGE:-false}" == "true" ]]; then
+        test "${LZC_PACKAGE_PLATFORM_UPGRADE_ROOT:-false}" == true
+        node --input-type=module - "$runner_dir" <<'JS'
+import {readFileSync,writeFileSync,unlinkSync} from "node:fs";
+import {platformRunnerSourceSchema} from "./packages/contracts/dist/index.js";
+const root = process.argv[2];
+const path = root + "/platform-source.json";
+const metadata = platformRunnerSourceSchema.parse({
+  ...JSON.parse(readFileSync(path, "utf8")), firewallImageDelivery: "on-demand-v1"
+});
+unlinkSync(root + "/accelerator/firewall-image.qcow2");
+writeFileSync(path, JSON.stringify(metadata));
+JS
+    fi
 	tar -czf "$runner_dir.tar.gz" -C "$runner_dir" .
 	shasum -a 256 "$runner_dir.tar.gz" > "$runner_dir.sha256"
 else

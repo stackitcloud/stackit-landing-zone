@@ -115,13 +115,15 @@ Bootstrap-Semantik stellt keine Infrastruktur bereit: API-/CF-Lifecycle-Integrat
 und Hosted-Qualifizierung bleiben separate Betreiberaufgaben. Die Quellcode-
 Fähigkeit erteilt keine Freigabe für ein Cloud-Deployment.
 
-Der Worker lässt das 993.525.760 Byte große Image in Arbeitsverzeichnissen ohne
-Firewall weg. Firewall-Plan und Apply des gespeicherten Plans prüfen die reguläre,
-nicht symbolisch verknüpfte Paketdatei gegen ihre gepinnte SHA-256 und behalten
-`firewall-image.qcow2` am ursprünglichen relativen Pfad. Für Quelldateien werden
-Dateisystem-Reflinks angefordert; andernfalls entsteht eine unabhängige Kopie.
-Veränderliche Auftragsdateien erhalten niemals Hardlinks. Die Image-Prüfsumme und
-die plattformseitige Droplet-Kopie pro Auftrag entfallen dadurch nicht.
+Für lokale Testpakete aktivieren `LZC_LOCAL_RUNNER_PACKAGE=true`,
+`LZC_PACKAGE_PLATFORM_UPGRADE_ROOT=true` und `LZC_LOCAL_ON_DEMAND_IMAGE=true`
+gemeinsam den Modus `on-demand-v1`. Der Build prüft zuerst das vollständige
+Paket und entfernt das Image vor der Archivierung. Firewall-Plan und Apply laden
+die Datei jeweils ins private Arbeitsverzeichnis und prüfen SHA-256 vor der
+Initialisierung. Ohne Firewall entfällt der Download. Die Quelle und Prüfsumme
+sind in dieser Version fest im Paket verankert. Der signierte Katalog ist noch
+nicht angebunden. Gehostete und reguläre lokale Pakete behalten ihr geprüftes
+Image und kopieren es nur für Firewall-Aufträge.
 
 Die Paketierung entpackt gepinnte Provider-Archive einmalig in das entpackte
 Layout des Dateisystem-Mirrors, entfernt die Archive und setzt den Mirror auf

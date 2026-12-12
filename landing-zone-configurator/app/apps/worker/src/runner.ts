@@ -42,6 +42,7 @@ import {
   decodeProjectIamPlan,
   encodeProjectIamPlan,
   exchangeWorkloadAssertion,
+  materializeFirewallImage,
   type ProjectIamMigration,
   prepareNativeProviderLock,
   readApplicationExecutionManifest,
@@ -352,6 +353,14 @@ export async function runWorker(
       input.firewallAdministration === undefined
         ? undefined
         : firewallAdministrationSchema.parse(input.firewallAdministration);
+    const onDemandImage =
+      platformSource?.firewallImageDelivery === "on-demand-v1";
+    if (
+      onDemandImage &&
+      (platformSource.acceleratorCommit !== platformUpgradeAcceleratorCommit ||
+        platformSource.firewallImageSha256 !== platformFirewallImage.sha256)
+    )
+      throw new Error("Unsupported on-demand image profile");
     if (input.firewallInfrastructure === true) {
       if (
         applicationJob ||
@@ -361,15 +370,17 @@ export async function runWorker(
           "Firewall infrastructure requires a verified platform image package",
         );
       await startupPhase("input validated");
-      const image = resolve(options.root, "accelerator/firewall-image.qcow2");
-      const info = await lstat(image);
-      if (!info.isFile() || info.isSymbolicLink())
-        throw new Error("Invalid packaged firewall image");
-      const hash = createHash("sha256");
-      for await (const chunk of createReadStream(image)) hash.update(chunk);
-      if (hash.digest("hex") !== platformFirewallImage.sha256)
-        throw new Error("Packaged firewall image checksum mismatch");
-      await startupPhase("firewall image verified");
+      if (!onDemandImage) {
+        const image = resolve(options.root, "accelerator/firewall-image.qcow2");
+        const info = await lstat(image);
+        if (!info.isFile() || info.isSymbolicLink())
+          throw new Error("Invalid packaged firewall image");
+        const hash = createHash("sha256");
+        for await (const chunk of createReadStream(image)) hash.update(chunk);
+        if (hash.digest("hex") !== platformFirewallImage.sha256)
+          throw new Error("Packaged firewall image checksum mismatch");
+        await startupPhase("firewall image verified");
+      }
     }
     if (
       mode === "initial-plan-only" &&
@@ -536,9 +547,13 @@ export async function runWorker(
       recursive: true,
       mode: constants.COPYFILE_FICLONE,
       filter: (path) =>
-        input.firewallInfrastructure === true ||
+        (input.firewallInfrastructure === true && !onDemandImage) ||
         path !== resolve(packageSource, "firewall-image.qcow2"),
     });
+    if (onDemandImage && input.firewallInfrastructure === true) {
+      await materializeFirewallImage(work, platformFirewallImage);
+      await startupPhase("firewall image verified");
+    }
     await prepareNativeProviderLock(root, work);
     if (identity && !applicationJob) {
       // Scope the module arguments to this verified job's private source copy.

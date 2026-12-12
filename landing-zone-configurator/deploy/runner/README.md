@@ -106,12 +106,14 @@ variables are absent. These bootstrap semantics do not deploy infrastructure:
 API/CF lifecycle integration and hosted qualification are separate operator
 work, and no cloud deployment is authorized by enabling this source capability.
 
-The worker omits the 993,525,760-byte image from non-firewall working directories.
-Firewall Plan and saved-plan Apply verify the packaged regular, non-symlink file
-against its pinned SHA-256 and retain `firewall-image.qcow2` at the original
-relative path. Source materialization requests filesystem reflinks, falling back
-to an independent copy when unavailable; it never hardlinks mutable job files.
-This does not eliminate image hashing or the platform's per-job droplet copy.
+For local test packages, combine `LZC_LOCAL_RUNNER_PACKAGE=true`,
+`LZC_PACKAGE_PLATFORM_UPGRADE_ROOT=true` and `LZC_LOCAL_ON_DEMAND_IMAGE=true`
+to enable `on-demand-v1`. The build qualifies the full package, then removes
+the image before archiving. Firewall Plan and Apply each download the file into
+their private job directory and verify SHA-256 before initialization. Jobs
+without a firewall skip the download. This version pins the source and digest
+in the package. Signed catalogue integration is pending. Hosted and default
+local packages keep their verified image and copy it only for firewall jobs.
 
 Packaging expands the pinned provider archives once into the filesystem mirror's
 unpacked layout, removes the archives and makes the mirror read-only. It then

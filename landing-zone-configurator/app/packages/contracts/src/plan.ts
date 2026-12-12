@@ -104,6 +104,7 @@ export const platformRunnerSourceSchema = z.strictObject({
     platformUpgradeAcceleratorCommit,
   ]),
   firewallImageSha256: z.literal(platformFirewallImage.sha256).optional(),
+  firewallImageDelivery: z.literal("on-demand-v1").optional(),
   ephemeralFirewallAccess: z.literal(1).optional(),
 });
 /** Deliberately projects counts only: even addresses and diagnostics can contain secrets. */

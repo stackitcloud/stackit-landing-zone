@@ -21,6 +21,7 @@ import {
   applicationExecutionProfiles,
   applicationMvpAcceleratorCommit,
   platformFirewallImage,
+  platformUpgradeAcceleratorCommit,
 } from "@lzc/contracts";
 import {
   applicationSourcePayloadSha256,
@@ -109,6 +110,30 @@ it("binds the explicit platform upgrade source into the package identity and rej
     JSON.stringify({ schemaVersion: 1, acceleratorCommit: "a".repeat(40) }),
   );
   await expect(LocalPlanRunner.open(root, jobs)).rejects.toThrow();
+});
+
+it("requires the current pinned source to enable an image-free package", async () => {
+  const { root, jobs, runner } = await fixture();
+  const path = join(root, "platform-source.json");
+  const metadata = {
+    schemaVersion: 1,
+    acceleratorCommit: platformUpgradeAcceleratorCommit,
+    firewallImageDelivery: "on-demand-v1",
+  };
+  await writeFile(path, JSON.stringify(metadata));
+  await expect(LocalPlanRunner.open(root, jobs)).rejects.toThrow(
+    "Unsupported on-demand",
+  );
+  await writeFile(
+    path,
+    JSON.stringify({
+      ...metadata,
+      firewallImageSha256: platformFirewallImage.sha256,
+    }),
+  );
+  const slim = await LocalPlanRunner.open(root, jobs);
+  expect(slim.firewallPlansEnabled).toBe(true);
+  expect(slim.packageId).not.toBe(runner.packageId);
 });
 
 it("does not advertise firewall plans without the actual checksum-verified packaged image", async () => {
