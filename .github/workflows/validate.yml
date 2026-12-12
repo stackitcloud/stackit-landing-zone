@@ -57,6 +57,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check signed OPNsense selection and deployment lock
+        run: |
+          node --test bin/opnsense/image.test.mjs
+          node bin/opnsense-image.mjs select "$RUNNER_TEMP/opnsense.lock.json"
       - name: Detect native infrastructure changes
         id: scope
         env:
