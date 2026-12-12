@@ -36,6 +36,8 @@ Jede App nutzt eine eigene Instanz des STACKIT App AutoScaler im Anwendungs-Spac
 
 Bei weiteren vollständigen Releases bereitet Cloud Foundry geänderte UI- und API-Pakete parallel zu Migrationen und Runner vor. Schlägt eine dieser Prüfungen fehl, startet die Aktivierung nicht. Zuerst wird die API aktiviert, danach wechselt die UI rollierend auf das vorbereitete Paket. Ein identisches UI-Paket benötigt kein Staging.
 
+Die rollierende Aktivierung wartet auf alle benötigten Replikate. Ihr Zeitbudget richtet sich nach der eingestellten Mindestanzahl (15 Minuten je API-Replikat oder 3 Minuten je UI-Replikat plus 5 Minuten, mindestens 20 und höchstens 60 Minuten). Für die drei API-Replikate der Produktionsvorgabe gelten 50 Minuten. Erfolgreiche Deployments laufen sofort weiter; Start-Healthchecks, Readiness-Prüfungen und der Austausch eines Replikats nach dem anderen bleiben unverändert.
+
 **Weitere Releases.** Für reine Browseränderungen `ui_only=true` wählen. Die Pipeline vergleicht den Release mit der letzten erfolgreich ausgerollten API-Revision. Zulässig sind Änderungen unter `app/apps/web/src/` sowie an den Release Notes. Artefaktprüfung und Freigabe der Umgebung gelten auch für die UI. API, Migrationen und Runner werden dabei nicht neu bereitgestellt. Ein vollständiger Lauf kann ein identisches, bereits laufendes UI-Paket übernehmen. Für einen Rollback einen früheren kompatiblen Release mit getrennter UI und API über den vollständigen Workflow ausrollen. Die Rückkehr zur alten Architektur erfordert, zuerst den Monolithen wiederherzustellen und danach die Hauptroute zurückzuschalten und von der UI zu entfernen.
 
 ## Manueller Entwicklungsrelease in GitHub
