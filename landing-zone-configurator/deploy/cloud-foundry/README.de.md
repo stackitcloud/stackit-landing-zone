@@ -178,8 +178,8 @@ weitergereicht. Fehlende Cache-Dateien, veränderte Inhalte oder unvollständige
 verhindern Staging und Aktivierung. Historische Runtimes bleiben vollständig erhalten,
 ohne einen vollständigen Upload über die Gateway-Zeitgrenze hinaus zu wiederholen.
 
-Der geprüfte Delta-Upload verwendet eine größenabhängige Frist von 10–30 Minuten:
-256 KiB/s zuzüglich Vorbereitung innerhalb dieser Obergrenze. Fortschrittsmeldungen
+Der geprüfte Delta-Upload verwendet eine größenabhängige Frist von 15–30 Minuten:
+64 KiB/s zuzüglich Vorbereitung innerhalb dieser Obergrenze. Fortschrittsmeldungen
 enthalten ausschließlich Byte-Zähler und vergangene/verfügbare Sekunden. Socket-Zeitlimits,
 Byte-Grenzen, Redirect-Beschränkungen und die vollständige SHA-256-Prüfung des
 zusammengesetzten Pakets bleiben verbindlich. Ein fehlgeschlagener Upload kann
@@ -377,14 +377,14 @@ eine neue, geprüfte Download-URL an. SHA-256, erlaubte HTTPS-Ziele und das
 8-GiB-Downloadlimit bleiben verbindlich. Das CI-Protokoll zeigt Phasen und
 Byte-Fortschritt, niemals signierte URLs oder Zugangsdaten.
 
-Dev erstellt diese Archive, bevor die Providerprogramme für den kompakten Transport
+Dev und Prod erstellen diese Archive, bevor die Providerprogramme für den kompakten Transport
 aus dem aktuellen API-Inspektionspaket entfernt werden. Die vollständigen Dateien
 müssen noch als geprüfte Quelle vorhanden sein. Erst danach wird der API-Transport
 kompaktiert; das Staging stellt die exakt qualifizierten Providerbytes wieder her.
 Der unabhängige Runner-Transport behält seine vorherige vollständige Prüfsumme
 und seinen bisherigen Kompaktierungsschritt.
 
-Der kompakte Dev-Providertransport enthält deterministische Gzip-Dateien der
+Der kompakte Providertransport beider Umgebungen enthält Gzip-Dateien der
 bereits qualifizierten Programme. Durch dateibasierte CF-Uploads ausgelassene
 Zielverzeichnisse werden einzeln angelegt; vorhandene Symlinks werden abgelehnt.
 Das Staging stellt daraus lokal exakt dieselben
@@ -393,8 +393,19 @@ Provider-Binärdateien werden nicht erneut aus einer Registry geladen. Der Deskr
 bindet Pfad, Dateimodus, Größe, Programm-SHA-256 und SHA-256 der komprimierten Datei.
 Veränderte Nutzdaten, unsichere Pfade, Symlinks, zu große Ausgaben und vorhandene
 Zieldateien werden abgelehnt. Große Nutzdateien können bei ansonsten unveränderten
-Dev-Builds den Ressourcenabgleich von Cloud Foundry nutzen. Der Ausweichweg über
+Deployments den Ressourcenabgleich von Cloud Foundry nutzen. Prod kompaktiert
+den Runner- und API-Transport erst nach erfolgreicher Sicherheitszulassung der
+historischen Laufzeiten. Veröffentlichte Archive, ihre Prüfsummen und die
+Runner-Template-Identität bleiben unverändert; das fest gebundene Buildpack stellt
+die qualifizierten Programme wieder her. Der Ausweichweg über
 das vollständige geprüfte Paket bleibt erhalten; Integritätsprüfungen entfallen nicht.
+
+Prod normalisiert die Nutzdateien mit der im geprüften Paket enthaltenen Python-/zlib-
+Laufzeit. Betreiber-Vorbereitung und CI verwenden damit dieselbe Komprimierung.
+Der Deskriptor behält Programmprüfsumme, Größe und Dateimodus bei und bindet die
+normalisierten komprimierten Bytes. Unterschiedlich codierte gültige Gzip-Dateien
+werden zu demselben Transport normalisiert; das ursprüngliche Buildpack prüft die
+wiederhergestellten Programme weiterhin.
 
 
 Historische Inspektionspakete lassen ihr Firewall-Image nach Prüfung der ursprünglichen
@@ -556,6 +567,15 @@ oder Infrastruktur ab. Veröffentlichte Metadaten und Attestierungen binden den
 ursprünglichen Build und den veröffentlichenden Workflow getrennt. Das Deployment
 prüft die authentifizierte Metadaten-Prüfsumme vor Verwendung der Security-Freigabe
 historischer Laufzeiten. Die Anwendungspakete werden nicht neu gebaut.
+Nach Artefakt- und Buildpack-Prüfung kontrolliert das Deployment den fest gebundenen
+Publisher-Vergleich erneut mit der unveränderten Wartungs-Allowlist des
+Artefakt-Checkouts. Erst danach übernimmt es ausschließlich flache `infra/ci`-
+Hilfsdateien aus genau diesem Publisher-Commit und prüft Git-Blob-Identitäten sowie
+reguläre Dateimodi. Dies geschieht vor der Vorbereitung privilegierter Bindungen.
+Anwendungscode, Manifeste, Buildpack-Quelle und heruntergeladene Anwendungspakete
+bleiben an ihre qualifizierte Artefaktquelle gebunden. Bei gleicher Quell- und
+Publisher-Revision wird nichts übernommen; ältere Transporthelfer bleiben als
+Kompatibilitätsweg erhalten.
 
 GitHub-Attestierungen werden nach einem Fehler mit 20 Sekunden Abstand höchstens
 dreimal versucht. Sowohl die Release-Dateien als auch, falls aktiviert, der

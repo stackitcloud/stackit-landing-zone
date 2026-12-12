@@ -165,8 +165,8 @@ is never forwarded to the signed Object Storage download. Missing cache entries,
 changed bytes or incomplete packages fail before staging or activation. This
 keeps historical runtimes intact without repeating a full upload that exceeds
 the CF gateway deadline.
-The verified delta upload uses a size-based deadline of 10–30 minutes, allowing
-256 KiB/s plus setup time within that cap. Progress reports contain only byte counts
+The verified delta upload uses a size-based deadline of 15–30 minutes, allowing
+64 KiB/s plus setup time within that cap. Progress reports contain only byte counts
 and elapsed/budgeted seconds. Socket timeouts, byte limits, redirect
 restrictions and full assembled-package SHA-256 verification remain mandatory.
 A failed upload cannot stage or activate an application.
@@ -366,13 +366,13 @@ download URL. SHA-256 verification, allowed HTTPS destinations and the 8-GiB
 download limit remain mandatory. CI logs show phases and byte progress without
 logging signed URLs or credentials.
 
-Dev constructs these archives before removing provider executables from the current
+Dev and Prod construct these archives before removing provider executables from the current
 API inspection for compact transport. The complete files must still be present as
 the verified donor. Only then is the API transport compacted; staging restores the
 exact qualified provider bytes. The independent Runner transport keeps its earlier
 full-package fingerprint and compaction step.
 
-The compact Dev provider transport includes deterministic gzip payloads of the
+The compact provider transport in both environments includes gzip payloads of the
 already qualified executables. Missing destination directories omitted by file-only
 CF uploads are recreated component by component; existing symlinks are rejected.
 It restores those exact bytes locally, including
@@ -380,8 +380,16 @@ rebuilt providers and unversioned executable names. It does not redownload provi
 binaries from a registry. The descriptor binds path, mode, size, executable SHA-256
 and compressed-payload SHA-256. Restoration rejects changed payloads, unsafe paths,
 symlinks, oversized output and existing destination files. Large payload files can
-use Cloud Foundry resource matching across otherwise unchanged Dev builds. The
-full verified-package fallback remains available; integrity checks are never skipped.
+use Cloud Foundry resource matching across otherwise unchanged deployments. Prod
+compacts both the Runner and API transport only after retained-runtime security
+admission succeeds. Published archives, their checksums and the Runner template
+identity remain unchanged; the pinned buildpack restores the qualified executables.
+Production normalizes these payloads with the Python/zlib runtime sealed in the
+verified package. Operator preparation and CI use the same compression implementation;
+its descriptor keeps the original executable hash, size and mode while binding the
+normalized compressed bytes. Differently encoded valid gzip streams normalize to
+the same transport, and the original buildpack verifies the restored executables.
+The full verified-package fallback remains available; integrity checks are never skipped.
 
 Retention remains bounded by the documented package count and available disk capacity;
 operators review active deployments before removing any runtime.
@@ -510,6 +518,14 @@ rejects application, runner, deployment-manifest or infrastructure changes. The
 published metadata and attestations bind the original build and the publishing
 workflow separately. Deployment checks the authenticated metadata checksum before
 using its historical-runtime security scope. No application package is rebuilt.
+After artifact and buildpack verification, the deployment checks the pinned
+publisher comparison again with the artifact checkout's unchanged maintenance
+allowlist. It then materializes only flat `infra/ci` helper files from that exact
+publisher commit, checking Git blob identities and regular-file modes. This runs
+before privileged bindings are prepared. Application code, manifests, buildpack
+source and downloaded application bytes stay at their qualified artifact source.
+A same-source release needs no materialization; older transport helpers remain
+available as the compatibility path.
 For a historical build, the operator first creates the release tag at that exact
 build commit. Publication verifies the existing tag and omits `target_commitish`,
 so the workflow token needs no additional workflow-write permission. A missing or

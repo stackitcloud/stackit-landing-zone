@@ -1,3 +1,4 @@
+import { operationFailureSchema } from "@lzc/contracts";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { t } from "../i18n";
@@ -10,8 +11,18 @@ const previewSchema = z.strictObject({
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
 });
 const failures: Record<string, string> = {
-  configuration_execution_active:
-    "Es gibt noch eine laufende oder ungeklärte Ausführung. Kläre zuerst deren Abschluss und den Runner-Status.",
+  configuration_operation_failed:
+    "Beim Löschen ist ein interner Fehler aufgetreten. Gib die Diagnose-ID an den Betreiber weiter.",
+  configuration_operation_timeout:
+    "Der Vorgang hat das Zeitlimit erreicht. Aktualisiere die Konfigurationsliste und prüfe das Ergebnis vor einem neuen Versuch.",
+  configuration_operation_unavailable:
+    "Der Konfigurationsdienst ist vorübergehend nicht erreichbar. Versuche es später erneut.",
+  authentication_required:
+    "Deine Sitzung ist abgelaufen. Melde dich erneut an und lade die Löschvorschau neu.",
+  invalid_request_origin_or_csrf:
+    "Deine Anmeldung konnte für diesen Vorgang nicht bestätigt werden. Lade die Seite neu und versuche es erneut.",
+  invalid_configuration_request:
+    "Die Bestätigung ist unvollständig oder ungültig. Lade die Löschvorschau erneut.",
   configuration_forget_shared_state:
     "Diese Konfiguration teilt Daten mit einer anderen Konfiguration. Gemeinsam genutzte Daten können hier nicht gelöscht werden.",
   configuration_forget_scope_unsupported:
@@ -46,6 +57,11 @@ export function ForgetConfiguration({
   const [preview, setPreview] = useState<z.infer<typeof previewSchema> | null>(
     null,
   );
+  const [failure, setFailure] = useState<{
+    status: number;
+    code?: string | undefined;
+    reference?: string | undefined;
+  } | null>(null);
   const [name, setName] = useState(""),
     [local, setLocal] = useState(false),
     [cloud, setCloud] = useState(false);
@@ -68,6 +84,7 @@ export function ForgetConfiguration({
     setOpen(true);
     setBusy(true);
     setError("");
+    setFailure(null);
     if (!remove) {
       setPreview(null);
       setName("");
@@ -105,9 +122,21 @@ export function ForgetConfiguration({
         },
       );
       if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
+        const parsed = operationFailureSchema.safeParse(
+          await response.json().catch(() => ({})),
+        );
+        const body = parsed.success ? parsed.data : undefined;
+        if (current.current !== owner || abort.signal.aborted) return;
+        setFailure({
+          status: response.status,
+          code: body?.error,
+          reference: body?.diagnosticReference,
+        });
         throw Error(
-          failures[body.error] ??
+          (body && failures[body.error]) ??
+            (response.status >= 500
+              ? failures.configuration_operation_failed
+              : undefined) ??
             "Das Ergebnis konnte nicht bestätigt werden. Aktualisiere die Konfigurationsliste, bevor du es erneut versuchst.",
         );
       }
@@ -178,11 +207,35 @@ export function ForgetConfiguration({
           </p>
           <p>
             {t(
+              "Offene Ausführungsfreigaben und automatische Aufträge werden entfernt. Eigene Runner werden im Hintergrund beendet. Bereits erfolgte Cloud-Änderungen werden nicht rückgängig gemacht.",
+            )}
+          </p>
+          <p>
+            {t(
               "Es werden keine Cloud-Ressourcen oder externen State-Objekte gelöscht. Workspace, Benutzer und gemeinsam genutzte Zugangsprofile bleiben erhalten.",
             )}
           </p>
           {busy && <p role="status">{t("Datenbestand wird geprüft …")}</p>}
-          {error && <p role="alert">{t(error)}</p>}
+          {error && (
+            <div role="alert">
+              <p>{t(error)}</p>
+              {failure && (
+                <p>
+                  {t("HTTP-Status")}: {failure.status}
+                </p>
+              )}
+              {failure?.code && (
+                <p>
+                  {t("Fehlercode")}: <code>{failure.code}</code>
+                </p>
+              )}
+              {failure?.reference && (
+                <p>
+                  {t("Diagnose-ID")}: <code>{failure.reference}</code>
+                </p>
+              )}
+            </div>
+          )}
           {preview && (
             <form
               onSubmit={(event) => {

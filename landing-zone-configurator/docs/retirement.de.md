@@ -22,10 +22,35 @@ geladene Entwurf wird in diesem Browser geleert, wenn er zur gelöschten Konfigu
 gehört. Ein minimaler Löschvermerk enthält IDs, Akteur, Zeitpunkt, Anzahlen und
 Prüfhash, keine Konfigurationsinhalte und keinen State.
 
-Laufende oder ungeklärte Ausführungen, aktive Scheduler-/Versandaufträge und
-gemeinsam genutzte States sperren die Aktion. Bei Änderungen nach der Vorschau
-lädst du den aktuellen Umfang neu und bestätigst erneut. Das normale Löschen
-und dessen Rückbauprüfungen bleiben unverändert.
+Laufende oder ungeklärte Ausführungen und Scheduler-/Versandaufträge sperren
+diese ausdrückliche lokale Löschung nicht. Ihre gespeicherten Ausführungsfreigaben,
+Tickets und geplanten Aufträge werden in derselben Transaktion entfernt.
+Warm-Runner-Zuweisungen werden entzogen. Der Configurator beendet seine zugehörigen
+einmaligen Runner über eine interne Warteschlange. Sie bleibt auch bei API-Neustarts
+und vorübergehenden Cloud-Foundry-Fehlern erhalten und enthält ausschließlich
+technische Runner-/Konfigurationskennungen und Zeitpunkte, keine States oder
+Zugangsdaten. Die Abschaltung erfolgt asynchron: Eine bereits laufende Cloud-Aktion
+oder ein begonnener Mailversand kann vorher noch enden. Die lokale Löschung macht
+deren Wirkung nicht rückgängig und widerruft keine bereits ausgestellten kurzlebigen
+STACKIT-Tokens.
+
+Gemeinsam genutzte States bleiben geschützt, damit keine andere Konfiguration
+beschädigt wird. Eine andere Konfigurationsrevision oder ein geänderter Umfang
+zugehöriger Datensätze erfordert eine neue Vorschau. Reine Ausgabe-/Statusänderungen
+machen sie nicht ungültig. Das normale Löschen und dessen Rückbauprüfungen bleiben
+unverändert.
+
+Bei unerwarteten Löschfehlern zeigt der Dialog auch auf Mobilgeräten eine
+verständliche Erklärung, HTTP-Status, öffentlichen Fehlercode und Diagnose-ID.
+Mit dieser ID findet der Betreiber das zugehörige strukturierte Serverereignis,
+ohne Datenbankdetails oder Konfigurationsinhalte offenzulegen. Die Eingaben zur
+Bestätigung bleiben erhalten. Bei einem Verbindungsfehler kann der Ausgang
+unklar bleiben: Aktualisiere vor einer erneuten Löschung die Konfigurationsliste.
+Destruktive Anfragen werden nicht automatisch wiederholt.
+
+Ausgeführte Plan-/Apply-Paare werden gemeinsam gelöscht. Ihre erforderliche
+Plan-Verknüpfung und die CHECK-/FK-Regeln der Datenbank bleiben bis zur atomaren
+Löschung erhalten.
 
 ## Abschlussprüfung erneut anstoßen
 

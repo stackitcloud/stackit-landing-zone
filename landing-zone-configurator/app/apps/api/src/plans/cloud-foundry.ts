@@ -720,6 +720,64 @@ export class CloudFoundryPlanRunner implements PlanRunner {
     guid(id);
     await this.removeNamed(`lzc-warm-${id}`, appId);
   }
+  async forgetRunner(
+    kind: "plan" | "warm" | "recovery",
+    id: string,
+    appId: string | null,
+    origin: string,
+  ) {
+    guid(id);
+    if (appId !== null) guid(appId);
+    const name = `lzc-${z.enum(["plan", "warm", "recovery"]).parse(kind)}-${id}`;
+    const call = await this.authorized();
+    const found = z
+      .object({
+        pagination: z.object({ next: z.null() }),
+        resources: z.array(
+          z.object({
+            guid: z.uuid(),
+            name: z.literal(name),
+            relationships: z.object({
+              space: z.object({
+                data: z.object({ guid: z.literal(this.config.spaceId) }),
+              }),
+            }),
+            metadata: z.object({
+              labels: z.record(z.string(), z.string().nullable()),
+            }),
+          }),
+        ),
+      })
+      .parse(
+        await call(`apps?space_guids=${this.config.spaceId}&names=${name}`),
+      );
+    for (const app of found.resources) {
+      if (
+        (appId && appId !== app.guid) ||
+        app.guid === this.config.templateId ||
+        app.metadata.labels["lzc.runner-owner"] !== runnerOwner(origin)
+      )
+        throw new Error("Forgotten runner identity mismatch");
+      for (const path of [
+        `apps/${app.guid}/routes`,
+        `service_credential_bindings?app_guids=${app.guid}`,
+      ]) {
+        const bindings = z
+          .object({
+            pagination: z.object({ next: z.null() }),
+            resources: z.array(z.unknown()),
+          })
+          .parse(await call(path));
+        if (bindings.resources.length)
+          throw new Error("Forgotten runner has unexpected bindings");
+      }
+      // CF deletion terminates this one-shot runner. No customer-cloud destroy
+      // operation is performed. Keep the durable queue until repeated sweeps
+      // also cover an in-flight create or asynchronous CF deletion.
+      await call(`apps/${app.guid}`, "DELETE");
+    }
+    return found.resources.length === 0;
+  }
   async cleanupPage(
     page: number,
   ): Promise<{ apps: CleanupApp[]; nextPage: number | null }> {

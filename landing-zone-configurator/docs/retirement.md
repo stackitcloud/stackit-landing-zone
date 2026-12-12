@@ -21,9 +21,31 @@ draft is cleared in this browser when it belongs to the forgotten configuration.
 A minimal deletion receipt retains IDs, actor, time, counts and a review hash,
 without configuration contents or State.
 
-Running or unresolved executions, active scheduler/delivery leases and shared
-States block this action. If anything changes after preview, load a fresh preview
-and confirm again. Ordinary Delete and its retirement checks remain unchanged.
+Running or unresolved executions and scheduler/delivery leases do not block
+this explicit local deletion. Their stored execution permissions, tickets and
+scheduled jobs are removed in the same transaction. Warm-runner assignments are
+revoked. The Configurator queues shutdown of its own associated one-shot runners;
+the queue survives API restarts and temporary Cloud Foundry failures. It contains
+only technical runner/configuration IDs and timestamps, no State or credentials.
+Shutdown is asynchronous: an already running cloud operation or an email already
+being sent can finish before the runner stops; deletion does not undo its effects.
+Already issued short-lived STACKIT tokens are not revoked by local deletion.
+
+Shared States remain protected so another configuration is not damaged. A changed
+configuration revision or a changed set of associated records requires a fresh
+preview; output/status updates alone do not invalidate it. Ordinary Delete and
+its retirement checks remain unchanged.
+
+Unexpected deletion errors show a translated explanation, HTTP status, public
+error code and diagnostic ID directly in the dialog, including on mobile. Share
+that ID with the operator; it identifies the matching structured server event
+without exposing database details or configuration contents. Your confirmation
+input remains available. A connection failure can leave the outcome unknown:
+refresh the configuration list before submitting another deletion. The API does
+not automatically retry destructive requests.
+
+Applied Plan/Apply pairs are deleted together. Their required Plan bindings and
+the database's CHECK/FK rules remain intact until the atomic deletion completes.
 
 ## Retry completion verification
 

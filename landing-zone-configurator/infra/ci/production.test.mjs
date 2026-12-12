@@ -1,3 +1,4 @@
+import './publication-maintenance-tests.mjs';
 import test from "node:test";
 import assert from "node:assert/strict";
 import {mkdtempSync,writeFileSync,readFileSync,rmSync,mkdirSync,symlinkSync,existsSync} from "node:fs";
@@ -171,6 +172,7 @@ test("space-scoped account creation waits for its provisioning principal's devel
 
 test("patch release notes describe their changes and unknown versions require curation",()=>{
  const run=(tag,mode="accepted-assistant-limitations")=>spawnSync(process.execPath,[new URL("./release-notes.mjs",import.meta.url).pathname],{env:{...process.env,LZC_RELEASE_TAG:tag,LZC_RELEASE_MODE:mode},encoding:"utf8"});
+ const appliedForget=run("v2.6.10","skip");assert.equal(appliedForget.status,0,appliedForget.stderr);assert.match(appliedForget.stdout,/Plan\/Apply bindings/);assert.match(appliedForget.stdout,/diagnostic ID/);
  const patch=run("v2.0.1");assert.equal(patch.status,0,patch.stderr);assert.match(patch.stdout,/obsolete Development badge/);assert.match(patch.stdout,/all three API replicas/);assert.match(patch.stdout,/#225/);assert.doesNotMatch(patch.stdout,/First production release/);assert.ok(patch.stdout.split(/\s+/).length<150);
  assert.match(run("v2.0.0").stdout,/First production release/);
  const feature=run("v2.1.0","skip");assert.equal(feature.status,0,feature.stderr);assert.match(feature.stdout,/notification inbox/);assert.match(feature.stdout,/Build once/);assert.match(feature.stdout,/#225/);assert.ok(feature.stdout.split(/\s+/).length<180);
@@ -179,6 +181,7 @@ test("patch release notes describe their changes and unknown versions require cu
  const capacity=run("v2.2.1","qualified");assert.equal(capacity.status,0,capacity.stderr);assert.match(capacity.stdout,/Git100.*80 developers/);assert.match(capacity.stdout,/access-setting replies/);assert.ok(capacity.stdout.split(/\s+/).length<160);
  const consultation=run("v2.2.5","skip");assert.equal(consultation.status,0,consultation.stderr);assert.match(consultation.stdout,/Retain displayed choices/);assert.match(consultation.stdout,/qualification remains incomplete/);assert.match(consultation.stdout,/#292.*#293.*#294.*#295/);assert.ok(consultation.stdout.split(/\s+/).length<180);
  const cleanup=run("v2.3.0","skip");assert.equal(cleanup.status,0,cleanup.stderr);assert.match(cleanup.stdout,/fresh Plan against the existing State/);assert.match(cleanup.stdout,/Delete saved configurations/);assert.match(cleanup.stdout,/Combined requests can still exceed/);assert.ok(cleanup.stdout.split(/\s+/).length<200);
+ const forget=run("v2.6.9","skip");assert.equal(forget.status,0,forget.stderr);assert.match(forget.stdout,/without requiring cloud access/);assert.match(forget.stdout,/background cleanup/);assert.match(forget.stdout,/v2.6.9\/landing-zone-configurator\/docs\/production.md/);
  const future=run("v2.0.2");assert.notEqual(future.status,0);assert.match(future.stderr,/Curated release notes required/);
  const retirementProgress=run("v2.3.3","skip");assert.equal(retirementProgress.status,0,retirementProgress.stderr);assert.match(retirementProgress.stdout,/authoritative backend State/);assert.match(retirementProgress.stdout,/OpenTofu progress/);assert.ok(retirementProgress.stdout.split(/\s+/).length<180);
  const profile=run("v2.3.2","skip");assert.equal(profile.status,0,profile.stderr);assert.match(profile.stdout,/no manual project ID/);assert.match(profile.stdout,/Continue retirement/);assert.ok(profile.stdout.split(/\s+/).length<180);

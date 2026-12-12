@@ -1,6 +1,78 @@
 const tag=process.env.LZC_RELEASE_TAG;
 if(!/^v(?:[2-9]|[1-9][0-9]+)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(tag??""))throw new Error("Expected a stable product release tag");
 const notes={
+ "v2.6.10": {
+  introduction:"Reliable removal of previously applied configurations and actionable error diagnostics.",
+  changes:[
+   "Forget applied Platform and Application configurations without breaking their Plan/Apply bindings or disabling database constraints.",
+   "Show translated deletion errors, HTTP status, public error codes and a diagnostic ID directly in the dialog, including on mobile devices.",
+   "Correlate unexpected configuration failures with structured technical logs while excluding credentials, state, SQL details and configuration contents.",
+  ],
+ },
+ "v2.6.9": {
+  introduction:"Reliable local removal of obsolete Configurator configurations.",
+  changes:[
+   "Permanently forget a configuration and its associated local records without requiring cloud access, completed retirement or reconciliation of old executions.",
+   "Revoke associated execution permissions and warm-runner assignments during deletion, with internal background cleanup of Configurator runners.",
+   "Keep deletion previews usable while status and output update; retain explicit confirmation and isolation of other workspace configurations.",
+  ],
+ },
+ "v2.6.8": {
+  introduction:"Reliable local removal of obsolete Configurator configurations.",
+  changes:[
+   "Permanently forget a configuration and its associated local records without requiring cloud access, completed retirement or reconciliation of old executions.",
+   "Revoke associated execution permissions and warm-runner assignments during deletion, with internal background cleanup of Configurator runners.",
+   "Keep deletion previews usable while status and output update; retain explicit confirmation and isolation of other workspace configurations.",
+  ],
+ },
+ "v2.6.7": {
+  introduction:"Reliable local removal of obsolete Configurator configurations.",
+  changes:[
+   "Permanently forget a configuration and its associated local records without requiring cloud access, completed retirement or reconciliation of old executions.",
+   "Revoke associated execution permissions and warm-runner assignments during deletion, with internal background cleanup of Configurator runners.",
+   "Keep deletion previews usable while status and output update; retain explicit confirmation and isolation of other workspace configurations.",
+  ],
+ },
+ "v2.6.6": {
+  introduction:"Reliable local removal of obsolete Configurator configurations.",
+  changes:[
+   "Permanently forget a configuration and its associated local records without requiring cloud access, completed retirement or reconciliation of old executions.",
+   "Revoke associated execution permissions and warm-runner assignments during deletion, with internal background cleanup of Configurator runners.",
+   "Keep deletion previews usable while status and output update; retain explicit confirmation and isolation of other workspace configurations.",
+  ],
+ },
+ "v2.6.5": {
+  introduction:"Reliable local removal of obsolete Configurator configurations.",
+  changes:[
+   "Permanently forget a configuration and its associated local records without requiring cloud access, completed retirement or reconciliation of old executions.",
+   "Revoke associated execution permissions and warm-runner assignments during deletion, with internal background cleanup of Configurator runners.",
+   "Keep deletion previews usable while status and output update; retain explicit confirmation and isolation of other workspace configurations.",
+  ],
+ },
+ "v2.6.4": {
+  introduction:"Reliable local removal of obsolete Configurator configurations.",
+  changes:[
+   "Permanently forget a configuration and its associated local records without requiring cloud access, completed retirement or reconciliation of old executions.",
+   "Revoke associated execution permissions and warm-runner assignments during deletion, with internal background cleanup of Configurator runners.",
+   "Keep deletion previews usable while status and output update; retain explicit confirmation and isolation of other workspace configurations.",
+  ],
+ },
+ "v2.6.3": {
+  introduction:"Reliable local removal of obsolete Configurator configurations.",
+  changes:[
+   "Permanently forget a configuration and its associated local records without requiring cloud access, completed retirement or reconciliation of old executions.",
+   "Revoke associated execution permissions and warm-runner assignments during deletion, with internal background cleanup of Configurator runners.",
+   "Keep deletion previews usable while status and output update; retain explicit confirmation and isolation of other workspace configurations.",
+  ],
+ },
+ "v2.6.2": {
+  introduction:"Reliable local removal of obsolete Configurator configurations.",
+  changes:[
+   "Permanently forget a configuration and its associated local records without requiring cloud access, completed retirement or reconciliation of old executions.",
+   "Revoke associated execution permissions and warm-runner assignments during deletion, with internal background cleanup of Configurator runners.",
+   "Keep deletion previews usable while status and output update; retain explicit confirmation and isolation of other workspace configurations.",
+  ],
+ },
  "v2.6.1": {
   introduction:"Configuration imports and clearer retirement navigation for the Landing Zone Configurator.",
   changes:[
