@@ -123,7 +123,13 @@ for (const outcome of ["delete", "deployed", "changed-after-read"] as const) {
   });
 }
 
-for (const outcome of ["forgotten", "changed"] as const) {
+for (const outcome of [
+  "forgotten",
+  "changed",
+  "internal",
+  "unavailable",
+  "invalid-reference",
+] as const) {
   test(`force forgetting handles ${outcome} with unavailable organization permissions and explicit local-only confirmation`, async ({
     page,
   }) => {
@@ -215,6 +221,25 @@ for (const outcome of ["forgotten", "changed"] as const) {
             status: 409,
             json: { error: "configuration_changed" },
           });
+        if (
+          outcome === "internal" ||
+          outcome === "unavailable" ||
+          outcome === "invalid-reference"
+        )
+          return route.fulfill({
+            status: outcome === "unavailable" ? 503 : 500,
+            json: {
+              error:
+                outcome === "unavailable"
+                  ? "configuration_operation_unavailable"
+                  : "configuration_operation_failed",
+              diagnosticReference:
+                outcome === "invalid-reference"
+                  ? "PRIVATE-STATE-CONTENT"
+                  : "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+              detail: "PRIVATE-STATE-CONTENT",
+            },
+          });
         forgotten = true;
         return route.fulfill({ status: 204 });
       },
@@ -278,8 +303,30 @@ for (const outcome of ["forgotten", "changed"] as const) {
           exact: true,
         }),
       ).toHaveCount(0);
-    } else {
+    } else if (outcome === "changed") {
       await expect(dialog.getByRole("alert")).toContainText("data has changed");
+      await expect(dialog).toBeVisible();
+      expect(forgotten).toBe(false);
+    } else {
+      const alert = dialog.getByRole("alert");
+      await expect(alert).toContainText(
+        outcome === "unavailable"
+          ? "temporarily unavailable"
+          : "internal error",
+      );
+      await expect(alert).toContainText(
+        `HTTP status: ${outcome === "unavailable" ? 503 : 500}`,
+      );
+      if (outcome !== "invalid-reference")
+        await expect(alert).toContainText(
+          "Diagnostic ID: eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        );
+      if (outcome !== "invalid-reference")
+        await expect(alert).toContainText(
+          `Error code: configuration_operation_${outcome === "unavailable" ? "unavailable" : "failed"}`,
+        );
+      await expect(alert).not.toContainText("PRIVATE-STATE-CONTENT");
+      await expect(dialog.getByRole("textbox")).toHaveValue(configuration.name);
       await expect(dialog).toBeVisible();
       expect(forgotten).toBe(false);
     }

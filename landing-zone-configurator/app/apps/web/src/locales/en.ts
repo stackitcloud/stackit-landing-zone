@@ -114,6 +114,21 @@ export const englishMessages: Record<string, string> = {
   "Ein technischer Löschvermerk ohne Konfigurationsinhalte bleibt erhalten.":
     "A technical deletion receipt without configuration contents is retained.",
   "Konfiguration endgültig vergessen": "Permanently forget configuration",
+  "Beim Löschen ist ein interner Fehler aufgetreten. Gib die Diagnose-ID an den Betreiber weiter.":
+    "An internal error occurred while deleting. Share the diagnostic ID with the operator.",
+  "Der Vorgang hat das Zeitlimit erreicht. Aktualisiere die Konfigurationsliste und prüfe das Ergebnis vor einem neuen Versuch.":
+    "The operation timed out. Refresh the configuration list and check the outcome before trying again.",
+  "Der Konfigurationsdienst ist vorübergehend nicht erreichbar. Versuche es später erneut.":
+    "The configuration service is temporarily unavailable. Try again later.",
+  "Deine Sitzung ist abgelaufen. Melde dich erneut an und lade die Löschvorschau neu.":
+    "Your session has expired. Sign in again and reload the deletion preview.",
+  "Deine Anmeldung konnte für diesen Vorgang nicht bestätigt werden. Lade die Seite neu und versuche es erneut.":
+    "Your sign-in could not be verified for this operation. Reload the page and try again.",
+  "Die Bestätigung ist unvollständig oder ungültig. Lade die Löschvorschau erneut.":
+    "The confirmation is incomplete or invalid. Reload the deletion preview.",
+  "HTTP-Status": "HTTP status",
+  "Diagnose-ID": "Diagnostic ID",
+  Fehlercode: "Error code",
   "Offene Ausführungsfreigaben und automatische Aufträge werden entfernt. Eigene Runner werden im Hintergrund beendet. Bereits erfolgte Cloud-Änderungen werden nicht rückgängig gemacht.":
     "Outstanding execution permissions and scheduled jobs are removed. Configurator runners are terminated in the background. Cloud changes already made are not undone.",
   "Chat-Daten": "Chat data",

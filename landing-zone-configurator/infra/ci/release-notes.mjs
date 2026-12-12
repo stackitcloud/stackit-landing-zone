@@ -1,6 +1,14 @@
 const tag=process.env.LZC_RELEASE_TAG;
 if(!/^v(?:[2-9]|[1-9][0-9]+)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(tag??""))throw new Error("Expected a stable product release tag");
 const notes={
+ "v2.6.10": {
+  introduction:"Reliable removal of previously applied configurations and actionable error diagnostics.",
+  changes:[
+   "Forget applied Platform and Application configurations without breaking their Plan/Apply bindings or disabling database constraints.",
+   "Show translated deletion errors, HTTP status, public error codes and a diagnostic ID directly in the dialog, including on mobile devices.",
+   "Correlate unexpected configuration failures with structured technical logs while excluding credentials, state, SQL details and configuration contents.",
+  ],
+ },
  "v2.6.9": {
   introduction:"Reliable local removal of obsolete Configurator configurations.",
   changes:[

@@ -172,6 +172,7 @@ test("space-scoped account creation waits for its provisioning principal's devel
 
 test("patch release notes describe their changes and unknown versions require curation",()=>{
  const run=(tag,mode="accepted-assistant-limitations")=>spawnSync(process.execPath,[new URL("./release-notes.mjs",import.meta.url).pathname],{env:{...process.env,LZC_RELEASE_TAG:tag,LZC_RELEASE_MODE:mode},encoding:"utf8"});
+ const appliedForget=run("v2.6.10","skip");assert.equal(appliedForget.status,0,appliedForget.stderr);assert.match(appliedForget.stdout,/Plan\/Apply bindings/);assert.match(appliedForget.stdout,/diagnostic ID/);
  const patch=run("v2.0.1");assert.equal(patch.status,0,patch.stderr);assert.match(patch.stdout,/obsolete Development badge/);assert.match(patch.stdout,/all three API replicas/);assert.match(patch.stdout,/#225/);assert.doesNotMatch(patch.stdout,/First production release/);assert.ok(patch.stdout.split(/\s+/).length<150);
  assert.match(run("v2.0.0").stdout,/First production release/);
  const feature=run("v2.1.0","skip");assert.equal(feature.status,0,feature.stderr);assert.match(feature.stdout,/notification inbox/);assert.match(feature.stdout,/Build once/);assert.match(feature.stdout,/#225/);assert.ok(feature.stdout.split(/\s+/).length<180);

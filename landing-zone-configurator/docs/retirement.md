@@ -36,6 +36,17 @@ configuration revision or a changed set of associated records requires a fresh
 preview; output/status updates alone do not invalidate it. Ordinary Delete and
 its retirement checks remain unchanged.
 
+Unexpected deletion errors show a translated explanation, HTTP status, public
+error code and diagnostic ID directly in the dialog, including on mobile. Share
+that ID with the operator; it identifies the matching structured server event
+without exposing database details or configuration contents. Your confirmation
+input remains available. A connection failure can leave the outcome unknown:
+refresh the configuration list before submitting another deletion. The API does
+not automatically retry destructive requests.
+
+Applied Plan/Apply pairs are deleted together. Their required Plan bindings and
+the database's CHECK/FK rules remain intact until the atomic deletion completes.
+
 ## Retry completion verification
 
 A successful native Apply can remain pending when its final cloud verification

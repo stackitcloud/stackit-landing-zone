@@ -4187,6 +4187,95 @@ it("retains the original credential binding for dependent orders through key rev
   ).rejects.toMatchObject({ code: "42501" });
 });
 
+it("force-forgets an applied platform while retaining its Plan/Apply constraints", async () => {
+  const f = await standalonePlatform();
+  const configurations = new Configurations(runtime);
+  const saved = await configurations.create(
+    owner,
+    createEditorConfiguration("standalone", randomUUID()),
+  );
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc.platform_states SET configuration_id=$2 WHERE state_key=$1",
+      [f.stateKey, saved.id],
+    );
+  });
+  const preview = await configurations.forgetPreview(owner, saved.id, 1);
+  expect(preview.counts["lzc.plan_runs"]).toBe(2);
+  await expect(
+    imported(async () => {
+      await admin.query("UPDATE lzc.plan_runs SET plan_id=NULL WHERE id=$1", [
+        f.apply,
+      ]);
+    }),
+  ).rejects.toMatchObject({ code: "23514", constraint: "execution_binding" });
+  await configurations.forget(owner, saved.id, 1, preview.sha256, saved.name);
+  expect(
+    (
+      await admin.query(
+        "SELECT id FROM lzc.plan_runs WHERE id=ANY($1::uuid[])",
+        [[f.run, f.apply]],
+      )
+    ).rowCount,
+  ).toBe(0);
+  expect(
+    (await configurations.list(owner)).some((c) => c.id === saved.id),
+  ).toBe(false);
+});
+
+it("force-forgets application Plan/Apply pairs without nulling their required plan binding", async () => {
+  const subject = await user();
+  const f = await fixture(subject);
+  const configurations = new Configurations(runtime);
+  const saved = await configurations.create(
+    subject,
+    createEditorConfiguration("standalone", randomUUID()),
+  );
+  const plan = randomUUID(),
+    apply = randomUUID();
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc.platform_states SET configuration_id=$2 WHERE state_key=$1",
+      [f.stateKey, saved.id],
+    );
+    for (const [id, operation, parent] of [
+      [plan, "plan", null],
+      [apply, "apply", plan],
+    ] as const) {
+      await admin.query(
+        "INSERT INTO lzc.application_jobs(id,tenant_id,instance_id,owner_user_id,issuer_session_id,idempotency_key,operation,inputs,binding_sha256,expires_at,plan_id,artifact_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()+interval '1 hour',$10,$11)",
+        [
+          id,
+          subject.tenantId,
+          f.instance,
+          subject.userId,
+          subject.id,
+          randomUUID(),
+          operation,
+          {
+            variables: { application: { name: "forget fixture" } },
+            acceleratorRevision: "a".repeat(40),
+          },
+          "a".repeat(64),
+          parent,
+          parent ? "b".repeat(64) : null,
+        ],
+      );
+    }
+  });
+  const preview = await configurations.forgetPreview(subject, saved.id, 1);
+  expect(preview.counts["lzc.application_jobs"]).toBe(2);
+  await configurations.forget(subject, saved.id, 1, preview.sha256, saved.name);
+  expect(
+    (
+      await admin.query(
+        "SELECT id FROM lzc.application_jobs WHERE id=ANY($1::uuid[])",
+        [[plan, apply]],
+      )
+    ).rowCount,
+  ).toBe(0);
+});
+
 it("force-forgets exactly one configuration and its descendants without cloud rights, retaining other configurations and shared parents", async () => {
   const subject = await user();
   const configurations = new Configurations(runtime);
