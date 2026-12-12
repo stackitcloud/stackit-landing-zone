@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { constants } from "node:fs";
-import { copyFile, lstat, mkdir, mkdtemp } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LocalPlanRunner } from "../apps/api/dist/plans/local.js";
-import { platformFirewallImage } from "../packages/contracts/dist/index.js";
 import { removeStagingWork } from "./remove-staging-work.mjs";
 
 const directory = resolve(process.argv[2]);
@@ -47,27 +45,11 @@ try {
       { code: "ENOENT" },
     );
     command(resolve(repository, "bin/detect"), [build]);
-    const cachedPath = resolve(
-      cache,
-      `lzc-firewall-images/${platformFirewallImage.sha256}.qcow2`,
-    );
-    await copyFile(
-      resolve(directory, "runner/accelerator/firewall-image.qcow2"),
-      cachedPath,
-      constants.COPYFILE_FICLONE,
-    );
-    const cachedImage = await lstat(cachedPath);
     command(resolve(repository, "bin/finalize"), [build, cache]);
-    const stagedImage = await lstat(
-      resolve(root, "accelerator/firewall-image.qcow2"),
+    await assert.rejects(
+      lstat(resolve(root, "accelerator/firewall-image.qcow2")),
+      { code: "ENOENT" },
     );
-    assert.equal(stagedImage.dev, cachedImage.dev);
-    assert.equal(
-      stagedImage.ino,
-      cachedImage.ino,
-      "Staging must move the verified image, not allocate a second image",
-    );
-    await assert.rejects(lstat(cachedPath), { code: "ENOENT" });
     command("diff", ["-qr", resolve(directory, "runner"), root]);
     const staged = await LocalPlanRunner.open(
       root,
@@ -88,7 +70,7 @@ try {
     );
   }
   console.log(
-    "PASS: both thin CF archives below 384 MiB restore the exact image-qualified Runner identity during staging; runtime package/disk footprint unchanged.",
+    "PASS: both thin CF archives below 384 MiB preserve the qualified Runner identity without staging an image.",
   );
 } finally {
   await removeStagingWork(work);

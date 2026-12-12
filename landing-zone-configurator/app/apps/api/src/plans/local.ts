@@ -198,6 +198,7 @@ export class LocalPlanRunner implements PlanRunner {
     if (JSON.parse(engine.stdout).terraform_version !== expectedEngine)
       throw new Error(`Local runner requires OpenTofu ${expectedEngine}`);
     let maintenanceEnabled = false;
+    let onDemandImage = false;
     let firewallPlansEnabled = false;
     let firewallAccessEnabled = false;
     const execution =
@@ -227,6 +228,16 @@ export class LocalPlanRunner implements PlanRunner {
                     })
                   : platformRunnerSourceSchema
               ).parse(JSON.parse(value));
+              onDemandImage = metadata.firewallImageDelivery === "on-demand-v1";
+              if (
+                onDemandImage &&
+                ((!retained &&
+                  metadata.acceleratorCommit !==
+                    platformUpgradeAcceleratorCommit) ||
+                  metadata.firewallImageSha256 !== expectedImage ||
+                  (retained && !retained.firewallImageSha256))
+              )
+                throw new Error("Unsupported on-demand image profile");
               firewallPlansEnabled =
                 metadata.firewallImageSha256 === expectedImage;
               firewallAccessEnabled =
@@ -256,7 +267,7 @@ export class LocalPlanRunner implements PlanRunner {
               return "c4b43c36af198985980b17626c48d357795e3fbd";
             },
           );
-    if (firewallPlansEnabled) {
+    if (firewallPlansEnabled && !onDemandImage) {
       const image = join(packageRoot, "accelerator/firewall-image.qcow2");
       const info = await lstat(image);
       if (!info.isFile() || info.isSymbolicLink())

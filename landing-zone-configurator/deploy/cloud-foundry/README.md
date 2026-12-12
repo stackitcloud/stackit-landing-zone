@@ -89,10 +89,8 @@ Build timeouts and the individual qualification checks remain unchanged. A
 deployment-only retry reuses the successful immutable build through
 `release_run_id`; it does not require another application build.
 
-Hosted archives omit only the pinned `firewall-image.qcow2`; local Runner
-archives remain self-contained. CI first qualifies the full image-backed package,
-then extracts both thin archives, restores the image through the actual buildpack
-entrypoint and verifies byte-for-byte Runner equality and the same package identity.
+CI qualifies the full image and checks that staging both hosted archives preserves
+the exact image-free Runner identity. Default local archives remain self-contained.
 Each compressed CF archive must be smaller than 384 MiB. The release archive
 stores the identical, byte-checked Node executable used by
 the API and its Runner inspection copy only once through a tar hard link.
@@ -132,32 +130,19 @@ operator authentication. Never store the operator token in CI or disable tag
 protection. No deployment is performed by backfilling a tag.
 Legacy binary-buildpack artifacts skip tag publication and verification.
 The private app/runner variable files
-provide that URI to their manifests. During staging, the final buildpack reads
-the compiled image pin and validated Runner metadata, fetches the public image
-directly from STACKIT Object Storage and checks the full SHA-256. Its private,
-digest-keyed staging download is verified on every use; bad bytes, links or
-capability mismatches fail staging. A cache miss downloads to a unique temporary
-file, verifies it and atomically publishes it. No tenant credentials are involved.
-The verified download is atomically moved into the application, not copied or
-retained as a second large build artifact. An ordinary copy exhausted the staging
-filesystem during droplet compression; a hardlink let that complete but CF's
-additional build-cache archive still exhausted it. The immutable droplet is the
-durable image cache. A new staging downloads the image once; jobs never do.
-Cross-filesystem moves fail explicitly rather than silently duplicating the image.
-CI verifies the same device/inode and removal of the temporary source for both
-hosted archives. Local packaging retains its digest cache and independent copies.
+provide that URI to their manifests. The buildpack restores providers and checks
+the image digest in the Runner metadata. With `on-demand-v1` the new Runner and
+its API inspection copy must contain no QCOW2 file. A separate task tests the
+new template's download over HTTPS and verifies SHA-256 before activation.
 
-The finalized droplet contains the ordinary image file at its original native
-path. Runtime entrypoints and jobs do not download images. CF stores the droplet
-and manages its distribution/caching on execution cells; a cold cell may fetch
-that droplet internally. No redundant large image is retained in the per-app
-buildpack cache, and no mutable tenant workspace is shared. The API's inspection
-copy is finalized identically. Migration does not inspect or execute the Runner
-and therefore does not restore its unused inspection image.
+Platform Plan and Apply jobs with firewall infrastructure require access to
+the pinned STACKIT Object Storage URL. Each downloads the image into its own
+temporary directory without customer credentials and verifies it before OpenTofu
+starts. A failed download or checksum stops the job. Jobs without firewall
+infrastructure, retirement and plan inspection skip this download. A change to
+Stable cannot change a saved plan. Legacy packages keep the original staging
+and restoration path to preserve their fingerprints.
 
-This avoids the observed CF API upload failure: HTTP 502 after 900 seconds at
-601.91 of 926.12 MiB without weakening image verification, sharing mutable job
-files or claiming that a larger upload limit was configured.
 API package uploads use Cloud Foundry resource matching for large, unchanged
 runtime files. The cache's SHA-1/size lookup is only a transport optimization:
 after upload, CI downloads the complete assembled package and verifies every
@@ -340,7 +325,7 @@ uses 1024 MiB memory and 4096 MiB disk for this inspection; the release validate
 both native roots and probes both broker namespaces with invalid tickets.
 Old plans are not rebound after a droplet change. See [plan execution](../../docs/plan-execution.md).
 
-Historical inspection packages omit their firewall image after verifying its original
+Legacy image-backed inspection packages omit their firewall image after verifying its original
 checksum and are stored as checksum-protected compressed archives during upload and
 staging. Before the API accepts jobs, it safely unpacks each archive using the
 qualified current Python runtime, restores each

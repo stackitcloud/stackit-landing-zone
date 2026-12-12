@@ -5,6 +5,7 @@ export * from "./artifact.js";
 export { readNamedAuditTokens } from "./audit-tokens.js";
 export * from "./catalogue.js";
 export * from "./cloud.js";
+export * from "./firewall-image.js";
 export * from "./inventory.js";
 export * from "./native-runtime.js";
 export * from "./project-iam.js";

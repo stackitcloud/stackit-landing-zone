@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { constants } from "node:fs";
+import { constants, openAsBlob } from "node:fs";
 import {
   chmod,
   copyFile,
@@ -503,6 +503,76 @@ it.each(["application-plan", "application-apply"])(
   },
 );
 
+async function onDemandFixture(mode: "platform-plan" | "platform-apply") {
+  const test = await fixture(mode);
+  const { stdout } = await promisify(execFile)("git", [
+    "show",
+    `${platformUpgradeAcceleratorCommit}:src/.terraform.lock.hcl`,
+  ]);
+  await writeFile(join(test.root, "accelerator/.terraform.lock.hcl"), stdout);
+  await writeFile(
+    join(test.root, "platform-source.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      acceleratorCommit: platformUpgradeAcceleratorCommit,
+      firewallImageSha256: platformFirewallImage.sha256,
+      firewallImageDelivery: "on-demand-v1",
+    }),
+  );
+  test.input.acceleratorCommit = platformUpgradeAcceleratorCommit;
+  test.input.lockHash = platformProviderLock(platformUpgradeAcceleratorCommit);
+  return test;
+}
+
+it("skips image downloads without firewall infrastructure", async () => {
+  const test = await onDemandFixture("platform-plan");
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  expect(await test.execute()).toBe("succeeded");
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("rejects a corrupt on-demand image before starting OpenTofu", async () => {
+  const test = await onDemandFixture("platform-plan");
+  test.input.firewallInfrastructure = true;
+  const request = vi.fn(async () => new Response("wrong bytes"));
+  vi.stubGlobal("fetch", request);
+  expect(await test.execute()).toBe("failed");
+  expect(request).toHaveBeenCalledWith(
+    platformFirewallImage.url,
+    expect.objectContaining({ redirect: "error", credentials: "omit" }),
+  );
+  expect(await test.calls()).toEqual([]);
+});
+
+it
+  .runIf(Boolean(process.env.LZC_FIREWALL_IMAGE_PATH))
+  .each(["platform-plan", "platform-apply"] as const)(
+  "materializes the pinned image only in the job directory for %s",
+  async (mode) => {
+    const test = await onDemandFixture(mode);
+    test.input.firewallInfrastructure = true;
+    const source = process.env.LZC_FIREWALL_IMAGE_PATH as string;
+    const request = vi.fn(
+      async () => new Response((await openAsBlob(source)).stream()),
+    );
+    vi.stubGlobal("fetch", request);
+    expect(await test.execute()).toBe("succeeded");
+    expect(request).toHaveBeenCalledTimes(1);
+    const calls = await test.calls();
+    expect(calls.length).toBeGreaterThan(0);
+    const size = (await stat(source)).size;
+    expect(calls.every((call) => call.firewallImageBytes === size)).toBe(true);
+    await expect(
+      stat(join(test.root, "accelerator/firewall-image.qcow2")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(stat(calls[0]?.work as string)).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  },
+  30000,
+);
+
 it.each(["missing", "corrupt", "apply", "symlink", "directory"] as const)(
   "rejects %s firewall image capability before engine or provisioner access",
   async (variant) => {
@@ -604,7 +674,9 @@ it.runIf(Boolean(process.env.LZC_FIREWALL_IMAGE_PATH))(
                 "TF_VAR_firewall_admin_username",
               ],
         );
-        expect(call.firewallImageBytes).toBe(799612928);
+        expect(call.firewallImageBytes).toBe(
+          (await stat(process.env.LZC_FIREWALL_IMAGE_PATH as string)).size,
+        );
         if (call.tfvarsSha256 !== null)
           expect(call.tfvarsSha256).toBe(test.input.tfvarsSha256);
         expect(call.s3).toBe(true);

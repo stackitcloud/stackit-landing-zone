@@ -99,10 +99,9 @@ Build-Zeitlimits und einzelne Qualifikationsprüfungen bleiben unverändert. Ein
 erneuter Deployment-Lauf verwendet den erfolgreichen unveränderlichen Build
 über `release_run_id`; dafür ist kein weiterer Anwendungsbuild erforderlich.
 
-Hosted-Archive lassen ausschließlich das gepinnte `firewall-image.qcow2` aus; lokale Runner-
-Archive bleiben eigenständig vollständig. CI qualifiziert zunächst das vollständige imagegestützte Paket,
-extrahiert dann beide schlanken Archive, stellt das Image über den tatsächlichen Buildpack-
-Einstiegspunkt wieder her und prüft bytegenaue Runner-Gleichheit sowie dieselbe Paketidentität.
+CI qualifiziert das vollständige Image und prüft, dass beim Staging beider Archive
+die Paketidentität des Runners ohne Image erhalten bleibt. Reguläre lokale Archive
+bleiben vollständig.
 Jedes komprimierte CF-Archiv muss kleiner als 384 MiB sein. Das Release-Archiv
 speichert die byteweise geprüfte, identische Node-Datei der API und ihrer
 Runner-Prüfkopie nur einmal über einen Tar-Hardlink. Beim Entpacken entstehen
@@ -144,32 +143,19 @@ Operator-Authentifizierung ausführen. Den Operator-Token niemals in CI hinterle
 Schutz deaktivieren. Ein Tag-Backfill führt kein Deployment durch.
 Ältere Binary-Buildpack-Artefakte überspringen Tag-Veröffentlichung und -Prüfung.
 Die privaten App-/Runner-Variablendateien
-stellen diese URI ihren Manifesten bereit. Beim Staging liest das finale Buildpack
-den kompilierten Image-Pin und die validierten Runner-Metadaten, lädt das öffentliche Image
-direkt aus STACKIT Object Storage und prüft die vollständige SHA-256. Sein privater,
-digestbasierter Staging-Download wird bei jeder Verwendung geprüft; fehlerhafte Bytes, Links oder
-Capability-Abweichungen lassen das Staging scheitern. Ein Cache-Miss lädt in eine eindeutige temporäre
-Datei, prüft diese und veröffentlicht sie atomar. Es sind keine Tenant-Zugangsdaten beteiligt.
-Der geprüfte Download wird atomar in die Anwendung verschoben, nicht kopiert oder
-als zweites großes Build-Artefakt aufbewahrt. Eine gewöhnliche Kopie erschöpfte das Staging-
-Dateisystem bei der Droplet-Komprimierung; ein Hardlink ließ diese durchlaufen, aber das
-zusätzliche CF-Build-Cache-Archiv erschöpfte es weiterhin. Das unveränderliche Droplet ist der
-dauerhafte Image-Cache. Ein neues Staging lädt das Image einmal; Jobs tun dies nie.
-Dateisystemübergreifende Verschiebungen scheitern ausdrücklich, statt das Image stillschweigend zu duplizieren.
-CI prüft für beide Hosted-Archive dasselbe Gerät/dieselbe Inode und das Entfernen der temporären Quelle.
-Lokale Paketierung behält ihren Digest-Cache und unabhängige Kopien.
+stellen diese URI ihren Manifesten bereit. Das Buildpack stellt Provider wieder her
+und prüft die Image-Prüfsumme in den Metadaten. Bei `on-demand-v1` dürfen weder
+der neue Runner noch seine API-Prüfkopie eine QCOW2-Datei enthalten. Ein separater
+Task prüft vor der Aktivierung den HTTPS-Download und SHA-256 in der neuen Vorlage.
 
-Das finalisierte Droplet enthält die gewöhnliche Image-Datei an ihrem ursprünglichen nativen
-Pfad. Runtime-Einstiegspunkte und Jobs laden keine Images herunter. CF speichert das Droplet
-und verwaltet seine Verteilung/seinen Cache auf Ausführungszellen; eine kalte Zelle kann
-dieses Droplet intern abrufen. Im Buildpack-Cache pro App wird kein redundantes großes Image
-aufbewahrt, und kein veränderlicher Tenant-Workspace wird geteilt. Die Inspektionskopie der API
-wird identisch finalisiert. Die Migration inspiziert den Runner nicht und führt ihn nicht aus
-und stellt deshalb ihr ungenutztes Inspektionsimage nicht wieder her.
+Plattform-Plan und Apply mit Firewall benötigen Zugriff auf die festgelegte
+STACKIT-Object-Storage-URL. Jeder Auftrag lädt die Datei ohne Kundenzugangsdaten
+in sein temporäres Verzeichnis und prüft sie vor dem Start von OpenTofu.
+Download- und Prüffehler stoppen den Auftrag. Aufträge ohne Firewall, Rückbau
+und Planinspektion überspringen diesen Download. Ein Stable-Wechsel verändert
+keinen gespeicherten Plan. Für ältere Pakete bleiben das bisherige Staging und
+die Wiederherstellung erhalten, damit die Prüfsummen übereinstimmen.
 
-Dies vermeidet den beobachteten CF-API-Uploadfehler: HTTP 502 nach 900 Sekunden bei
-601.91 von 926.12 MiB, ohne die Image-Prüfung abzuschwächen, veränderliche Job-Dateien
-zu teilen oder ein konfiguriertes höheres Uploadlimit zu behaupten.
 API-Paket-Uploads verwenden Cloud Foundrys Resource Matching für große,
 unveränderte Runtime-Dateien. Der SHA-1-/Größenabgleich des Caches optimiert nur
 den Transport: Nach dem Upload lädt CI das vollständig zusammengesetzte Paket
@@ -410,7 +396,7 @@ werden zu demselben Transport normalisiert; das ursprüngliche Buildpack prüft 
 wiederhergestellten Programme weiterhin.
 
 
-Historische Inspektionspakete lassen ihr Firewall-Image nach Prüfung der ursprünglichen
+Ältere Inspektionspakete mit eingebettetem Image lassen ihr Firewall-Image nach Prüfung der ursprünglichen
 Prüfsumme beim CF-Upload aus und werden für Upload und Staging als komprimierte,
 prüfsummengeschützte Archive gespeichert. Bevor die API Aufträge annimmt, entpackt
 sie jedes Archiv sicher mit der qualifizierten aktuellen Python-Laufzeit, stellt jedes

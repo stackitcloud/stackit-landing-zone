@@ -59,6 +59,11 @@ git -C "$(git rev-parse --show-toplevel)" archive "$platform_commit" src | tar -
 if [[ "${LZC_LOCAL_RUNNER_PACKAGE:-false}" != "true" && -f "$runner_dir/accelerator/tests/test_firewall_initialization.py" ]]; then
 	"$runner_dir/tools/python3" "$runner_dir/accelerator/tests/test_firewall_initialization.py"
 fi
+if [[ "${LZC_HOSTED_EXECUTION_PACKAGE:-false}" == true || "${LZC_LOCAL_ON_DEMAND_IMAGE:-false}" == true ]]; then
+    node ../../bin/opnsense-image.mjs select "$runner_dir/tools/opnsense.lock.json"
+    node scripts/verify-image-selection.mjs "$runner_dir/tools/opnsense.lock.json" "$platform_commit"
+    cp ../deploy/runner/check-image.mjs "$runner_dir/tools/"
+fi
 node scripts/prepare-firewall-image.mjs "$(cd "$runner_dir/accelerator" && pwd)"
 node --input-type=module -e 'import {writeFileSync} from "node:fs"; import {platformFirewallImage,platformRunnerSourceSchema,platformUpgradeAcceleratorCommit} from "./packages/contracts/dist/index.js"; writeFileSync(process.argv[1], JSON.stringify(platformRunnerSourceSchema.parse({schemaVersion:1,acceleratorCommit:process.argv[2],firewallImageSha256:platformFirewallImage.sha256,...(process.argv[2]===platformUpgradeAcceleratorCommit?{ephemeralFirewallAccess:1}:{})})), {flag:"wx",mode:0o600})' "$runner_dir/platform-source.json" "$platform_commit"
 if [[ "${LZC_PACKAGE_PLATFORM_UPGRADE_ROOT:-false}" != "true" ]]; then
@@ -127,6 +132,20 @@ if [[ "${LZC_PACKAGE_APPLICATION_ROOT:-false}" == "true" ]]; then
 		bash scripts/test-application-execution-sources.sh
 fi
 LZC_TEST_RUNNER_ROOT="$(cd "$runner_dir" && pwd)" bash scripts/test-initial-plan-contract.sh
+if [[ "${LZC_HOSTED_EXECUTION_PACKAGE:-false}" == true || "${LZC_LOCAL_ON_DEMAND_IMAGE:-false}" == true ]]; then
+        test "${LZC_PACKAGE_PLATFORM_UPGRADE_ROOT:-false}" == true
+        node --input-type=module - "$runner_dir" <<'JS'
+import {readFileSync,writeFileSync,unlinkSync} from "node:fs";
+import {platformRunnerSourceSchema} from "./packages/contracts/dist/index.js";
+const root = process.argv[2];
+const path = root + "/platform-source.json";
+const metadata = platformRunnerSourceSchema.parse({
+  ...JSON.parse(readFileSync(path, "utf8")), firewallImageDelivery: "on-demand-v1"
+});
+unlinkSync(root + "/accelerator/firewall-image.qcow2");
+writeFileSync(path, JSON.stringify(metadata));
+JS
+fi
 if [[ "${LZC_LOCAL_RUNNER_PACKAGE:-false}" == "true" ]]; then
 	tar -czf "$runner_dir.tar.gz" -C "$runner_dir" .
 	shasum -a 256 "$runner_dir.tar.gz" > "$runner_dir.sha256"
