@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
 import { waitForProductionReplicas } from "./production-readiness.mjs";
+import { rollingDeploymentBudgetMs } from "./rolling-budget.mjs";
 
 const ui = process.argv[2] === "ui";
 const name = ui ? "landing-zone-configurator-ui" : "landing-zone-configurator";
@@ -34,7 +35,7 @@ if (app.state === "STARTED") {
     relationships: {app: {data: {guid: receipt.app}}}, droplet: {guid: receipt.droplet}, strategy: "rolling", options: {max_in_flight: 1},
   })], true);
   if (!uuid.test(deployment.guid)) throw new Error("Missing rolling deployment identity");
-  const deadline = Date.now() + 20 * 60_000;
+  const deadline = Date.now() + rollingDeploymentBudgetMs(ui ? "ui" : "api", bounds.min);
   for (;;) {
     const current = cf(["curl", `/v3/deployments/${deployment.guid}`], true);
     if (current.relationships?.app?.data?.guid !== receipt.app) throw new Error("Rolling deployment destination changed");
