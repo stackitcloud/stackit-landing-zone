@@ -160,3 +160,28 @@ docs: clarify firewall bootstrap steps
 ```
 
 Open the pull request against `main`. Describe what changes for a consumer of the landing zone, and say which flavor you tested against. CI runs formatting, validation, TFLint and the test suites; all of them have to pass before review.
+
+## Error handling and diagnosis
+
+New and changed user flows must provide actionable error handling on desktop and
+mobile, without requiring browser developer tools. Return a bounded public error
+code and, for unexpected server failures, a server-generated diagnostic reference
+in the response and the corresponding structured log. Use the shared
+`operationFailureSchema` and `reportOperationFailure` helper, or the established
+domain-specific failure contract with equivalent correlation. Distinguish invalid
+input, expired authentication, conflicts, temporary unavailability and internal
+failures. Preserve the user's input and never report an unconfirmed mutation as
+successful or automatically retry a destructive operation.
+
+Log the operation, diagnostic reference, severity and safe technical metadata
+such as SQLSTATE and schema-defined table/constraint names. Never log an entire
+Error object, SQL statements, database detail/where fields, request bodies,
+credentials, tokens, state or raw plans. Show a translated explanation, the
+public code and the copyable diagnostic reference in the UI; keep internal
+database details server-side. Tests must correlate UI/API/log references and
+assert that sensitive fixture values are absent from responses and logs.
+
+Deletion and recovery tests must include realistically populated Plan/Apply and
+retirement histories, not just newly created configurations. Keep CHECK/FK and
+authorization rules enforced, verify atomic rollback on errors and preserve
+unrelated configurations and shared parents.

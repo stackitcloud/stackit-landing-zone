@@ -6,6 +6,7 @@ import {
   authenticatedSession,
   validMutation,
 } from "../auth/routes.js";
+import { reportOperationFailure } from "../storage/operation-failure.js";
 import { ConfigurationError, type Configurations } from "./service.js";
 
 export function registerConfigurations(
@@ -30,7 +31,7 @@ export function registerConfigurations(
           .code(403)
           .send({ error: "invalid_request_origin_or_csrf" });
     });
-    routes.setErrorHandler((error, _request, reply) => {
+    routes.setErrorHandler((error, request, reply) => {
       if (error instanceof UnsupportedTemplateRevisionError)
         return reply
           .code(409)
@@ -60,11 +61,19 @@ export function registerConfigurations(
         return reply
           .code(413)
           .send({ error: "configuration_document_too_large" });
-      app.log.warn(
-        { event: "configuration_operation_failed" },
-        "Configuration operation failed",
+      const route = request.routeOptions.url ?? "";
+      const operation = route.endsWith("/forget")
+        ? request.method === "POST"
+          ? "configuration.forget"
+          : "configuration.forget_preview"
+        : `configuration.${request.method.toLowerCase()}`;
+      return reportOperationFailure(
+        request,
+        reply,
+        "configuration",
+        operation,
+        error,
       );
-      return reply.code(503).send({ error: "configuration_operation_failed" });
     });
     if (configurations.importPreview) {
       routes.post(

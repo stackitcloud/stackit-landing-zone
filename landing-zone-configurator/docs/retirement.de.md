@@ -40,6 +40,18 @@ zugehöriger Datensätze erfordert eine neue Vorschau. Reine Ausgabe-/Statusänd
 machen sie nicht ungültig. Das normale Löschen und dessen Rückbauprüfungen bleiben
 unverändert.
 
+Bei unerwarteten Löschfehlern zeigt der Dialog auch auf Mobilgeräten eine
+verständliche Erklärung, HTTP-Status, öffentlichen Fehlercode und Diagnose-ID.
+Mit dieser ID findet der Betreiber das zugehörige strukturierte Serverereignis,
+ohne Datenbankdetails oder Konfigurationsinhalte offenzulegen. Die Eingaben zur
+Bestätigung bleiben erhalten. Bei einem Verbindungsfehler kann der Ausgang
+unklar bleiben: Aktualisiere vor einer erneuten Löschung die Konfigurationsliste.
+Destruktive Anfragen werden nicht automatisch wiederholt.
+
+Ausgeführte Plan-/Apply-Paare werden gemeinsam gelöscht. Ihre erforderliche
+Plan-Verknüpfung und die CHECK-/FK-Regeln der Datenbank bleiben bis zur atomaren
+Löschung erhalten.
+
 ## Abschlussprüfung erneut anstoßen
 
 Ein erfolgreicher nativer Apply kann wegen einer fehlgeschlagenen anschließenden

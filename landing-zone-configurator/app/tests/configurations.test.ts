@@ -46,6 +46,10 @@ it("protects database configurations without requiring GitHub, rejects CSRF and 
     importPreview: vi.fn(async () => ({ issues: [] })),
   };
   const app = buildApp({ auth, configurations });
+  const loggedFailure = vi.fn();
+  app.addHook("onRequest", async (request) => {
+    request.log.error = loggedFailure;
+  });
   const headers = {
     cookie: `__Host-lzc-session=${"b".repeat(43)}`,
     origin: auth.origin,
@@ -294,6 +298,58 @@ it("protects database configurations without requiring GitHub, rejects CSRF and 
       preview.sha256,
       "Training",
     );
+    for (const [code, status, publicCode] of [
+      ["23514", 500, "configuration_operation_failed"],
+      ["57014", 504, "configuration_operation_timeout"],
+      ["ECONNREFUSED", 503, "configuration_operation_unavailable"],
+    ] as const) {
+      loggedFailure.mockClear();
+      const privateValue =
+        "private-rsa-key-and-customer-state-must-never-be-logged";
+      configurations.forget.mockRejectedValueOnce(
+        Object.assign(new Error(privateValue), {
+          code,
+          schema: "lzc",
+          table: "plan_runs",
+          constraint: "execution_binding",
+          detail: privateValue,
+          hint: privateValue,
+          where: privateValue,
+          query: privateValue,
+          parameters: [privateValue],
+        }),
+      );
+      const failed = await app.inject({
+        method: "POST",
+        url: url + "/forget",
+        headers,
+        payload: confirmation,
+      });
+      expect(failed.statusCode).toBe(status);
+      const body = failed.json();
+      expect(body.error).toBe(publicCode);
+      expect(body.diagnosticReference).toMatch(/^[a-f0-9-]{36}$/);
+      expect(failed.headers["x-lzc-diagnostic-reference"]).toBe(
+        body.diagnosticReference,
+      );
+      expect(loggedFailure).toHaveBeenCalledExactlyOnceWith(
+        {
+          event: "configuration_operation_failed",
+          operation: "configuration.forget",
+          diagnosticReference: body.diagnosticReference,
+          sqlState: code === "ECONNREFUSED" ? undefined : code,
+          schema: "lzc",
+          table: "plan_runs",
+          constraint: "execution_binding",
+        },
+        "Operation failed",
+      );
+      expect(JSON.stringify(loggedFailure.mock.calls)).not.toContain(
+        privateValue,
+      );
+      expect(failed.body).not.toContain(privateValue);
+      expect(failed.body).not.toContain("execution_binding");
+    }
     session.tenantKind = "organisation";
     session.productRoles = ["application-owner"];
     expect(

@@ -173,3 +173,29 @@ docs: clarify firewall bootstrap steps
 ```
 
 Öffnen Sie den Pull Request gegen `main`. Beschreiben Sie, was sich für Nutzer der Landing Zone ändert, und geben Sie an, mit welcher Variante Sie getestet haben. CI führt Formatierung, Validierung, TFLint und die Testsuiten aus; alle müssen vor der Prüfung erfolgreich sein.
+
+## Fehlerbehandlung und Diagnose
+
+Neue und geänderte Benutzerabläufe benötigen verständliche Fehler auf Desktop
+und Mobilgeräten, ohne Browser-Entwicklertools vorauszusetzen. Die API liefert
+einen begrenzten öffentlichen Fehlercode und bei unerwarteten Serverfehlern eine
+serverseitig erzeugte Diagnose-ID, die im strukturierten Log wiederkehrt. Nutze
+`operationFailureSchema` und `reportOperationFailure` oder einen bestehenden
+fachlichen Fehlervertrag mit gleichwertiger Zuordnung. Unterscheide ungültige
+Eingaben, abgelaufene Anmeldung, Konflikte, vorübergehende Nichterreichbarkeit
+und interne Fehler. Eingaben bleiben erhalten; ein unbestätigter Schreibvorgang
+wird weder als erfolgreich gemeldet noch automatisch destruktiv wiederholt.
+
+Logs enthalten Vorgang, Diagnose-ID, Schweregrad und sichere technische Metadaten
+wie SQLSTATE und schemadefinierte Tabellen-/Constraint-Namen. Ganze Error-Objekte,
+SQL-Anweisungen, Datenbankfelder detail/where, Request-Bodies, Zugangsdaten,
+Tokens, States und rohe Pläne gehören nicht ins Log. Das UI zeigt eine übersetzte
+Erklärung, den öffentlichen Fehlercode und die kopierbare Diagnose-ID; interne
+Datenbankdetails bleiben serverseitig. Tests prüfen die Zuordnung zwischen UI,
+API und Log sowie die Abwesenheit sensitiver Testwerte in Antworten und Logs.
+
+Lösch- und Wiederherstellungstests enthalten realistisch befüllte Plan-/Apply-
+und Rückbauhistorien statt ausschließlich neu angelegter Konfigurationen.
+CHECK-/FK- und Berechtigungsregeln bleiben aktiv; atomarer Rollback sowie der
+Erhalt anderer Konfigurationen und gemeinsam genutzter Elternobjekte werden
+geprüft.
