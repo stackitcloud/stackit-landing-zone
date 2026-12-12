@@ -131,14 +131,24 @@ cd stackit-landing-zone/src
 
 ### 2. Download the OPNsense firewall image (Hub-Spoke + Firewall only)
 
-If you are deploying the Hub-Spoke + Firewall flavour, download the OPNsense image into the `src/` directory:
+For a new firewall installation, use Node.js 22 or later from `src/`.
+The signed catalogue and trusted Ed25519 public key ship with the Accelerator.
+No account on the image repository is needed. Choose a separate lock path for
+each deployment. Run `select` once. It refuses to overwrite an existing lock.
 
 ```bash
-curl --fail --show-error --location --proto '=https' --proto-redir '=https' \
-  --output firewall-image.qcow2.part https://opnsense.object.storage.eu01.onstackit.cloud/opnsense-26.7.11-amd64-20261211.qcow2 &&
-  echo '8f2c27875a40f4ba33ef4b03eabf75c200935990da4122c69faab5dea0aae577  firewall-image.qcow2.part' | sha256sum --check --strict &&
-  mv firewall-image.qcow2.part firewall-image.qcow2
+node ../bin/opnsense-image.mjs select ./opnsense.lock.json
+node ../bin/opnsense-image.mjs prepare ./opnsense.lock.json
 ```
+
+Keep the lock and the exact Accelerator checkout with the saved plan. Run
+`prepare` with that lock before each Plan and Apply, including on a fresh machine.
+The command verifies the catalogue, module files, provider versions and image
+digest. It reuses matching local bytes and refuses to replace a different file.
+To check an existing file without downloading, use `verify` instead of `prepare`.
+For an older deployment without a lock, keep its original checkout and image
+until you have confirmed the exact release and SHA-256. Selecting the current
+stable version does not identify a previously installed image.
 
 The module uploads this file when it creates the STACKIT image resource. Both HA nodes use that image ID for their boot volumes. Replacing the file at the same path leaves the registered image and running firewalls at their existing versions. A peer added later also uses the registered image ID. Schedule firmware upgrades separately. Back up both configurations, upgrade the backup node, verify traffic after failover, then upgrade the primary. Forcing replacement of the shared image can replace both boot volumes and servers. [OPNsense HA upgrade procedure](https://docs.opnsense.org/manual/how-tos/carp.html)
 
