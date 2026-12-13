@@ -250,6 +250,13 @@ Beispiel: Ist die Hub-Zone `example-corp.stackit.run.`, erhält eine Landing Zon
 <a id="firewall-vm-optional"></a>
 #### Firewall-VM (optional)
 
+Das [OPNsense-Repository](https://github.com/stackitcloud/stackit-landing-zone-opnsense)
+prüft die Images und veröffentlicht den signierten Katalog. Der Accelerator bringt
+einen geprüften Katalogstand mit. Beim [Vorbereiten des Images](getting-started.de.md#2-download-the-opnsense-firewall-image-hub-spoke--firewall-only)
+lädt der lokale Rechner oder der CI-Runner die QCOW2-Datei aus dem STACKIT Object
+Storage. Das Connectivity-Modul importiert sie ins Kundenprojekt. Im HA-Betrieb
+verwenden beide Knoten dieselbe Image-ID für ihre Boot-Volumes.
+
 Wenn `connectivity.firewall` gesetzt ist, wird eine VM mit OPNsense (bereitgestellt als `.qcow2`-Image) und zwei Netzwerkschnittstellen angelegt:
 
 | Schnittstelle | STACKIT-Netzwerk | Zweck |
