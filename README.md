@@ -28,6 +28,13 @@ in an MCP-compatible AI client to select templates, validate inputs and export
 `platform.tfvars` or `application.tfvars.json`. Review the file and run plan and
 apply separately with OpenTofu.
 
+Add a remote MCP server in your AI client. Select **Streamable HTTP** and
+enter this **production URL**.
+
+```text
+https://mcp.landing-zone.runs.onstackit.cloud/mcp
+```
+
 ## 📚 Documentation
 
 - [Getting Started](docs/getting-started.md)
