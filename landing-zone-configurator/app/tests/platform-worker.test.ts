@@ -28,7 +28,10 @@ import {
   platformRunnerSourceSchema,
   platformUpgradeAcceleratorCommit,
 } from "@lzc/contracts";
-import { applicationSourcePayloadSha256 } from "@lzc/contracts/recovery";
+import {
+  applicationSourcePayloadSha256,
+  prepareNativeProviderLock,
+} from "@lzc/contracts/recovery";
 import {
   createEditorConfiguration,
   editCommonInput,
@@ -1210,6 +1213,16 @@ it.runIf(process.env.LZC_NATIVE_APPLICATION_RUNNER_TEST === "true")(
     );
     expect(digest(lock)).toBe(applicationProviderLockHash);
     await cp(source, workingSource, { recursive: true });
+    const proof = await prepareNativeProviderLock(root, applicationRoot);
+    const effectiveLock = await readFile(
+      join(applicationRoot, ".terraform.lock.hcl"),
+    );
+    if (proof) {
+      expect(proof.sourceLockSha256).toBe(digest(lock));
+      expect(proof.effectiveLockSha256).toBe(digest(effectiveLock));
+    } else {
+      expect(effectiveLock).toEqual(lock);
+    }
     const configuration = join(workRoot, "runner.tfrc");
     await writeFile(
       configuration,
@@ -1246,7 +1259,7 @@ it.runIf(process.env.LZC_NATIVE_APPLICATION_RUNNER_TEST === "true")(
     });
     expect(
       await readFile(join(applicationRoot, ".terraform.lock.hcl")),
-    ).toEqual(lock);
+    ).toEqual(effectiveLock);
     expect(
       await readFile(join(source, "application/.terraform.lock.hcl")),
     ).toEqual(lock);
