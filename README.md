@@ -23,6 +23,11 @@ service. For separate Platform and Application phases, see the
 The platform exports reviewed non-secret references; Application inputs can be
 filled manually and use a separate backend/state.
 
+Use the [STACKIT Landing Zone MCP server](https://github.com/stackitcloud/stackit-landing-zone-mcp)
+in an MCP-compatible AI client to select templates, validate inputs and export
+`platform.tfvars` or `application.tfvars.json`. Review the file and run plan and
+apply separately with OpenTofu.
+
 ## 📚 Documentation
 
 - [Getting Started](docs/getting-started.md)

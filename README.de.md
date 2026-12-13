@@ -23,6 +23,11 @@ oder Zustandsverwaltung. Für getrennte Platform- und Application-Phasen siehe d
 Die Plattform exportiert geprüfte, nicht geheime Referenzen; Application-Eingaben
 können manuell ausgefüllt werden und verwenden ein separates Backend mit eigenem State.
 
+Mit dem [STACKIT Landing Zone MCP-Server](https://github.com/stackitcloud/stackit-landing-zone-mcp)
+kannst du in einem MCP-fähigen KI-Client Vorlagen auswählen, Eingaben prüfen
+und `platform.tfvars` oder `application.tfvars.json` exportieren. Prüfe die
+Datei und führe Plan und Apply separat mit OpenTofu aus.
+
 <a id="-documentation"></a>
 ## 📚 Dokumentation
 
