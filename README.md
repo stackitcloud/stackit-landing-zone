@@ -26,6 +26,7 @@ filled manually and use a separate backend/state.
 ## 📚 Documentation
 
 - [Getting Started](docs/getting-started.md)
+- [Prepare the OPNsense image for OpenTofu](docs/getting-started.md#2-download-the-opnsense-firewall-image-hub-spoke--firewall-only) · [Image qualification and releases](https://github.com/stackitcloud/stackit-landing-zone-opnsense)
 - [Architecture/Modules](docs/architecture.md)
 - [Repository separation concept](docs/repository-separation-concept.md) - slim standalone Accelerator and separately versioned Configurator
 - [Private runner concept](docs/private-runner-concept.md) - STACKIT Git, SNA VM runners, standalone and Configurator operation (architecture proposal)
