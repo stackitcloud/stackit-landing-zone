@@ -145,11 +145,19 @@ cd stackit-landing-zone/src
 <a id="2-download-the-opnsense-firewall-image-hub-spoke--firewall-only"></a>
 ### 2. OPNsense-Firewall-Image herunterladen (nur Hub-Spoke + Firewall)
 
-Verwende für eine neue Firewall-Installation Node.js ab Version 22 im Verzeichnis
-`src/`. Der Accelerator enthält den signierten Katalog und den vertrauenswürdigen
-öffentlichen Ed25519-Schlüssel. Ein Zugang zum Image-Repository ist nicht nötig.
-Verwende pro Deployment eine eigene Lockdatei. Führe `select` einmal aus. Eine
-vorhandene Lockdatei wird nicht überschrieben.
+Das [OPNsense-Repository](https://github.com/stackitcloud/stackit-landing-zone-opnsense)
+dokumentiert die Image-Prüfung und veröffentlicht [signierte Release-Metadaten](https://github.com/stackitcloud/stackit-landing-zone-opnsense/releases).
+Die QCOW2-Datei selbst liegt im STACKIT Object Storage. Der Accelerator enthält
+den [signierten Katalogstand](../bin/opnsense/snapshot.json) und den öffentlichen
+Ed25519-Schlüssel. Du brauchst weder den Configurator noch einen zweiten Checkout.
+
+Für eine neue Firewall benötigst du Node.js ab Version 22. Wechsle ins Verzeichnis
+`src/`. Führe `select` einmal je Deployment aus und wähle dafür jeweils eine
+eigene Lockdatei. Sie enthält die Release-ID und die Prüfsummen. Eine vorhandene
+Lockdatei wird nicht überschrieben.
+`prepare` lädt bei Bedarf das ausgewählte Image nach `src/firewall-image.qcow2`.
+Dafür benötigt dein Rechner oder CI-Runner HTTPS-Zugriff auf
+`opnsense.object.storage.eu01.onstackit.cloud` (Port 443).
 
 ```bash
 node ../bin/opnsense-image.mjs select ./opnsense.lock.json

@@ -131,10 +131,18 @@ cd stackit-landing-zone/src
 
 ### 2. Download the OPNsense firewall image (Hub-Spoke + Firewall only)
 
-For a new firewall installation, use Node.js 22 or later from `src/`.
-The signed catalogue and trusted Ed25519 public key ship with the Accelerator.
-No account on the image repository is needed. Choose a separate lock path for
-each deployment. Run `select` once. It refuses to overwrite an existing lock.
+The [OPNsense repository](https://github.com/stackitcloud/stackit-landing-zone-opnsense)
+documents image qualification and publishes [signed release metadata](https://github.com/stackitcloud/stackit-landing-zone-opnsense/releases).
+STACKIT Object Storage hosts the QCOW2 file. The Accelerator includes a
+[signed catalogue snapshot](../bin/opnsense/snapshot.json) and the Ed25519
+public key. You can use it without the Configurator or a second checkout.
+
+For a new firewall, use Node.js 22 or later from `src/`. Run `select` once per
+deployment with a separate lock file. It records the release ID and digests
+and refuses to overwrite an existing lock. When needed, `prepare` downloads
+the selected image to `src/firewall-image.qcow2`. Your workstation or CI
+runner needs HTTPS access to `opnsense.object.storage.eu01.onstackit.cloud`
+(port 443) for the download.
 
 ```bash
 node ../bin/opnsense-image.mjs select ./opnsense.lock.json
