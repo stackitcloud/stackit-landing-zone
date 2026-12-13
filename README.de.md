@@ -28,6 +28,13 @@ kannst du in einem MCP-fähigen KI-Client Vorlagen auswählen, Eingaben prüfen
 und `platform.tfvars` oder `application.tfvars.json` exportieren. Prüfe die
 Datei und führe Plan und Apply separat mit OpenTofu aus.
 
+Füge in deinem KI-Client einen Remote-MCP-Server hinzu. Wähle **Streamable HTTP**
+und trage diese **Produktiv-URL** ein.
+
+```text
+https://mcp.landing-zone.runs.onstackit.cloud/mcp
+```
+
 <a id="-documentation"></a>
 ## 📚 Dokumentation
 
