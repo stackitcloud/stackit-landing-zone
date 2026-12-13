@@ -1,6 +1,14 @@
 const tag=process.env.LZC_RELEASE_TAG;
 if(!/^v(?:[2-9]|[1-9][0-9]+)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(tag??""))throw new Error("Expected a stable product release tag");
 const notes={
+ "v2.6.11": {
+  introduction:"On-demand OPNsense image delivery for the Landing Zone Configurator.",
+  changes:[
+   "New runner packages and their API inspection copies omit the firewall disk image, reducing staging size.",
+   "Firewall plans and applies use the same release from the signed OPNsense catalogue. Each job verifies the image before running OpenTofu.",
+   "Deployments without a firewall skip the image download. Existing firewall installations retain their current firmware.",
+  ],
+ },
  "v2.6.10": {
   introduction:"Reliable removal of previously applied configurations and actionable error diagnostics.",
   changes:[
