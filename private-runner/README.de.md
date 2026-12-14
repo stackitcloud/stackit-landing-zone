@@ -2,9 +2,13 @@
 
 [English](README.md) | [Deutsch](README.de.md) | [Architektur](../docs/private-runner-concept.de.md)
 
-Dieser eigenständige OpenTofu-Root erstellt eine dauerhafte Ubuntu-VM
-(AMD64) mit privater Netzwerkkarte, Security Group und Schlüsselpaar.
-Er verwendet ein vorhandenes geroutetes SNA-Netz. Öffentliche IPs,
+Dieser eigenständige OpenTofu-Root erstellt 1–16 dauerhafte Ubuntu-VMs
+(AMD64) mit je einer privaten Netzwerkkarte. Der Pool teilt sich eine Security
+Group und ein Schlüsselpaar. Verwende ein geroutetes SNA-Netz (`network_id`)
+oder erstelle eines mit `network_prefix`. Vor dem Verkleinern von `pool_size`
+die Runner mit den höchsten Nummern für neue Jobs sperren und laufende Jobs
+beenden lassen. Zum [Integrationstest mit dem Configurator](cycle/README.de.md).
+Öffentliche IPs,
 Routen, Service Accounts und Git-Instanzen bleiben unverändert.
 Der Runner erhält einen eigenen State, getrennt von den verwalteten Diensten.
 Beim Löschen der VM wird auch ihr dediziertes Boot-Volume gelöscht.

@@ -9,7 +9,7 @@ import {
   validMutation,
 } from "../auth/routes.js";
 
-const bindingSchema = z
+export const bindingSchema = z
   .object({
     workspace: z.uuid(),
     host: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}\.git\.onstackit\.cloud$/),
@@ -29,7 +29,7 @@ const job = z.object({
   runs_on: z.tuple([z.literal("lza-private-ske")]),
   run_id: z.number(),
 });
-const runs = z.object({
+export const runs = z.object({
   workflow_runs: z.array(
     z.object({
       id: z.number().int().positive(),
@@ -49,7 +49,7 @@ export function privateSkeCheck(
   request: typeof fetch = fetch,
 ) {
   const b = bindingSchema.parse(raw);
-  const base = `https://${b.host}/api/v1/repos/${b.repository}`;
+
   let active = false;
   return {
     workspace: b.workspace,
@@ -57,41 +57,13 @@ export function privateSkeCheck(
       if (active) throw Error("busy");
       active = true;
       try {
-        const token = (await credential()).trim();
-        if (!token || /\s/.test(token)) throw Error("credential");
-        const api = async (path: string, body?: object) => {
-          const response = await request(base + path, {
-            redirect: "error",
-            signal: AbortSignal.timeout(6000),
-            headers: {
-              Authorization: `token ${token}`,
-              "Content-Type": "application/json",
-            },
-            ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
-          });
-          if (!response.ok) throw Error("git");
-          if (body) return;
-          return response.json();
-        };
-        const repo = await api("");
-        if (
-          repo.id !== b.repositoryId ||
-          repo.private !== true ||
-          repo.full_name !== b.repository ||
-          repo.has_actions !== true
-        )
-          throw Error("repository");
-        const source = await api(
-          `/contents/.forgejo/workflows/${workflow}?ref=${b.commit}`,
+        const api = await verifiedRepository(
+          b,
+          credential,
+          workflow,
+          digest,
+          request,
         );
-        if (
-          source.type !== "file" ||
-          source.encoding !== "base64" ||
-          createHash("sha256")
-            .update(Buffer.from(source.content, "base64"))
-            .digest("hex") !== digest
-        )
-          throw Error("workflow");
         const correlation = randomUUID();
         await api(`/actions/workflows/${workflow}/dispatches`, {
           ref: b.commit,
@@ -199,4 +171,51 @@ export function registerSkeCheck(
         .send({ error: "private_ske_check_failed", reason, requestId: req.id });
     }
   });
+}
+
+export async function verifiedRepository(
+  b: z.infer<typeof bindingSchema>,
+  credential: () => Promise<string>,
+  workflow: string,
+  digest: string,
+  request: typeof fetch = fetch,
+) {
+  const base = `https://${b.host}/api/v1/repos/${b.repository}`;
+  const token = (await credential()).trim();
+  if (!token || /\s/.test(token)) throw Error("credential");
+  const api = async (path: string, body?: object) => {
+    const response = await request(base + path, {
+      redirect: "error",
+      signal: AbortSignal.timeout(6000),
+      headers: {
+        Authorization: `token ${token}`,
+        "Content-Type": "application/json",
+      },
+      ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+    });
+    if (!response.ok) throw Error("git");
+    if (body) return;
+    return response.json();
+  };
+  const repo = await api("");
+  if (
+    repo.id !== b.repositoryId ||
+    repo.private !== true ||
+    repo.full_name !== b.repository ||
+    repo.has_actions !== true
+  )
+    throw Error("repository");
+  const source = await api(
+    `/contents/.forgejo/workflows/${workflow}?ref=${b.commit}`,
+  );
+  if (
+    source.type !== "file" ||
+    source.encoding !== "base64" ||
+    createHash("sha256")
+      .update(Buffer.from(source.content, "base64"))
+      .digest("hex") !== digest
+  )
+    throw Error("workflow");
+
+  return api;
 }

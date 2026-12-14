@@ -1,8 +1,23 @@
+locals {
+  host_names = [for i in range(var.pool_size) : i == 0 ? var.name : format("%s-%02d", var.name, i + 1)]
+}
+
 data "stackit_resourcemanager_project" "automation" {
   project_id = var.project_id
 }
 
+resource "stackit_network" "pool" {
+  count       = var.network_id == null && var.network_prefix != null ? 1 : 0
+  project_id  = var.project_id
+  region      = var.region
+  name        = "${var.name}-network"
+  ipv4_prefix = var.network_prefix
+  routed      = true
+  depends_on  = [stackit_security_group.runner]
+}
+
 data "stackit_network" "runner" {
+  count      = var.network_id == null ? 0 : 1
   project_id = var.project_id
   network_id = var.network_id
   region     = var.region
@@ -16,8 +31,8 @@ resource "stackit_security_group" "runner" {
 
   lifecycle {
     precondition {
-      condition     = try(data.stackit_resourcemanager_project.automation.labels.networkArea, "") == var.network_area_id && data.stackit_network.runner.routed == true
-      error_message = "The automation project must belong to the requested SNA and use a routed network."
+      condition     = try(data.stackit_resourcemanager_project.automation.labels.networkArea, "") == var.network_area_id && (var.network_id == null ? var.network_prefix != null : var.network_prefix == null && data.stackit_network.runner[0].routed == true)
+      error_message = "The automation project must belong to the requested SNA and specify either an existing routed network or a new subnet prefix."
     }
   }
 }
@@ -37,20 +52,34 @@ resource "stackit_key_pair" "management" {
   public_key = var.ssh_public_key
 }
 
+moved {
+  from = stackit_network_interface.runner
+  to   = stackit_network_interface.runner[0]
+}
+
 resource "stackit_network_interface" "runner" {
+  count = var.pool_size
+
   project_id         = var.project_id
-  network_id         = data.stackit_network.runner.network_id
-  name               = "${var.name}-nic"
+  network_id         = var.network_id == null ? one(stackit_network.pool[*].network_id) : var.network_id
+  name               = "${local.host_names[count.index]}-nic"
   security           = true
   security_group_ids = [stackit_security_group.runner.security_group_id]
 }
 
+moved {
+  from = stackit_server.runner
+  to   = stackit_server.runner[0]
+}
+
 resource "stackit_server" "runner" {
+  count = var.pool_size
+
   project_id         = var.project_id
-  name               = var.name
+  name               = local.host_names[count.index]
   machine_type       = var.machine_type
   availability_zone  = var.availability_zone
-  network_interfaces = [stackit_network_interface.runner.network_interface_id]
+  network_interfaces = [stackit_network_interface.runner[count.index].network_interface_id]
   keypair_name       = stackit_key_pair.management.name
   boot_volume = {
     source_type           = "image"

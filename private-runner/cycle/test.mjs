@@ -1,0 +1,192 @@
+import {
+  readFileSync as file,
+  chmodSync,
+  unlinkSync,
+  existsSync,
+} from "node:fs";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createServer as tls } from "node:https";
+import { createServer, connect } from "node:net";
+import { once } from "node:events";
+import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
+const api = process.env.APP + "/apps/api/dist/";
+const { privateCycles } = await import(api + "plans/private-cycle.js");
+const { ArtifactCrypto } = await import(api + "plans/crypto.js");
+const { buildApp } = await import(api + "app.js");
+const { default: pg } = await import(
+  process.env.APP + "/node_modules/pg/lib/index.js"
+);
+const read = (n) => file(n, "utf8").trim();
+const git = JSON.parse(read("git.json"));
+const identity = JSON.parse(read("identity"));
+const origin = "https://configurator.test.internal",
+  csrfToken = "y".repeat(43);
+const session = {
+  ...identity,
+  csrfToken,
+  tenantKind: "organisation",
+  productRoles: ["platform-engineer"],
+};
+const pool = new pg.Pool({
+  host: process.cwd() + "/pg",
+  database: "cycle",
+  user: "configurator_app",
+});
+const target = read("share/target");
+const binding = {
+  workspace: session.tenantId,
+  organization: identity.organization,
+  area: read("area"),
+  pool: {
+    network_area_id: read("area"),
+    project_id: read("target-project"),
+    region: "eu01",
+    hosts: { fixture: "10.1.1.1" },
+  },
+  target,
+  package: read("share/package"),
+  ca: createHash("sha256").update(file("share/ca.pem")).digest("hex"),
+  host: "fixture.git.onstackit.cloud",
+  repository: "fixture/qualification",
+  repositoryId: 1,
+  commit: git.commit,
+};
+let offline = true;
+const transport = async (url, o) =>
+  offline && url.endsWith("/actions/runners")
+    ? Response.json([])
+    : fetch(url.replace("https://fixture.git.onstackit.cloud", git.host), o);
+assert.throws(
+  () =>
+    privateCycles(
+      [{ ...binding, area: randomUUID() }],
+      pool,
+      new ArtifactCrypto(read("dbkey")),
+      async () => "",
+    ),
+  /Invalid private pool/,
+);
+const service = privateCycles(
+  [binding],
+  pool,
+  new ArtifactCrypto(read("dbkey")),
+  async (id, k) => (k === "git" ? git.token : read("share/claim-token")),
+  transport,
+);
+const app = buildApp({
+  privateCycles: service,
+  auth: {
+    origin,
+    githubEnabled: false,
+    store: { resolveSession: async () => session },
+  },
+});
+const server = tls(
+  { key: file("api.key"), cert: file("share/api-ca.pem") },
+  async (req, res) => {
+    const parts = [];
+    for await (const chunk of req) parts.push(chunk);
+    const r = await app.inject({
+      method: "POST",
+      url: req.url,
+      headers: req.headers,
+      payload: Buffer.concat(parts),
+    });
+    console.log("callback", req.url.split("/").pop(), r.statusCode);
+    res.writeHead(r.statusCode);
+    res.end(r.payload);
+  },
+);
+const ip = read("ip");
+const kube = createServer((s) => {
+  const dest = connect(6443, ip);
+  dest.on("error", () => s.destroy());
+  s.on("error", () => dest.destroy());
+  s.pipe(dest).pipe(s);
+});
+for (const [sock, s] of [
+  ["api", kube],
+  ["configurator", server],
+]) {
+  const path = "share/" + sock + ".sock";
+  if (existsSync(path)) unlinkSync(path);
+  s.listen(path);
+  await once(s, "listening");
+  chmodSync(path, 0o666);
+}
+const call = async (payload, status = 200) => {
+  const r = await app.inject({
+    method: payload ? "POST" : "GET",
+    url: "/api/v1/plans/private-cycle/" + target,
+    headers: {
+      origin,
+      "x-lzc-csrf": csrfToken,
+      cookie: "__Host-lzc-session=" + "x".repeat(43),
+    },
+    ...(payload ? { payload } : {}),
+  });
+  if (r.statusCode !== status)
+    throw Error("Unexpected response " + r.statusCode + " " + r.json().reason);
+  return r.json();
+};
+const wait = async (status) => {
+  for (let i = 0; i < 35; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const row = await call();
+    if (row.status === status) return row;
+  }
+  throw Error("timeout " + status);
+};
+try {
+  session.productRoles = [];
+  await call({ action: "plan" }, 403);
+  session.productRoles = ["platform-engineer"];
+  await call({ action: "plan", area: randomUUID() }, 400);
+  assert.equal(
+    (await call({ action: "plan" }, 409)).reason,
+    "pool_unavailable",
+  );
+  assert.equal((await call()).status, "idle");
+  offline = false;
+  for (const change of ["create", "no-op", "update", "delete"]) {
+    if (change === "update")
+      execFileSync("docker", [
+        "exec",
+        process.env.KUBE_NAME,
+        "/k3s",
+        "kubectl",
+        "--kubeconfig=/etc/rancher/k3s/k3s.yaml",
+        "--server=https://" + ip + ":6443",
+        "-n",
+        "lza-runner-test",
+        "patch",
+        "configmap",
+        "lza-check",
+        "--type=merge",
+        "-p",
+        '{"data":{"managed_by":"drift"}}',
+      ]);
+    await call({ action: change === "delete" ? "destroy" : "plan" });
+    await call({ action: "plan" }, 409);
+    const { request, digest, change: actual } = await wait("review");
+    assert.ok((await call()).runId);
+    assert.equal(change, actual);
+    console.log("PLAN", change);
+    if (change === "no-op") {
+      await call({ action: "apply", request, digest }, 409);
+      await call({ action: "cancel", request });
+      continue;
+    }
+    await call({ action: "apply", request, digest: "0".repeat(64) }, 409);
+    await call({ action: "apply", request, digest });
+    await wait("done");
+    console.log("APPLIED", change);
+    await call({ action: "apply", request, digest }, 409);
+  }
+} finally {
+  server.close();
+  kube.close();
+  await app.close();
+  await pool.end();
+}

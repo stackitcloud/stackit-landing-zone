@@ -44,6 +44,7 @@ import { CloudFoundryPlanRunner } from "./plans/cloud-foundry.js";
 import { ArtifactCrypto } from "./plans/crypto.js";
 import { PlatformExecution } from "./plans/execution.js";
 import { LocalPlanRunner } from "./plans/local.js";
+import { configuredCycles } from "./plans/private-cycle.js";
 import { configuredSkeCheck } from "./plans/private-ske.js";
 import { retainedRunnerPackages } from "./plans/retained-runners.js";
 import { RunnerCleanup } from "./plans/runner-cleanup.js";
@@ -500,7 +501,9 @@ const delivery =
       )
     : undefined;
 const privateSkeCheck = configuredSkeCheck();
+const privateCycles = configuredCycles(pool, artifactCrypto);
 const app = buildApp({
+  ...(privateCycles ? { privateCycles } : {}),
   ...(privateSkeCheck ? { privateSkeCheck } : {}),
   ...(discovery ? { workloadDiscovery: discovery } : {}),
   ...(retirementExecution ? { retirementExecution } : {}),

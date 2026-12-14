@@ -2,9 +2,12 @@
 
 [English](README.md) | [Deutsch](README.de.md) | [Architecture](../docs/private-runner-concept.md)
 
-This isolated OpenTofu root provisions one persistent Ubuntu AMD64 host on an
-existing routed SNA network. It creates a private NIC, a security group and
-one key pair. Deleting the host also deletes its dedicated boot volume. It does not create public IPs, routes, service accounts or Git
+This isolated OpenTofu root provisions a pool of 1–16 persistent Ubuntu AMD64 hosts.
+Use an existing routed SNA subnet (`network_id`) or create one with
+`network_prefix`. Each host has a private NIC. The pool shares a security group
+and a key pair. Drain the highest numbered hosts before reducing `pool_size`.
+See the [Configurator integration test](cycle/README.md) for private jobs.
+Deleting the host also deletes its dedicated boot volume. It does not create public IPs, routes, service accounts or Git
 instances. Keep this state separate from the services that run on the host.
 
 ## Before provisioning

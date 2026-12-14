@@ -51,8 +51,18 @@ variable "network_area_id" {
 
 variable "network_id" {
   type        = string
-  description = "Routed runner subnet UUID in the automation project."
-  nullable    = false
+  description = "Existing routed subnet UUID. Omit when creating a dedicated subnet."
+  default     = null
+}
+
+variable "network_prefix" {
+  description = "Unused private IPv4 CIDR in the SNA for a new routed subnet."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.network_prefix == null || try(cidrhost(var.network_prefix, 0) == split("/", var.network_prefix)[0] && can(cidrnetmask(var.network_prefix)) && can(regex("^(10\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|192\\.168\\.)", var.network_prefix)) && tonumber(split("/", var.network_prefix)[1]) >= 16, false)
+    error_message = "Use an aligned private IPv4 subnet of /16 or smaller."
+  }
 }
 
 variable "project_id" {
@@ -75,5 +85,16 @@ variable "ssh_public_key" {
   validation {
     condition     = can(regex("^ssh-ed25519 [A-Za-z0-9+/=]+( [^\\r\\n]+)?$", var.ssh_public_key))
     error_message = "Supply a single Ed25519 public key."
+  }
+}
+
+variable "pool_size" {
+  description = "Persistent hosts in this SNA pool. Drain higher-numbered hosts before reducing the count."
+  type        = number
+  default     = 1
+  nullable    = false
+  validation {
+    condition     = var.pool_size >= 1 && var.pool_size <= 16 && floor(var.pool_size) == var.pool_size
+    error_message = "Use an integer between 1 and 16."
   }
 }

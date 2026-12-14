@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Dedicated Linux Docker host only. No STACKIT credentials or published ports.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/../.."
+export APP="$PWD/landing-zone-configurator/app"
+d=$(realpath "${1:?directory with pinned Forgejo, runner and k3s binaries}")
+sha=${2:?package SHA-256}
+[[ "$sha" =~ ^[0-9a-f]{64}$ ]]
+echo "08ff1663d3e1aa392785c3d8928a33b296ccb6753037e00b490ce35a9810ec3c  $d/k3s" | sha256sum --check
+docker image inspect "lzc-runner:$sha" >/dev/null
+(cd "$APP"; node_modules/.bin/tsc -b apps/api)
+w=$(mktemp -d)
+net=lza-cycle-${w##*.}
+export KUBE_NAME=$net-kube
+cleanup(){
+  touch "$w/stop"
+  if [[ -n ${git_pid:-} ]]; then wait "$git_pid" || true; fi
+  for id in "${kube_id:-}" "${pg_id:-}"; do
+    if [[ -n "$id" ]]; then docker stop -t 5 "$id" >/dev/null; fi
+  done
+  if [[ -n ${network:-} ]]; then docker network rm "$network" >/dev/null; fi
+  rm -rf -- "$w"
+}
+trap cleanup EXIT
+mkdir "$w/pg"
+pg_id=$(docker run -d --rm --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$w/pg:/var/run/postgresql" postgres:17-alpine)
+network=$(docker network create --internal "$net")
+pg(){ docker exec -i "$pg_id" psql -X -v ON_ERROR_STOP=1 -U postgres "$@"; }
+ip=$(docker network inspect "$net" --format '{{(index .IPAM.Config 0).Subnet}}'|sed 's/\.0\/[0-9]*$/.5/')
+echo "$ip" > "$w/ip"
+kube_id=$(docker run --name "$KUBE_NAME" --network "$net" --ip "$ip" -d --rm -v "$d/k3s:/k3s:ro" ubuntu:22.04 /k3s server --node-ip "$ip" --advertise-address "$ip" --bind-address "$ip" --disable-agent --https-listen-port 6443 --tls-san api.test.internal --disable traefik,servicelb,metrics-server,coredns,local-storage --disable-network-policy)
+ip=$(cat "$w/ip"); k(){ docker exec -i "$KUBE_NAME" /k3s kubectl --kubeconfig=/etc/rancher/k3s/k3s.yaml --server=https://"$ip":6443 "$@"; };
+for i in {1..90}; do
+  if k get --raw=/readyz >/dev/null 2>&1 && pg -c 'SELECT 1' >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+k create -f - <private-runner/cycle/rbac.yml
+mkdir "$w/share"
+chmod 755 "$w/share"
+cp private-runner/cycle/{main.tf,job.mjs} "$w/share/"
+docker exec "$KUBE_NAME" cat /var/lib/rancher/k3s/server/tls/server-ca.crt > "$w/share/ca.pem"
+echo api.test.internal > "$w/share/hostname"
+echo configurator.test.internal > "$w/share/api-host"
+echo "$sha" > "$w/share/package"
+cat /proc/sys/kernel/random/uuid > "$w/share/target"
+openssl rand -hex 32 > "$w/share/claim-token"
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=configurator.test.internal' -addext 'subjectAltName=DNS:configurator.test.internal' -keyout "$w/api.key" -out "$w/share/api-ca.pem" 2>/dev/null
+k create token cycle -n lza-runner-test --duration=30m > "$w/share/token"
+chmod 444 "$w/share/"*
+pg -c 'CREATE ROLE configurator_migration LOGIN; CREATE ROLE configurator_app LOGIN;'
+pg -c 'CREATE DATABASE cycle OWNER configurator_migration'
+
+(cd landing-zone-configurator/app; PGHOST="$w/pg" PGUSER=configurator_migration PGDATABASE=cycle node --input-type=module -e 'import {migrate} from "./apps/api/dist/storage/migrations.js";import pg from "pg";const client=new pg.Client();await client.connect();try{await migrate(client,"apps/api/db",n=>console.log(n));console.log("migration ok")}finally{await client.end()}' >/dev/null)
+pg -d cycle -qAt <<'SQL' > "$w/identity"
+begin;
+insert into lzc_auth.users(github_id,github_login) values(717171,'cycle') returning id as uid \gset
+insert into lzc.tenants(name,kind,organization_verified,organization_id) values ('cycle','organisation',true,gen_random_uuid()) returning id as tid,organization_id as org \gset
+insert into lzc.memberships(tenant_id,user_id,role,product_roles) values(:'tid',:'uid','admin',array['platform-engineer']);
+insert into lzc_auth.sessions(id,token_hash,user_id,tenant_id,csrf_token,expires_at) values(gen_random_uuid(),repeat('x',43),:'uid',:'tid',repeat('y',43),now()+interval '1 hour') returning id as sid \gset
+select json_build_object('id',:'sid','userId',:'uid','tenantId',:'tid','organization',:'org');
+commit;
+SQL
+test -s "$w/identity" && echo seeded
+cat /proc/sys/kernel/random/uuid > "$w/area"
+cat /proc/sys/kernel/random/uuid > "$w/target-project"
+openssl rand -base64 32 > "$w/dbkey"
+python3 private-runner/forgejo/test_dispatch.py "$d/forgejo-17.0.3-linux-amd64" "$d/forgejo-runner-12.13.3-linux-amd64" "$sha" "$w" &
+git_pid=$!
+for i in {1..60}; do
+  if [[ -s "$w/git.json" ]]; then break; fi
+  kill -0 "$git_pid"
+  sleep 1
+done
+test -s "$w/git.json"
+sleep 3
+(cd "$w"; node "$APP/../../private-runner/cycle/test.mjs")
+test -z "$(k get configmap -n lza-runner-test lza-check --ignore-not-found -o name)"
+echo "Private cycle complete"

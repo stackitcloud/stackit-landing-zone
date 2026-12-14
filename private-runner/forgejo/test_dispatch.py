@@ -32,7 +32,7 @@ def stop(process):
         process.wait()
 
 
-def qualify(root, forgejo, runner, package):
+def qualify(root, forgejo, runner, package, cycle=None):
     if len(package) != 64 or any(c not in "0123456789abcdef" for c in package):
         raise ValueError("Expected runner package SHA-256")
     with socket.socket() as sock:
@@ -100,18 +100,37 @@ LEVEL = Error
         api("user/repos", {"name": "qualification", "private": True,
                            "auto_init": True, "default_branch": "main"})
         repo = "repos/fixture/qualification/"
-        content = base64.b64encode((HERE / "qualification.yml").read_bytes()).decode()
-        api(repo + "contents/.forgejo/workflows/qualification.yml",
+        path = HERE.parent / "cycle/cycle.yml" if cycle else HERE / "qualification.yml"
+        content = base64.b64encode(path.read_bytes()).decode()
+        commit = api(repo + "contents/.forgejo/workflows/" + path.name,
             {"branch": "main", "content": content, "message": "Qualification"})
         reg = api(repo + "actions/runners/registration-token")["token"]
         cfg = (HERE / "runner.yml.in").read_text().replace("@PACKAGE@", package)
         cfg = cfg.replace("/var/lib/lza-runner/", str(root) + "/")
+        if cycle:
+            mount = str(cycle / "share")
+            cfg = cfg.replace("lza-private-test:", "lza-private-cycle:").replace(
+                "valid_volumes: []", f'valid_volumes: ["{mount}"]').replace(
+                "options: ", f"options: --volume {mount}:/run/lza-cycle:ro ")
         (root / "runner.yml").write_text(cfg)
         command = [runner, "--config", "runner.yml"]
         subprocess.run([*command, "register"], input=f"{url}\n{reg}\nfixture\n".encode(),
                        check=True, stdout=subprocess.DEVNULL, timeout=30, **opts)
         daemon = subprocess.Popen([*command, "daemon"], stdout=subprocess.DEVNULL, **opts)
         try:
+            if cycle:
+                with (cycle / "git.json").open("x") as stream:
+                    json.dump(dict(host=url, commit=commit["commit"]["sha"], token=token), stream)
+                try:
+                    for _ in range(600):
+                        if (cycle / "stop").exists():
+                            return
+                        if daemon.poll() is not None:
+                            raise RuntimeError("Runner exited")
+                        time.sleep(1)
+                    raise TimeoutError("Cycle not finished")
+                finally:
+                    (cycle / "git.json").unlink(missing_ok=True)
             api(repo + "actions/workflows/qualification.yml/dispatches", {"ref": "main"})
             for _ in range(90):
                 if daemon.poll() is not None:
@@ -142,4 +161,5 @@ if __name__ == "__main__":
             checked(sys.argv[1], "f9188d197d6ec5100165100a12ba71612e86f3dba772ad99eebc897c439fe79a"),
             checked(sys.argv[2], "7f3cce915b922e6567272bf706d35c3b9cec6b69ed4d27340ace5cf52abdeefe"),
             sys.argv[3],
+            Path(sys.argv[4]).resolve() if len(sys.argv) == 5 else None,
         )

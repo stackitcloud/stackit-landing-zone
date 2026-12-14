@@ -50,6 +50,7 @@ import {
 } from "./organisation/invitations.js";
 import { registerOrganisations } from "./organisation/routes.js";
 import type { OrganisationService } from "./organisation/service.js";
+import { type privateCycles, registerCycles } from "./plans/private-cycle.js";
 import { type privateSkeCheck, registerSkeCheck } from "./plans/private-ske.js";
 import { type PlanRoutesServices, registerPlans } from "./plans/routes.js";
 import type { RunnerPool } from "./plans/runner-pool.js";
@@ -135,6 +136,7 @@ export function buildApp(
     credentials?: CredentialProfiles;
     plans?: PlanRoutesServices;
     privateSkeCheck?: ReturnType<typeof privateSkeCheck>;
+    privateCycles?: ReturnType<typeof privateCycles>;
     runnerPool?: Pick<RunnerPool, "claim">;
     applicationRunner?: {
       applications: ApplicationRunnerServices;
@@ -286,6 +288,8 @@ export function buildApp(
       registerOrganisations(app, options.auth, options.organisations);
     if (options.catalogues)
       registerCloudCatalogues(app, options.auth, options.catalogues);
+    if (options.privateCycles)
+      registerCycles(app, options.auth, options.privateCycles);
     if (options.privateSkeCheck)
       registerSkeCheck(app, options.auth, options.privateSkeCheck);
     if (options.plans) registerPlans(app, options.auth, options.plans);
