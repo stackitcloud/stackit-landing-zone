@@ -21,6 +21,13 @@ export const source =
 export const workflow =
   "6e60d6cb6be4538cdc30d0e1e49da928c06b3bfd943951f2b4bd446a9e5b9ec5";
 const targetSchema = bindingSchema.extend({
+  platform: z
+    .object({
+      apply: z.uuid(),
+      cluster: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,62}$/),
+    })
+    .strict()
+    .optional(),
   target: z.uuid(),
   organization: z.uuid(),
   area: z.uuid(),
@@ -183,7 +190,11 @@ export function privateCycles(
     t: Target,
     fn: (
       row: Entry,
-      authorize: (session: string, user: string) => Promise<void>,
+      authorize: (
+        session: string,
+        user: string,
+        admission?: boolean,
+      ) => Promise<void>,
     ) => Promise<T>,
   ) {
     const binding = sha(
@@ -214,12 +225,19 @@ export function privateCycles(
         );
         requireCheck(row.binding === binding, "binding_changed");
         const before = JSON.stringify(row);
-        const value = await fn(row, async (session, user) => {
+        const value = await fn(row, async (session, user, admission = true) => {
           const allowed = await db.query(
             "SELECT lzc_auth.private_cycle_allowed($1,$2,$3) AS ok",
             [session, user, t.organization],
           );
           requireCheck(allowed.rows[0]?.ok, "forbidden");
+          if (admission && t.platform) {
+            const result = await db.query(
+              "SELECT lzc_auth.private_cycle_current($1) AS ok",
+              [t.platform.apply],
+            );
+            requireCheck(result.rows[0]?.ok, "platform_unavailable");
+          }
         });
         if (JSON.stringify(row) !== before)
           await db.query(
@@ -231,6 +249,39 @@ export function privateCycles(
     );
   }
   return {
+    async forApplies(session: Session, ids: string[]) {
+      if (
+        session.tenantKind !== "organisation" ||
+        !session.productRoles?.includes("platform-engineer")
+      )
+        return [];
+      const candidates = targets.flatMap((t) =>
+        t.workspace === session.tenantId &&
+        t.platform &&
+        ids.includes(t.platform.apply)
+          ? [
+              {
+                apply: t.platform.apply,
+                cluster: t.platform.cluster,
+                target: t.target,
+                organization: t.organization,
+              },
+            ]
+          : [],
+      );
+      if (!candidates.length) return [];
+      return withTenant(pool, session, async (db) => {
+        const result = await db.query(
+          `SELECT b.target FROM jsonb_to_recordset($1::jsonb) AS b(target uuid,apply uuid,organization uuid)
+          WHERE lzc_auth.private_cycle_allowed($2,$3,b.organization) AND lzc_auth.private_cycle_current(b.apply)`,
+          [JSON.stringify(candidates), session.id, session.userId],
+        );
+        const allowed = new Set(result.rows.map((r) => r.target));
+        return candidates
+          .filter((c) => allowed.has(c.target))
+          .map(({ apply, cluster, target }) => ({ apply, cluster, target }));
+      });
+    },
     async user(id: string, session: Session, body?: unknown) {
       const t = find(id);
       requireCheck(
@@ -241,7 +292,11 @@ export function privateCycles(
       );
       const input = body === undefined ? undefined : action.parse(body);
       const view = await update(t, async (row, authorize) => {
-        await authorize(session.id, session.userId);
+        await authorize(
+          session.id,
+          session.userId,
+          !!input && input.action !== "cancel",
+        );
         if (!input) return visible(row);
         if (input.action === "cancel") {
           requireCheck(

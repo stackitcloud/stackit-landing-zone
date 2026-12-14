@@ -35,6 +35,7 @@ const pool = new pg.Pool({
 });
 const target = read("share/target");
 const binding = {
+  platform: { apply: identity.apply, cluster: "private-k3s" },
   workspace: session.tenantId,
   organization: identity.organization,
   area: read("area"),
@@ -76,6 +77,11 @@ const service = privateCycles(
 );
 const app = buildApp({
   privateCycles: service,
+  plans: {
+    list: async () => [
+      { id: identity.apply, status: "succeeded", operation: "apply" },
+    ],
+  },
   auth: {
     origin,
     githubEnabled: false,
@@ -139,7 +145,20 @@ const wait = async (status) => {
   throw Error("timeout " + status);
 };
 try {
+  const list = async () =>
+    (
+      await app.inject({
+        method: "GET",
+        url: "/api/v1/plans",
+        headers: { cookie: "__Host-lzc-session=" + "x".repeat(43) },
+      })
+    ).json().runs[0];
+  assert.deepEqual((await list()).privateChecks, [
+    { target, cluster: "private-k3s" },
+  ]);
+  assert.deepEqual(await service.forApplies(session, [randomUUID()]), []);
   session.productRoles = [];
+  assert.deepEqual(await service.forApplies(session, [identity.apply]), []);
   await call({ action: "plan" }, 403);
   session.productRoles = ["platform-engineer"];
   await call({ action: "plan", area: randomUUID() }, 400);
@@ -149,7 +168,21 @@ try {
   );
   assert.equal((await call()).status, "idle");
   offline = false;
+  const browser = process.env.CYCLE_BROWSER === "1";
+  if (browser)
+    await (await import("./browser.mjs")).checkBrowser(app, origin, csrfToken);
   for (const change of ["create", "no-op", "update", "delete"]) {
+    if (browser && change === "create") continue;
+    if (browser && change === "delete") {
+      await (await import("./browser.mjs")).checkBrowser(
+        app,
+        origin,
+        csrfToken,
+        true,
+      );
+      assert.equal((await call()).change, "delete");
+      continue;
+    }
     if (change === "update")
       execFileSync("docker", [
         "exec",
@@ -183,6 +216,28 @@ try {
     await wait("done");
     console.log("APPLIED", change);
     await call({ action: "apply", request, digest }, 409);
+  }
+  // Only the isolated PostgreSQL socket created by test.sh contains this synthetic Apply.
+  const fixture = new pg.Client({
+    host: process.cwd() + "/pg",
+    database: "cycle",
+    user: "postgres",
+  });
+  await fixture.connect();
+  try {
+    const changed = await fixture.query(
+      "UPDATE lzc.platform_states s SET version=s.version+1 FROM lzc.plan_runs r WHERE s.state_key=r.state_key AND r.id=$1 AND s.tenant_id=$2",
+      [identity.apply, identity.tenantId],
+    );
+    assert.equal(changed.rowCount, 1);
+    assert.equal((await list()).privateChecks, undefined);
+    assert.equal(
+      (await call({ action: "plan" }, 409)).reason,
+      "platform_unavailable",
+    );
+    console.log("Stale platform rejected");
+  } finally {
+    await fixture.end();
   }
 } finally {
   server.close();

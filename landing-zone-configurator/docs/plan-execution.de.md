@@ -4,6 +4,8 @@
 
 [English](plan-execution.md) | [Deutsch](plan-execution.de.md)
 
+[Privaten Cluster nach erfolgreichem Plattform-Apply prüfen](../../private-runner/cycle/README.de.md)
+
 Stand: 2026-10-02. Umsetzung auf `feature/landing-zone-configurator`.
 
 <a id="what-the-user-can-test-after-a-successful-release"></a>

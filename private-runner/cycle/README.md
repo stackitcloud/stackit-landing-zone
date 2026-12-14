@@ -75,3 +75,27 @@ Use `{"action":"cancel","request":"<UUID>"}` to discard queued work, a plan
 or its pending review. After an uncertain dispatch check status first. A claimed
 apply with a missing result stays locked for manual reconciliation. Never retry
 blindly or redirect to a public runner.
+
+## Use the Apply tab
+
+To display this test in the Configurator, add a `platform` object to the
+target binding before its first use. Set `apply` to the successful platform
+Apply UUID and `cluster` to the cluster name. Verify the cluster, CA, SNA
+and project together before enabling the binding. The display name comes
+from the operator. The API checks the workspace, verified organization,
+role, current state version and retirement status both before submission
+and when the runner claims the job. A binding without `platform` is for
+the isolated API test only and has no UI entry.
+
+Open **Apply → Check private cluster**. Select **Plan check**. Review the
+cluster name and proposed action. Select **Create test data** or **Repair
+test data** to approve the saved plan. A matching configuration needs no
+approval. To clean up, select **Plan test data removal**, then **Delete
+test data**. This only removes the test ConfigMap. Finish cleanup before
+changing the platform or starting retirement. An outdated binding cannot
+start jobs. Rebinding an existing state requires operator reconciliation.
+
+To exercise the Apply tab locally, install the project's Playwright Chromium
+and run `CYCLE_BROWSER=1 bash test.sh /path/to/binaries "$RUNNER_SHA256"`.
+The harness supplies a synthetic platform Apply, session and plan list. It
+runs the React panel in Chromium against the test API and PostgreSQL.

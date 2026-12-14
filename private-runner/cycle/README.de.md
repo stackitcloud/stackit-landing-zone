@@ -87,3 +87,28 @@ einen Plan oder dessen offene Freigabe. Prüfe bei unklarer Übermittlung zuerst
 den Status. Ein übernommenes Apply ohne Ergebnis bleibt bis zur manuellen
 Klärung gesperrt. Vermeide blinde Wiederholungen und die Umleitung auf
 öffentliche Runner.
+
+## Den Reiter Apply verwenden
+
+Ergänze für die Anzeige im Configurator vor der ersten Nutzung das Objekt
+`platform` in der Zielzuordnung. Trage unter `apply` die UUID des erfolgreichen
+Plattform-Apply und unter `cluster` den Clusternamen ein. Prüfe vor der
+Aktivierung, ob Cluster, CA, SNA und Projekt zusammengehören. Der Anzeigename
+kommt vom Betreiber. Die API prüft Workspace, bestätigte Organisation,
+Rolle, aktuelle State-Version und Rückbaustatus vor dem Start und bei der
+Übernahme durch den Runner. Eine Zuordnung ohne `platform` dient dem
+isolierten API-Test und erscheint nicht in der Oberfläche.
+
+Öffne **Apply → Privaten Cluster prüfen** und wähle **Prüfung planen**.
+Kontrolliere Clustername und geplante Aktion. Gib den gespeicherten Plan mit
+**Testdaten anlegen** oder **Testdaten korrigieren** frei. Bei unveränderten
+Daten entfällt die Freigabe. Wähle zum Aufräumen **Entfernen der Testdaten
+planen** und danach **Testdaten löschen**. Dabei wird nur die Test-ConfigMap
+entfernt. Räume vor einer Plattformänderung oder dem Rückbau auf. Über eine
+veraltete Zuordnung lassen sich keine Jobs starten. Eine Neuzuordnung bei
+vorhandenem State erfordert einen Abgleich durch den Betreiber.
+
+Installiere für den lokalen Oberflächentest Chromium über Playwright und starte
+`CYCLE_BROWSER=1 bash test.sh /pfad/zu/binaerdateien "$RUNNER_SHA256"`.
+Der Test simuliert Plattform-Apply, Sitzung und Planliste. Die React-Ansicht
+läuft in Chromium mit der Test-API und PostgreSQL.

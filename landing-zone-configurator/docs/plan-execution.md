@@ -2,6 +2,8 @@
 
 [English](plan-execution.md) | [Deutsch](plan-execution.de.md)
 
+[Private cluster check after a successful platform Apply](../../private-runner/cycle/README.md)
+
 <a id="erstbereitstellungspläne"></a>
 
 As of: 2026-10-02. Implementation on `feature/landing-zone-configurator`.

@@ -16,7 +16,10 @@ import { FirewallRunAccess } from "./FirewallRunAccess";
 import { OutputConsole } from "./OutputConsole";
 import { PlatformApplicationImpact } from "./PlatformApplicationImpact";
 
+import { type PrivateCheck, PrivateClusterCheck } from "./PrivateClusterCheck";
+
 type Run = {
+  privateChecks?: PrivateCheck[];
   id: string;
   preparationId: string;
   status: string;
@@ -1626,6 +1629,18 @@ export function PlanRuns({
                   )}
                 </p>
               )}
+              {phase === "apply" &&
+                scopedRuns.flatMap((run) =>
+                  run.operation === "apply" && run.status === "succeeded"
+                    ? (run.privateChecks?.map((check) => (
+                        <PrivateClusterCheck
+                          key={JSON.stringify([scope, run.id, check.target])}
+                          check={check}
+                          csrf={session.csrfToken}
+                        />
+                      )) ?? [])
+                    : [],
+                )}
               {historicalRuns.length > 0 && (
                 <details
                   key={phase}

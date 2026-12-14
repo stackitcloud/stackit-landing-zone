@@ -14,6 +14,7 @@ w=$(mktemp -d)
 net=lza-cycle-${w##*.}
 export KUBE_NAME=$net-kube
 cleanup(){
+  set +e
   touch "$w/stop"
   if [[ -n ${git_pid:-} ]]; then wait "$git_pid" || true; fi
   for id in "${kube_id:-}" "${pg_id:-}"; do
@@ -58,7 +59,16 @@ insert into lzc_auth.users(github_id,github_login) values(717171,'cycle') return
 insert into lzc.tenants(name,kind,organization_verified,organization_id) values ('cycle','organisation',true,gen_random_uuid()) returning id as tid,organization_id as org \gset
 insert into lzc.memberships(tenant_id,user_id,role,product_roles) values(:'tid',:'uid','admin',array['platform-engineer']);
 insert into lzc_auth.sessions(id,token_hash,user_id,tenant_id,csrf_token,expires_at) values(gen_random_uuid(),repeat('x',43),:'uid',:'tid',repeat('y',43),now()+interval '1 hour') returning id as sid \gset
-select json_build_object('id',:'sid','userId',:'uid','tenantId',:'tid','organization',:'org');
+select gen_random_uuid() as prep,gen_random_uuid() as plan,gen_random_uuid() as applied,gen_random_uuid() as state_key \gset
+insert into lzc.deployment_preparations(id,tenant_id,owner_user_id,name,manifest)
+values(:'prep',:'tid',:'uid','fixture',jsonb_build_object('organization',jsonb_build_object('id',:'org')));
+insert into lzc.platform_states(state_key,tenant_id,owner_user_id,version,ciphertext,stable_aad,federated_http)
+values(:'state_key',:'tid',:'uid',1,'fixture',true,true);
+insert into lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,mode,status)
+values(:'plan',:'tid',:'uid',:'prep',repeat('p',43),'platform-plan','succeeded');
+insert into lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,mode,status,operation,plan_id,artifact_sha256,state_key,state_version,applied_state_version,finished_at)
+values(:'applied',:'tid',:'uid',:'prep',repeat('a',43),'platform-apply','succeeded','apply',:'plan',repeat('a',64),:'state_key',0,1,now());
+select json_build_object('apply',:'applied','id',:'sid','userId',:'uid','tenantId',:'tid','organization',:'org');
 commit;
 SQL
 test -s "$w/identity" && echo seeded
@@ -75,5 +85,6 @@ done
 test -s "$w/git.json"
 sleep 3
 (cd "$w"; node "$APP/../../private-runner/cycle/test.mjs")
-test -z "$(k get configmap -n lza-runner-test lza-check --ignore-not-found -o name)"
+remaining=$(k get configmap -n lza-runner-test lza-check --ignore-not-found -o name)
+test -z "$remaining"
 echo "Private cycle complete"

@@ -292,7 +292,8 @@ export function buildApp(
       registerCycles(app, options.auth, options.privateCycles);
     if (options.privateSkeCheck)
       registerSkeCheck(app, options.auth, options.privateSkeCheck);
-    if (options.plans) registerPlans(app, options.auth, options.plans);
+    if (options.plans)
+      registerPlans(app, options.auth, options.plans, options.privateCycles);
     if (options.backends) registerBackends(app, options.auth, options.backends);
     if (options.preparations)
       registerPreparations(app, options.auth, options.preparations);

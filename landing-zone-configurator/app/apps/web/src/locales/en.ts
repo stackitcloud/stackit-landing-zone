@@ -1,4 +1,43 @@
 export const englishMessages: Record<string, string> = {
+  "Git-Auftrag": "Git job",
+  "Änderung zur Freigabe": "Change awaiting approval",
+  Prüfnachweis: "Check details",
+  "Freigabe bis": "Approve by",
+  "Das private Git-Repository konnte nicht geprüft werden. Prüfe Zugriff und Workflow.":
+    "The private Git repository could not be verified. Check access and workflow.",
+  "Für diesen Cluster fehlt die Berechtigung. Prüfe Workspace und Rolle.":
+    "Access to this cluster was denied. Check your workspace and role.",
+  "Dieser Prüfplan kann nicht mehr freigegeben werden. Prüfe den aktuellen Status.":
+    "This plan can no longer be approved. Check the current status.",
+  "Der Prüfstatus ist unklar. Aktualisiere ihn vor einer weiteren Aktion.":
+    "The check status is uncertain. Refresh it before taking further action.",
+  "Die Übernahmefrist ist abgelaufen. Ziehe den Auftrag zurück und plane erneut.":
+    "The pickup deadline has passed. Withdraw the request and plan again.",
+  "Der Plattformstand ist nicht mehr verfügbar oder gesperrt. Aktualisiere den Ausführungsstatus.":
+    "The platform state is unavailable or locked. Refresh the execution status.",
+  "Kein passender privater Runner verfügbar. Prüfe die Registrierung und den Status in STACKIT Git.":
+    "No matching private runner is available. Check registration and status in STACKIT Git.",
+  "Der Plan ist abgelaufen. Verwirf ihn und erstelle einen neuen.":
+    "The plan has expired. Discard it and create a new one.",
+  "Prüfstatus aktualisieren": "Refresh check status",
+  "Wartenden Auftrag zurückziehen": "Withdraw queued request",
+  "Prüfplan verwerfen": "Discard check plan",
+  "Testdaten erfolgreich gespeichert.": "Test data saved successfully.",
+  "Testdaten erfolgreich gelöscht.": "Test data removed successfully.",
+  "Die freigegebene Änderung wird ausgeführt.": "Applying the approved change.",
+  "Der Plan wird erstellt.": "Preparing the plan.",
+  "Wartet auf Übernahme im privaten Netz.":
+    "Waiting for execution in the private network.",
+  "Keine Testdaten zum Löschen vorhanden.": "No test data to remove.",
+  "Testdaten sind unverändert.": "Test data is unchanged.",
+  "Testdaten löschen": "Delete test data",
+  "Testdaten korrigieren": "Repair test data",
+  "Testdaten anlegen": "Create test data",
+  "Entfernen der Testdaten planen": "Plan test data removal",
+  "Prüfung planen": "Plan check",
+  "Die Prüfung verwaltet nur die ConfigMap lza-runner-test/lza-check. Jeder Schreibzugriff erfordert deine Freigabe.":
+    "This check manages only the lza-runner-test/lza-check ConfigMap. Each write requires your approval.",
+  "Privaten Cluster prüfen": "Check private cluster",
   "Datei oder Namen ändern": "Change file or name",
   "Keine Datei ausgewählt": "No file selected",
   "Konfiguration importieren": "Import configuration",
