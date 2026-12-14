@@ -3048,6 +3048,8 @@ export function validateAssistantScenario(
       failures.push("business_requirements_replaced_by_technical_picker");
   }
   if (scenario.answeredCatalogueChoice) {
+    if (!dialogue.questions.length)
+      failures.push("missing_setup_followup_question");
     if (
       dialogue.changes.length ||
       dialogue.questions.some(

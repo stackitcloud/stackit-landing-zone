@@ -141,7 +141,7 @@ function model(
         ...result,
       };
       return Response.json({
-        model: configuration.model,
+        model: raw.model,
         choices: [
           {
             finish_reason: "stop",
@@ -155,7 +155,7 @@ function model(
     }
     const step = steps[index++];
     if (!step) throw new Error("Unexpected additional inference round");
-    return Response.json(nativeStepResponse(step(body), configuration.model));
+    return Response.json(nativeStepResponse(step(body), raw.model));
   });
   return { client: new AssistantModelServing(configuration, request), request };
 }
@@ -2347,4 +2347,46 @@ it("shares the verified private execution assessment with consultation and answe
     [],
     "Can the training template get a namespace in my private cluster?",
   );
+});
+
+it("keeps the independent Qwen review at medium effort for a short follow-up", async () => {
+  const { request } = model([
+    () => ({
+      action: "inspect",
+      requests: [{ tool: "knowledge", topics: ["devops-git"] }],
+    }),
+    () =>
+      final({
+        kind: "clarification",
+        references: ["devops-git"],
+        explanation: "I’ll retain git-100 for this discussion. Nothing saved.",
+        questions: [
+          {
+            path: "devops.allowed_network_ranges",
+            text: "Who needs access?",
+            options: [],
+          },
+        ],
+      }),
+  ]);
+  const client = new AssistantModelServing(
+    { ...configuration, model: "Qwen/Qwen3.8-27B" },
+    request,
+  );
+  const answer = await client.converse(
+    selection,
+    { region: "eu01", "assistant.language": "en" },
+    [
+      { role: "user", content: "Please configure central Git." },
+      { role: "assistant", content: "Which plan do you prefer?" },
+    ],
+    "Use git-100 and ask the next question. No changes yet.",
+  );
+  expect(answer.changes).toEqual([]);
+  expect(answer.questions).toHaveLength(1);
+  expect(
+    request.mock.calls.map(
+      ([, init]) => JSON.parse(String(init?.body)).reasoning_effort,
+    ),
+  ).toEqual(["low", "medium", "medium"]);
 });

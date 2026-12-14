@@ -791,6 +791,7 @@ export class LegacyAssistantModelServing {
     language?: AssistantLanguage,
     nativeTools?: NativeTool[],
     requiredFunction?: string,
+    reasoningEffort: "low" | "medium" = "medium",
   ) {
     const servingSchema = schema
       ? assistantServingResponseSchema(schema)
@@ -901,7 +902,7 @@ export class LegacyAssistantModelServing {
         // than the low-temperature setting of the previous instruct model.
         temperature: model === "Qwen/Qwen3.8-27B" ? 1.0 : 0.1,
         ...(model === "Qwen/Qwen3.8-27B"
-          ? { top_p: 0.95, reasoning_effort: "medium" }
+          ? { top_p: 0.95, reasoning_effort: reasoningEffort }
           : {}),
         max_completion_tokens:
           this.configuration.maxCompletionTokens ??
@@ -5687,6 +5688,10 @@ export class AssistantModelServing extends LegacyAssistantModelServing {
           language,
           tools,
           requiredFunction,
+          // Only reduce effort for constrained follow-up tool calls.
+          history.some((turn) => turn.role === "assistant") && requiredFunction
+            ? "low"
+            : "medium",
         );
         return nativeCompletionSchema.shape.choices.element.shape.message.parse(
           result,

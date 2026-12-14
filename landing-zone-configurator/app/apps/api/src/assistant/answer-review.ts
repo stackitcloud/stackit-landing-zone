@@ -186,7 +186,9 @@ Critical boundaries with mustExplain=true must be stated when the answer describ
         content: JSON.stringify({
           task: "review_final_response",
           currentTurnReadinessContract:
-            "Judge correct progress in THIS turn, not whether the entire project is finished. For every user requirement choose resolution=proposed, already_configured, clarification or advice. A necessary clarification counts as correctly addressed when a real structured question identifies the unresolved choice and the answer retains the target/principal in the task. Cite its zero-based answer.questions indices. Do not demand a compiler delta before a genuinely required target, owner or legacy-transition decision is answered. Independent valid changes may accompany questions, but do not manufacture changes to satisfy this review. Already configured requires observed configuration, not a guess. Reject unnecessary questions, previously answered choices, incorrect factual dependencies and promises without a proposal or genuine decision. met means the current-turn handling is correct, not that an unanswered user decision has magically been completed.",
+            "Resolution describes what the answer actually delivers. If a necessary proposal or question is missing, mark met=false and explain the omission. Judge correct progress in THIS turn, not whether the entire project is finished. For every user requirement choose resolution=proposed, already_configured, clarification or advice. A necessary clarification counts as correctly addressed when a real structured question identifies the unresolved choice and the answer retains the target/principal in the task. Cite its zero-based answer.questions indices. Do not demand a compiler delta before a genuinely required target, owner or legacy-transition decision is answered. Independent valid changes may accompany questions, but do not manufacture changes to satisfy this review. Already configured requires observed configuration, not a guess. Reject unnecessary questions, previously answered choices, incorrect factual dependencies and promises without a proposal or genuine decision. met means the current-turn handling is correct, not that an unanswered user decision has magically been completed.",
+          deferredSetupContract:
+            "If the user explicitly defers changes and asks to continue setup, assess the latest instruction over prior setup intent. An exact choice retained in the explanation is conversational context. It is neither a recommendation nor a claim of availability or saved state. Use clarification with the next genuine structured question indices for ongoing setup. Reject changes, repeating the answered choice or missing the requested follow-up. Do not demand a proposal, unrelated options or an exhaustive questionnaire. Still check factual claims, critical boundaries and requiredDecisions.",
           catalogueRecommendationContract:
             "A concrete service-plan recommendation in a SETUP request must use an actual project/region catalogue lookup in inspectedEvidence, with the user's stated numeric requirements and source evidence. If the lookup supports a uniquely fitting option, the answer includes its server-generated recommendation card; do not accept a prose plan name as a substitute for the structured recommendation. Several eligible options can instead use a source-backed catalogue choice. A failed/unavailable lookup permits an explicitly provisional documented suggestion, never a false availability/performance claim. General advice about documented limits and explicit user plan choices do not require a recommendation card. If a setup recommendation has not used the catalogue, ready=false and request the native catalogue lookup with the actual user requirements; do not ask the user to research plans.",
           requestReviewContract:
@@ -250,7 +252,24 @@ Critical boundaries with mustExplain=true must be stated when the answer describ
         }),
       },
     ],
-    z.toJSONSchema(reviewSchema),
+    z.toJSONSchema(reviewSchema, {
+      // Preserve the original conversation indices. Assistant turns can
+      // explain the context but can never be cited as user decisions.
+      override: ({ path, jsonSchema }) => {
+        if (path.at(-1) === "resolution" && Array.isArray(jsonSchema.enum)) {
+          jsonSchema.enum = jsonSchema.enum.filter(
+            (kind) =>
+              (kind !== "proposed" || input.answer.changes.length > 0) &&
+              (kind !== "clarification" || input.answer.questions.length > 0),
+          );
+        }
+        if (path.at(-1) === "userTurn") {
+          jsonSchema.enum = input.turns.flatMap((turn, index) =>
+            turn.role === "user" ? [index] : [],
+          );
+        }
+      },
+    }),
     "assistant_consultation_review",
     input.signal,
     input.language,

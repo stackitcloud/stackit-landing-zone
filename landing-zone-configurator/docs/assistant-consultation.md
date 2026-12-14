@@ -19,10 +19,16 @@ Model comparisons and qualification receipts must record the exact selection.
 A comparison success never qualifies another model or an older source snapshot.
 
 Qwen3.8 uses its published reasoning sampling profile (`temperature=1.0`,
-`top_p=0.95`) with `reasoning_effort=medium` for the bounded interactive workflow,
-using standard API parameters; other model selections retain their
-existing sampling. This is an inference configuration, not evidence of quality:
-the complete source-bound qualification still applies. See the
+`top_p=0.95`) with `reasoning_effort=medium` by default. For follow-ups, the initial
+knowledge lookup and a forced clarification use `low`. All open-ended steps
+and the independent review use `medium`. Other models retain their existing sampling.
+
+When you choose an option and ask for the next question without a draft,
+the Assistant keeps the choice in the conversation. This does not confirm
+availability or change the configuration. The live test report records
+the duration and outcome of each model call separately.
+Assessing answer quality still requires full qualification of the
+tested source revision. See the
 [official model card](https://huggingface.co/Qwen/Qwen3.8-27B#api-usage).
 
 Bounded provider `reasoning`/`reasoning_content` fields remain in the private native
@@ -153,8 +159,10 @@ they use the same proposal validator. Explicit custom permission lists replace
 the previous lists exactly. Full Owner selection uses the registered atomic preset.
 The initial template summary identifies existing profiles and legacy inputs.
 
-Interactive decisions use `ask_question` with one flat path/text/options payload
-per question. Independent questions may be returned as several calls in one reply.
+The Assistant uses `ask_question` for the first decision and can include up
+to seven more independent questions in `additionalQuestions` in the same call.
+Each question has its own path, text and options. Multiple calls in one reply
+are also supported.
 `finish=false` stages a question privately while further reads or questions continue.
 The final question with `finish=true`, or a final explanation, assembles all staged
 questions before ordinary validation and review. Staging grants no authority and

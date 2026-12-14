@@ -55,7 +55,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -80,12 +80,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -233,7 +233,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -258,12 +258,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -425,7 +425,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -450,12 +450,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -595,7 +595,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -620,12 +620,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -800,7 +800,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -825,12 +825,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -981,12 +981,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/model-serving.ts",
           sha256:
-            "ea2d014ab06da0ccdc3217cac3402b2ed295d7354f148822280ac52483dc5fdc",
+            "b34501be05eadbbf3d1109450518d36edcd2e03d29dde18e42a4fb484b8dd2e3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -1011,12 +1011,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -1190,7 +1190,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -1215,12 +1215,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -1354,7 +1354,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -1379,12 +1379,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -1525,7 +1525,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -1550,12 +1550,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -1716,7 +1716,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -1741,12 +1741,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -1926,7 +1926,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -1951,12 +1951,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -2208,7 +2208,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -2233,12 +2233,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -2441,7 +2441,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -2466,12 +2466,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -2597,7 +2597,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/model-serving.ts",
           sha256:
-            "ea2d014ab06da0ccdc3217cac3402b2ed295d7354f148822280ac52483dc5fdc",
+            "b34501be05eadbbf3d1109450518d36edcd2e03d29dde18e42a4fb484b8dd2e3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/git-dialogue.ts",
@@ -2637,7 +2637,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -2662,12 +2662,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -2815,7 +2815,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -2840,12 +2840,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -3089,7 +3089,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -3114,12 +3114,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -3280,7 +3280,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -3305,12 +3305,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -3443,7 +3443,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -3468,12 +3468,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -3624,7 +3624,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/model-serving.ts",
           sha256:
-            "ea2d014ab06da0ccdc3217cac3402b2ed295d7354f148822280ac52483dc5fdc",
+            "b34501be05eadbbf3d1109450518d36edcd2e03d29dde18e42a4fb484b8dd2e3",
         },
         {
           path: "landing-zone-configurator/docs/application-execution-lifecycle.md",
@@ -3669,7 +3669,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "ecf5ecc0e305cbc61ff601949224c43aa429a990b9e6656df325fc17dd81dcb8",
+            "1a920e2759849a42d86dc912035d7d9bb4cc7c43323ada679c9ed727ef6fb70b",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -3694,12 +3694,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "f1f49f0481d20e76546afc99faf05b6627e3753c1ca1b1ae7f1e897a95a12c51",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "de82f3be0a30edf8569709a50fbc9a8044cc49dbd654c7ef3370e8d2bf4f5c26",
+            "1a4e7fb98d31071cfdbade92b09886c7c08976d809378e2b3369984eac2f4104",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",

@@ -19,10 +19,17 @@ Qualifikationsnachweise müssen die genaue Auswahl festhalten. Ein erfolgreicher
 Vergleich qualifiziert weder ein anderes Modell noch einen älteren Quellstand.
 
 Qwen3.8 verwendet die veröffentlichten Reasoning-Samplingwerte (`temperature=1.0`,
-`top_p=0.95`) mit `reasoning_effort=medium` für den begrenzten interaktiven Ablauf
-über Standard-API-Parameter. Andere Modelle behalten ihre bisherigen
-Einstellungen. Dies belegt noch keine Antwortqualität; die vollständige
-quellgebundene Qualifikation bleibt erforderlich. Siehe die
+`top_p=0.95`) mit `reasoning_effort=medium` als Standard. Bei Folgefragen verwenden
+der erste Wissensabruf und eine gezielte Rückfrage die Stufe `low`. Alle
+offenen Schritte und die unabhängige Antwortprüfung verwenden `medium`. Andere
+Modelle behalten ihre bisherigen Einstellungen.
+
+Wenn du eine Option wählst und zunächst nur um die nächste Frage bittest,
+merkt sich der Assistant die Auswahl im Gespräch. Dadurch ändert sich die
+Konfiguration noch nicht. Auch die Verfügbarkeit bleibt zu prüfen. Der
+Live-Testbericht erfasst Dauer und Ergebnis jedes Modellaufrufs einzeln.
+Für die Bewertung der Antwortqualität bleibt die vollständige Prüfung
+des jeweiligen Quellstands erforderlich. Siehe die
 [offizielle Modellkarte](https://huggingface.co/Qwen/Qwen3.8-27B#api-usage).
 
 Begrenzte Providerfelder `reasoning`/`reasoning_content` bleiben für diese Antwort
@@ -116,8 +123,10 @@ Berechtigungslisten ersetzen die bisherigen Listen exakt. Volle Owner-Rechte
 verwenden das registrierte atomare Profil. Die anfängliche Template-Übersicht
 kennzeichnet vorhandene Profile und ältere Eingabefelder.
 
-Interaktive Entscheidungen verwenden `ask_question` mit jeweils einem flachen
-Pfad-/Text-/Auswahlargument. Fragen können mit `finish=false` intern gesammelt werden, während weitere
+Der Assistant stellt die erste Frage mit `ask_question` und kann im selben
+Aufruf bis zu sieben weitere unabhängige Fragen in `additionalQuestions`
+mitgeben. Jede Frage hat einen eigenen Pfad, Text und Auswahlmöglichkeiten.
+Fragen können mit `finish=false` intern gesammelt werden, während weitere
 Leseaufrufe oder Rückfragen folgen. `finish=true` oder die abschließende Erklärung
 führt sie vor der normalen Validierung und Prüfung zusammen. Eine Teilantwort
 wird dabei nicht angezeigt; Rechte sowie Fragen- und Laufzeitgrenzen bleiben gleich.

@@ -147,6 +147,7 @@ async function run() {
     for (const scenario of scenarios) {
       const started = Date.now();
       const consultationTrace: unknown[] = [];
+      const timings: { phase: string; elapsedMs: number; ok: boolean }[] = [];
       let phase = "fixture";
       try {
         const fixture = assistantScenarioFixture(scenario);
@@ -164,6 +165,8 @@ async function run() {
           [],
           undefined,
           {
+            onTiming: ({ phase, elapsedMs, ok }) =>
+              timings.push({ phase, elapsedMs: Math.round(elapsedMs), ok }),
             onEvent: (event) => consultationTrace.push(event),
             validateChanges: (changes) => {
               return assistantPublicValues(
@@ -199,6 +202,7 @@ async function run() {
             status: checked.failures.length ? "failed" : "passed",
             elapsedMs: Date.now() - started,
             consultationTrace,
+            timings,
             failures: checked.failures,
             result: checked.dialogue,
             exportBytes: Buffer.byteLength(exported),
@@ -216,6 +220,7 @@ async function run() {
             phase,
             elapsedMs: Date.now() - started,
             consultationTrace,
+            timings,
             reason:
               error instanceof AssistantInferenceError
                 ? error.reason

@@ -2,13 +2,13 @@
   "schemaVersion": 1,
   "status": "field-inventory-and-smoke-corpus-not-ai-qualification",
   "engineRevision": "a256f6896d11134fdc351786f1be5eba4e56b2e2",
-  "knowledgeSha256": "5713c2680cfcf2209670044bb88402a4d6c009b34af641266fc33164b817a430",
+  "knowledgeSha256": "ab6f417d5239c349f2f8b8b7338787c0811209514ba000487d66e2eead9634f9",
   "sourceDigests": {
-    "scripts/assistant-scenarios.ts": "7b0970b8d7db6fe709a769daad1bfef625c57ca6923335b82c6cfd2c5aae5ef9",
-    "scripts/assistant-tests.ts": "a715eb7a9e0ff21c1338c390dbaa6db283d9130dc5f9a155e7e6409b7207b7b8",
+    "scripts/assistant-scenarios.ts": "58ac55becda9700d76e7de34af156958c51c8df6ded836060269e0ced2156e3b",
+    "scripts/assistant-tests.ts": "85fb3d43ee5d1fa7b9d74a76d82b2cfa062619dcd91e6e4fa47b2c628bce9926",
     "scripts/assistant-test-model.ts": "ba6ced19b4974fb8144d39506b8601b428a02cada2dcf7b300e4e9113bb33209"
   },
-  "suiteSha256": "89a984dbe8f211b24df4f749d14ffd189503c0565c407f23292ec613a37fd337",
+  "suiteSha256": "aaf2eb5ea0bdb68991a7f062ea0ced5c427bab06a071392be64567c786e5b191",
   "topics": [
     {
       "id": "credential-foundations",
