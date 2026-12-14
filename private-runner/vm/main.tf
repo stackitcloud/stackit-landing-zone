@@ -53,9 +53,10 @@ resource "stackit_server" "runner" {
   network_interfaces = [stackit_network_interface.runner.network_interface_id]
   keypair_name       = stackit_key_pair.management.name
   boot_volume = {
-    source_type = "image"
-    source_id   = var.image_id
-    size        = 40
+    source_type           = "image"
+    source_id             = var.image_id
+    size                  = 40
+    delete_on_termination = true
   }
 
   # No credentials or registration material in user data or state.

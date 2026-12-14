@@ -4,7 +4,7 @@
 
 This isolated OpenTofu root provisions one persistent Ubuntu AMD64 host on an
 existing routed SNA network. It creates a private NIC, a security group and
-one key pair. It does not create public IPs, routes, service accounts or Git
+one key pair. Deleting the host also deletes its dedicated boot volume. It does not create public IPs, routes, service accounts or Git
 instances. Keep this state separate from the services that run on the host.
 
 ## Before provisioning

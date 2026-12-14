@@ -22,6 +22,10 @@ variables {
   image_id        = "44444444-4444-4444-8444-444444444444"
 }
 run "private_only" {
+  assert {
+    condition     = stackit_server.runner.boot_volume.delete_on_termination == true
+    error_message = "Remove the dedicated boot disk when the runner is retired."
+  }
   command = plan
   assert {
     condition     = stackit_security_group_rule.management.ip_range == "10.10.1.2/32" && stackit_network_interface.runner.security && length(stackit_server.runner.network_interfaces) == 1

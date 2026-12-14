@@ -7,6 +7,7 @@ Dieser eigenständige OpenTofu-Root erstellt eine dauerhafte Ubuntu-VM
 Er verwendet ein vorhandenes geroutetes SNA-Netz. Öffentliche IPs,
 Routen, Service Accounts und Git-Instanzen bleiben unverändert.
 Der Runner erhält einen eigenen State, getrennt von den verwalteten Diensten.
+Beim Löschen der VM wird auch ihr dediziertes Boot-Volume gelöscht.
 
 ## Voraussetzungen
 
