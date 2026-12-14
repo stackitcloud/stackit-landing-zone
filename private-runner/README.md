@@ -13,6 +13,11 @@ instances. Keep this state separate from the services that run on the host.
   management access from one RFC1918 host and controlled DNS and egress for
   Ubuntu packages and STACKIT Git. Block job access to metadata and unrelated
   networks at the host/network boundary. Workloads receive no VM credentials.
+- Check the runner network's public egress address before creating Git.
+  With SNAT, Git sees the router address even when SSH uses a separate jump
+  host. Allow the runner and operator egress addresses. ACL changes can
+  replace the Git instance. Review the plan first and avoid replacing an
+  existing instance.
 - Create a **private, dedicated qualification repository** in STACKIT Git.
   Enable Actions, restrict writes to trusted operators and allow only the
   reviewed manual workflow. Do not reuse a repository accepting untrusted
@@ -71,3 +76,17 @@ The test verifies both binaries, creates a temporary loopback Forgejo instance,
 registers the runner for one private repository and verifies both job results.
 Job networking is disabled on the VM as well. Only the daemon connects to Git. No STACKIT login is used. Managed STACKIT
 Git can run a different server version and needs its own qualification.
+
+## Managed STACKIT Git test
+
+On 14 December 2026, two manual runs passed on STACKIT Git (Forgejo 16.0.6)
+with Runner 12.13.3 on a private Ubuntu 24.04 VM in an SNA. The host used
+Docker 29.1.3 and the job image contained the v2.6.11 runner package with
+OpenTofu 1.12.6. Only the temporary SSH jump host had a public VM address.
+
+To repeat the persistence check, let both jobs finish and check that Docker
+has removed their containers. On the dedicated host, restart the idle daemon
+with `sudo systemctl restart lza-runner`. Run the same workflow again without
+registering a second time. Both `verify` and `clean` must succeed on each run.
+The jobs ran offline. Access to a private service API and dispatch from the
+Configurator require separate tests.

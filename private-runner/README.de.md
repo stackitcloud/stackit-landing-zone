@@ -15,6 +15,11 @@ Der Runner erhält einen eigenen State, getrennt von den verwalteten Diensten.
   Zugriff auf Ubuntu-Paketquellen und STACKIT Git. Den Zugriff der Jobs auf
   VM-Metadaten und fremde Netze auf Host- oder Netzwerkebene sperren.
   Die Jobs erhalten keine VM-Zugangsdaten.
+- Vor der Git-Bereitstellung die öffentliche Ausgangsadresse des Runner-Netzes
+  prüfen. Bei SNAT zählt die Adresse des Routers, auch wenn SSH über einen
+  separaten Zugangshost läuft. Für Git die Ausgangsadressen von Runner und
+  Administration freigeben. Änderungen der ACL können die Git-Instanz ersetzen.
+  Den Plan vorab prüfen und bei bestehenden Instanzen einen Austausch vermeiden.
 - **Eigenes privates Test-Repository** in STACKIT Git mit aktivierten Actions.
   Nur vertrauenswürdige Betreiber dürfen schreiben. Ausschließlich den
   geprüften manuellen Workflow zulassen. Keine fremden Branches, Pull Requests
@@ -78,3 +83,18 @@ auf Loopback. Er registriert den Runner an einem privaten Repository und
 prüft beide Ergebnisse. Die Job-Container sind auch auf der VM offline. Nur der Dienst kommuniziert mit Git.
 Eine STACKIT-Anmeldung ist dafür nicht erforderlich. Die verwaltete
 STACKIT-Git-Version kann abweichen und braucht einen eigenen Test.
+
+## Test mit verwaltetem STACKIT Git
+
+Am 14. Dezember 2026 liefen zwei manuell gestartete Workflows auf STACKIT Git
+(Forgejo 16.0.6) mit Runner 12.13.3 erfolgreich durch. Die private Ubuntu-VM
+(24.04) in der SNA nutzte Docker 29.1.3. Das Job-Image enthielt das Runner-Paket
+aus v2.6.11 mit OpenTofu 1.12.6. Nur der temporäre SSH-Zugangshost hatte
+eine eigene öffentliche IP.
+
+Für den Wiederholungstest beide Jobs abwarten und prüfen, dass Docker ihre
+Container entfernt hat. Dann auf der dedizierten VM den Dienst ohne laufende Jobs mit
+`sudo systemctl restart lza-runner` neu starten. Den Workflow ohne erneute
+Registrierung wiederholen. In beiden Läufen müssen `verify` und `clean`
+erfolgreich sein. Die Jobs liefen offline. Der Zugriff auf eine private
+Service-API und der Start aus dem Configurator erfordern eigene Tests.
