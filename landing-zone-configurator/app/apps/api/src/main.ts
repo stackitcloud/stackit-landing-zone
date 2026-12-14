@@ -44,6 +44,7 @@ import { CloudFoundryPlanRunner } from "./plans/cloud-foundry.js";
 import { ArtifactCrypto } from "./plans/crypto.js";
 import { PlatformExecution } from "./plans/execution.js";
 import { LocalPlanRunner } from "./plans/local.js";
+import { configuredSkeCheck } from "./plans/private-ske.js";
 import { retainedRunnerPackages } from "./plans/retained-runners.js";
 import { RunnerCleanup } from "./plans/runner-cleanup.js";
 import { RunnerPool, runnerPoolSize } from "./plans/runner-pool.js";
@@ -498,7 +499,9 @@ const delivery =
         Math.ceil(3600 / mailConfig.ratePerHour),
       )
     : undefined;
+const privateSkeCheck = configuredSkeCheck();
 const app = buildApp({
+  ...(privateSkeCheck ? { privateSkeCheck } : {}),
   ...(discovery ? { workloadDiscovery: discovery } : {}),
   ...(retirementExecution ? { retirementExecution } : {}),
   ...(federation ? { workloadFederation: federation } : {}),

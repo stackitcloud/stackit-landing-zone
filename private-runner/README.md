@@ -90,3 +90,5 @@ with `sudo systemctl restart lza-runner`. Run the same workflow again without
 registering a second time. Both `verify` and `clean` must succeed on each run.
 The jobs ran offline. Access to a private service API and dispatch from the
 Configurator require separate tests.
+
+[Private Kubernetes read check](ske/README.md)

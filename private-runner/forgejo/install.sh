@@ -4,7 +4,7 @@
 set -euo pipefail
 set +x
 umask 077
-[[ $EUID == 0 && $# == 3 && ! -t 0 ]] || exit 2
+[[ $EUID == 0 && ( $# == 3 || ( $# == 4 && $4 == ske-read ) ) && ! -t 0 ]] || exit 2
 instance=$1 package=$2 image=$3
 [[ "$instance" =~ ^https://[a-z0-9][a-z0-9-]*\.git\.onstackit\.cloud$ ]]
 [[ "$package" =~ ^[a-f0-9]{64}$ && "$image" =~ ^sha256:[a-f0-9]{64}$ ]]
@@ -24,6 +24,13 @@ install -m 755 "$file" "$bin/forgejo-runner"
 install -m 755 check-image "$bin/"
 printf '%s %s\n' "$package" "$image" > /etc/lza-runner/image
 sed "s/@PACKAGE@/$package/g" runner.yml.in > /etc/lza-runner/runner.yml
+if [[ ${4:-} == ske-read ]]; then
+    test -S /run/lza-ske/api.sock
+    test -s /run/lza-ske/token
+    sed -i -e 's/lza-private-test:/lza-private-ske:/' \
+        -e 's|^  valid_volumes: .*$|  valid_volumes: ["/run/lza-ske"]|' \
+        -e 's|^  options: |  options: --volume /run/lza-ske:/run/lza-ske:ro |' /etc/lza-runner/runner.yml
+fi
 chmod 644 /etc/lza-runner/{image,runner.yml}
 "$bin/check-image"
 unit=$(realpath lza-runner.service)

@@ -98,3 +98,5 @@ Container entfernt hat. Dann auf der dedizierten VM den Dienst ohne laufende Job
 Registrierung wiederholen. In beiden Läufen müssen `verify` und `clean`
 erfolgreich sein. Die Jobs liefen offline. Der Zugriff auf eine private
 Service-API und der Start aus dem Configurator erfordern eigene Tests.
+
+[Privaten Kubernetes-Zugriff prüfen](ske/README.de.md)

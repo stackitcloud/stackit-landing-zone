@@ -1,0 +1,7 @@
+[Unit]
+Description=Local transport for the isolated SKE qualification job
+
+[Socket]
+ListenStream=/run/lza-ske/api.sock
+SocketMode=0600
+RemoveOnStop=yes
