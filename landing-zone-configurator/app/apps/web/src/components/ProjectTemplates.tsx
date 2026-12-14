@@ -499,11 +499,28 @@ export function ProjectTemplates({
                               }
                             />
                           )}
+                        {template.kind !== "sandbox" && (
+                          <label className="check">
+                            <input
+                              type="checkbox"
+                              checked={template.namespaceServices !== undefined}
+                              onChange={(event) => {
+                                const enabled = event.currentTarget.checked;
+                                perform(() =>
+                                  updateProjectTemplate(draft, template.id, {
+                                    namespaceServices: enabled ? {} : null,
+                                  }),
+                                );
+                              }}
+                            />
+                            {t("Kubernetes-Namespace im Entwurf vorsehen")}
+                          </label>
+                        )}
                         {template.namespaceServices !== undefined && (
                           <>
                             <p className="info-banner">
                               {t(
-                                "Diese Vorlage enthält Kubernetes-Namespace-Dienste aus der Accelerator-Vorlage. Sie bleiben als Entwurf erhalten; ihre spätere Zuordnung zu einem Plattform-Cluster und die Ausführung sind noch nicht freigegeben.",
+                                "Du kannst Namespace-Dienste im Entwurf konfigurieren. Die Veröffentlichung und Bestellung solcher Vorlagen ist noch nicht verfügbar.",
                               )}
                             </p>
                             <StructuredField

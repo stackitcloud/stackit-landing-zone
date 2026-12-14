@@ -99,3 +99,8 @@ To exercise the Apply tab locally, install the project's Playwright Chromium
 and run `CYCLE_BROWSER=1 bash test.sh /path/to/binaries "$RUNNER_SHA256"`.
 The harness supplies a synthetic platform Apply, session and plan list. It
 runs the React panel in Chromium against the test API and PostgreSQL.
+
+Run `node editor.mjs` to check the editor with synthetic data in Chromium
+in German and English. The preview lists planned VMs under the automation
+project. The Apply check shows Git availability for its bound pool when
+idle. Only a job can verify access to the private cluster.

@@ -1,4 +1,6 @@
 export const englishMessages: Record<string, string> = {
+  "Kubernetes-Namespace im Entwurf vorsehen":
+    "Include a Kubernetes namespace in the draft",
   "Private Runner in STACKIT Git": "Private runners in STACKIT Git",
   "Registrierung nicht bestätigt": "Registration unconfirmed",
   online: "online",
@@ -2200,8 +2202,8 @@ export const englishMessages: Record<string, string> = {
     "As a Platform Engineer, define templates for future application projects here. Application Owners select a published Application Landing Zone Template and provide a project name when ordering; the responsible person must come from their verified STACKIT identity.",
   ". Dies ist keine Projektkennung; jedes spätere Projekt erhält eine eigene Identität.":
     ". This is not a project identifier; each future project receives its own identity.",
-  "Diese Vorlage enthält Kubernetes-Namespace-Dienste aus der Accelerator-Vorlage. Sie bleiben als Entwurf erhalten; ihre spätere Zuordnung zu einem Plattform-Cluster und die Ausführung sind noch nicht freigegeben.":
-    "This template contains Kubernetes namespace services from the accelerator template. They are retained as drafts; assignment to a platform cluster and execution are not yet approved.",
+  "Du kannst Namespace-Dienste im Entwurf konfigurieren. Die Veröffentlichung und Bestellung solcher Vorlagen ist noch nicht verfügbar.":
+    "You can configure namespace services in the draft. Publishing and ordering these templates is not available yet.",
   "Kleinbuchstaben, Ziffern und Bindestriche; innerhalb dieser Konfiguration eindeutig.":
     "Lowercase letters, digits and hyphens; unique within this configuration.",
   ". Änderungen an Kürzel oder Umgebung können bestehende Ressourcen umbenennen oder ersetzen.":
@@ -2844,8 +2846,8 @@ export const englishMessages: Record<string, string> = {
     "Organization management is currently unavailable.",
   "Die Organisationsverwaltung ist derzeit nicht verfügbar. Bitte erneut anmelden oder später versuchen.":
     "Organization management is currently unavailable. Sign in again or try later.",
-  "Die private Kubernetes-API ist vom aktuellen CF-Runner nicht nachweislich erreichbar. Siehe Issue #37.":
-    "Reachability of the private Kubernetes API from the current CF runner has not been established. See issue #37.",
+  "Die Cluster-Anlage läuft über die STACKIT-API. Für Namespace- und Helm-Aufträge an der privaten API prüfe Runner, Region und SNA.":
+    "Cluster creation uses the STACKIT API. For namespace and Helm jobs on the private API, check the runner, region and SNA.",
   "Die Rollen platform, landing_zones_public, landing_zones_corporate und sandboxes bestimmen die Projektzuordnung. Anzeigenamen sind frei wählbar.":
     "The platform, landing_zones_public, landing_zones_corporate and sandboxes roles determine project assignments. Display names can be chosen freely.",
   "Die Schlüsseldatei wird serverseitig geschützt abgelegt. Sie wird weder im Git-Repository gespeichert noch wieder angezeigt. Deine Anmeldung und technische STACKIT-Zugriffe verwenden getrennte Identitäten.":

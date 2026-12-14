@@ -2298,3 +2298,53 @@ it("loads an actual selector once before review while leaving a business questio
     );
   }
 });
+
+it("shares the verified private execution assessment with consultation and answer review", async () => {
+  const execution = {
+    requirements: [
+      {
+        cluster: "central",
+        region: "eu01",
+        area: "training",
+        matchingPools: [],
+        status: "missing-pool",
+        consumers: ["projectTemplates.training.namespaceServices"],
+      },
+    ],
+  };
+  const { client } = model(
+    [
+      (body) => {
+        expect(
+          JSON.parse(body.messages.find((m) => m.role === "user")!.content)
+            .currentContext.privateExecution,
+        ).toEqual(execution);
+        return {
+          action: "inspect",
+          requests: [{ tool: "knowledge", topics: ["namespace-services"] }],
+        };
+      },
+      () =>
+        final({
+          references: ["namespace-services"],
+          explanation:
+            "Register a private runner in training, eu01 and verify Kubernetes access. Namespace orders are unavailable.",
+        }),
+    ],
+    [
+      (body) => {
+        expect(
+          JSON.parse(body.messages.find((m) => m.role === "user")!.content)
+            .privateExecution,
+        ).toEqual(execution);
+        return { ready: true, findings: [] };
+      },
+    ],
+  );
+  await client.converse(
+    selection,
+    { "assistant.private_execution": execution, "assistant.language": "en" },
+    [],
+    "Can the training template get a namespace in my private cluster?",
+  );
+});

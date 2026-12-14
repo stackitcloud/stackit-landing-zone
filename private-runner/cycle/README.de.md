@@ -112,3 +112,8 @@ Installiere für den lokalen Oberflächentest Chromium über Playwright und star
 `CYCLE_BROWSER=1 bash test.sh /pfad/zu/binaerdateien "$RUNNER_SHA256"`.
 Der Test simuliert Plattform-Apply, Sitzung und Planliste. Die React-Ansicht
 läuft in Chromium mit der Test-API und PostgreSQL.
+
+`node editor.mjs` prüft den Editor mit synthetischen Daten in Chromium auf
+Deutsch und Englisch. Die Vorschau zeigt geplante VMs beim Automation-Projekt.
+Die Prüfung unter Apply zeigt im Leerlauf die Git-Verfügbarkeit des
+zugeordneten Pools. Erst ein Job kann den privaten Clusterzugriff bestätigen.

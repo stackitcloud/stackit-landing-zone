@@ -46,6 +46,23 @@ it("orders an immutable published project snapshot using only authorized inputs"
     name: "Application",
     parameters: { env: "prod" },
   };
+  const namespaceTemplate = { ...template, namespaceServices: {} };
+  expect(() =>
+    validateApplicationPublication({ template: namespaceTemplate }),
+  ).toThrow("Namespace-Dienste");
+  expect(() =>
+    resolveApplicationOrder(
+      { ...published, template: namespaceTemplate },
+      request,
+    ),
+  ).toThrow("Namespace-Dienste");
+  expect(
+    applicationPlanScopeIssues(
+      namespaceTemplate,
+      template.settings,
+      applicationMvpAcceleratorCommit,
+    ),
+  ).toContainEqual(expect.stringContaining("Namespace-Dienste"));
   template.settings.network_enabled = false;
   const result = resolveApplicationOrder(published, request);
   expect(() =>

@@ -38,6 +38,7 @@ https://mcp.landing-zone.runs.onstackit.cloud/mcp
 ## 📚 Documentation
 
 - [Getting Started](docs/getting-started.md)
+- [Private runner pools and Kubernetes access](private-runner/README.md)
 - [Prepare the OPNsense image for OpenTofu](docs/getting-started.md#2-download-the-opnsense-firewall-image-hub-spoke--firewall-only) · [Image qualification and releases](https://github.com/stackitcloud/stackit-landing-zone-opnsense)
 - [Architecture/Modules](docs/architecture.md)
 - [Repository separation concept](docs/repository-separation-concept.md) - slim standalone Accelerator and separately versioned Configurator

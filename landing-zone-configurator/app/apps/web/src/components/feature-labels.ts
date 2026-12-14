@@ -239,7 +239,7 @@ export const hints: Record<string, string> = {
   firewalls:
     "Die Kennungen müssen zu den Netzwerkbereichen passen. Richtlinien für mehrere Appliances sind noch eingeschränkt.",
   sna_enabled:
-    "Die private Kubernetes-API ist vom aktuellen CF-Runner nicht nachweislich erreichbar. Siehe Issue #37.",
+    "Die Cluster-Anlage läuft über die STACKIT-API. Für Namespace- und Helm-Aufträge an der privaten API prüfe Runner, Region und SNA.",
   router_egress_cidrs:
     "Automatisch ergänzt der Accelerator die aktuellen öffentlichen STACKIT-Netze zur Logs-ACL. Diese Netze sind nicht auf Router beschränkt; der Zugriff benötigt weiterhin ein Token. Nur für eine bewusst engere Freigabe geprüfte Router-CIDRs eintragen. Bestehende Client-Netze bleiben erhalten.",
   managed_resources:

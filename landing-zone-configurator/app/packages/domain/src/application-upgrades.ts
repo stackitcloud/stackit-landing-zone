@@ -152,8 +152,8 @@ export function assessApplicationTemplateUpgrade(input: {
     add("platform-target-unavailable", "targetKey", "blocked");
   else targetChanges(beforeTarget, afterTarget, add);
   if (
-    Object.keys(target.template.namespaceServices ?? {}).length ||
-    Object.keys(current.template.namespaceServices ?? {}).length
+    target.template.namespaceServices !== undefined ||
+    current.template.namespaceServices !== undefined
   )
     add("namespace-upgrade-unavailable", "namespaceServices", "blocked");
   for (const [path, source] of Object.entries(

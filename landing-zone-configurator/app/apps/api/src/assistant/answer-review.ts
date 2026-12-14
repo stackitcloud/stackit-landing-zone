@@ -145,6 +145,7 @@ export async function reviewConsultationAnswer(input: {
   pendingProposal?: unknown;
   pendingQuestions?: Dialogue["questions"];
   serviceFacts: Record<string, unknown>;
+  privateExecution?: unknown;
   answer: Dialogue;
   delta: ProposalDelta[] | undefined;
   compilerEvidence?: ConsultationCompilerEvidence | undefined;
@@ -212,6 +213,9 @@ Critical boundaries with mustExplain=true must be stated when the answer describ
           previousUnacceptedProposal: input.pendingProposal ?? null,
           reviewedKnowledge: input.rules,
           relevantServiceFacts: input.serviceFacts,
+          privateExecution: input.privateExecution,
+          executionContract:
+            "Reject invented performance or sizing specifications inferred from IDs. For private Kubernetes, distinguish cluster creation from Kubernetes provider access. A matching pool declaration cannot establish operational readiness. Reject claims of working namespace orders or unrequested exposure changes.",
           templateReadiness: input.templateReadiness ?? [],
           templateCandidates: input.templateCandidates ?? [],
           questionFactReviewContract:

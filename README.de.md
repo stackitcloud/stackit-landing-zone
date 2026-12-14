@@ -39,6 +39,7 @@ https://mcp.landing-zone.runs.onstackit.cloud/mcp
 ## 📚 Dokumentation
 
 - [Erste Schritte](docs/getting-started.de.md)
+- [Private Runner-Pools und Kubernetes-Zugriff](private-runner/README.de.md)
 - [OPNsense-Image für OpenTofu vorbereiten](docs/getting-started.de.md#2-download-the-opnsense-firewall-image-hub-spoke--firewall-only) · [Image-Prüfung und Releases](https://github.com/stackitcloud/stackit-landing-zone-opnsense)
 - [Architektur/Module](docs/architecture.de.md)
 - [Konzept zur Repository-Trennung](docs/repository-separation-concept.de.md) – schlanker eigenständiger Accelerator und separat versionierter Configurator
