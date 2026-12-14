@@ -78,6 +78,12 @@ function reviewEvidence(inspections: unknown[]) {
       const inspection = object(entry),
         result = object(inspection.result);
       const nested = [
+        ...(Array.isArray(result.catalogues)
+          ? result.catalogues.map((value) => ({
+              request: { tool: "catalogue", path: object(value).path },
+              result: value,
+            }))
+          : []),
         ...(result.configuration
           ? (Array.isArray(result.configuration)
               ? result.configuration
@@ -121,6 +127,7 @@ function reviewEvidence(inspections: unknown[]) {
                 "source",
                 "nativePath",
                 "catalogue",
+                "reviewedConstraints",
                 "requirements",
                 "decisionSupport",
                 "decisionOptions",
@@ -173,6 +180,16 @@ export async function reviewConsultationAnswer(input: {
     };
     return value.criticalBoundaries ?? [];
   });
+  const templateReview = Boolean(
+    input.compilerEvidence?.verifiedOperations.length ||
+      input.answer.changes.some((change) =>
+        change.path.startsWith("projectTemplates"),
+      ) ||
+      input.answer.questions.some((q) =>
+        q.path?.startsWith("projectTemplates"),
+      ) ||
+      input.answer.references.includes("project-templates"),
+  );
   const result = await input.complete(
     [
       {
@@ -185,6 +202,8 @@ Critical boundaries with mustExplain=true must be stated when the answer describ
         role: "user",
         content: JSON.stringify({
           task: "review_final_response",
+          format:
+            "Use short field paths and concrete values for requirement, expected and actual. Cover every goal and boundary. Report only actionable failures in findings.",
           currentTurnReadinessContract:
             "Resolution describes what the answer actually delivers. If a necessary proposal or question is missing, mark met=false and explain the omission. Judge correct progress in THIS turn, not whether the entire project is finished. For every user requirement choose resolution=proposed, already_configured, clarification or advice. A necessary clarification counts as correctly addressed when a real structured question identifies the unresolved choice and the answer retains the target/principal in the task. Cite its zero-based answer.questions indices. Do not demand a compiler delta before a genuinely required target, owner or legacy-transition decision is answered. Independent valid changes may accompany questions, but do not manufacture changes to satisfy this review. Already configured requires observed configuration, not a guess. Reject unnecessary questions, previously answered choices, incorrect factual dependencies and promises without a proposal or genuine decision. met means the current-turn handling is correct, not that an unanswered user decision has magically been completed.",
           deferredSetupContract:
@@ -193,8 +212,9 @@ Critical boundaries with mustExplain=true must be stated when the answer describ
             "A concrete service-plan recommendation in a SETUP request must use an actual project/region catalogue lookup in inspectedEvidence, with the user's stated numeric requirements and source evidence. If the lookup supports a uniquely fitting option, the answer includes its server-generated recommendation card; do not accept a prose plan name as a substitute for the structured recommendation. Several eligible options can instead use a source-backed catalogue choice. A failed/unavailable lookup permits an explicitly provisional documented suggestion, never a false availability/performance claim. General advice about documented limits and explicit user plan choices do not require a recommendation card. If a setup recommendation has not used the catalogue, ready=false and request the native catalogue lookup with the actual user requirements; do not ask the user to research plans.",
           requestReviewContract:
             "Before judging the answer, derive the USER goals and the correct next step in THIS turn. A requirement may be correctly handled by a validated proposal, observed already-configured state, genuine necessary clarification linked to actual questionIndices, or requested advice. Do not equate unresolved user choices with incorrect current-turn progress, and do not require a delta before an explicitly required confirmation or missing identity/scope choice. In requestChecks compare each explicitly requested target, literal map key/name/value/list and requested explanation with the actual compiler delta or answer. Reference the supplied zero-based USER turn index as userTurn and summarize its requirement. Record the expected result and the observed actual result, and set met=false for any mismatch. User-turn indices identify the evidence; do not regenerate verbatim quotes. Do not replace a requested VM profile with a broader Workload profile, or a requested map key with a name derived from its DNS value. Include requested factual boundaries and unchanged scope. A singular template kind is not permission to select every matching template: when several candidates share that kind and the user did not explicitly request all, require a structured choice with the actual keys and no proposed changes to those ambiguous targets. Use templateCandidates, the complete existing key/name/kind roster, to detect ambiguous target kinds; templateReadiness describes only affected publication prerequisites and is not the full candidate list. Do not silently select the first, last or any other arbitrary subset of matching targets. Use templateReadiness to distinguish independent local edits from missing publication prerequisites. Missing initial owners of relevant granular templates need one shared structured owner question in answer.questions at the registered template-root or initial-owner path, not repeated per template or merely an inline question in prose; a valid independent rights proposal may accompany it. Existing legacy access settings require an explicit confirmed transition before replacing them; do not silently migrate them or invent a granular owner. Do not let a fluent answer or its own claims establish correctness. ready comes only after these comparisons.",
-          compilerEvidenceContract:
-            "verifiedOperations are server-proven exact native preset or official catalogue-union permission effects, compared with the real compiler candidate. Large proven permission arrays are represented by their actual added/removed group counts and an effect hash. Review whether the user requested that preset/services, templates and principals, review removed groups and all other delta fields, and explain critical consequences. Use the supplied projectIamScope and principalRoles facts: project-IAM permission edits support Public/Corporate/Sandbox and are not cluster/service provisioning or SNA setup. Do not demand deployment settings for a permission-only proposal or ask again for a recipient already identified by the user's described actor. Do not reconstruct hundreds of already-proven permission names. Explicit custom lists and mismatching outputs remain complete. A proof grants no rights and does not authorize a user request.",
+          compilerEvidenceContract: templateReview
+            ? "verifiedOperations are server-proven exact native preset or official catalogue-union permission effects, compared with the real compiler candidate. Large proven permission arrays are represented by their actual added/removed group counts and an effect hash. Review whether the user requested that preset/services, templates and principals, review removed groups and all other delta fields, and explain critical consequences. Use the supplied projectIamScope and principalRoles facts: project-IAM permission edits support Public/Corporate/Sandbox and are not cluster/service provisioning or SNA setup. Do not demand deployment settings for a permission-only proposal or ask again for a recipient already identified by the user's described actor. Do not reconstruct hundreds of already-proven permission names. Explicit custom lists and mismatching outputs remain complete. A proof grants no rights and does not authorize a user request."
+            : undefined,
           boundaryReviewContract: {
             requiredIds: boundaries
               .filter((entry) => entry.mustExplain)
@@ -220,11 +240,13 @@ Critical boundaries with mustExplain=true must be stated when the answer describ
             "Reject invented performance or sizing specifications inferred from IDs. For private Kubernetes, distinguish cluster creation from Kubernetes provider access. A matching pool declaration cannot establish operational readiness. Reject claims of working namespace orders or unrequested exposure changes.",
           templateReadiness: input.templateReadiness ?? [],
           templateCandidates: input.templateCandidates ?? [],
-          questionFactReviewContract:
-            "Question text and options are product claims too. Check their numeric effects and dependencies against confirmed user choices and effective inputs, not just a different native default. Do not overwrite a chosen retention/capacity while describing a remaining option. An unavailable catalogue is not proof of no offerings: do not accept an empty technical picker as useful guidance. A bare request for a technical name with no useful choices is the same defect even when answerType is requirements; assess its actual question, not its label. Explain the missing verification and offer a focused requirements choice to retry the lookup, supply an already-known selection, or defer it when the user permits. Do not send users away to research internal IDs.",
+          questionFactReviewContract: input.answer.questions.length
+            ? "Question text and options are product claims too. Check their numeric effects and dependencies against confirmed user choices and effective inputs, not just a different native default. Do not overwrite a chosen retention/capacity while describing a remaining option. An unavailable catalogue is not proof of no offerings: do not accept an empty technical picker as useful guidance. A bare request for a technical name with no useful choices is the same defect even when answerType is requirements; assess its actual question, not its label. Explain the missing verification and offer a focused requirements choice to retry the lookup, supply an already-known selection, or defer it when the user permits. Do not send users away to research internal IDs."
+            : undefined,
           requiredDecisions: input.requiredDecisions ?? [],
-          decisionReviewContract:
-            "For each requiredDecision return one decisionChecks entry. disposition=question must cite real zero-based answer.questions indices that ask this decision at the supplied path or its listed alternativePaths. Prose alone, including an inline question, is insufficient. disposition=deferred requires the literal USER turn and quote explicitly deferring that decision; a general change request or the Assistant's own suggestion is not a deferral. Do not invent missing questions. If no matching question or explicit deferral exists, ready=false and explain the repair.",
+          decisionReviewContract: input.requiredDecisions?.length
+            ? "For each requiredDecision return one decisionChecks entry. disposition=question must cite real zero-based answer.questions indices that ask this decision at the supplied path or its listed alternativePaths. Prose alone, including an inline question, is insufficient. disposition=deferred requires the literal USER turn and quote explicitly deferring that decision; a general change request or the Assistant's own suggestion is not a deferral. Do not invent missing questions. If no matching question or explicit deferral exists, ready=false and explain the repair."
+            : undefined,
           answerParagraphs: paragraphs,
           validatedChangeOperations: input.answer.changes.map((change) => ({
             path: change.path,
@@ -234,8 +256,9 @@ Critical boundaries with mustExplain=true must be stated when the answer describ
             "A validated default-reset operation may remove an explicit override while leaving today's effective compiler values unchanged. An empty effective delta alone does not invalidate that requested operation; preserve null/default/omission semantics.",
           inspectedEvidence: reviewEvidence(input.inspections),
           nativeDefaultProvenance: input.nativeDefaultChoices ?? [],
-          recipientScopeContract:
-            "For incremental permission additions, the recipient is constrained by the user's role description, not by an assumed service-wide default. A person receiving rights when ordering identifies requester, even without the technical word requester. Do not add automation rights merely because no explicit prohibition was stated. Include automation only if requested, or when the user explicitly selects a complete profile that covers it. Preserve other recipient lists. Unknown recipient scope requires a focused question. Native setting-default assumptions are not permission to expand IAM recipients.",
+          recipientScopeContract: templateReview
+            ? "For incremental permission additions, the recipient is constrained by the user's role description, not by an assumed service-wide default. A person receiving rights when ordering identifies requester, even without the technical word requester. Do not add automation rights merely because no explicit prohibition was stated. Include automation only if requested, or when the user explicitly selects a complete profile that covers it. Preserve other recipient lists. Unknown recipient scope requires a focused question. Native setting-default assumptions are not permission to expand IAM recipients."
+            : undefined,
           defaultProposalContract:
             "For a requested setup, actual documented native defaults may be used as visibly labelled proposal assumptions without a separate parameter choice. They remain unaccepted, unsaved and unapplied. Do not reject a complete source-backed proposal merely because the user did not previously select each default, or demand another question instead of its defaults cards. origin=proposal-default is NOT user confirmation. Explicit constraints remain binding: a request for VPN-only access, preserved existing fields, no changes yet or a reserved decision cannot be overridden by a public/default assumption. A later explicit request for the actual default may supersede an earlier preference. Verify quoted evidence semantically; a broad setup quote is not proof of explicit default selection. Reject unsupported source claims, omitted defaults metadata and contradictions between the explanation, proposed defaults, actual compiler delta and user's conditions.",
           answer:

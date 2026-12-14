@@ -2652,3 +2652,136 @@ it.each(["git-100", "git-10"])(
     else expect(result.recommendations).toBeUndefined();
   },
 );
+
+it.each(["complete", "truncated", "offline"] as const)(
+  "bundles only complete regional product lists with setup facts (%s)",
+  async (mode) => {
+    const snapshot = structuredClone(catalogues);
+    snapshot.regions[0]!.products.gitFlavors!.truncated = mode === "truncated";
+    const loadCatalogues = vi.fn(async () => {
+      if (mode === "offline") throw new Error("offline");
+      return snapshot;
+    });
+    const { client } = model([
+      () => ({
+        action: "inspect",
+        requests: [
+          {
+            tool: "knowledge",
+            topics: ["devops-git", "observability", "vpn"],
+            includeConfiguration: true,
+          },
+        ],
+      }),
+      (request) => {
+        const result = lastResult(request).toolResults[0].result;
+        expect(result.configuration).toBeDefined();
+        if (mode === "complete")
+          expect(result.catalogues).toMatchObject([
+            {
+              path: "devops.git_flavor",
+              catalogue: {
+                options: [{ value: "git-10" }, { value: "git-100" }],
+              },
+              reviewedConstraints: expect.anything(),
+            },
+          ]);
+        else expect(result.catalogues).toBeUndefined();
+        return final({ references: ["devops-git"] });
+      },
+    ]);
+    await client.converse(
+      selection,
+      { region: "eu01" },
+      [],
+      "Compare Git setup options.",
+      { regions: [] },
+      [],
+      undefined,
+      { loadCatalogues },
+    );
+    expect(loadCatalogues).toHaveBeenCalledExactlyOnceWith("eu01");
+  },
+);
+
+it.each([
+  ["observability", "observabilityPlans"],
+  ["vpn", "vpnPlans"],
+  ["firewall-infrastructure", "bastionMachineTypes"],
+  ["platform-kubernetes", "kubernetesVersions"],
+] as const)(
+  "supplies the same regional %s evidence to the assistant and the independent reviewer",
+  async (topic, field) => {
+    const snapshot: AssistantCatalogueContext = {
+      regions: [
+        {
+          region: "eu02",
+          fetchedAt: null,
+          products: {
+            [field]: {
+              status: "available",
+              options: [{ label: "Current option", value: "test-option" }],
+              totalOptions: 1,
+              truncated: false,
+            },
+          },
+        },
+      ],
+    };
+    const loadCatalogues = vi.fn(async () => snapshot);
+    const expected = {
+      source: "project-catalogue",
+      region: "eu02",
+      options: [{ value: "test-option" }],
+    };
+    const { client } = model(
+      [
+        () => ({
+          action: "inspect",
+          requests: [
+            { tool: "knowledge", topics: [topic], includeConfiguration: true },
+          ],
+        }),
+        (request) => {
+          expect(
+            lastResult(request).toolResults[0].result.catalogues,
+          ).toMatchObject([{ field, catalogue: expected }]);
+          return final({ references: [topic] });
+        },
+      ],
+      [
+        (request) => {
+          const payload = JSON.parse(
+            request.messages.find((message) => message.role === "user")!
+              .content,
+          );
+          expect(payload.inspectedEvidence).toContainEqual(
+            expect.objectContaining({
+              request: expect.objectContaining({ tool: "catalogue" }),
+              result: expect.objectContaining({
+                catalogue: expect.objectContaining({
+                  region: "eu02",
+                  source: "project-catalogue",
+                }),
+              }),
+            }),
+          );
+          expect(payload.boundaryReviewContract).toBeDefined();
+          expect(payload.recipientScopeContract).toBeUndefined();
+          return { ready: true, findings: [] };
+        },
+      ],
+    );
+    await client.converse(
+      selection,
+      { region: "eu02" },
+      [],
+      "Compare available options.",
+      { regions: [] },
+      [],
+      undefined,
+      { loadCatalogues },
+    );
+    expect(loadCatalogues).toHaveBeenCalledExactlyOnceWith("eu02");
+  },
+);

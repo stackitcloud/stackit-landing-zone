@@ -274,7 +274,7 @@ Vorschlag greift die vollständige Beratung. Frei formulierte Modellantworten
 und Konfigurationsvorschläge durchlaufen weiterhin die unabhängige fachliche
 Prüfung.
 
-Der Editor-Dialog lädt Produktkataloge, wenn eine Bestätigung, ein Katalogwerkzeug oder eine
+Der Editor-Dialog lädt Produktkataloge, wenn ein Einrichtungsdialog, eine Bestätigung, ein Katalogwerkzeug oder eine
 kataloggestützte Auswahl sie benötigt. Abfragen derselben Region teilen sich pro
 Dialogschritt einen laufenden Abruf. Authentifizierte Angebote werden bei der
 nächsten Nachricht erneut im Projektzugriff des aktuellen Benutzers gelesen.
@@ -293,6 +293,31 @@ Ihr Ergebnis soll konkrete Nachweise referenzieren, statt ganze Dokumente zu
 wiederholen. Vollständigkeits-, Absichts-, Sprach- und Grenzprüfungen bleiben
 verpflichtend. Ordnervorschläge enthalten vor der Prüfung eine lokalisierte
 Zusammenfassung der exakt validierten Ordnernamen.
+
+Für ausdrücklich ausgewählte Einrichtungsthemen liefert dieselbe Abfrage bei
+eindeutiger Region kleine, vollständige Produktlisten. Sie umfasst bis zu acht
+regionale Produkttypen mit jeweils höchstens zehn Optionen. Für größere Listen,
+mehrdeutige Regionen, Berechtigungen und Vergleiche mit konkreten Anforderungen
+stehen gesonderte Werkzeuge bereit. Eine fehlende Liste belegt keine
+Nichtverfügbarkeit.
+
+Das Modell kann die Erklärung zusammen mit dem Entwurf einreichen. Erst wenn
+der Compiler den Vorschlag bestätigt und keine offenen Entscheidungen oder
+vorbereiteten Rückfragen vorliegen, gibt der Server beides direkt zur
+unabhängigen Prüfung weiter. Abgelehnte Antworten gehen zurück zur Korrektur.
+Die Prüfung erhält Hinweise zu Template-Rechten, Veröffentlichungsentscheidungen
+und Fragetexten bei Bedarf. Absicht, Sprache und Umfang bleiben immer Teil der
+Prüfung.
+
+Führe für einen synthetischen Vergleich diesen Befehl zweimal aus und ergänze
+beim zweiten Lauf `--experiment-low`. Vergleiche je Dialogschritt Laufzeit,
+Compiler-Ergebnis, Empfehlung und Fehler. Die Option verändert den Denkaufwand
+von Qwen ausschließlich im Testclient für ausgewählte einfache Fälle.
+Experimentelle Ergebnisse zählen nicht als Release-Nachweis.
+
+```sh
+node --import tsx scripts/assistant-tests.ts --case editor-devops-sized-80-followup --repeat 2
+```
 
 Der Browser fordert mit `X-LZC-Assistant-Progress: 1` bei NDJSON-Anfragen feste
 Phasenmeldungen an. Er zeigt Vorbereitung, Katalogabruf, Bearbeitung, fachliche

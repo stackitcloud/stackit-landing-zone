@@ -117,7 +117,7 @@ resources. Conflicting choices, incomplete catalogues, an existing setup or a
 pending proposal return to the full consultation. Model-written answers and
 configuration proposals still go through independent semantic review.
 
-Editor consultation loads product catalogues for option confirmations, catalogue tools and
+Editor consultation loads product catalogues for setup bundles, option confirmations, catalogue tools and
 catalogue-backed selectors. Requests for the same region share one
 in-flight lookup within that turn. Authenticated offerings are read again on the
 next turn and remain scoped to the current user's project access. Only public
@@ -134,6 +134,29 @@ and default provenance also reach the semantic reviewer. The full template key/n
 specific evidence rather than repeat whole documents; its completeness, intent,
 language and boundary checks remain mandatory. Folder proposals include a localized
 summary of the exact validated folder names before review.
+
+For explicitly selected setup topics the same read includes small, complete
+product lists when the target region is clear. The bundle covers up to eight
+regional product types with up to ten options each. Larger lists, ambiguous
+regions, permission lookups and evidence-based comparisons remain available
+through dedicated tools. A missing list gives no evidence about availability.
+
+The model can submit an explanation with a draft. The server forwards the pair
+for independent review only after successful compilation with no outstanding
+decisions or staged questions. A rejected answer goes back for correction.
+Review instructions for template permissions, publication decisions and
+question wording are included when relevant. All answers retain intent,
+language and scope checks.
+
+For a synthetic comparison, run the following command twice, adding
+`--experiment-low` on the second run. Compare each turn's duration, compiler
+result, recommendation and failures. The flag changes Qwen reasoning only in
+the test client for selected simple cases. Experimental results are excluded
+from release qualification.
+
+```sh
+node --import tsx scripts/assistant-tests.ts --case editor-devops-sized-80-followup --repeat 2
+```
 
 The browser negotiates phase events with `X-LZC-Assistant-Progress: 1` on NDJSON
 requests. It displays preparation, catalogue lookup, consultation, semantic review

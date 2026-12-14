@@ -2,13 +2,13 @@
   "schemaVersion": 1,
   "status": "field-inventory-and-smoke-corpus-not-ai-qualification",
   "engineRevision": "a256f6896d11134fdc351786f1be5eba4e56b2e2",
-  "knowledgeSha256": "68bf7ab4875ef3d7f37c277efab486a45c41c874c605b7d02717043281c002cd",
+  "knowledgeSha256": "982c2f6fd163a9268d1822983701fec525d18593a3c611f9dae95e9279c7e554",
   "sourceDigests": {
     "scripts/assistant-scenarios.ts": "58ac55becda9700d76e7de34af156958c51c8df6ded836060269e0ced2156e3b",
-    "scripts/assistant-tests.ts": "85fb3d43ee5d1fa7b9d74a76d82b2cfa062619dcd91e6e4fa47b2c628bce9926",
+    "scripts/assistant-tests.ts": "6d26ebedd6a188418c12217708972acb6419c2a5449986e1d9321eb1a22b648a",
     "scripts/assistant-test-model.ts": "ba6ced19b4974fb8144d39506b8601b428a02cada2dcf7b300e4e9113bb33209"
   },
-  "suiteSha256": "aaf2eb5ea0bdb68991a7f062ea0ced5c427bab06a071392be64567c786e5b191",
+  "suiteSha256": "c96875e0681f4d632a1d8bf87af0d6d7a013091cefabd4ba7e48a2a8f7e5acb9",
   "topics": [
     {
       "id": "credential-foundations",

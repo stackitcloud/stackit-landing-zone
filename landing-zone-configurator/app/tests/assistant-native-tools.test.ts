@@ -1052,3 +1052,130 @@ it.each(["g1.4", "g1", "g1.40", "old-plan"])(
     expect(request.mock.calls[1]![1]).toHaveLength(id === "g1.4" ? 1 : 9);
   },
 );
+
+it.each([
+  { name: "complete", ok: true, evidence: true, decisions: [], combined: true },
+  {
+    name: "unverified",
+    ok: true,
+    evidence: false,
+    decisions: [],
+    combined: false,
+  },
+  {
+    name: "incomplete",
+    ok: true,
+    evidence: true,
+    decisions: ["owner"],
+    combined: false,
+  },
+  {
+    name: "invalid",
+    ok: false,
+    evidence: true,
+    decisions: [],
+    combined: false,
+  },
+])(
+  "uses a bundled explanation only for a complete compiler result ($name)",
+  async ({ ok, evidence, decisions, combined }) => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({
+        role: "assistant",
+        content: null,
+        tool_calls: [
+          call("validate_proposal", {
+            changes: [],
+            explanation: "Review this draft.",
+            references: ["devops-git"],
+            activeTopics: ["devops-git"],
+            memory: { goal: "Git", decisions: [], openQuestions: [] },
+          }),
+        ],
+      })
+      .mockResolvedValueOnce({ role: "assistant", content: "Next step." });
+    const native = new NativeConsultation(request);
+    const draft = await native.next(context, schema);
+    expect(draft).toEqual({
+      action: "validate_proposal",
+      changes: [],
+      basis: [],
+    });
+    const messages = [
+      ...context,
+      {
+        role: "user" as const,
+        content: JSON.stringify({
+          validation: {
+            ok,
+            proposal: "local-1",
+            compilerEvidence: evidence ? { compilerDelta: [] } : undefined,
+            requiredDecisions: decisions,
+          },
+        }),
+      },
+    ];
+    const response = await native.next(messages, schema);
+    expect(request).toHaveBeenCalledTimes(combined ? 1 : 2);
+    expect(response).toMatchObject({
+      action: "answer",
+      explanation: combined ? "Review this draft." : "Next step.",
+      proposal: ok ? "local-1" : null,
+    });
+    if (combined) {
+      expect(response).toMatchObject({
+        references: ["devops-git"],
+        activeTopics: ["devops-git"],
+        memory: { goal: "Git" },
+      });
+      const corrected = await native.next(
+        [
+          ...messages,
+          {
+            role: "user" as const,
+            content: JSON.stringify({
+              answerReview: {
+                ready: false,
+                findings: ["Missing access decision"],
+              },
+            }),
+          },
+        ],
+        schema,
+      );
+      expect(corrected).toMatchObject({
+        proposal: null,
+        explanation: "Next step.",
+      });
+      expect(
+        request.mock.calls[1]![0].slice(-2).map((m: NativeMessage) => m.role),
+      ).toEqual(["tool", "system"]);
+    }
+  },
+);
+it("retains unexpected proposal fields for strict rejection even with response metadata", async () => {
+  const native = new NativeConsultation(
+    vi.fn().mockResolvedValue({
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        call("validate_proposal", {
+          changes: [
+            {
+              path: "devops.git_flavor",
+              operation: "replace",
+              value: "git-100",
+            },
+          ],
+          explanation: "Draft",
+          references: [],
+          unexpected: true,
+        }),
+      ],
+    }),
+  );
+  const step = await native.next(context, schema);
+  expect(step).toHaveProperty("unexpected", true);
+  expect(consultationStepSchema.safeParse(step).success).toBe(false);
+});
