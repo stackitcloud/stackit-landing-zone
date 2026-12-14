@@ -221,3 +221,8 @@ output "audit_grafana_url" {
   description = "Open management Grafana and select the built-in Audit Logs Dashboard. Null unless audit_logs and observability are enabled."
   value       = module.management.audit_grafana_url
 }
+
+output "private_runner_pools" {
+  description = "Non-secret pool inventory for STACKIT Git registration. Presence does not establish operational readiness."
+  value       = { for key, instance in merge(module.private_runner_eu01, module.private_runner_eu02) : key => instance.pool }
+}

@@ -166,8 +166,17 @@ try {
     (await call({ action: "plan" }, 409)).reason,
     "pool_unavailable",
   );
-  assert.equal((await call()).status, "idle");
+  assert.deepEqual((await call()).pool, {
+    region: "eu01",
+    online: 0,
+    total: 1,
+  });
   offline = false;
+  assert.deepEqual((await call()).pool, {
+    region: "eu01",
+    online: 1,
+    total: 1,
+  });
   const browser = process.env.CYCLE_BROWSER === "1";
   if (browser)
     await (await import("./browser.mjs")).checkBrowser(app, origin, csrfToken);

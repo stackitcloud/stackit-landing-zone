@@ -2,6 +2,41 @@
 
 [English](README.md) | [Deutsch](README.de.md) | [Architektur](../docs/private-runner-concept.de.md)
 
+## Runner-Pools in der Platform Landing Zone
+
+Unter **Plattform → Private Runner** oder über `private_runner_pools` im Root
+`src` erstellt der Accelerator je Pool ein Automation-Projekt unter dem
+Plattformordner, bindet es an die SNA an und erstellt die VMs.
+`tofu output -json private_runner_pools` liefert die Daten für die Registrierung.
+Der separate Root `vm` weiter unten ist für bestehende Projekte gedacht.
+
+Die SKE-Anlage erfolgt über die STACKIT-API. Erstelle zuerst Cluster und Pool,
+registriere die VMs in einem eigenen STACKIT-Git-Repository und prüfe aus dem
+Job DNS, Routing, TLS und Kubernetes-Rechte. Ergänze danach Namespace-Dienste.
+Region und SNA müssen zusammenpassen, über Bereichsschlüssel oder explizite ID.
+Die Git-Registrierung allein belegt keinen API-Zugriff. Wer OpenTofu direkt
+nutzt, kann beim entsprechenden Warnhinweis einen angebundenen Ausführungsort
+verwenden. Der Configurator prüft derzeit eine ConfigMap. Namespace-Bestellungen
+bleiben gesperrt. Entferne beim Rückbau erst die Verbraucher, danach Cluster und
+Pool. Token und private Schlüssel gehören nie in die tfvars.
+
+```hcl
+private_runner_pools = {
+  ops = {
+    region           = "eu01"
+    network_area_key = "default"
+    pool_size        = 2
+    management_ip    = "10.10.1.2"
+    image_id         = "<Ubuntu AMD64 UUID>"
+    ssh_public_key   = "ssh-ed25519 <public key>"
+  }
+}
+```
+
+[Eigenständiger Git-Workflow für einen privaten Kubernetes-Test](standalone/README.de.md)
+
+## Bestehendes Projekt
+
 Dieser eigenständige OpenTofu-Root erstellt 1–16 dauerhafte Ubuntu-VMs
 (AMD64) mit je einer privaten Netzwerkkarte. Der Pool teilt sich eine Security
 Group und ein Schlüsselpaar. Verwende ein geroutetes SNA-Netz (`network_id`)

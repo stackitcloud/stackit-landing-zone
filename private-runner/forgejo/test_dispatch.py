@@ -101,6 +101,9 @@ LEVEL = Error
                            "auto_init": True, "default_branch": "main"})
         repo = "repos/fixture/qualification/"
         path = HERE.parent / "cycle/cycle.yml" if cycle else HERE / "qualification.yml"
+        standalone = cycle and (cycle / "share/standalone.mjs").exists()
+        if standalone:
+            path = HERE.parent / "standalone/standalone.yml"
         content = base64.b64encode(path.read_bytes()).decode()
         commit = api(repo + "contents/.forgejo/workflows/" + path.name,
             {"branch": "main", "content": content, "message": "Qualification"})
@@ -112,6 +115,9 @@ LEVEL = Error
             cfg = cfg.replace("lza-private-test:", "lza-private-cycle:").replace(
                 "valid_volumes: []", f'valid_volumes: ["{mount}"]').replace(
                 "options: ", f"options: --volume {mount}:/run/lza-cycle:ro ")
+            if standalone:
+                cfg = cfg.replace(f'["{mount}"]', f'["{mount}", "{cycle}/state"]').replace("lza-private-cycle:", "lza-private-standalone:").replace(
+                    "options: ", f"options: --volume {cycle}/state:/var/lib/lza-private-state:rw ")
         (root / "runner.yml").write_text(cfg)
         command = [runner, "--config", "runner.yml"]
         subprocess.run([*command, "register"], input=f"{url}\n{reg}\nfixture\n".encode(),

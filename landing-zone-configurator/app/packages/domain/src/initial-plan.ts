@@ -44,11 +44,26 @@ export function initialPlanIssues(
     "landing_zones",
     "sandboxes",
     "devops",
+    "private_runner_pools",
+    "platform_kubernetes",
     "observability",
     "bucket_naming",
     "audit_logs",
     "connectivity",
   ]);
+  for (const key of ["platform_kubernetes", "private_runner_pools"]) {
+    if (
+      Object.values(objectValue(values[key])).some((v) => {
+        const item = objectValue(v);
+        return (
+          (item.region ?? "eu01") !== "eu01" ||
+          objectValue(item.debug_bastion).enabled === true ||
+          objectValue(item.encrypted_volumes).enabled === true
+        );
+      })
+    )
+      roots.delete(key);
+  }
   if (interactiveFirewallPolicy) {
     roots.add("firewall_config");
     if (
@@ -72,13 +87,20 @@ export function initialPlanIssues(
     "firewall_api_credentials",
     "platform_kubernetes_kube_config_override",
   ]);
-  const disabledMaps = new Set([
-    "platform_kubernetes",
-    "landing_zone_namespace_services",
-  ]);
+  const disabledMaps = new Set(["landing_zone_namespace_services"]);
   const disabledLists = new Set(["federated_identity_providers"]);
   for (const [key, value] of Object.entries(values)) {
     if (roots.has(key)) continue;
+    if (
+      key === "landing_zone_namespace_services" &&
+      Object.keys(objectValue(value)).length
+    ) {
+      blocked(
+        key,
+        "Der Namespace benötigt eine separate Kubernetes-Ausführung. Der Plattformlauf darf diese Änderung nicht überspringen.",
+      );
+      continue;
+    }
     if (disabledNull.has(key) && value === null) continue;
     if (
       disabledMaps.has(key) &&

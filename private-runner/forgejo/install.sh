@@ -4,7 +4,7 @@
 set -euo pipefail
 set +x
 umask 077
-[[ $EUID == 0 && ( $# == 3 || ( $# == 4 && ( $4 == ske-read || $4 == cycle ) ) ) && ! -t 0 ]] || exit 2
+[[ $EUID == 0 && ( $# == 3 || ( $# == 4 && ( $4 == ske-read || $4 == cycle || $4 == standalone ) ) ) && ! -t 0 ]] || exit 2
 instance=$1 package=$2 image=$3
 [[ "$instance" =~ ^https://[a-z0-9][a-z0-9-]*\.git\.onstackit\.cloud$ ]]
 [[ "$package" =~ ^[a-f0-9]{64}$ && "$image" =~ ^sha256:[a-f0-9]{64}$ ]]
@@ -30,6 +30,15 @@ if [[ ${4:-} == ske-read ]]; then
     sed -i -e 's/lza-private-test:/lza-private-ske:/' \
         -e 's|^  valid_volumes: .*$|  valid_volumes: ["/run/lza-ske"]|' \
         -e 's|^  options: |  options: --volume /run/lza-ske:/run/lza-ske:ro |' /etc/lza-runner/runner.yml
+elif [[ ${4:-} == standalone ]]; then
+    test -S /run/lza-ske/api.sock
+    test -s /run/lza-ske/token
+    test -s /run/lza-ske/standalone.mjs
+    test "$(cat /run/lza-ske/package)" = "$package"
+    install -d -o 10001 -g 10001 -m 700 /var/lib/lza-private-state
+    sed -i -e 's/lza-private-test:/lza-private-standalone:/' \
+        -e 's|^  valid_volumes: .*$|  valid_volumes: ["/run/lza-ske", "/var/lib/lza-private-state"]|' \
+        -e 's|^  options: |  options: --volume /run/lza-ske:/run/lza-cycle:ro --volume /var/lib/lza-private-state:/var/lib/lza-private-state:rw |' /etc/lza-runner/runner.yml
 elif [[ ${4:-} == cycle ]]; then
     test -S /run/lza-cycle/api.sock
     test -S /run/lza-cycle/configurator.sock

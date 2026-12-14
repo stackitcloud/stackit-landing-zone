@@ -114,7 +114,7 @@ export function privateCycles(
     )
       throw Error("Invalid private pool");
   }
-  async function repository(t: Target) {
+  async function inspectPool(t: Target) {
     const api = await verifiedRepository(
       t,
       () => secret(t.target, "git"),
@@ -139,12 +139,17 @@ export function privateCycles(
       eligible.every(
         (r) =>
           r.repo_id === t.repositoryId && Object.hasOwn(t.pool.hosts, r.name),
-      ) &&
-        eligible.some((r) =>
-          ["idle", "active", "busy", "running"].includes(r.status),
-        ),
+      ) && new Set(eligible.map((r) => r.name)).size === eligible.length,
       "pool_unavailable",
     );
+    const online = eligible.filter((r) =>
+      ["idle", "active", "busy", "running"].includes(r.status),
+    ).length;
+    return { api, online, total: Object.keys(t.pool.hosts).length };
+  }
+  async function repository(t: Target) {
+    const { api, online } = await inspectPool(t);
+    requireCheck(online > 0, "pool_unavailable");
     return api;
   }
   async function activeRun(t: Target, request: string) {
@@ -369,6 +374,21 @@ export function privateCycles(
             );
           }
           throw new Rejected("dispatch_unconfirmed");
+        }
+      }
+      if (!input && view.status === "idle") {
+        try {
+          const { online, total } = await inspectPool(t);
+          return { ...view, pool: { region: t.pool.region, online, total } };
+        } catch {
+          return {
+            ...view,
+            pool: {
+              region: t.pool.region,
+              online: null,
+              total: Object.keys(t.pool.hosts).length,
+            },
+          };
         }
       }
       return view;

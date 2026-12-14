@@ -94,12 +94,12 @@ describe("shared accelerator feature contract", () => {
       landing_zone_configurator: "true",
     });
   });
-  it("assigns all 34 inputs exactly once, including every protected input", () => {
+  it("assigns all 35 inputs exactly once, including every protected input", () => {
     const assigned = Object.values(featureGroups).flatMap((group) => [
       ...group.inputs,
     ]);
-    expect(assigned.length).toBe(34);
-    expect(new Set(assigned).size).toBe(34);
+    expect(assigned.length).toBe(35);
+    expect(new Set(assigned).size).toBe(35);
     expect([...assigned].sort()).toEqual(
       acceleratorInputs.map((input) => input.name).sort(),
     );

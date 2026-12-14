@@ -14,6 +14,9 @@ export const labels: Record<string, string> = {
   rm_folders: "Ordner",
   organization_owners: "Organisationsverantwortliche",
   organization_auditors: "Organisationsauditoren",
+  private_runner_pools: "Private Runner",
+  pool_size: "Runner-Anzahl",
+  management_ip: "Private Verwaltungs-IP",
   devops: "Git-Service",
   platform_kubernetes: "Plattform-Kubernetes",
   observability: "STACKIT Observability",
@@ -217,6 +220,8 @@ export const labels: Record<string, string> = {
   zones: "Zonen",
 };
 export const hints: Record<string, string> = {
+  private_runner_pools:
+    "Der Pool erstellt ein Automation-Projekt mit privaten VMs. Gib nur den öffentlichen SSH-Schlüssel an. Registriere den Pool nach dem Apply in STACKIT Git.",
   organization_id:
     "Die ID findest du in den Organisationsdetails im STACKIT Portal.",
   company_code:

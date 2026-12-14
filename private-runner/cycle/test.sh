@@ -9,7 +9,7 @@ sha=${2:?package SHA-256}
 [[ "$sha" =~ ^[0-9a-f]{64}$ ]]
 echo "08ff1663d3e1aa392785c3d8928a33b296ccb6753037e00b490ce35a9810ec3c  $d/k3s" | sha256sum --check
 docker image inspect "lzc-runner:$sha" >/dev/null
-(cd "$APP"; node_modules/.bin/tsc -b apps/api)
+if [[ ${STANDALONE:-0} != 1 ]]; then (cd "$APP"; node_modules/.bin/tsc -b apps/api); fi
 w=$(mktemp -d)
 net=lza-cycle-${w##*.}
 export KUBE_NAME=$net-kube
@@ -21,11 +21,16 @@ cleanup(){
     if [[ -n "$id" ]]; then docker stop -t 5 "$id" >/dev/null; fi
   done
   if [[ -n ${network:-} ]]; then docker network rm "$network" >/dev/null; fi
+  if [[ -d "$w/state" ]]; then
+    docker run --rm --network none -v "$w/state:/state" ubuntu:22.04 chown -R "$(id -u):$(id -g)" /state
+  fi
   rm -rf -- "$w"
 }
 trap cleanup EXIT
 mkdir "$w/pg"
+if [[ ${STANDALONE:-0} != 1 ]]; then
 pg_id=$(docker run -d --rm --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$w/pg:/var/run/postgresql" postgres:17-alpine)
+fi
 network=$(docker network create --internal "$net")
 pg(){ docker exec -i "$pg_id" psql -X -v ON_ERROR_STOP=1 -U postgres "$@"; }
 ip=$(docker network inspect "$net" --format '{{(index .IPAM.Config 0).Subnet}}'|sed 's/\.0\/[0-9]*$/.5/')
@@ -33,7 +38,7 @@ echo "$ip" > "$w/ip"
 kube_id=$(docker run --name "$KUBE_NAME" --network "$net" --ip "$ip" -d --rm -v "$d/k3s:/k3s:ro" ubuntu:22.04 /k3s server --node-ip "$ip" --advertise-address "$ip" --bind-address "$ip" --disable-agent --https-listen-port 6443 --tls-san api.test.internal --disable traefik,servicelb,metrics-server,coredns,local-storage --disable-network-policy)
 ip=$(cat "$w/ip"); k(){ docker exec -i "$KUBE_NAME" /k3s kubectl --kubeconfig=/etc/rancher/k3s/k3s.yaml --server=https://"$ip":6443 "$@"; };
 for i in {1..90}; do
-  if k get --raw=/readyz >/dev/null 2>&1 && pg -c 'SELECT 1' >/dev/null 2>&1; then break; fi
+  if k get --raw=/readyz >/dev/null 2>&1 && { [[ ${STANDALONE:-0} == 1 ]] || pg -c 'SELECT 1' >/dev/null 2>&1; }; then break; fi
   sleep 1
 done
 k create -f - <private-runner/cycle/rbac.yml
@@ -42,12 +47,19 @@ chmod 755 "$w/share"
 cp private-runner/cycle/{main.tf,job.mjs} "$w/share/"
 docker exec "$KUBE_NAME" cat /var/lib/rancher/k3s/server/tls/server-ca.crt > "$w/share/ca.pem"
 echo api.test.internal > "$w/share/hostname"
-echo configurator.test.internal > "$w/share/api-host"
+k create token cycle -n lza-runner-test --duration=30m > "$w/share/token"
 echo "$sha" > "$w/share/package"
+chmod 444 "$w/share/"*
+if [[ ${STANDALONE:-0} == 1 ]]; then
+  cp private-runner/standalone/standalone.mjs "$w/share/"
+  chmod 444 "$w/share/standalone.mjs" "$w/share/job.mjs"
+  mkdir -m 700 "$w/state"
+  docker run --rm --network none -v "$w/state:/state" ubuntu:22.04 chown 10001:10001 /state
+else
+echo configurator.test.internal > "$w/share/api-host"
 cat /proc/sys/kernel/random/uuid > "$w/share/target"
 openssl rand -hex 32 > "$w/share/claim-token"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=configurator.test.internal' -addext 'subjectAltName=DNS:configurator.test.internal' -keyout "$w/api.key" -out "$w/share/api-ca.pem" 2>/dev/null
-k create token cycle -n lza-runner-test --duration=30m > "$w/share/token"
 chmod 444 "$w/share/"*
 pg -c 'CREATE ROLE configurator_migration LOGIN; CREATE ROLE configurator_app LOGIN;'
 pg -c 'CREATE DATABASE cycle OWNER configurator_migration'
@@ -75,6 +87,7 @@ test -s "$w/identity" && echo seeded
 cat /proc/sys/kernel/random/uuid > "$w/area"
 cat /proc/sys/kernel/random/uuid > "$w/target-project"
 openssl rand -base64 32 > "$w/dbkey"
+fi
 python3 private-runner/forgejo/test_dispatch.py "$d/forgejo-17.0.3-linux-amd64" "$d/forgejo-runner-12.13.3-linux-amd64" "$sha" "$w" &
 git_pid=$!
 for i in {1..60}; do
@@ -84,7 +97,11 @@ for i in {1..60}; do
 done
 test -s "$w/git.json"
 sleep 3
-(cd "$w"; node "$APP/../../private-runner/cycle/test.mjs")
+if [[ ${STANDALONE:-0} == 1 ]]; then
+  (cd "$w"; node "$APP/../../private-runner/standalone/test.mjs")
+else
+  (cd "$w"; node "$APP/../../private-runner/cycle/test.mjs")
+fi
 remaining=$(k get configmap -n lza-runner-test lza-check --ignore-not-found -o name)
 test -z "$remaining"
 echo "Private cycle complete"

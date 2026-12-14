@@ -2,13 +2,13 @@
   "schemaVersion": 1,
   "status": "field-inventory-and-smoke-corpus-not-ai-qualification",
   "engineRevision": "a256f6896d11134fdc351786f1be5eba4e56b2e2",
-  "knowledgeSha256": "461ba8337233106aca638b6533495c7f45236c9ddc6f5a06cc45a8fa4e4d4911",
+  "knowledgeSha256": "e6cbaad24098754e2ae7cb42f65d8d48395fe05fd67112acf357c0c566183441",
   "sourceDigests": {
-    "scripts/assistant-scenarios.ts": "d66c44cbe04f18ae55ab89b95b0abefa73fc0b11329b2cb0fb08c4c226cc679e",
+    "scripts/assistant-scenarios.ts": "7b0970b8d7db6fe709a769daad1bfef625c57ca6923335b82c6cfd2c5aae5ef9",
     "scripts/assistant-tests.ts": "a715eb7a9e0ff21c1338c390dbaa6db283d9130dc5f9a155e7e6409b7207b7b8",
     "scripts/assistant-test-model.ts": "ba6ced19b4974fb8144d39506b8601b428a02cada2dcf7b300e4e9113bb33209"
   },
-  "suiteSha256": "7f767d6aa952a1aabcfae3dac94f77e391bf917231b25e0246e199072e40e319",
+  "suiteSha256": "89a984dbe8f211b24df4f749d14ffd189503c0565c407f23292ec613a37fd337",
   "topics": [
     {
       "id": "credential-foundations",
@@ -6509,6 +6509,126 @@
           "responsibility": "user",
           "mode": "propose-validated-draft",
           "catalogue": null
+        },
+        {
+          "path": "private_runner_pools",
+          "group": "platform",
+          "type": "map",
+          "optional": true,
+          "proposalPath": "private_runner_pools",
+          "responsibility": "user",
+          "mode": "propose-validated-draft",
+          "catalogue": null
+        },
+        {
+          "path": "private_runner_pools[*]",
+          "group": "platform",
+          "type": "object",
+          "optional": false,
+          "proposalPath": "private_runner_pools",
+          "responsibility": "user",
+          "mode": "propose-validated-draft",
+          "catalogue": null
+        },
+        {
+          "path": "private_runner_pools[*].availability_zone",
+          "group": "platform",
+          "type": "string",
+          "optional": true,
+          "proposalPath": "private_runner_pools",
+          "responsibility": "user",
+          "mode": "propose-validated-draft",
+          "catalogue": null
+        },
+        {
+          "path": "private_runner_pools[*].image_id",
+          "group": "platform",
+          "type": "string",
+          "optional": false,
+          "proposalPath": "private_runner_pools",
+          "responsibility": "user",
+          "mode": "propose-validated-draft",
+          "catalogue": null
+        },
+        {
+          "path": "private_runner_pools[*].machine_type",
+          "group": "platform",
+          "type": "string",
+          "optional": true,
+          "proposalPath": "private_runner_pools",
+          "responsibility": "user",
+          "mode": "propose-validated-draft",
+          "catalogue": null
+        },
+        {
+          "path": "private_runner_pools[*].management_ip",
+          "group": "platform",
+          "type": "string",
+          "optional": false,
+          "proposalPath": "private_runner_pools",
+          "responsibility": "user",
+          "mode": "propose-validated-draft",
+          "catalogue": null
+        },
+        {
+          "path": "private_runner_pools[*].network_area_key",
+          "group": "platform",
+          "type": "string",
+          "optional": true,
+          "proposalPath": "private_runner_pools",
+          "responsibility": "user",
+          "mode": "propose-validated-draft",
+          "catalogue": null
+        },
+        {
+          "path": "private_runner_pools[*].network_prefix_length",
+          "group": "platform",
+          "type": "number",
+          "optional": true,
+          "proposalPath": "private_runner_pools",
+          "responsibility": "user",
+          "mode": "propose-validated-draft",
+          "catalogue": null
+        },
+        {
+          "path": "private_runner_pools[*].pool_size",
+          "group": "platform",
+          "type": "number",
+          "optional": true,
+          "proposalPath": "private_runner_pools",
+          "responsibility": "user",
+          "mode": "propose-validated-draft",
+          "catalogue": null
+        },
+        {
+          "path": "private_runner_pools[*].region",
+          "group": "platform",
+          "type": "string",
+          "optional": true,
+          "proposalPath": "private_runner_pools",
+          "responsibility": "user",
+          "mode": "propose-validated-draft",
+          "catalogue": null
+        },
+        {
+          "path": "private_runner_pools[*].sna_network_area_id",
+          "group": "platform",
+          "type": "string",
+          "optional": true,
+          "proposalPath": "private_runner_pools",
+          "responsibility": "user",
+          "mode": "propose-validated-draft",
+          "catalogue": null
+        },
+        {
+          "path": "private_runner_pools[*].ssh_public_key",
+          "group": "platform",
+          "type": "string",
+          "optional": false,
+          "proposalPath": "private_runner_pools",
+          "responsibility": "user",
+          "mode": "propose-validated-draft",
+          "catalogue": null
         }
       ],
       "cases": [
@@ -6576,10 +6696,11 @@
         {
           "id": "platform-kubernetes-advice",
           "topic": "platform-kubernetes",
-          "message": "Welche Einstellungen bietet platform_kubernetes fuer SKE, Node-Pools und Netzanbindung? Wie wird Kubeconfig separat behandelt? Nur beraten.",
+          "message": "Welche Einstellungen bietet platform_kubernetes fuer SKE, Node-Pools und Netzanbindung? Wie wird Kubeconfig separat behandelt? Wann brauche ich private_runner_pools für einen SNA-Cluster und wann für Namespace-Dienste? Nur beraten.",
           "fixture": "baseline",
           "requiredOverviewFields": [
             "platform_kubernetes",
+            "private_runner_pools",
             "region",
             "cluster",
             "kubernetes_version_min",
@@ -7836,7 +7957,7 @@
         {
           "id": "namespace-services-advice",
           "topic": "namespace-services",
-          "message": "Welche Felder und Voraussetzungen gelten fuer landing_zone_namespace_services und ihre Kubernetes-Anbindung? Nur beraten.",
+          "message": "Welche Felder und Voraussetzungen gelten fuer landing_zone_namespace_services und ihre Kubernetes-Anbindung? Erkläre private Runner bei privater API und den Unterschied zwischen Planung und Erreichbarkeit. Nur beraten.",
           "fixture": "baseline",
           "assertions": [
             "valid_dialogue",

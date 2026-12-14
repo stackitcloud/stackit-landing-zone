@@ -4,58 +4,64 @@ import { readFile, writeFile, copyFile } from "node:fs/promises";
 import { createServer, connect } from "node:net";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { once } from "node:events";
 import { prepareNativeProviderLock } from "/home/vcap/app/tools/native-runtime.mjs";
 
 const app = "/home/vcap/app";
 const dir = "/run/lza-cycle";
 const read = async (name) => (await readFile(dir + "/" + name, "utf8")).trim();
+const local = existsSync(dir + "/standalone.mjs")
+  ? await import(dir + "/standalone.mjs")
+  : null;
 const id = process.env.REQUEST;
 const digest = (data) => createHash("sha256").update(data).digest("hex");
-if (process.getuid() !== 10001 || !/^[0-9a-f-]{36}$/.test(id))
+if (process.getuid() !== 10001 || (!local && !/^[0-9a-f-]{36}$/.test(id)))
   throw Error("Invalid job");
 process.umask(0o077);
-const target = await read("target");
-const host = await read("api-host");
-const token = await read("claim-token");
-const ca = await readFile(dir + "/api-ca.pem");
-const post = (phase, payload) =>
-  new Promise((resolve, reject) => {
-    const req = request(
-      {
-        socketPath: dir + "/configurator.sock",
-        servername: host,
-        host,
-        ca,
-        path: "/internal/private-cycle/" + target + "/" + id + "/" + phase,
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: "Bearer " + token,
-        },
-        timeout: 20000,
-      },
-      (res) => {
-        let body = "";
-        res.on("data", (chunk) => {
-          body += chunk;
-          if (body.length > 4000000) req.destroy(Error("Oversize"));
-        });
-        res.on("error", reject);
-        res.on("end", () => {
-          try {
-            if (res.statusCode !== 200) throw Error("Rejected");
-            resolve(JSON.parse(body));
-          } catch (e) {
-            reject(e);
-          }
-        });
-      },
-    );
-    req.on("timeout", () => req.destroy(Error("Timeout")));
-    req.on("error", reject);
-    req.end(JSON.stringify(payload));
-  });
+const target = local ? null : await read("target");
+const host = local ? null : await read("api-host");
+const token = local ? null : await read("claim-token");
+const ca = local ? null : await readFile(dir + "/api-ca.pem");
+const post = local
+  ? local.post
+  : (phase, payload) =>
+      new Promise((resolve, reject) => {
+        const req = request(
+          {
+            socketPath: dir + "/configurator.sock",
+            servername: host,
+            host,
+            ca,
+            path: "/internal/private-cycle/" + target + "/" + id + "/" + phase,
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: "Bearer " + token,
+            },
+            timeout: 20000,
+          },
+          (res) => {
+            let body = "";
+            res.on("data", (chunk) => {
+              body += chunk;
+              if (body.length > 4000000) req.destroy(Error("Oversize"));
+            });
+            res.on("error", reject);
+            res.on("end", () => {
+              try {
+                if (res.statusCode !== 200) throw Error("Rejected");
+                resolve(JSON.parse(body));
+              } catch (e) {
+                reject(e);
+              }
+            });
+          },
+        );
+        req.on("timeout", () => req.destroy(Error("Timeout")));
+        req.on("error", reject);
+        req.end(JSON.stringify(payload));
+      });
 const bridge = createServer((client) => {
   const upstream = connect(dir + "/api.sock");
   client.on("error", () => upstream.destroy());
@@ -65,7 +71,16 @@ const bridge = createServer((client) => {
   client.pipe(upstream).pipe(client);
 });
 let phase = "prepare";
+let locked = false;
 try {
+  if (local) {
+    await local.begin();
+    locked = true;
+    await writeFile(
+      "/tmp/backend.tf",
+      'terraform {\n backend "local" {\n path = "/var/lib/lza-private-state/terraform.tfstate"\n }\n}\n',
+    );
+  }
   bridge.listen(18443, "127.0.0.1");
   await once(bridge, "listening");
   const env = {
@@ -113,9 +128,10 @@ try {
     phase = "apply";
     await tofu("apply", "-input=false", "saved");
     phase = "save";
-    await post("result", {
-      state: (await readFile("/tmp/terraform.tfstate")).toString("base64"),
-    });
+    if (!local)
+      await post("result", {
+        state: (await readFile("/tmp/terraform.tfstate")).toString("base64"),
+      });
   } else {
     phase = "plan";
     await tofu(
@@ -147,4 +163,5 @@ try {
   process.exitCode = 1;
 } finally {
   bridge.close();
+  if (locked) await local.end();
 }

@@ -1,5 +1,6 @@
 import {
   addNamedProjectTemplate,
+  assessCommonConfiguration,
   type CommonConfiguration,
   commonNetworkAreas,
   compileCommonConfiguration,
@@ -49,6 +50,7 @@ export function ProjectTemplates({
   const areas = commonNetworkAreas(draft);
   const values = compileCommonConfiguration(draft);
   const templates = projectTemplates(draft);
+  const findings = assessCommonConfiguration(draft).findings;
   const perform = (action: () => CommonConfiguration) => {
     try {
       const next = action();
@@ -163,6 +165,22 @@ export function ProjectTemplates({
                 {t("· Zielordner:")} {summary.folder}
               </p>
               <p className="field-hint">{summary.network}</p>
+              {findings
+                .filter(
+                  (f) =>
+                    f.path ===
+                    `projectTemplates.${template.key}.namespaceServices`,
+                )
+                .map((f) => (
+                  <p
+                    key={f.code}
+                    className={
+                      f.severity === "error" ? "validation-box" : "info-banner"
+                    }
+                  >
+                    {t(f.message)}
+                  </p>
+                ))}
               <TemplateEditorTabs
                 prefix={prefix}
                 sections={[

@@ -183,13 +183,13 @@ const questions: Record<string, string> = {
   "devops-git":
     "Welche Konfigurationsfelder und Voraussetzungen gibt es fuer den zentralen DevOps-Git-Dienst? Welchen nativen Standard hat git_flavor, und wird damit eine Git-Instanz erstellt? Ist git-10 ein automatisch aktivierter Standard? Nur beraten, nichts aktivieren.",
   "platform-kubernetes":
-    "Welche Einstellungen bietet platform_kubernetes fuer SKE, Node-Pools und Netzanbindung? Wie wird Kubeconfig separat behandelt? Nur beraten.",
+    "Welche Einstellungen bietet platform_kubernetes fuer SKE, Node-Pools und Netzanbindung? Wie wird Kubeconfig separat behandelt? Wann brauche ich private_runner_pools für einen SNA-Cluster und wann für Namespace-Dienste? Nur beraten.",
   "project-templates":
     "Welche Felder kann ich fuer Landing-Zone-Projektvorlagen konfigurieren? Wie unterscheiden sich Public und Corporate sowie Vorlage und Bestellung? Nur beraten.",
   "sandbox-projects":
     "Welche Felder, Laufzeiten und Ordner kann ich fuer Sandbox-Projekte konfigurieren? Nur beraten, kein Projekt anlegen.",
   "namespace-services":
-    "Welche Felder und Voraussetzungen gelten fuer landing_zone_namespace_services und ihre Kubernetes-Anbindung? Nur beraten.",
+    "Welche Felder und Voraussetzungen gelten fuer landing_zone_namespace_services und ihre Kubernetes-Anbindung? Erkläre private Runner bei privater API und den Unterschied zwischen Planung und Erreichbarkeit. Nur beraten.",
   "configuration-lifecycle":
     "Wie unterscheiden sich Vorschlag, Feldauswahl, gespeicherter Entwurf, Plan und ausdrueckliches Apply? Was passiert bei veralteten Revisionen? Nur erklaeren.",
 };
@@ -210,6 +210,7 @@ const overviewFields: Record<string, readonly string[]> = {
   ],
   "platform-kubernetes": [
     "platform_kubernetes",
+    "private_runner_pools",
     "region",
     "cluster",
     "kubernetes_version_min",

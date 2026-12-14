@@ -30,6 +30,7 @@ run "private_only" {
     error_message = "Remove the dedicated boot disk when the runner is retired."
   }
   command = plan
+  module { source = "../../src/modules/private-runner" }
   assert {
     condition     = stackit_security_group_rule.management.ip_range == "10.10.1.2/32" && stackit_network_interface.runner[0].security && length(stackit_server.runner[0].network_interfaces) == 1
     error_message = "Use exactly one secured NIC and a single management address."
@@ -37,16 +38,19 @@ run "private_only" {
 }
 run "deny_wrong_area" {
   command = plan
+  module { source = "../../src/modules/private-runner" }
   variables { network_area_id = "55555555-5555-4555-8555-555555555555" }
   expect_failures = [stackit_security_group.runner]
 }
 run "deny_public_admin" {
   command = plan
+  module { source = "../../src/modules/private-runner" }
   variables { management_ip = "203.0.113.1" }
   expect_failures = [var.management_ip]
 }
 run "deny_unrouted" {
   command = plan
+  module { source = "../../src/modules/private-runner" }
   override_data {
     target = data.stackit_network.runner
     values = { routed = false }
@@ -55,6 +59,7 @@ run "deny_unrouted" {
 }
 run "two_hosts" {
   command = plan
+  module { source = "../../src/modules/private-runner" }
   variables { pool_size = 2 }
   assert {
     condition     = length(stackit_server.runner) == 2 && length(stackit_network_interface.runner) == 2 && stackit_server.runner[0].name == "private-test" && stackit_server.runner[1].name == "private-test-02"
@@ -63,11 +68,13 @@ run "two_hosts" {
 }
 run "reject_fraction" {
   command = plan
+  module { source = "../../src/modules/private-runner" }
   variables { pool_size = 1.5 }
   expect_failures = [var.pool_size]
 }
 run "new_network" {
   command = plan
+  module { source = "../../src/modules/private-runner" }
   variables {
     network_id     = null
     network_prefix = "10.10.2.0/24"
@@ -79,6 +86,7 @@ run "new_network" {
 }
 run "ambiguous_network" {
   command = plan
+  module { source = "../../src/modules/private-runner" }
   variables { network_prefix = "10.10.2.0/24" }
   expect_failures = [stackit_security_group.runner]
 }

@@ -81,7 +81,10 @@ export const assistantTopicFields: Record<
     ],
   },
   "devops-git": { paths: [], prefixes: ["devops"] },
-  "platform-kubernetes": { paths: [], prefixes: ["platform_kubernetes"] },
+  "platform-kubernetes": {
+    paths: [],
+    prefixes: ["platform_kubernetes", "private_runner_pools"],
+  },
   "project-templates": { paths: [], prefixes: ["landing_zones"] },
   "sandbox-projects": { paths: [], prefixes: ["sandboxes"] },
   "namespace-services": {

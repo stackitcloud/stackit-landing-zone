@@ -62,6 +62,18 @@ mock_provider "stackit" {
 
 mock_provider "stackit" {
   alias = "eu01"
+  mock_resource "stackit_network" {
+    defaults = { network_id = "88888888-8888-4888-8888-888888888888" }
+  }
+  mock_resource "stackit_security_group" {
+    defaults = { security_group_id = "66666666-6666-4666-8666-666666666666" }
+  }
+  mock_resource "stackit_network_interface" {
+    defaults = { network_interface_id = "77777777-7777-4777-8777-777777777777" }
+  }
+  mock_data "stackit_resourcemanager_project" {
+    defaults = { labels = { networkArea = "22222222-2222-4222-8222-222222222222" } }
+  }
 }
 
 mock_provider "stackit" {
@@ -191,7 +203,8 @@ variables {
 # Resource-computed outputs (network_area_id, project_id) are unknown during plan
 # and cannot be asserted — a successful plan is the primary validation.
 run "hub_spoke_plan" {
-  command = plan
+  expect_failures = [check.private_namespace_access]
+  command         = plan
 
   assert {
     condition     = output.platform_contract.targets["corporate-eu01-${substr(sha256("default"), 0, 16)}"].corporate && output.platform_contract.targets["corporate-eu01-${substr(sha256("default"), 0, 16)}"].region == "eu01"
@@ -236,7 +249,8 @@ run "hub_spoke_plan" {
 }
 
 run "secrets_enforcement_audit_plan" {
-  command = plan
+  expect_failures = [check.private_namespace_access]
+  command         = plan
 
   variables {
     landing_zone_namespace_services = {
@@ -254,7 +268,8 @@ run "secrets_enforcement_audit_plan" {
 }
 
 run "secrets_enforcement_strict_plan" {
-  command = plan
+  expect_failures = [check.private_namespace_access]
+  command         = plan
 
   variables {
     landing_zone_namespace_services = {
@@ -269,4 +284,50 @@ run "secrets_enforcement_strict_plan" {
       }
     }
   }
+}
+
+run "private_cluster_without_runner" {
+  command = plan
+  variables {
+    landing_zone_namespace_services = {}
+  }
+
+  assert {
+    condition     = length(output.private_runner_pools) == 0 && length(output.platform_kubernetes_projects) == 1
+    error_message = "Cluster provisioning must remain independent of private API consumers."
+  }
+}
+
+run "automation_pool" {
+  command = plan
+  variables {
+    private_runner_pools = {
+      training = {
+        pool_size      = 2
+        image_id       = "33333333-3333-4333-8333-333333333333"
+        management_ip  = "10.0.0.5"
+        ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG9mZmxpbmUtZml4dHVyZQ=="
+      }
+    }
+  }
+
+  assert {
+    condition     = stackit_resourcemanager_project.automation["training"].name == "tst-pltfm-auto-training" && length(module.private_runner_eu01) == 1 && length(module.private_runner_eu02) == 0
+    error_message = "The platform must create the automation project and only the selected regional pool."
+  }
+}
+
+run "unknown_runner_area" {
+  command = plan
+  variables {
+    private_runner_pools = {
+      training = {
+        network_area_key = "missing"
+        image_id         = "33333333-3333-4333-8333-333333333333"
+        management_ip    = "10.0.0.5"
+        ssh_public_key   = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG9mZmxpbmUtZml4dHVyZQ=="
+      }
+    }
+  }
+  expect_failures = [stackit_resourcemanager_project.automation, check.private_namespace_access]
 }

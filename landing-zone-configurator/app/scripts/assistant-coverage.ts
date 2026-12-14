@@ -33,6 +33,7 @@ const inputScenarios: Record<string, string[]> = {
   connectivity_regions: ["A05", "A06", "A07"],
   devops: ["A08"],
   platform_kubernetes: ["A09"],
+  private_runner_pools: ["A09", "A12"],
   landing_zones: ["A10", "A14"],
   sandboxes: ["A11"],
   landing_zone_namespace_services: ["A12"],

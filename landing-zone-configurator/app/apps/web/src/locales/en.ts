@@ -1,4 +1,34 @@
 export const englishMessages: Record<string, string> = {
+  "Private Runner in STACKIT Git": "Private runners in STACKIT Git",
+  "Registrierung nicht bestätigt": "Registration unconfirmed",
+  online: "online",
+  "Der Pool erstellt ein Automation-Projekt mit privaten VMs. Gib nur den öffentlichen SSH-Schlüssel an. Registriere den Pool nach dem Apply in STACKIT Git.":
+    "The pool creates an automation project with private VMs. Supply only the public SSH key. Register the pool in STACKIT Git after apply.",
+  "Der Namespace benötigt eine separate Kubernetes-Ausführung. Der Plattformlauf darf diese Änderung nicht überspringen.":
+    "The namespace requires a separate Kubernetes operation. The platform run cannot skip this change.",
+  "Die Plattform enthält keinen zentralen Git-Service. Registriere die Runner nach dem Apply in einem vorhandenen privaten STACKIT-Git-Repository oder ergänze Git.":
+    "The platform has no central Git service. Register the runners in an existing private STACKIT Git repository after apply or add Git.",
+  "Gib die Image-UUID, eine private Verwaltungs-IP und den öffentlichen Ed25519-Schlüssel an. Zugangstoken gehören nicht in die Konfiguration.":
+    "Provide the image UUID, a private management IP and the public Ed25519 key. Keep access tokens out of the configuration.",
+  "Prüfe Pool-Schlüssel, Region, Zone, VM-Anzahl und Netzgröße. Verwende 1–16 VMs und ausreichend freie Adressen.":
+    "Check the pool key, region, zone, VM count and subnet size. Use 1–16 VMs and allow enough addresses.",
+  "Der Pool benötigt eine vorhandene SNA-ID oder einen Netzwerkbereich seiner Region.":
+    "The pool needs an existing SNA ID or a network area in its region.",
+  "Namespace-Vorlagen benötigen den unterstützten Einzelregionen-Pfad für Cluster und Projekte.":
+    "Namespace templates require the supported single-region cluster and project configuration.",
+  "Die Namespace-Vorlage benötigt genau einen Plattform-Cluster. Prüfe die Cluster-Auswahl vor der Bestellung.":
+    "The namespace template requires exactly one platform cluster. Check the cluster selection before ordering.",
+  "Ein passender Pool ist geplant. Prüfe vor dem Namespace-Auftrag die Git-Registrierung, private Erreichbarkeit und Kubernetes-Rechte. Die Cluster-Prüfung allein aktiviert keine Namespace-Bestellungen.":
+    "A matching pool is planned. Verify Git registration, private connectivity and Kubernetes permissions before requesting the namespace. The cluster check alone does not enable namespace orders.",
+  "Für den Namespace fehlt ein privater Runner in der Region und SNA des Clusters. Ergänze unter Plattform einen passenden Pool. Die Cluster-Anlage selbst benötigt ihn nicht.":
+    "This namespace needs a private runner in the cluster’s region and SNA. Add a matching pool under Platform. Cluster creation itself does not require the pool.",
+  "Die Cluster-Anlage nutzt die STACKIT-API. Für spätere Namespace- oder Helm-Aufträge brauchst du Zugriff auf die private Kubernetes-API.":
+    "Cluster creation uses the STACKIT API. Subsequent namespace or Helm operations require access to the private Kubernetes API.",
+  "SSH-Schlüsselpaar": "SSH key pair",
+  "Private Verwaltungs-IP": "Private management IP",
+  "Runner-Anzahl": "Runner count",
+  "Privater Runner": "Private runner",
+  "Private Runner": "Private runners",
   "Git-Auftrag": "Git job",
   "Änderung zur Freigabe": "Change awaiting approval",
   Prüfnachweis: "Check details",

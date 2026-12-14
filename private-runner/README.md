@@ -2,6 +2,40 @@
 
 [English](README.md) | [Deutsch](README.de.md) | [Architecture](../docs/private-runner-concept.md)
 
+## Runner pools in the Platform Landing Zone
+
+Configure **Platform → Private runners** or set `private_runner_pools` in
+`src`. For each pool the Accelerator creates an automation project under the
+platform folder, attaches it to the selected SNA and provisions the hosts.
+Use `tofu output -json private_runner_pools` for registration. Use the separate
+`vm` root below only when supplying an existing project.
+
+SKE provisioning uses the STACKIT API. Create the cluster and pool first,
+register the VMs in a dedicated STACKIT Git repository and test DNS, routing,
+TLS and Kubernetes permissions from the job. Then add namespace services.
+Match both region and SNA by area key or explicit ID. A registered runner can
+still lack API access. Standalone operators can use a connected execution host
+when the native check warns. The Configurator currently tests a ConfigMap.
+Application namespace orders remain unavailable. Remove consumers before
+retiring the cluster and pool. Never put tokens or private keys in tfvars.
+
+```hcl
+private_runner_pools = {
+  ops = {
+    region           = "eu01"
+    network_area_key = "default"
+    pool_size        = 2
+    management_ip    = "10.10.1.2"
+    image_id         = "<Ubuntu AMD64 UUID>"
+    ssh_public_key   = "ssh-ed25519 <public key>"
+  }
+}
+```
+
+[Standalone Git workflow for a private Kubernetes test](standalone/README.md)
+
+## Existing project
+
 This isolated OpenTofu root provisions a pool of 1–16 persistent Ubuntu AMD64 hosts.
 Use an existing routed SNA subnet (`network_id`) or create one with
 `network_prefix`. Each host has a private NIC. The pool shares a security group

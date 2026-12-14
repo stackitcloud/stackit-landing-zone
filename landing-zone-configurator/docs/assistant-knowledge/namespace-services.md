@@ -18,9 +18,9 @@ paths; do not infer multi-region namespace parity from regional SKE support.
 
 ## Dependencies
 
-Supported platform Kubernetes/provider access and existing project templates.
-DNS/gateway, Secrets Manager, observability and demos have distinct prerequisites.
-A Kubernetes namespace is not a separate cloud project, VM network or firewall.
+Use one reachable platform cluster. Private API access requires a runner
+in its region and SNA. A planned pool or ConfigMap check cannot enable
+namespace orders. Check DNS, monitoring, secrets and demos separately.
 
 ## Dialogue
 
@@ -31,9 +31,7 @@ just to demonstrate a production feature. Confirm labels/policies separately.
 
 ## Examples
 
-Synthetic opt-out: landing_zone_namespace_services = {}. An enabled entry must
-reference a real landing-zone key. Explicit demo/sample_load opt-in remains
-separate from namespace and service-account requirements.
+Disable with landing_zone_namespace_services = {}. Enable demos separately.
 
 ## Limits
 

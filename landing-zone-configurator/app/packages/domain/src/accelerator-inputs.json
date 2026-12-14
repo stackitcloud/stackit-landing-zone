@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceSha256": "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
+  "sourceSha256": "89ed86db43991befb57cdc8e04081e4f24d5e03856e7e1a6fe0405fbc8bcfc00",
   "variables": [
     {
       "name": "bucket_naming",
@@ -2093,6 +2093,57 @@
         "validation {\n    condition = alltrue([\n      for key in keys(var.landing_zone_namespace_services) : contains(keys(var.landing_zones), key)\n    ])\n    error_message = \"Every key in landing_zone_namespace_services must also exist in landing_zones.\"\n  }",
         "validation {\n    condition = (\n      length(var.landing_zone_namespace_services) ==\n      length(distinct([\n        for key, svc in var.landing_zone_namespace_services :\n        svc.namespace != null ? svc.namespace : trim(replace(lower(replace(\"${var.landing_zones[key].project_code}-${var.landing_zones[key].env}\", \"/[^a-zA-Z0-9-]/\", \"-\")), \"/-{2,}/\", \"-\"), \"-\")\n      ]))\n    )\n    error_message = \"Each enabled namespace service must resolve to a unique namespace name.\"\n  }",
         "validation {\n    condition = alltrue([\n      for key, svc in var.landing_zone_namespace_services :\n      length(svc.namespace != null ? svc.namespace : trim(replace(lower(replace(\"${var.landing_zones[key].project_code}-${var.landing_zones[key].env}\", \"/[^a-zA-Z0-9-]/\", \"-\")), \"/-{2,}/\", \"-\"), \"-\")) \u003e 0\n    ])\n    error_message = \"Each enabled namespace service must resolve to a non-empty namespace name.\"\n  }"
+      ]
+    },
+    {
+      "name": "private_runner_pools",
+      "line": 859,
+      "description": "Private STACKIT Git runner pools. Each pool creates an automation project in one SNA. Register hosts separately after Apply.",
+      "type": [
+        "map",
+        [
+          "object",
+          {
+            "availability_zone": "string",
+            "image_id": "string",
+            "machine_type": "string",
+            "management_ip": "string",
+            "network_area_key": "string",
+            "network_prefix_length": "number",
+            "pool_size": "number",
+            "region": "string",
+            "sna_network_area_id": "string",
+            "ssh_public_key": "string"
+          },
+          [
+            "availability_zone",
+            "machine_type",
+            "network_area_key",
+            "network_prefix_length",
+            "pool_size",
+            "region",
+            "sna_network_area_id"
+          ]
+        ]
+      ],
+      "required": false,
+      "sensitive": false,
+      "default": {},
+      "nestedDefaults": {
+        "children": {
+          "": {
+            "values": {
+              "machine_type": "c1.2",
+              "network_area_key": "default",
+              "network_prefix_length": 25,
+              "pool_size": 1,
+              "region": "eu01"
+            }
+          }
+        }
+      },
+      "validations": [
+        "validation {\n    condition     = alltrue([for k, p in var.private_runner_pools : can(regex(\"^[a-z][a-z0-9-]{0,15}$\", k)) \u0026\u0026 contains([\"eu01\", \"eu02\"], p.region) \u0026\u0026 (p.availability_zone == null ? true : startswith(p.availability_zone, \"${p.region}-\")) \u0026\u0026 p.pool_size \u003e= 1 \u0026\u0026 p.pool_size \u003c= 16 \u0026\u0026 floor(p.pool_size) == p.pool_size \u0026\u0026 p.network_prefix_length \u003e= 16 \u0026\u0026 p.network_prefix_length \u003c= 28 \u0026\u0026 floor(p.network_prefix_length) == p.network_prefix_length \u0026\u0026 p.pool_size + 5 \u003c= pow(2, 32 - p.network_prefix_length) \u0026\u0026 can(regex(\"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$\", p.image_id))])\n    error_message = \"Use short lowercase pool keys, a valid image UUID, region and zone, 1–16 runners and a subnet with enough addresses.\"\n  }"
       ]
     }
   ]

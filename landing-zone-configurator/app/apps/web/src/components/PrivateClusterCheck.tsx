@@ -3,6 +3,7 @@ import { currentLanguage, t } from "../i18n";
 
 export type PrivateCheck = { target: string; cluster: string };
 type Result = {
+  pool?: { region: string; online: number | null; total: number };
   status: "idle" | "queued" | "running" | "review" | "done";
   request?: string;
   operation?: "plan" | "destroy" | "apply";
@@ -142,6 +143,18 @@ export function PrivateClusterCheck({
       ) : (
         row && (
           <>
+            {row.pool && (
+              <p className="field-hint">
+                {t("Private Runner in STACKIT Git")} · {row.pool.region} ·{" "}
+                {row.pool.online === null ? (
+                  t("Registrierung nicht bestätigt")
+                ) : (
+                  <>
+                    {row.pool.online}/{row.pool.total} {t("online")}
+                  </>
+                )}
+              </p>
+            )}
             <div role="status">
               {row.status === "queued" &&
                 (expired

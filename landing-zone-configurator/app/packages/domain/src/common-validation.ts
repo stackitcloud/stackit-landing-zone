@@ -20,6 +20,18 @@ export type ConfigurationFinding = {
   issue?: number;
 };
 export type ConfigurationAssessment = {
+  privateExecution: {
+    cluster: string;
+    region: string;
+    area: string;
+    matchingPools: string[];
+    consumers: string[];
+    status:
+      | "cluster-only"
+      | "ambiguous-cluster"
+      | "missing-pool"
+      | "verification-required";
+  }[];
   findings: ConfigurationFinding[];
   requiredPhases: (
     | "cloud-infrastructure"
@@ -392,13 +404,6 @@ export function assessCommonConfiguration(
         "Der Cluster benötigt eine unterstützte Region.",
       );
     if (network.sna_enabled === true) {
-      add(
-        `platform_kubernetes.${key}.network`,
-        "private-kubernetes-unreachable",
-        "Der aktuelle CF-Runner hat keinen nachgewiesenen Zugriff auf die private Kubernetes-API. Der vollständige Lauf ist bis zur privaten Runner-Anbindung gesperrt.",
-        37,
-        "execution",
-      );
       if (
         network.sna_network_area_id == null &&
         !areas.some(
@@ -417,6 +422,172 @@ export function assessCommonConfiguration(
   const namespaces = objectValue(
     effectiveInput(values, "landing_zone_namespace_services"),
   );
+  const pools = objectValue(values.private_runner_pools);
+  const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+  const validPools: [string, Values][] = [];
+  for (const [key, raw] of Object.entries(pools)) {
+    const p = objectValue(raw);
+    const path = `private_runner_pools.${key}`;
+    const region = textValue(p.region) || "eu01";
+    const count = Number(p.pool_size ?? 1),
+      prefix = Number(p.network_prefix_length ?? 25);
+    if (
+      !/^[a-z][a-z0-9-]{0,15}$/.test(key) ||
+      !["eu01", "eu02"].includes(region) ||
+      (p.availability_zone != null &&
+        !textValue(p.availability_zone).startsWith(region + "-")) ||
+      !Number.isInteger(count) ||
+      count < 1 ||
+      count > 16 ||
+      !Number.isInteger(prefix) ||
+      prefix < 16 ||
+      prefix > 28 ||
+      count + 5 > 2 ** (32 - prefix)
+    ) {
+      add(
+        path,
+        "runner-pool-size",
+        "Prüfe Pool-Schlüssel, Region, Zone, VM-Anzahl und Netzgröße. Verwende 1–16 VMs und ausreichend freie Adressen.",
+      );
+      continue;
+    }
+    const ip = textValue(p.management_ip);
+    if (
+      !uuid.test(textValue(p.image_id)) ||
+      !/^ssh-ed25519 [A-Za-z0-9+/=]+( [^\r\n]+)?$/.test(
+        textValue(p.ssh_public_key),
+      ) ||
+      !/^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.)/.test(ip) ||
+      ip.split(".").length !== 4 ||
+      !ip
+        .split(".")
+        .every((o) => /^(0|[1-9][0-9]{0,2})$/.test(o) && Number(o) <= 255)
+    ) {
+      add(
+        path,
+        "runner-pool-host",
+        "Gib die Image-UUID, eine private Verwaltungs-IP und den öffentlichen Ed25519-Schlüssel an. Zugangstoken gehören nicht in die Konfiguration.",
+      );
+      continue;
+    }
+    if (
+      p.sna_network_area_id != null
+        ? !uuid.test(textValue(p.sna_network_area_id))
+        : !areas.some(
+            (a) =>
+              a.region === region &&
+              a.key === (textValue(p.network_area_key) || "default"),
+          )
+    ) {
+      add(
+        path,
+        "runner-pool-area",
+        "Der Pool benötigt eine vorhandene SNA-ID oder einen Netzwerkbereich seiner Region.",
+      );
+      continue;
+    }
+    validPools.push([key, p]);
+  }
+  if (validPools.length && !objectValue(values.devops).git_flavor)
+    add(
+      "private_runner_pools",
+      "runner-git-registration",
+      "Die Plattform enthält keinen zentralen Git-Service. Registriere die Runner nach dem Apply in einem vorhandenen privaten STACKIT-Git-Repository oder ergänze Git.",
+      undefined,
+      "execution",
+      "warning",
+    );
+  const consumers = [
+    ...Object.keys(namespaces).map(
+      (key) => `landing_zone_namespace_services.${key}`,
+    ),
+    ...(document.projectTemplates ?? [])
+      .filter((t) => t.namespaceServices !== undefined)
+      .map((t) => `projectTemplates.${t.key}.namespaceServices`),
+  ];
+  for (const path of consumers) {
+    if (path.startsWith("projectTemplates.")) {
+      if (Object.keys(clusters).length !== 1)
+        add(
+          path,
+          "namespace-template-cluster",
+          "Die Namespace-Vorlage benötigt genau einen Plattform-Cluster. Prüfe die Cluster-Auswahl vor der Bestellung.",
+          undefined,
+          "execution",
+        );
+      if (regional)
+        add(
+          path,
+          "namespace-template-regional",
+          "Namespace-Vorlagen benötigen den unterstützten Einzelregionen-Pfad für Cluster und Projekte.",
+          80,
+          "execution",
+        );
+    }
+  }
+  const privateExecution: ConfigurationAssessment["privateExecution"] = [];
+  for (const [key, raw] of Object.entries(clusters)) {
+    const cluster = objectValue(raw),
+      network = objectValue(cluster.network);
+    if (network.sna_enabled !== true) continue;
+    const matchingPools = validPools
+      .filter(
+        ([, p]) =>
+          (textValue(p.region) || "eu01") === cluster.region &&
+          (network.sna_network_area_id != null
+            ? p.sna_network_area_id === network.sna_network_area_id
+            : p.sna_network_area_id == null &&
+              (textValue(p.network_area_key) || "default") ===
+                (textValue(network.network_area_key) || "default")),
+      )
+      .map(([name]) => name);
+    const match = matchingPools.length > 0;
+    privateExecution.push({
+      cluster: key,
+      region: textValue(cluster.region),
+      area:
+        textValue(network.sna_network_area_id) ||
+        textValue(network.network_area_key) ||
+        "default",
+      matchingPools,
+      consumers,
+      status: !consumers.length
+        ? "cluster-only"
+        : Object.keys(clusters).length !== 1
+          ? "ambiguous-cluster"
+          : match
+            ? "verification-required"
+            : "missing-pool",
+    });
+    if (!consumers.length)
+      add(
+        `platform_kubernetes.${key}.network`,
+        "private-cluster-only",
+        "Die Cluster-Anlage nutzt die STACKIT-API. Für spätere Namespace- oder Helm-Aufträge brauchst du Zugriff auf die private Kubernetes-API.",
+        undefined,
+        "execution",
+        "warning",
+      );
+  }
+  for (const path of consumers) {
+    if (privateExecution.some((c) => !c.matchingPools.length))
+      add(
+        path,
+        "private-kubernetes-unreachable",
+        "Für den Namespace fehlt ein privater Runner in der Region und SNA des Clusters. Ergänze unter Plattform einen passenden Pool. Die Cluster-Anlage selbst benötigt ihn nicht.",
+        37,
+        "execution",
+      );
+    else if (privateExecution.some((c) => c.status === "verification-required"))
+      add(
+        path,
+        "private-runner-verification",
+        "Ein passender Pool ist geplant. Prüfe vor dem Namespace-Auftrag die Git-Registrierung, private Erreichbarkeit und Kubernetes-Rechte. Die Cluster-Prüfung allein aktiviert keine Namespace-Bestellungen.",
+        undefined,
+        "execution",
+        "warning",
+      );
+  }
   if (Object.keys(namespaces).length) {
     phases.push("kubernetes-api");
     if (regional)
@@ -490,5 +661,5 @@ export function assessCommonConfiguration(
         "execution",
       );
   }
-  return { findings, requiredPhases: phases };
+  return { findings, requiredPhases: phases, privateExecution };
 }

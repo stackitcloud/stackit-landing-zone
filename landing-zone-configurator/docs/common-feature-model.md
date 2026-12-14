@@ -384,3 +384,22 @@ the backend guard prevents corresponding deployment preparations.
 Code `527bd95` is published on lzc-dev. Release and full validation
 successful; 95 application tests and 20 browser checks passed. Live assets and
 CF connection tests checked. [Evidence and checklist](common-editor.md#live-abnahme).
+
+## Runner pools in the Platform Landing Zone
+
+Configure **Platform → Private runners** or set `private_runner_pools` in
+`src`. For each pool the Accelerator creates an automation project under the
+platform folder, attaches it to the selected SNA and provisions the hosts.
+Use `tofu output -json private_runner_pools` for registration. Use the separate
+`vm` root below only when supplying an existing project.
+
+SKE provisioning uses the STACKIT API. Create the cluster and pool first,
+register the VMs in a dedicated STACKIT Git repository and test DNS, routing,
+TLS and Kubernetes permissions from the job. Then add namespace services.
+Match both region and SNA by area key or explicit ID. A registered runner can
+still lack API access. Standalone operators can use a connected execution host
+when the native check warns. The Configurator currently tests a ConfigMap.
+Application namespace orders remain unavailable. Remove consumers before
+retiring the cluster and pool. Never put tokens or private keys in tfvars.
+
+[Private Runner](../../private-runner/README.md)

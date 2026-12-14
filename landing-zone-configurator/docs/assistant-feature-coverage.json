@@ -3,14 +3,14 @@
   "engineRevision": "a256f6896d11134fdc351786f1be5eba4e56b2e2",
   "status": "concept-coverage-not-ai-qualification",
   "sourceDigests": {
-    "packages/domain/src/features.ts": "65f954f78d7dc75c9d2b99320517d9f4234bc1431d17044adaca34bb94c5bc5c",
-    "packages/domain/src/accelerator-inputs.json": "7275fa2fbe296746bed4bbdf76eed5e5bb74e827782e0d35291fc2f15abcc3c7",
+    "packages/domain/src/features.ts": "12a41f918e87223c485bb89120ed6e6e2013d876c28861ed45f9f7b73e6fd6ff",
+    "packages/domain/src/accelerator-inputs.json": "4cee95b7d804d91068b7163d5fb36d5b53db8b9d43f4a89e95de85297490f91c",
     "packages/domain/src/catalogue.json": "bf972f87b1fe26ed3583742276ef0386d4d6666206dca5a4427487a311759574",
     "packages/domain/src/project-templates.ts": "445c31cbc02a1d60fcb161c408e0e24919b40b9cf1878c3dd65ce55b7101d5ee",
     "packages/domain/src/template-parameters.ts": "7fcf163c6fbb766a0d40cdc7fa0a6832071b094365fca5eed586368b17dddfcb",
-    "packages/domain/src/common-validation.ts": "fa801f254244eaf9124d7d406aeac95321f55b8d3c1750e9738a37f2d2d8291c",
+    "packages/domain/src/common-validation.ts": "3e7b78a6eccf4590b74c18663bdd57539df8c2db4d979f40c6227d0e003d806d",
     "packages/domain/src/observability-plans.ts": "04b12f2744c453ff44f7b386ba6d6b7052b53f66fc483d46e9d5af0f5f75bbe5",
-    "packages/domain/src/common-document.ts": "7d764081835529b8ac46066eda8bce720103e91ec0991b68738b057201df464c",
+    "packages/domain/src/common-document.ts": "6a327a57e71406cfbedd04812c3dca0e198db712df8bfddd0e61a8a4a47997a7",
     "packages/domain/src/editor-document.ts": "b807d40f04b7739cab026d43a412ed9252d22cb9bd1034fbad858825308c1345",
     "packages/domain/src/application-catalogue.ts": "10fd86be70848312d7c0735f937839f406ea6646abe4305cdb336b447fe7ebad",
     "packages/domain/src/application-plan.ts": "ae7c00e4598c0fd2d2a152fe30bba862c24cbf0aecfa4de187b10276175239de"
@@ -162,6 +162,13 @@
           "input": "platform_kubernetes",
           "scenarios": [
             "A09"
+          ]
+        },
+        {
+          "input": "private_runner_pools",
+          "scenarios": [
+            "A09",
+            "A12"
           ]
         }
       ]
@@ -7536,6 +7543,174 @@
       "commonEditor": "form",
       "assistantMode": "analyze-question-propose-validated-diff",
       "scenarios": [
+        "A12"
+      ],
+      "qualification": "not-qualified"
+    },
+    {
+      "path": "private_runner_pools",
+      "group": "platform",
+      "sensitive": false,
+      "type": "map",
+      "optional": true,
+      "commonEditor": "form",
+      "assistantMode": "analyze-question-propose-validated-diff",
+      "scenarios": [
+        "A09",
+        "A12"
+      ],
+      "qualification": "not-qualified"
+    },
+    {
+      "path": "private_runner_pools[*]",
+      "group": "platform",
+      "sensitive": false,
+      "type": "object",
+      "optional": false,
+      "commonEditor": "form",
+      "assistantMode": "analyze-question-propose-validated-diff",
+      "scenarios": [
+        "A09",
+        "A12"
+      ],
+      "qualification": "not-qualified"
+    },
+    {
+      "path": "private_runner_pools[*].availability_zone",
+      "group": "platform",
+      "sensitive": false,
+      "type": "string",
+      "optional": true,
+      "commonEditor": "form",
+      "assistantMode": "analyze-question-propose-validated-diff",
+      "scenarios": [
+        "A09",
+        "A12"
+      ],
+      "qualification": "not-qualified"
+    },
+    {
+      "path": "private_runner_pools[*].image_id",
+      "group": "platform",
+      "sensitive": false,
+      "type": "string",
+      "optional": false,
+      "commonEditor": "form",
+      "assistantMode": "analyze-question-propose-validated-diff",
+      "scenarios": [
+        "A09",
+        "A12"
+      ],
+      "qualification": "not-qualified"
+    },
+    {
+      "path": "private_runner_pools[*].machine_type",
+      "group": "platform",
+      "sensitive": false,
+      "type": "string",
+      "optional": true,
+      "commonEditor": "form",
+      "assistantMode": "analyze-question-propose-validated-diff",
+      "scenarios": [
+        "A09",
+        "A12"
+      ],
+      "qualification": "not-qualified"
+    },
+    {
+      "path": "private_runner_pools[*].management_ip",
+      "group": "platform",
+      "sensitive": false,
+      "type": "string",
+      "optional": false,
+      "commonEditor": "form",
+      "assistantMode": "analyze-question-propose-validated-diff",
+      "scenarios": [
+        "A09",
+        "A12"
+      ],
+      "qualification": "not-qualified"
+    },
+    {
+      "path": "private_runner_pools[*].network_area_key",
+      "group": "platform",
+      "sensitive": false,
+      "type": "string",
+      "optional": true,
+      "commonEditor": "form",
+      "assistantMode": "analyze-question-propose-validated-diff",
+      "scenarios": [
+        "A09",
+        "A12"
+      ],
+      "qualification": "not-qualified"
+    },
+    {
+      "path": "private_runner_pools[*].network_prefix_length",
+      "group": "platform",
+      "sensitive": false,
+      "type": "number",
+      "optional": true,
+      "commonEditor": "form",
+      "assistantMode": "analyze-question-propose-validated-diff",
+      "scenarios": [
+        "A09",
+        "A12"
+      ],
+      "qualification": "not-qualified"
+    },
+    {
+      "path": "private_runner_pools[*].pool_size",
+      "group": "platform",
+      "sensitive": false,
+      "type": "number",
+      "optional": true,
+      "commonEditor": "form",
+      "assistantMode": "analyze-question-propose-validated-diff",
+      "scenarios": [
+        "A09",
+        "A12"
+      ],
+      "qualification": "not-qualified"
+    },
+    {
+      "path": "private_runner_pools[*].region",
+      "group": "platform",
+      "sensitive": false,
+      "type": "string",
+      "optional": true,
+      "commonEditor": "form",
+      "assistantMode": "analyze-question-propose-validated-diff",
+      "scenarios": [
+        "A09",
+        "A12"
+      ],
+      "qualification": "not-qualified"
+    },
+    {
+      "path": "private_runner_pools[*].sna_network_area_id",
+      "group": "platform",
+      "sensitive": false,
+      "type": "string",
+      "optional": true,
+      "commonEditor": "form",
+      "assistantMode": "analyze-question-propose-validated-diff",
+      "scenarios": [
+        "A09",
+        "A12"
+      ],
+      "qualification": "not-qualified"
+    },
+    {
+      "path": "private_runner_pools[*].ssh_public_key",
+      "group": "platform",
+      "sensitive": false,
+      "type": "string",
+      "optional": false,
+      "commonEditor": "form",
+      "assistantMode": "analyze-question-propose-validated-diff",
+      "scenarios": [
+        "A09",
         "A12"
       ],
       "qualification": "not-qualified"
