@@ -375,6 +375,29 @@ cache policy; input/result schemas and artifact retention; service-specific
 root/state migration; expected fixed capacity, availability and cost. These need
 decisions and qualification, not hidden defaults in an initial implementation.
 
+### Local job image test
+
+Run from `landing-zone-configurator` on Linux AMD64 with Docker.
+Use the full `runner.tar.gz` and its SHA-256 from an authenticated release.
+A checksum alone does not establish provenance. The build executes archive code.
+
+```bash
+deploy/runner/oci/build.sh /path/to/runner.tar.gz "$RUNNER_SHA256"
+deploy/runner/oci/smoke.sh "$RUNNER_SHA256"
+```
+
+The local tag `lzc-runner:<package SHA256>` identifies the package version.
+Use the resulting image digest for distribution. The image reuses the unchanged
+worker package and provider mirror without fetching a firewall image at build
+time. The default command expects an authorized broker job.
+
+The test runs offline in fresh containers with read-only root filesystems.
+It checks native runtimes and uses only a local `random_uuid` resource
+for plan, apply, drift checks and teardown. Only synthetic test data passes
+through pipes between containers. Real jobs require protected artifact
+transfer and approval. This test neither registers a Forgejo runner nor
+verifies SNA access.
+
 ## 10. Sources and current implementation limits
 
 Sources checked 2026-11-16. The architecture and proposed contracts above are
