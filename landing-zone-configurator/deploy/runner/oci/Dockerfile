@@ -1,6 +1,6 @@
 FROM ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
 WORKDIR /home/vcap/app
-COPY --chown=10001:10001 runner/ ./
+COPY --chown=0:0 runner/ ./
 # The unchanged hosted worker reads runner.tfrc with the CF provider path.
 RUN mkdir -p /etc/ssl/certs \
     && test ! -e accelerator/firewall-image.qcow2 \

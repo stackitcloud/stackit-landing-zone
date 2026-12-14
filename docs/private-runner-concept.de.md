@@ -77,6 +77,8 @@ Git-Integration, Container-Regeln und Wartungsautomatisierung benötigen
 Umsetzung und Qualifikation; sie sind keine bestehenden Funktionen des
 CF-Runners.
 
+[Privaten Runner einrichten und testen](../private-runner/README.de.md)
+
 ## 3. Platzierung und Netzwerkmodell
 
 Ein eigenes Automatisierungsprojekt innerhalb der Platform Landing Zone wird an

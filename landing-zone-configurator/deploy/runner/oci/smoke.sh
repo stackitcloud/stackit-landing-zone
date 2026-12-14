@@ -12,6 +12,7 @@ job() {
 job '
     test "$(id -u)" = 10001
     test ! -w /home/vcap/app
+    test ! -w /home/vcap/app/tools/tofu
     test -s "$SSL_CERT_FILE"
     test -d /home/vcap/app/providers
     ./runtime/bin/node --input-type=module -e "import { runWorker } from \"./apps/worker/dist/runner.js\"; if (await runWorker({root:process.cwd()}) !== \"failed\") process.exit(1)"

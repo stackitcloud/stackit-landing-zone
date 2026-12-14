@@ -72,6 +72,8 @@ Git integration, container policy and maintenance automation require
 implementation/qualification; they are not existing capabilities of the CF
 Runner.
 
+[Private runner qualification and setup](../private-runner/README.md)
+
 ## 3. Placement and network model
 
 Use a dedicated automation project within the Platform Landing Zone, attached to

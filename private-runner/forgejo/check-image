@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+read -r package image < /etc/lza-runner/image
+[[ "$image" =~ ^sha256:[a-f0-9]{64}$ && "$package" =~ ^[a-f0-9]{64}$ ]]
+actual=$(docker image inspect --format '{{.Id}} {{.Config.User}} {{index .Config.Labels "cloud.stackit.lzc.runner.sha256"}}' "lzc-runner:$package")
+[[ "$actual" == "$image 10001:10001 $package" ]]

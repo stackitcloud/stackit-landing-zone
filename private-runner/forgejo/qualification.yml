@@ -1,0 +1,38 @@
+name: Private runner qualification
+on:
+  workflow_dispatch: {}
+jobs:
+  verify:
+    runs-on: lza-private-test
+    timeout-minutes: 15
+    steps:
+      - name: Check job boundary and native toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" = 10001
+          test ! -S /var/run/docker.sock
+          test "$(ls /sys/class/net)" = lo
+          test ! -w /home/vcap/app
+          test ! -w /home/vcap/app/tools/tofu
+          test ! -w /home/vcap/app/apps/worker/dist/main.js
+          grep -Eq "^CapEff:[[:space:]]+0+$" /proc/self/status
+          test ! -e /tmp/previous-job
+          touch /tmp/previous-job
+          cd /home/vcap/app
+          ./tools/python3 -c 'import ssl, gzip, lzma'
+          ./runtime/bin/node tools/verify-native-runtime.mjs accelerator application-src/application retirement-src/retirement
+          ./tools/tofu version
+  clean:
+    needs: verify
+    runs-on: lza-private-test
+    timeout-minutes: 5
+    steps:
+      - name: Check fresh workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" = 10001
+          test ! -S /var/run/docker.sock
+          test "$(ls /sys/class/net)" = lo
+          test ! -e /tmp/previous-job

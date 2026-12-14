@@ -8,10 +8,11 @@ trap 'chmod -R u+w "$context" && rm -rf -- "$context"' EXIT
 cp -- "$1" "$context/runner.tar.gz"
 cp -- "$(dirname "$0")/Dockerfile" "$context/"
 (cd "$context" && printf '%s  runner.tar.gz\n' "$2" | sha256sum --check)
-# Docker ADD can retain tar UIDs even with --chown. COPY maps the
-# owner-only binaries to the job UID without changing their permissions.
+# Normalize owner-only release files before COPY. Forgejo needs a writable
+# workspace, but its non-root job must not be able to modify the runtime.
 mkdir "$context/runner"
 tar --no-same-owner -xzf "$context/runner.tar.gz" -C "$context/runner"
+chmod -R a+rX,go-w "$context/runner"
 unlink "$context/runner.tar.gz"
 docker build --platform linux/amd64 --network=none --label "cloud.stackit.lzc.runner.sha256=$2" \
     --tag "lzc-runner:$2" "$context"
