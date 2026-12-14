@@ -54,7 +54,8 @@ Nutzer und gespeicherter Gesprächsstand → Beratung und lesende Werkzeuge →
 Vorschlagsvalidierung mit Rückmeldung → Antwort und Empfehlungen → ausdrückliche
 Entwurfsübernahme → separates Speichern, Plan und Apply.
 
-Zu Beginn werden Pflichtregeln und der aktive Gesprächsstand übergeben. Das Modell
+Die vollständige Beratung beginnt mit den Pflichtregeln und dem aktiven Gesprächsstand.
+Kurze Folgefragen können mit einer [gezielten Abfrage](#laufzeit-von-abfragen-und-antworten) beginnen. Das Modell
 liest Servicewissen und Abhängigkeiten über native OpenAI-Funktionsaufrufe. Der
 erste Aufruf wählt `read_knowledge` ausdrücklich per `tool_choice`; allgemeines
 Modellvorwissen ersetzt den ersten Quellenabruf nicht. Danach wählt das Modell automatisch.
@@ -81,6 +82,10 @@ auch wenn das Modell dokumentierte Grenzen bereits kennt. Daraus entstehen die
 Empfehlungskarten und belegten Auswahloptionen; ein Tarifname im Fließtext ersetzt
 diese Oberfläche nicht. Allgemeine Beratung zu Produktgrenzen benötigt keine
 Bestellbarkeitsprüfung im Projekt.
+
+Bei zentralem Git gleicht die Anwendung den Tarif im kompilierten Vorschlag mit
+der bestätigten Nutzerzahl und dem Projektkatalog ab. Wenn nur dieser Tarif
+passt, kann die Anwendung eine fehlende Empfehlungskarte selbst ergänzen.
 
 Das Modell kann Wissen, Konfiguration, Defaults und Kataloge gemeinsam nachschlagen.
 Es liest ausschließlich bereits eingegrenzte öffentliche Konfiguration und
@@ -248,7 +253,28 @@ Konkrete Katalogoptionen werden vor der semantischen Prüfung mit beobachteten P
 
 ## Laufzeit von Abfragen und Antworten
 
-Der Editor-Dialog lädt Produktkataloge erst, wenn ein Katalogwerkzeug oder eine
+Wenn du einen Maschinentyp für Plattform-Kubernetes, einen VPN-Tarif oder
+einen Observability-Tarif auswählst und Änderungen ausdrücklich auf später
+verschiebst, kann der Assistant deine Auswahl mit einem Modellaufruf bestätigen
+und die nächsten Fragen stellen.
+
+Für die erste Abfrage genügen der letzte Gesprächsausschnitt, die Region, die
+verfügbaren Themen und gegebenenfalls das Gesprächsziel und offene Fragen.
+Das Modell nennt die Auswahl und zitiert deine Bitte, die Änderungen aufzuschieben.
+Die Anwendung gleicht beides mit deiner Nachricht ab und prüft das Angebot im
+regionalen Katalog. Sie stellt vorab geprüfte Fragen zu konkreten Feldern,
+etwa zur minimalen und maximalen Knotenzahl. Nach abweichenden
+Aufbewahrungszeiten fragt sie nur, wenn der Observability-Tarif dies unterstützt.
+
+Für diese fest vorgegebenen Fragen genügt die lokale Prüfung. Die Auswahl
+bleibt mit einem Verweis auf deine Antwort im Gespräch. Sie erteilt keine
+Rechte und legt keine Ressourcen an. Bei widersprüchlichen Angaben, einem
+unvollständigen Katalog, einer bestehenden Einrichtung oder einem offenen
+Vorschlag greift die vollständige Beratung. Frei formulierte Modellantworten
+und Konfigurationsvorschläge durchlaufen weiterhin die unabhängige fachliche
+Prüfung.
+
+Der Editor-Dialog lädt Produktkataloge, wenn eine Bestätigung, ein Katalogwerkzeug oder eine
 kataloggestützte Auswahl sie benötigt. Abfragen derselben Region teilen sich pro
 Dialogschritt einen laufenden Abruf. Authentifizierte Angebote werden bei der
 nächsten Nachricht erneut im Projektzugriff des aktuellen Benutzers gelesen.

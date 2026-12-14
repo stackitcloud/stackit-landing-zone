@@ -20,6 +20,7 @@ import {
 import { z } from "zod";
 import { reviewConsultationAnswer } from "./answer-review.js";
 import { applicationAccessOverview } from "./application-access.js";
+import { catalogueContinuation } from "./catalogue-continuation.js";
 import {
   catalogueQuestionRegion,
   configuredCatalogueRegions,
@@ -77,7 +78,10 @@ import {
   consultationAccessPresets,
   materializeConsultationChanges,
 } from "./proposal-operations.js";
-import { reviewedUserLimits } from "./service-requirements.js";
+import {
+  confirmedServiceUserCount,
+  reviewedUserLimits,
+} from "./service-requirements.js";
 import {
   assistantTemplateQuestionPaths,
   enrichTemplateOwnerQuestions,
@@ -162,6 +166,7 @@ const readSchema = z.discriminatedUnion("tool", [
   }),
   z.strictObject({
     tool: z.literal("knowledge"),
+    retainedOption: z.string().optional(),
     includeConfiguration: z.boolean().optional(),
     topics: z.array(z.string().min(1).max(100)).max(6).default([]),
     query: z.string().min(2).max(600).optional(),
@@ -689,6 +694,27 @@ export async function runConsultation(input: {
     ) ||
     (root === "projectTemplates" &&
       input.current.projectTemplates !== undefined);
+  const compactLookup = Boolean(
+    (input.options?.loadCatalogues || catalogues.regions.length) &&
+      !input.options?.pendingProposal &&
+      !input.templateHistory.length &&
+      !previous?.memory.decisions.length &&
+      !previous?.recommendations?.length &&
+      (!input.options?.state || previous) &&
+      (turns.length === 3 ||
+        (previous?.pendingQuestions?.length === 1 &&
+          previous.pendingQuestions[0]?.answerType === "catalogue")) &&
+      turns.at(-3)?.role === "user" &&
+      turns.at(-2)?.role === "assistant" &&
+      turns.slice(-3).every((turn) => turn.content.length <= 600) &&
+      (input.current.region === "eu01" || input.current.region === "eu02") &&
+      turns.every(
+        (turn) =>
+          !turn.content
+            .toLowerCase()
+            .includes(input.current.region === "eu01" ? "eu02" : "eu01"),
+      ),
+  );
   const messages: { role: "system" | "user" | "assistant"; content: string }[] =
     [
       {
@@ -704,6 +730,7 @@ export async function runConsultation(input: {
           previousBrief: previous?.memory ?? null,
           pendingQuestions: previous?.pendingQuestions ?? [],
           previousRecommendations: previous?.recommendations ?? [],
+          compactLookup,
           currentUserTurn: turns.length - 1,
           pendingProposal: input.options?.pendingProposal ?? null,
           templateHistory: input.templateHistory,
@@ -759,7 +786,14 @@ export async function runConsultation(input: {
         }),
       },
     ];
-  const inspect = (request: z.infer<typeof readSchema>): unknown => {
+  const inspect = (
+    request: z.infer<typeof readSchema>,
+    forAnswer?: {
+      selected: string;
+      decisions: typeof resolvedDecisions;
+      facts: typeof decisionFacts;
+    },
+  ): unknown => {
     if (request.tool === "knowledge") {
       const matches = searchAssistantKnowledge(
         context.rules.filter((rule) =>
@@ -1012,9 +1046,20 @@ export async function runConsultation(input: {
             request.requirements,
           )
         : undefined;
-    if (decisionSupport && request.requirements.length && catalogue) {
-      resolvedDecisions.set(request.path, decisionSupport);
-      decisionFacts.set(request.path, {
+    if (
+      decisionSupport &&
+      request.requirements.length &&
+      catalogue &&
+      (!forAnswer ||
+        (!catalogue.truncated &&
+          catalogue.status === "available" &&
+          decisionSupport.recommendation === forAnswer.selected))
+    ) {
+      (forAnswer?.decisions ?? resolvedDecisions).set(
+        request.path,
+        decisionSupport,
+      );
+      (forAnswer?.facts ?? decisionFacts).set(request.path, {
         catalogue,
         requirements: request.requirements,
       });
@@ -1257,6 +1302,65 @@ export async function runConsultation(input: {
       continue;
     }
     if (step.action === "inspect") {
+      const first = step.requests[0];
+      if (
+        round === 0 &&
+        compactLookup &&
+        step.requests.length === 1 &&
+        first?.tool === "knowledge" &&
+        first.retainedOption &&
+        input.message.includes(first.retainedOption) &&
+        first.topics.length === 1
+      ) {
+        const topic = first.topics[0]!;
+        const value = first.retainedOption;
+        const continuation =
+          context.topics.some((t) => t.id === topic) &&
+          context.rules.some((r) => r.id === topic)
+            ? catalogueContinuation(
+                topic,
+                value,
+                input.current,
+                previous?.pendingQuestions ?? [],
+                input.language,
+              )
+            : undefined;
+        if (continuation) {
+          await loadCatalogueRegion(continuation.region);
+          turnSignal.throwIfAborted();
+          const answer = continuation.resolve(catalogues, input.message);
+          if (answer) {
+            const state = consultationStateSchema.parse({
+              version: 1,
+              knowledgeHash: context.knowledgeSha256,
+              topics: [topic],
+              pendingQuestions: answer.questions,
+              memory: {
+                goal: previous?.memory.goal || turns.at(-3)!.content,
+                decisions: [
+                  {
+                    key: continuation.path,
+                    summary: value,
+                    status: "confirmed",
+                    evidence: { turn: turns.length - 1, quote: value },
+                  },
+                ],
+                openQuestions: answer.questions.map((q) => q.text),
+              },
+            });
+            assertAssistantEditorValue(state);
+            input.options?.onEvent?.({
+              round,
+              action: "catalogue-clarification",
+              status: "passed",
+              paths: [continuation.path],
+            });
+            input.options?.onState?.(state);
+            input.stream?.onText(answer.explanation);
+            return answer;
+          }
+        }
+      }
       const results = await Promise.all(
         step.requests.map(async (request) => {
           try {
@@ -1760,45 +1864,92 @@ export async function runConsultation(input: {
         (step.kind === "clarification" && !step.questions.length)
       )
         throw new Error("assistant_proposal_required");
-      const recommendations = [...resolvedDecisions].flatMap(
-        ([path, decision]) => {
-          const details = decisionFacts.get(path);
-          const option = details?.catalogue.options.find(
-            (option) => option.value === decision.recommendation,
-          );
-          if (!details || !option) return [];
-          const field = catalogueField(path);
-          const limits: Partial<Record<string, Record<string, number>>> =
-            reviewedUserLimits;
-          const userLimit = field ? limits[field]?.[option.value] : undefined;
-          return [
-            assistantRecommendationSchema.parse({
+      // A capacity recommendation must reflect this compiler candidate, even
+      // when the model used a documented plan name without requesting a card.
+      const decisions = new Map(resolvedDecisions);
+      const facts = new Map(decisionFacts);
+      const path = "devops.git_flavor";
+      const selected = step.proposal
+        ? proposalDeltas.get(step.proposal)?.find((d) => d.path === path)?.after
+        : undefined;
+      if (
+        typeof selected === "string" &&
+        topics.has("devops-git") &&
+        !decisions.has(path)
+      ) {
+        const turn = turns.findLastIndex(
+          (t) =>
+            t.role === "user" &&
+            confirmedServiceUserCount([t.content]) !== undefined,
+        );
+        const quote = turns[turn]?.content;
+        if (
+          turn >= turns.length - 3 &&
+          quote &&
+          quote.length <= 1000 &&
+          /\bgit\b/i.test(quote)
+        ) {
+          const minimum = confirmedServiceUserCount([quote])!;
+          const region = catalogueQuestionRegion(path, input.current);
+          if (region === "eu01" || region === "eu02") {
+            await loadCatalogueRegion(region);
+            const request: z.infer<typeof readSchema> = {
+              tool: "catalogue" as const,
               path,
-              value: option.value,
-              label: option.label,
-              description: option.description,
-              requirements: details.requirements.map((requirement) => ({
-                metric: requirement.metric,
-                minimum: requirement.minimum,
-              })),
-              facts: [
-                ...option.facts.map((fact) => ({
-                  metric: fact.key,
-                  value: fact.value,
-                })),
-                ...(userLimit === undefined
-                  ? []
-                  : [{ metric: "users", value: userLimit }]),
+              region,
+              requirements: [
+                {
+                  metric: "users" as const,
+                  minimum,
+                  evidence: { turn, quote },
+                },
               ],
-              source: {
-                kind: "project-catalogue",
-                region: details.catalogue.region,
-                fetchedAt: details.catalogue.fetchedAt,
-              },
-            }),
-          ];
-        },
-      );
+            };
+            const result = inspect(request, { selected, decisions, facts });
+            inspections.push({
+              request: { ...request, automatic: true },
+              result,
+            });
+          }
+        }
+      }
+      const recommendations = [...decisions].flatMap(([path, decision]) => {
+        const details = facts.get(path);
+        const option = details?.catalogue.options.find(
+          (option) => option.value === decision.recommendation,
+        );
+        if (!details || !option) return [];
+        const field = catalogueField(path);
+        const limits: Partial<Record<string, Record<string, number>>> =
+          reviewedUserLimits;
+        const userLimit = field ? limits[field]?.[option.value] : undefined;
+        return [
+          assistantRecommendationSchema.parse({
+            path,
+            value: option.value,
+            label: option.label,
+            description: option.description,
+            requirements: details.requirements.map((requirement) => ({
+              metric: requirement.metric,
+              minimum: requirement.minimum,
+            })),
+            facts: [
+              ...option.facts.map((fact) => ({
+                metric: fact.key,
+                value: fact.value,
+              })),
+              ...(userLimit === undefined
+                ? []
+                : [{ metric: "users", value: userLimit }]),
+            ],
+            source: {
+              kind: "project-catalogue",
+              region: details.catalogue.region,
+              fetchedAt: details.catalogue.fetchedAt,
+            },
+          }),
+        ];
+      });
       const defaults = [
         ...new Map(
           (step.proposal ? (proposalDefaults.get(step.proposal) ?? []) : [])

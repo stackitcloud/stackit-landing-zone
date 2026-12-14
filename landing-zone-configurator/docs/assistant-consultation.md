@@ -56,6 +56,10 @@ flowchart LR
     T --> K[Reviewed service knowledge]
     T --> N[Native configuration and defaults]
     T --> P[Project and region catalogues]
+    P -->|Explicit deferred choice| D[Check selection and setup scope]
+    D -->|Exact match| F[Fixed follow-up questions]
+    F --> U
+    D -->|Unclear| C
     C --> V[Proposal validation]
     V -->|Feedback| C
     V --> Q[Semantic review of compiler delta]
@@ -67,7 +71,8 @@ flowchart LR
 
 ## Consultation and tools
 
-Mandatory rules and the active brief are supplied initially. The model retrieves
+Full consultation starts with mandatory rules and the active brief.
+Short follow-ups can start with a [scoped lookup](#read-and-response-latency). The model retrieves
 reviewed service facts and dependencies through native OpenAI function calls. The
 first inference names `read_knowledge` explicitly in `tool_choice`, so general model
 knowledge cannot bypass the initial source lookup; later calls use automatic selection.
@@ -93,8 +98,27 @@ the model does not maintain a second list of default values.
 
 ### Read and response latency
 
-Editor consultation loads product catalogues only when a catalogue tool or a
-catalogue-backed selector needs them. Requests for the same region share one
+If you select a node machine type for platform Kubernetes, a VPN plan or an
+Observability plan and explicitly postpone draft changes, the Assistant can
+confirm your choice and ask the next setup questions in one model call.
+
+The first lookup uses the recent exchange, region, available topics and any
+pending questions and goal. The model identifies the option and quotes your
+request to defer changes. The application checks both against your message
+and looks up the exact option in the current regional catalogue. It uses
+reviewed wording and field paths for the questions. For example, it asks about
+minimum and maximum node counts separately. It only offers retention overrides
+when supported by the selected Observability plan.
+
+This response contains no model-generated advice or changes. Local validation
+is sufficient for these fixed questions. The choice remains in the conversation,
+with a reference to your answer. It grants no permissions and creates no
+resources. Conflicting choices, incomplete catalogues, an existing setup or a
+pending proposal return to the full consultation. Model-written answers and
+configuration proposals still go through independent semantic review.
+
+Editor consultation loads product catalogues for option confirmations, catalogue tools and
+catalogue-backed selectors. Requests for the same region share one
 in-flight lookup within that turn. Authenticated offerings are read again on the
 next turn and remain scoped to the current user's project access. Only public
 PIM metadata is cached across turns: at most 60 seconds, by region, with its
@@ -129,7 +153,10 @@ Concrete setup recommendations use this project/region lookup even when the mode
 already knows the documented plan ceilings. The lookup drives recommendation cards
 and source-backed selectors; a prose plan name alone does not replace that UI.
 General advice about product limits remains independent of project availability.
-The shared evaluator compares them with reviewed numeric ceilings and matched
+For central Git, the application checks the compiler’s proposed plan against
+the confirmed user count and project catalogue. When only that plan fits, the
+application can supply the recommendation card even if the model omitted it.
+The evaluator compares user requirements with reviewed ceilings and matched
 catalogue facts. It distinguishes eligible, excluded and unknown offerings. Known
 Git user limits and supplied VM/VPN characteristics use the same evaluator; unknown
 capacity or unverified RAM units cannot become a performance claim.
@@ -212,7 +239,7 @@ with call IDs; results are never simulated as new user messages. Normal explanat
 may be natural-language replies. Structured questions use `ask_question`. A textual
 reply can carry only the latest successfully validated local proposal; a rejected
 replacement clears that handle. Neither text nor a function name can execute cloud
-changes. The final answer still passes the same semantic review before publication.
+changes. Model-generated answers pass semantic review before publication.
 
 A rejected final answer withholds the candidate's automatic attachment to later
 prose or questions. Schema/compiler validity alone does not establish a suitable
