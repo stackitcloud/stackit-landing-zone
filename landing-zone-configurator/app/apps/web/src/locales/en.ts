@@ -2336,6 +2336,8 @@ export const englishMessages: Record<string, string> = {
   "Keine Änderungen geplant.": "No changes planned.",
   "Aktionszahlen des freigegebenen Plans.":
     "Action counts from the approved plan.",
+  "OpenTofu prüft die neue SNA-ID und die Zuordnung des Runner-Projekts beim Apply. Bei einer Abweichung stoppt die Einrichtung vor dem Anlegen der Runner-VM.":
+    "OpenTofu checks the new SNA ID and runner project membership during Apply. A mismatch stops setup before the runner VM is created.",
   "Plan prüfen und freigeben": "Review and approve plan",
   Zielorganisation: "Target organization",
   "Zielorganisation UUID bestätigen": "Confirm target organization UUID",

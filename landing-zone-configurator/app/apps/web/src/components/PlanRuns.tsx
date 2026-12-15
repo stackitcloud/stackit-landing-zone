@@ -699,9 +699,9 @@ function PlanReview({
       <h5>{t("Plan prüfen und freigeben")}</h5>
       {run.summary?.deferredRunnerMembership && (
         <p className="field-hint">
-          {currentLanguage() === "de"
-            ? "OpenTofu prüft die neue SNA-ID und die Zuordnung des Runner-Projekts beim Apply. Bei einer Abweichung stoppt die Einrichtung vor dem Anlegen der Runner-VM."
-            : "OpenTofu checks the new SNA ID and runner project membership during Apply. A mismatch stops setup before the runner VM is created."}
+          {t(
+            "OpenTofu prüft die neue SNA-ID und die Zuordnung des Runner-Projekts beim Apply. Bei einer Abweichung stoppt die Einrichtung vor dem Anlegen der Runner-VM.",
+          )}
         </p>
       )}
       <dl className="summary-list">
