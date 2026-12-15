@@ -107,6 +107,16 @@ export const retirementSchema = z.strictObject({
 export type Retirement = z.infer<typeof retirementSchema>;
 
 export const retirementCandidateSchema = z.strictObject({
+  privateCleanup: z
+    .array(
+      z.strictObject({
+        cluster: z.string(),
+        namespace: z.string().optional(),
+        target: z.uuid(),
+      }),
+    )
+    .optional(),
+  privateUnavailable: z.boolean().optional(),
   stateKey: z.string(),
   name: z.string(),
   applicationCount: z.number().int().nonnegative(),

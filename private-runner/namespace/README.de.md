@@ -8,6 +8,21 @@ Bestehende Plattformressourcen, Helm-Releases und Application-Bestellungen
 behalten ihren bisherigen Ausführungsweg. Importiere keinen vorhandenen
 Namespace in diesen Test.
 
+## Pool aus dem Plattform-State auswählen
+
+Erstelle die unten beschriebene Bindung zunächst ohne `area` und `pool`.
+Lies ausschließlich die benannte Ausgabe der zugehörigen Plattform. Der
+Schlüssel bezeichnet den Eintrag in `platform_kubernetes`. Die Projekt-ID
+gehört zum SKE-Projekt. Das Skript wählt genau einen Pool in derselben
+Region und SNA. Bei mehreren Treffern gib zusätzlich `--pool POOL_KEY` an.
+Prüfe die Bindung vor der Installation. Die Ausgabe enthält private IPs.
+
+```bash
+umask 077
+tofu -chdir=src output -json private_runner_routes |
+  python3 -B private-runner/cycle/placement.py template.json "$CLUSTER_KEY" "$SKE_PROJECT_ID" > binding.json
+```
+
 ## Ziel vorbereiten
 
 1. Erstelle den [Pool](../README.de.md) und ein eigenes privates Repository.
@@ -67,6 +82,13 @@ manueller Abgleich nötig. Vermeide parallele Clusteränderungen.
 vorher. Bestätige im Configurator den Namen oder im eigenständigen Workflow
 die Prüfsumme des Löschplans. Schließe diesen Schritt vor einem Plattformwechsel,
 dem Start des Rückbaus oder dem Entfernen des Pools ab.
+
+Im Configurator zeigt **Rückbau → Neuen Rückbau ankündigen** nach der
+Plattformauswahl ausstehende private Aufgaben an. Prüfe den Löschplan,
+bestätige die Löschung und aktualisiere die Plattformliste. Erst jetzt
+kannst du den Rückbau ankündigen. Bei fehlender Bindung prüft der Betreiber
+den ursprünglichen Apply und die Runner-Zuordnung. Die Datenbank verknüpft
+den verschlüsselten Auftrag mit der Apply-ID und vermerkt offene Arbeit.
 
 Pausiere die Auftragsvergabe und warte laufende Jobs ab. Führe als Root auf der
 dedizierten VM `bash /opt/lza/forgejo/maintenance.sh drain` aus. Prüfe vor der

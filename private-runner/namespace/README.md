@@ -7,6 +7,20 @@ separate OpenTofu state. Omitting `namespace` selects the ConfigMap test.
 Existing platform resources, Helm releases and Application orders stay on
 their current paths. Never import an existing namespace into this test.
 
+## Select a pool from platform state
+
+Prepare the binding described below without `area` and `pool`. Read only
+the named output from the corresponding platform. Use the key from
+`platform_kubernetes` and the SKE project ID. The script selects a unique
+pool in the same region and SNA. Add `--pool POOL_KEY` for multiple matches.
+Review the result before installation. It contains private IP addresses.
+
+```bash
+umask 077
+tofu -chdir=src output -json private_runner_routes |
+  python3 -B private-runner/cycle/placement.py template.json "$CLUSTER_KEY" "$SKE_PROJECT_ID" > binding.json
+```
+
 ## Prepare the target
 
 1. Create the [pool](../README.md) and a dedicated private repository. Protect
@@ -62,6 +76,12 @@ or is terminating, stop and reconcile. Avoid concurrent cluster changes.
 before approval. Confirm the name in the Configurator or approve the exact
 destroy plan digest in standalone. Finish before replacing the platform,
 starting retirement or removing the pool.
+
+In the Configurator, select the platform under **Retire** to see outstanding
+private work. Review the removal plan, confirm deletion and refresh the
+platform list before announcing retirement. If the binding is unavailable,
+ask the operator to check the original Apply and runner mapping. The database
+links the encrypted job to its Apply ID and records whether cleanup is due.
 
 Pause dispatch and wait for jobs to finish. Run as root on a dedicated host
 `bash /opt/lza/forgejo/maintenance.sh drain`. Verify the last result before

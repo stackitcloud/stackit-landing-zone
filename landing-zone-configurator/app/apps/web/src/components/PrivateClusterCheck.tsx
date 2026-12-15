@@ -4,7 +4,7 @@ import { currentLanguage, t } from "../i18n";
 export type PrivateCheck = {
   target: string;
   cluster: string;
-  namespace?: string;
+  namespace?: string | undefined;
 };
 type Result = {
   pool?: {
@@ -47,9 +47,11 @@ function failure(reason: string) {
 }
 export function PrivateClusterCheck({
   check,
+  cleanupOnly = false,
   csrf,
 }: {
   check: PrivateCheck;
+  cleanupOnly?: boolean;
   csrf: string;
 }) {
   const [row, setRow] = useState<Result>();
@@ -298,16 +300,18 @@ export function PrivateClusterCheck({
                 row.status === "done" ||
                 (change === "no-op" && row.status === "review")) && (
                 <>
-                  <button
-                    type="button"
-                    className="button secondary"
-                    disabled={busy}
-                    onClick={() => void send("plan")}
-                  >
-                    {check.namespace
-                      ? t("Namespace-Plan erstellen")
-                      : t("Prüfung planen")}
-                  </button>
+                  {!cleanupOnly && (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      disabled={busy}
+                      onClick={() => void send("plan")}
+                    >
+                      {check.namespace
+                        ? t("Namespace-Plan erstellen")
+                        : t("Prüfung planen")}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="button secondary"
@@ -321,6 +325,7 @@ export function PrivateClusterCheck({
                 </>
               )}
               {row.status === "review" &&
+                (!cleanupOnly || change === "delete") &&
                 label &&
                 !expired &&
                 row.digest &&
@@ -342,7 +347,8 @@ export function PrivateClusterCheck({
                   </button>
                 )}
               {(row.status === "queued" ||
-                (row.status === "review" && change !== "no-op") ||
+                (row.status === "review" &&
+                  (cleanupOnly || change !== "no-op")) ||
                 (row.status === "running" && row.operation !== "apply")) && (
                 <button
                   type="button"

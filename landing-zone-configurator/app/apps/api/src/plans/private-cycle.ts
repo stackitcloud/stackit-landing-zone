@@ -53,6 +53,16 @@ const targetSchema = bindingSchema.extend({
   ca: hash,
 });
 type Target = z.infer<typeof targetSchema>;
+export function privateClaimSchema(
+  t: Pick<Target, "namespace" | "ca" | "package">,
+) {
+  return z.strictObject({
+    source: z.literal(t.namespace ? namespaceSource : source),
+    ...(t.namespace ? { namespace: z.literal(t.namespace) } : {}),
+    ca: z.literal(t.ca),
+    package: z.literal(t.package),
+  });
+}
 const action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("plan") }).strict(),
   z.object({ action: z.literal("destroy") }).strict(),
@@ -246,7 +256,7 @@ export function privateCycles(
             ...([t.workspace, t.target, "cycle-v1"] as const),
           );
         await db.query(
-          "INSERT INTO lzc.private_cycles VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
+          "INSERT INTO lzc.private_cycles (tenant_id,target,payload) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
           [...args, seal({ binding, status: "idle" })],
         );
         const result = await db.query(
@@ -268,17 +278,24 @@ export function privateCycles(
           requireCheck(allowed.rows[0]?.ok, "forbidden");
           if (admission && t.platform) {
             const result = await db.query(
-              "SELECT lzc_auth.private_cycle_current($1) AS ok",
+              "SELECT lzc_auth.private_cycle_admit($1) AS ok",
               [t.platform.apply],
             );
             requireCheck(result.rows[0]?.ok, "platform_unavailable");
           }
         });
-        if (JSON.stringify(row) !== before)
+        if (JSON.stringify(row) !== before) {
+          const pending =
+            row.status === "queued" ||
+            row.status === "running" ||
+            (row.state !== undefined &&
+              JSON.parse(Buffer.from(row.state, "base64").toString()).resources
+                .length > 0);
           await db.query(
-            "UPDATE lzc.private_cycles SET payload=$3 WHERE tenant_id=$1 AND target=$2",
-            [...args, seal(row)],
+            "UPDATE lzc.private_cycles SET payload=$3, platform_apply=$4, cleanup_required=$5 WHERE tenant_id=$1 AND target=$2",
+            [...args, seal(row), t.platform?.apply ?? null, pending],
           );
+        }
         return value;
       },
     );
@@ -469,14 +486,7 @@ export function privateCycles(
             "not_claimable",
           );
           await authorize(row.session, row.actor);
-          z.object({
-            source: z.literal(t.namespace ? namespaceSource : source),
-            namespace: t.namespace ? z.literal(t.namespace) : z.undefined(),
-            ca: z.literal(t.ca),
-            package: z.literal(t.package),
-          })
-            .strict()
-            .parse(body);
+          privateClaimSchema(t).parse(body);
           requireCheck(runId, "unconfirmed_run");
           row.runId = runId;
           row.status = "running";

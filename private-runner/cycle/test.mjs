@@ -79,8 +79,39 @@ const service = privateCycles(
   async (id, k) => (k === "git" ? git.token : read("share/claim-token")),
   transport,
 );
+const { Retirements } = await import(api + "retirements/service.js");
+const retirements = new Retirements(pool, undefined, service);
+async function checkRetirement(blocked) {
+  const [candidate] = await retirements.candidates(session);
+  assert.ok(candidate);
+  assert.equal(candidate.privateCleanup?.length ?? 0, blocked ? 1 : 0);
+  if (blocked) {
+    assert.equal(candidate.privateCleanup[0].target, target);
+    assert.equal(candidate.privateCleanup[0].namespace, scope.namespace);
+    const [missing] = await new Retirements(pool).candidates(session);
+    assert.equal(missing.privateUnavailable, true);
+  }
+  const fixture = new pg.Client({
+    host: process.cwd() + "/pg", database: "cycle", user: "postgres",
+  });
+  await fixture.connect();
+  try {
+    await fixture.query("BEGIN");
+    await fixture.query("SELECT set_config('lzc.tenant_id',$1,true)", [identity.tenantId]);
+    const start = () => fixture.query(
+      "INSERT INTO lzc.platform_retirements(tenant_id,state_key,organization_id,created_by,name,reason,not_before,applications) VALUES($1,$2,$3,$4,'cycle','fixture',now(),'[]')",
+      [identity.tenantId,candidate.stateKey,identity.organization,identity.userId]);
+    if (blocked) await assert.rejects(start, /retirement_private_cleanup_required/);
+    else await start();
+  } finally {
+    await fixture.query("ROLLBACK");
+    await fixture.end();
+  }
+  console.log("Platform retirement", blocked ? "blocked" : "allowed");
+}
 const app = buildApp({
   privateCycles: service,
+  retirements,
   plans: {
     list: async () => [
       { id: identity.apply, status: "succeeded", operation: "apply" },
@@ -150,6 +181,7 @@ const wait = async (status) => {
   }
   throw Error("timeout " + status);
 };
+let verified = false;
 try {
   const list = async () =>
     (
@@ -192,11 +224,12 @@ try {
         app,
         origin,
         csrfToken,
-        true,
+        identity.tenantId,
       );
       assert.equal((await call()).change, "delete");
       continue;
     }
+    if (change === "update") await checkRetirement(true);
     if (change === "update")
       execFileSync("docker", [
         "exec",
@@ -242,6 +275,7 @@ try {
     console.log("APPLIED", change);
     await call({ action: "apply", request, digest }, 409);
   }
+  await checkRetirement(false);
   // Only the isolated PostgreSQL socket created by test.sh contains this synthetic Apply.
   const fixture = new pg.Client({
     host: process.cwd() + "/pg",
@@ -264,10 +298,11 @@ try {
   } finally {
     await fixture.end();
   }
+  verified = true;
 } finally {
   server.close();
   kube.close();
   await app.close();
   await pool.end();
-  finishIssuer(7);
+  finishIssuer(verified ? 7 : undefined);
 }

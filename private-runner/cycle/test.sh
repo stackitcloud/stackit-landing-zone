@@ -76,6 +76,10 @@ begin;
 insert into lzc_auth.users(github_id,github_login) values(717171,'cycle') returning id as uid \gset
 insert into lzc.tenants(name,kind,organization_verified,organization_id) values ('cycle','organisation',true,gen_random_uuid()) returning id as tid,organization_id as org \gset
 insert into lzc.memberships(tenant_id,user_id,role,product_roles) values(:'tid',:'uid','admin',array['platform-engineer']);
+insert into lzc.stackit_identities(user_id,issuer,subject,email,verification_method,valid_until)
+values(:'uid','https://accounts.stackit.cloud',gen_random_uuid(),'owner@stackit.cloud','device-grant-userinfo',now()+interval '1 hour');
+insert into lzc.stackit_organization_access(tenant_id,user_id,organization_id,organization_name,valid_until)
+values(:'tid',:'uid',:'org','cycle',now()+interval '1 hour');
 insert into lzc_auth.sessions(id,token_hash,user_id,tenant_id,csrf_token,expires_at) values(gen_random_uuid(),repeat('x',43),:'uid',:'tid',repeat('y',43),now()+interval '1 hour') returning id as sid \gset
 select gen_random_uuid() as prep,gen_random_uuid() as plan,gen_random_uuid() as applied,gen_random_uuid() as state_key \gset
 insert into lzc.deployment_preparations(id,tenant_id,owner_user_id,name,manifest)

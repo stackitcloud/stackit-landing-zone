@@ -1,4 +1,13 @@
 export const englishMessages: Record<string, string> = {
+  "Bereinige zuerst die privaten Cluster-Ressourcen. Aktualisiere anschließend die Plattformliste.":
+    "Clean up the private cluster resources first. Then refresh the platform list.",
+  "Private Ressourcen vor dem Rückbau entfernen":
+    "Remove private resources before retirement",
+  "Der Rückbau sperrt den privaten Runner. Prüfe die Inhalte und entferne nur freigegebene Ressourcen. Aktualisiere danach die Liste.":
+    "Retirement disables private execution for this platform. Inspect the contents and remove only approved resources. Then refresh the list.",
+  "Eine private Zuordnung ist nicht verfügbar. Lass die Bindung an den Plattform-Apply prüfen.":
+    "A private target is unavailable. Ask the operator to check its platform apply binding.",
+  "Plattformliste aktualisieren": "Refresh platform list",
   "Kubernetes-Namespace im Entwurf vorsehen":
     "Include a Kubernetes namespace in the draft",
   "Private Runner in STACKIT Git": "Private runners in STACKIT Git",

@@ -7,6 +7,7 @@ import {
 import type pg from "pg";
 import { z } from "zod";
 import type { Session } from "../auth/store.js";
+import type { privateCycles } from "../plans/private-cycle.js";
 import { withTenant } from "../storage/database.js";
 import type { RetirementStartSource } from "./start-source.js";
 
@@ -14,14 +15,54 @@ export class Retirements {
   constructor(
     private readonly pool: pg.Pool,
     private readonly source?: Pick<RetirementStartSource, "read">,
+    private readonly cycles?: Pick<
+      ReturnType<typeof privateCycles>,
+      "forApplies"
+    >,
   ) {}
   async candidates(session: Session) {
-    return withTenant(this.pool, session, async (client) => {
-      const result = await client.query(
-        "SELECT lzc_auth.retirement_candidates($1) AS value",
-        [session.id],
-      );
-      return z.array(retirementCandidateSchema).parse(result.rows[0].value);
+    const { items, pending } = await withTenant(
+      this.pool,
+      session,
+      async (client) => {
+        const result = await client.query(
+          "SELECT lzc_auth.retirement_candidates($1) AS value",
+          [session.id],
+        );
+        const items = z
+          .array(retirementCandidateSchema)
+          .parse(result.rows[0].value);
+        const pending = await client.query<{
+          state_key: string;
+          apply_id: string;
+          target: string;
+        }>("SELECT * FROM lzc_auth.private_cycle_pending($1)", [session.id]);
+        return { items, pending: pending.rows };
+      },
+    );
+    if (!pending.length) return items;
+    const checks =
+      (await this.cycles?.forApplies(
+        session,
+        pending.map((p) => p.apply_id),
+      )) ?? [];
+    return items.map((item) => {
+      const work = pending.filter((p) => p.state_key === item.stateKey);
+      if (!work.length) return item;
+      const privateCleanup = checks
+        .filter((c) =>
+          work.some((p) => p.target === c.target && p.apply_id === c.apply),
+        )
+        .map(({ cluster, namespace, target }) => ({
+          cluster,
+          namespace,
+          target,
+        }));
+      return {
+        ...item,
+        privateCleanup,
+        privateUnavailable: privateCleanup.length !== work.length,
+      };
     });
   }
   async list(session: Session) {

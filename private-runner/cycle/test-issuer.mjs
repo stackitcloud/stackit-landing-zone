@@ -20,6 +20,7 @@ export async function testIssuer(ip) {
   chmodSync("share/token.sock",0o666);
   return (expected) => {
     server.close();
+    if (expected === undefined) return;
     assert.equal(identities.size,expected);
     console.log("Distinct short-lived job tokens",expected);
   };

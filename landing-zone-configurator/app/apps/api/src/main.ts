@@ -516,6 +516,7 @@ const app = buildApp({
         retirements: new Retirements(
           pool,
           new RetirementStartSource(pool, artifactCrypto, backends),
+          privateCycles ?? undefined,
         ),
         ...(retirementAutomation ? { retirementAutomation } : {}),
         ...(retirementPreparation ? { retirementPreparation } : {}),

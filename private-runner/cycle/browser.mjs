@@ -11,7 +11,8 @@ export async function checkBrowser(app, origin, csrfToken, remove = false) {
       contents: `
     import {createRoot} from "react-dom/client";
     import {PlanRuns} from "./apps/web/src/components/PlanRuns";
-    createRoot(document.body).render(<PlanRuns preparations={[]} phase="apply" session={{csrfToken:${JSON.stringify(csrfToken)}}} selectionKey="fixture" onNewPlan={()=>{}}/>);
+    import {RetirementPanel} from "./apps/web/src/components/Retirements";
+    createRoot(document.body).render(${remove? `<RetirementPanel standalone manage session={{user:{login:"fixture"},tenant:{id:${JSON.stringify(remove)}}, csrfToken:${JSON.stringify(csrfToken)}}}/>` : `<PlanRuns preparations={[]} phase="apply" session={{csrfToken:${JSON.stringify(csrfToken)}}} selectionKey="fixture" onNewPlan={()=>{}}/>`});
    `,
     },
     bundle: true,
@@ -56,7 +57,15 @@ export async function checkBrowser(app, origin, csrfToken, remove = false) {
       const button = (name) => page.getByRole("button", { name, exact: true });
       const ns = process.env.NAMESPACE_TEST==="1";
       const plan = button(ns?(locale==="de"?"Namespace-Plan erstellen":"Plan namespace"):locale === "de" ? "Prüfung planen" : "Plan check");
-      await plan.waitFor({ timeout: 6000 });
+      if (remove) {
+        const select = page.getByRole("combobox",{name:"Plattform auswählen"});
+        await select.selectOption({index:1},{timeout:6000});
+        await button(ns?"Namespace-Löschung planen":"Entfernen der Testdaten planen").waitFor({timeout:6000});
+        assert.equal(await plan.count(),0);
+        await page.locator("textarea").fill("test");
+        await page.getByRole("checkbox").check();
+        assert(await page.locator('button[type="submit"]').isDisabled());
+      } else await plan.waitFor({ timeout: 6000 });
       await page.getByText(locale==="de"?"Runner-Pool anzeigen":"View runner pool").click();
       await page.getByText(/fixture ·/).waitFor({timeout:3000});
       if (remove) {
@@ -71,6 +80,10 @@ export async function checkBrowser(app, origin, csrfToken, remove = false) {
         await page
           .getByText(ns?"Namespace erfolgreich gelöscht.":"Testdaten erfolgreich gelöscht.")
           .waitFor({ timeout: 45000 });
+        await button("Plattformliste aktualisieren").click();
+        await button("Plattformliste aktualisieren").waitFor({state:"detached",timeout:6000});
+        await page.getByRole("checkbox").check();
+        assert(await page.locator('button[type="submit"]').isEnabled());
       } else if (locale === "en") {
         await plan.click();
         await button(ns?"Create namespace":"Create test data").click({ timeout: 45000 });

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ArtifactCrypto } from "../apps/api/src/plans/crypto.js";
 import {
   namespaceSource,
+  privateClaimSchema,
   privateCycles,
   source,
   workflow,
@@ -38,6 +39,27 @@ const build = (raw: unknown) =>
     secret,
   );
 describe("private qualification", () => {
+  it("accepts the exact job scope, including a missing namespace for ConfigMap jobs", () => {
+    const job = { source, ca: binding.ca, package: binding.package };
+    const namespace = "lza-sample";
+    const plain = privateClaimSchema(binding);
+    const target = privateClaimSchema({ ...binding, namespace });
+    expect(plain.safeParse(job).success).toBe(true);
+    expect(plain.safeParse({ ...job, namespace }).success).toBe(false);
+    expect(target.safeParse({ ...job, source: namespaceSource }).success).toBe(
+      false,
+    );
+    expect(
+      target.safeParse({ ...job, namespace, source: namespaceSource }).success,
+    ).toBe(true);
+    expect(
+      target.safeParse({
+        ...job,
+        namespace: "lza-other",
+        source: namespaceSource,
+      }).success,
+    ).toBe(false);
+  });
   it("pins the executable inputs", () => {
     for (const [file, expected] of [
       ["main.tf", source],
