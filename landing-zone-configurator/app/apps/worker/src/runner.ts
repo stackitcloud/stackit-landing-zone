@@ -78,6 +78,7 @@ import {
   createDevPlanHold,
   devPlanHoldConfiguration,
 } from "./recovery-hold.js";
+import { deferredRunnerMembership } from "./runner-membership.js";
 import { openWorkloadIdentity } from "./workload-identity.js";
 
 export const brokerOrigin =
@@ -1175,6 +1176,14 @@ export async function runWorker(
         exitCode,
         `opentofu-${expectedEngine}`,
       );
+      if (
+        mode === "platform-plan" &&
+        identity &&
+        summary.checks.unknown === 3 &&
+        deferredRunnerMembership(nativePlan, expectedCommit)
+      ) {
+        summary.deferredRunnerMembership = true;
+      }
       if (
         applicationBinding?.applicationUpgradeId &&
         (applicationBinding.purpose ?? "standard") === "standard"

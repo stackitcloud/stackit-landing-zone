@@ -130,6 +130,7 @@ export interface PlanSummary {
   resources: ActionCounts;
   drift: ActionCounts;
   changedOutputs: number;
+  deferredRunnerMembership?: true;
   checks: { pass: number; fail: number; error: number; unknown: number };
   destructive: boolean;
   completeness: "complete" | "incomplete" | "not-reported";

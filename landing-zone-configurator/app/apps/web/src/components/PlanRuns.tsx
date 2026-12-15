@@ -697,6 +697,13 @@ function PlanReview({
   return (
     <section aria-label={t("Plan prüfen und freigeben")}>
       <h5>{t("Plan prüfen und freigeben")}</h5>
+      {run.summary?.deferredRunnerMembership && (
+        <p className="field-hint">
+          {t(
+            "OpenTofu prüft die neue SNA-ID und die Zuordnung des Runner-Projekts beim Apply. Bei einer Abweichung stoppt die Einrichtung vor dem Anlegen der Runner-VM.",
+          )}
+        </p>
+      )}
       <dl className="summary-list">
         <dt>{t("Zielorganisation")}</dt>
         <dd className="credential-account">
