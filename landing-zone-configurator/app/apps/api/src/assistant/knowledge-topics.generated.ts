@@ -25,7 +25,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/docs/common-feature-model.md",
           sha256:
-            "de6f22f51c45e35e4a3c517f5d068c9f9452a389fb1a7f2f08c376ffab5f572b",
+            "9ef7c6a7adaa7d235dba66a936f7dff038b0485975a58fc0aa15a65ed02abce2",
         },
         {
           path: "landing-zone-configurator/docs/deployment-credentials.md",
@@ -223,7 +223,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-validation.ts",
           sha256:
-            "3e7b78a6eccf4590b74c18663bdd57539df8c2db4d979f40c6227d0e003d806d",
+            "f5e9a93dd8498ff3cecb17047c22581c8ba15ce65dfaf18adea0dbd6e0eecea5",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/knowledge.ts",
@@ -605,7 +605,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-validation.ts",
           sha256:
-            "3e7b78a6eccf4590b74c18663bdd57539df8c2db4d979f40c6227d0e003d806d",
+            "f5e9a93dd8498ff3cecb17047c22581c8ba15ce65dfaf18adea0dbd6e0eecea5",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
@@ -790,7 +790,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/docs/common-feature-model.md",
           sha256:
-            "de6f22f51c45e35e4a3c517f5d068c9f9452a389fb1a7f2f08c376ffab5f572b",
+            "9ef7c6a7adaa7d235dba66a936f7dff038b0485975a58fc0aa15a65ed02abce2",
         },
         {
           path: "landing-zone-configurator/docs/deployment-credentials.md",
@@ -1185,7 +1185,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/platform-contract.tf",
           sha256:
-            "d710a8f41bcf94bb8e933df6e210847fcf781018a526d369885e4410fbc330e7",
+            "1238246c30e4596be54f12684502e77670decd8118b25e35233ec618005aacd1",
         },
         {
           path: "src/application/audit.tf",
@@ -1560,7 +1560,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-validation.ts",
           sha256:
-            "3e7b78a6eccf4590b74c18663bdd57539df8c2db4d979f40c6227d0e003d806d",
+            "f5e9a93dd8498ff3cecb17047c22581c8ba15ce65dfaf18adea0dbd6e0eecea5",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
@@ -2880,7 +2880,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-validation.ts",
           sha256:
-            "3e7b78a6eccf4590b74c18663bdd57539df8c2db4d979f40c6227d0e003d806d",
+            "f5e9a93dd8498ff3cecb17047c22581c8ba15ce65dfaf18adea0dbd6e0eecea5",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
@@ -3119,12 +3119,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/project-templates.ts",
           sha256:
-            "445c31cbc02a1d60fcb161c408e0e24919b40b9cf1878c3dd65ce55b7101d5ee",
+            "80b551e10c48ef6672d1c3caa5cc1cf3a5cbaee06ca95ac0673c5bde9d9cc744",
         },
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-validation.ts",
           sha256:
-            "3e7b78a6eccf4590b74c18663bdd57539df8c2db4d979f40c6227d0e003d806d",
+            "f5e9a93dd8498ff3cecb17047c22581c8ba15ce65dfaf18adea0dbd6e0eecea5",
         },
         {
           path: "src/modules/landing-zone/3-network.tf",
@@ -3134,7 +3134,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/application-plan.ts",
           sha256:
-            "ae7c00e4598c0fd2d2a152fe30bba862c24cbf0aecfa4de187b10276175239de",
+            "fc7cf58ca5f2d0fd39a2014eac8959b1a310279bf71f6d0b208ac81037043c19",
         },
         {
           path: "landing-zone-configurator/app/packages/domain/src/application-access.ts",
@@ -3492,14 +3492,29 @@ export const assistantKnowledgeTopics = {
     {
       id: "namespace-services",
       file: "namespace-services.md",
-      version: 2,
-      checkedOn: "2026-12-14",
+      version: 3,
+      checkedOn: "2026-12-15",
       qualification: "local-draft-not-reviewed-release",
       groups: ["projects"],
       mandatory: false,
       inputs: ["landing_zone_namespace_services"],
       dependencies: ["platform-kubernetes", "project-templates"],
       sources: [
+        {
+          path: "src/platform-contract.tf",
+          sha256:
+            "1238246c30e4596be54f12684502e77670decd8118b25e35233ec618005aacd1",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/applications/namespaces.ts",
+          sha256:
+            "20fec2ecb31d63269dfa29b3f32440a6261d3d7f0a94946543fc12e9d1cc1b04",
+        },
+        {
+          path: "landing-zone-configurator/app/packages/domain/src/application-plan.ts",
+          sha256:
+            "fc7cf58ca5f2d0fd39a2014eac8959b1a310279bf71f6d0b208ac81037043c19",
+        },
         {
           path: "src/variables.tf",
           sha256:
@@ -3523,7 +3538,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-validation.ts",
           sha256:
-            "3e7b78a6eccf4590b74c18663bdd57539df8c2db4d979f40c6227d0e003d806d",
+            "f5e9a93dd8498ff3cecb17047c22581c8ba15ce65dfaf18adea0dbd6e0eecea5",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
@@ -3681,9 +3696,9 @@ export const assistantKnowledgeTopics = {
       ],
       source:
         "landing-zone-configurator/docs/assistant-knowledge/namespace-services.md",
-      text: "# Kubernetes Namespace Services and Secret Enforcement\n\n## Purpose\n\nProvide supported per-landing-zone namespace slices, scoped Kubernetes access,\noptional Secrets Manager integration and explicitly chosen policy/demo services.\n\n## Accelerator Contract\n\nNative landing_zone_namespace_services is keyed by existing landing-zone keys.\nFields cover namespace/dns_subdomain, kubernetes_access, secretsmanager,\nsecrets_enforcement (mode and break_glass), labels/annotations, sample_load,\ndemo_enabled and demo_metrics_ingestion. Root derives names and references and\ncreates supported Kubernetes/Helm objects. Kyverno policy modes and exemptions\nfollow actual source behavior, not invented universal isolation guarantees.\nCurrent namespace root code references single-region platform/project module\npaths; do not infer multi-region namespace parity from regional SKE support.\n\n## Dependencies\n\nUse one reachable platform cluster. Private API access requires a runner\nin its region and SNA. A planned pool or ConfigMap check cannot enable\nnamespace orders. Check DNS, monitoring, secrets and demos separately.\n\n## Dialogue\n\nAsk about namespace tenancy, service-account access, external secret flow,\naudit versus enforcement needs and narrowly scoped break-glass operations.\nDo not turn on sample workloads, public demo routes, ingestion or monitoring\njust to demonstrate a production feature. Confirm labels/policies separately.\n\n## Examples\n\nDisable with landing_zone_namespace_services = {}. Enable demos separately.\n\n## Limits\n\nNative Editor proposals support reviewed public namespace settings, not\nkubeconfig values or secret material. Acceptance is a local draft change.\nPolicy audit is not enforcement; supported strict/other modes must be checked\nagainst their actual match/exemption rules. Break-glass TTL settings are not\nproof of operational revocation. Kubernetes/Helm reachability, RBAC, secret flow\nand demo behavior need separate integration and runtime tests.\n\n## Credentials\n\nKubernetes provider access and secret-service bindings remain externally\nsupplyable and protected. Never expose kubeconfigs, service-account tokens,\nsecret values or dashboard passwords to the model or example fragments.\n\n## Sources\n\nNamespace root code, demo variables, providers and shared reference validation\nare manifest sources. Re-review policy modes, provider selection and regional\nconstraints before generation; demos do not qualify production tenant isolation.",
+      text: "# Kubernetes Namespace Services and Secret Enforcement\n\n## Purpose\n\nOffer namespace tenancy on shared SKE with scoped access.\n\n## Accelerator Contract\n\nKey landing_zone_namespace_services by existing landing zone. Review\nnamespace/dns_subdomain, kubernetes_access, secretsmanager, secrets_enforcement\n(mode and break_glass), labels/annotations, sample_load, demo_enabled and\ndemo_metrics_ingestion. Native Kubernetes/Helm paths reference single-region\nmodules. Do not infer multi-region parity or universal Kyverno isolation.\n\n## Dependencies\n\nSKE provisioning uses STACKIT. Kubernetes access needs a reachable API.\nFor Configurator orders choose a platform namespace in the template editor.\nCorporate needs a private endpoint and runner in the same region and SNA.\nPublic needs a public endpoint and hosted worker in the same region.\nRequire one matching applied cluster and recent worker check. A pool or\nConfigMap test alone is insufficient. After project Apply the worker grants\nnamespace view to the verified requester only with STACKIT IDP enabled.\nPrivate users need their own network path. Advanced native services remain\nseparate. Check DNS, monitoring, secrets and demos independently.\n\n## Dialogue\n\nAsk about tenancy, service accounts, secret flow, enforcement and exemptions.\nConfirm labels and policies. Keep sample workloads and public demos opt-in.\n\n## Examples\n\nDisable with landing_zone_namespace_services = {}.\n\n## Limits\n\nEditor acceptance changes a local draft only. Audit does not enforce.\nVerify exceptions, break-glass expiry, RBAC and reachability independently.\n\n## Credentials\n\nKeep kubeconfigs, service-account tokens, secrets and passwords out of\nprompts, examples and proposals.\n\n## Sources\n\nSee manifest sources for provider selection, templates and worker admission.\n",
       sha256:
-        "cfa805f6a7cc00fb65451b1a0156295f3295bbf5c96f7afd7023c82b19df9189",
+        "2477e5669ac0c3a310b0ecb6e2f225d024e0be62cddc15e3beb4555b814b1717",
     },
     {
       id: "configuration-lifecycle",
@@ -3734,7 +3749,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/application-upgrades.ts",
           sha256:
-            "9ac6c7ab17c469c71765848c386f8cf30f5e656cd8b0af30fa3a48a56c2bba83",
+            "0036b6b7640f2b90cbc75474c7f8140999d64ae0ffb12e9ab0176fdc826185c8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/applications/upgrades.ts",

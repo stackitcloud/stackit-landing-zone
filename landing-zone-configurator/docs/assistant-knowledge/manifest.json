@@ -615,8 +615,8 @@
     {
       "id": "namespace-services",
       "file": "namespace-services.md",
-      "version": 2,
-      "checkedOn": "2026-12-14",
+      "version": 3,
+      "checkedOn": "2026-12-15",
       "qualification": "local-draft-not-reviewed-release",
       "groups": [
         "projects"
@@ -630,6 +630,9 @@
         "project-templates"
       ],
       "sources": [
+        "src/platform-contract.tf",
+        "landing-zone-configurator/app/apps/api/src/applications/namespaces.ts",
+        "landing-zone-configurator/app/packages/domain/src/application-plan.ts",
         "src/variables.tf",
         "src/_landing-zone-kubernetes.tf",
         "src/modules/namespace-service-demo/variables.tf",

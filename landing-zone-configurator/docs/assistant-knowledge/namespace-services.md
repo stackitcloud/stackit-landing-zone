@@ -2,54 +2,47 @@
 
 ## Purpose
 
-Provide supported per-landing-zone namespace slices, scoped Kubernetes access,
-optional Secrets Manager integration and explicitly chosen policy/demo services.
+Offer namespace tenancy on shared SKE with scoped access.
 
 ## Accelerator Contract
 
-Native landing_zone_namespace_services is keyed by existing landing-zone keys.
-Fields cover namespace/dns_subdomain, kubernetes_access, secretsmanager,
-secrets_enforcement (mode and break_glass), labels/annotations, sample_load,
-demo_enabled and demo_metrics_ingestion. Root derives names and references and
-creates supported Kubernetes/Helm objects. Kyverno policy modes and exemptions
-follow actual source behavior, not invented universal isolation guarantees.
-Current namespace root code references single-region platform/project module
-paths; do not infer multi-region namespace parity from regional SKE support.
+Key landing_zone_namespace_services by existing landing zone. Review
+namespace/dns_subdomain, kubernetes_access, secretsmanager, secrets_enforcement
+(mode and break_glass), labels/annotations, sample_load, demo_enabled and
+demo_metrics_ingestion. Native Kubernetes/Helm paths reference single-region
+modules. Do not infer multi-region parity or universal Kyverno isolation.
 
 ## Dependencies
 
-Use one reachable platform cluster. Private API access requires a runner
-in its region and SNA. A planned pool or ConfigMap check cannot enable
-namespace orders. Check DNS, monitoring, secrets and demos separately.
+SKE provisioning uses STACKIT. Kubernetes access needs a reachable API.
+For Configurator orders choose a platform namespace in the template editor.
+Corporate needs a private endpoint and runner in the same region and SNA.
+Public needs a public endpoint and hosted worker in the same region.
+Require one matching applied cluster and recent worker check. A pool or
+ConfigMap test alone is insufficient. After project Apply the worker grants
+namespace view to the verified requester only with STACKIT IDP enabled.
+Private users need their own network path. Advanced native services remain
+separate. Check DNS, monitoring, secrets and demos independently.
 
 ## Dialogue
 
-Ask about namespace tenancy, service-account access, external secret flow,
-audit versus enforcement needs and narrowly scoped break-glass operations.
-Do not turn on sample workloads, public demo routes, ingestion or monitoring
-just to demonstrate a production feature. Confirm labels/policies separately.
+Ask about tenancy, service accounts, secret flow, enforcement and exemptions.
+Confirm labels and policies. Keep sample workloads and public demos opt-in.
 
 ## Examples
 
-Disable with landing_zone_namespace_services = {}. Enable demos separately.
+Disable with landing_zone_namespace_services = {}.
 
 ## Limits
 
-Native Editor proposals support reviewed public namespace settings, not
-kubeconfig values or secret material. Acceptance is a local draft change.
-Policy audit is not enforcement; supported strict/other modes must be checked
-against their actual match/exemption rules. Break-glass TTL settings are not
-proof of operational revocation. Kubernetes/Helm reachability, RBAC, secret flow
-and demo behavior need separate integration and runtime tests.
+Editor acceptance changes a local draft only. Audit does not enforce.
+Verify exceptions, break-glass expiry, RBAC and reachability independently.
 
 ## Credentials
 
-Kubernetes provider access and secret-service bindings remain externally
-supplyable and protected. Never expose kubeconfigs, service-account tokens,
-secret values or dashboard passwords to the model or example fragments.
+Keep kubeconfigs, service-account tokens, secrets and passwords out of
+prompts, examples and proposals.
 
 ## Sources
 
-Namespace root code, demo variables, providers and shared reference validation
-are manifest sources. Re-review policy modes, provider selection and regional
-constraints before generation; demos do not qualify production tenant isolation.
+See manifest sources for provider selection, templates and worker admission.
