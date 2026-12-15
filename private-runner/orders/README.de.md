@@ -4,6 +4,8 @@
 
 Aktiviere im Template **Eigenen Namespace im Plattform-Cluster bestellen**. Das Projekt behält seinen eigenen OpenTofu-Lebenszyklus. Die Bestellung erstellt keinen zusätzlichen Cluster. Die erweiterten nativen Namespace-Dienste bleiben separat und lassen sich damit nicht veröffentlichen.
 
+Bei föderierten Plattformläufen aktiviert der Configurator die STACKIT-Identität für SKE. Plan und State enthalten keine Admin-Kubeconfig. Registriere jeden Namespace-Worker separat. Für eigenständige OpenTofu-Läufe gelten weiterhin die Anmeldeeinstellungen des Moduls.
+
 | Application-Ziel | Erforderlicher Cluster | Ausführung |
 | --- | --- | --- |
 | Corporate | Privater Endpunkt, gleiche Region und SNA-ID | Privater Runner mit Zugang zur SNA |

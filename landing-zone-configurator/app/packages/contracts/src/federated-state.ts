@@ -9,6 +9,10 @@ import {
   federatedFirewallPolicyState,
   federatedFirewallState,
 } from "./federated-firewall.js";
+import {
+  federatedPlatformPlan,
+  federatedPlatformState,
+} from "./federated-platform.js";
 
 // Reviewed resource schemas in the pinned STACKIT provider that do not return
 // credentials. New services need a schema review before using persistent state.
@@ -125,7 +129,11 @@ export function verifyFederatedState(
       z.union([
         emptyLookup,
         ...(applicationInstanceId === undefined
-          ? [federatedFirewallState, federatedFirewallPolicyState]
+          ? [
+              federatedFirewallState,
+              federatedFirewallPolicyState,
+              federatedPlatformState,
+            ]
           : []),
         applicationInstanceId === undefined
           ? z.never()
@@ -182,6 +190,7 @@ export function verifyFederatedPlan(
         z.union([
           ...(applicationInstanceId === undefined
             ? [
+                federatedPlatformPlan.and(z.object({ change: changes })),
                 federatedFirewallPlan.and(z.object({ change: changes })),
                 federatedFirewallPolicyPlan.and(z.object({ change: changes })),
               ]

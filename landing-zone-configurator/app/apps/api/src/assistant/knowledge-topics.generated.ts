@@ -800,7 +800,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/deployments/preparations.ts",
           sha256:
-            "068c7fa545e0cd3b110998f5bd25b7187c1d8035d04e65392d19405b3df78b74",
+            "625cd312692dbaa07a20073b3a5d746f4f9d66b3f2d9da1ff2f31c9d7be0ea5c",
         },
         {
           path: "landing-zone-configurator/app/packages/domain/src/initial-plan.ts",

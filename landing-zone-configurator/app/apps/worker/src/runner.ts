@@ -556,6 +556,31 @@ export async function runWorker(
     }
     await prepareNativeProviderLock(root, work);
     if (identity && !applicationJob) {
+      // Namespace workers authenticate separately. A managed admin kubeconfig
+      // would put a private key in every hosted plan and state snapshot.
+      const ske = resolve(work, "modules/platform-kubernetes");
+      if (
+        await stat(ske).then(
+          () => true,
+          (e: NodeJS.ErrnoException) => {
+            if (e.code === "ENOENT") return false;
+            throw e;
+          },
+        )
+      )
+        await writeFile(
+          resolve(ske, "lzc_federation_override.tf.json"),
+          JSON.stringify({
+            resource: {
+              stackit_ske_kubeconfig: { this: { count: 0 } },
+              stackit_ske_cluster: {
+                this: { access: { idp: { enabled: true, type: "stackit" } } },
+              },
+            },
+            output: { kube_config: { value: null } },
+          }),
+          { flag: "wx", mode: 0o600 },
+        );
       // Scope the module arguments to this verified job's private source copy.
       const modules = [
         "management",

@@ -25,6 +25,7 @@ import {
   platformFirewallImage,
   platformRunnerSourceSchema,
   platformUpgradeAcceleratorCommit,
+  previousHaAddressPlatform,
   retainedOpenTofuVersionSchema,
 } from "@lzc/contracts";
 import {
@@ -311,7 +312,10 @@ export class LocalPlanRunner implements PlanRunner {
               firewallAccessEnabled =
                 firewallPlansEnabled &&
                 metadata.ephemeralFirewallAccess === 1 &&
-                metadata.acceleratorCommit === platformUpgradeAcceleratorCommit;
+                (metadata.acceleratorCommit ===
+                  platformUpgradeAcceleratorCommit ||
+                  (retained !== undefined &&
+                    metadata.acceleratorCommit === previousHaAddressPlatform));
               return metadata.acceleratorCommit;
             },
             (error: NodeJS.ErrnoException) => {

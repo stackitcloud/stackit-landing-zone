@@ -167,3 +167,87 @@ it("accepts only the native contract marker for the bound Application instance",
   ).toThrow();
   expect(() => plan({ after_sensitive: { input: true } }, instance)).toThrow();
 });
+
+it("limits federated SKE and private hosts to their reviewed platform modules", async () => {
+  const provider = "registry.opentofu.org/stackitcloud/stackit";
+  const runner = 'module.private_runner_eu01["orders"]';
+  const cluster = 'module.platform_kubernetes["private"]';
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(
+    new URL("../../../src/modules/private-runner/main.tf", import.meta.url),
+    "utf8",
+  );
+  const user_data = source
+    .split("<<-CLOUD\n")[1]
+    ?.split("  CLOUD")[0]
+    ?.replace(/^    /gm, "");
+  expect(user_data).toContain("#cloud-config");
+  for (const [module, type, name, attributes, allowed] of [
+    [runner, "stackit_server", "runner", { user_data }, true],
+    [runner, "stackit_server", "runner", { user_data: "custom" }, false],
+    [
+      runner,
+      "stackit_key_pair",
+      "management",
+      { public_key: "ssh-ed25519 AAAA" },
+      true,
+    ],
+    [
+      runner,
+      "stackit_key_pair",
+      "management",
+      { private_key: "forbidden" },
+      false,
+    ],
+    [cluster, "stackit_ske_cluster", "this", { name: "demo" }, true],
+    [cluster, "stackit_ske_kubeconfig", "this", {}, false],
+    [cluster, "stackit_server", "runner", { user_data }, false],
+    [runner, "stackit_ske_cluster", "this", {}, false],
+  ] as const) {
+    const target = { mode: "managed", type, name };
+    const change = {
+      before: null,
+      after: attributes,
+      before_sensitive: false,
+      after_sensitive: false,
+    };
+    const plan = {
+      resource_changes: [
+        { ...target, module_address: module, provider_name: provider, change },
+      ],
+    };
+    const state = {
+      version: 4,
+      outputs: {},
+      resources: [
+        {
+          ...target,
+          module,
+          provider: 'provider["' + provider + '"].eu01',
+          instances: [{ attributes, sensitive_attributes: [] }],
+        },
+      ],
+    };
+    if (allowed) {
+      verifyFederatedPlan(plan);
+      verifyFederatedState(state);
+      expect(() =>
+        verifyFederatedPlan(plan, "00000000-0000-4000-8000-000000000001"),
+      ).toThrow();
+      expect(() =>
+        verifyFederatedPlan({
+          ...plan,
+          resource_changes: [
+            {
+              ...plan.resource_changes[0],
+              change: { ...change, after_sensitive: { secret: true } },
+            },
+          ],
+        }),
+      ).toThrow();
+    } else {
+      expect(() => verifyFederatedPlan(plan)).toThrow();
+      expect(() => verifyFederatedState(state)).toThrow();
+    }
+  }
+});
