@@ -14,20 +14,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def register(binding, image, token, ssh=subprocess.run, client=None, *, mode="cycle", provision=None):
-    host, repo = binding["host"], binding["repository"]
-    pool, package = binding["pool"], binding["package"]
-    if not (re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}\.git\.onstackit\.cloud", host)
-            and re.fullmatch(r"[\w-][\w.-]*/[\w-][\w.-]*", repo, re.ASCII)
-            and re.fullmatch(r"[0-9a-f]{64}", package)
-            and re.fullmatch(r"sha256:[0-9a-f]{64}", image)
-            and re.fullmatch(r"[0-9a-f-]{36}", binding["target"])
-            and pool["network_area_id"] == binding["area"]
-            and 0 < len(pool["hosts"]) <= 16):
-        raise ValueError("Invalid binding")
-    if mode not in ("cycle", "standalone") or (mode=="standalone" and len(pool["hosts"]) != 1):
-        raise ValueError("Invalid mode or pool size")
-    hosts = pool["hosts"]
+def validate_hosts(hosts):
+    if not isinstance(hosts, dict) or not 1 <= len(hosts) <= 16:
+        raise ValueError("Invalid host inventory")
     if len(set(hosts.values())) != len(hosts):
         raise ValueError("Duplicate address")
     for name, addr in hosts.items():
@@ -36,6 +25,22 @@ def register(binding, image, token, ssh=subprocess.run, client=None, *, mode="cy
             for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
         ):
             raise ValueError("Invalid private host")
+
+
+def register(binding, image, token, ssh=subprocess.run, client=None, *, mode="cycle", provision=None):
+    host, repo = binding["host"], binding["repository"]
+    pool, package = binding["pool"], binding["package"]
+    if not (re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}\.git\.onstackit\.cloud", host)
+            and re.fullmatch(r"[\w-][\w.-]*/[\w-][\w.-]*", repo, re.ASCII)
+            and re.fullmatch(r"[0-9a-f]{64}", package)
+            and re.fullmatch(r"sha256:[0-9a-f]{64}", image)
+            and re.fullmatch(r"[0-9a-f-]{36}", binding["target"])
+            and pool["network_area_id"] == binding["area"]):
+        raise ValueError("Invalid binding")
+    if mode not in ("cycle", "standalone") or (mode=="standalone" and len(pool["hosts"]) != 1):
+        raise ValueError("Invalid mode or pool size")
+    hosts = pool["hosts"]
+    validate_hosts(hosts)
     client = client or urllib.request.build_opener(NoRedirect())
     base = f"https://{host}/api/v1/repos/{repo}"
 

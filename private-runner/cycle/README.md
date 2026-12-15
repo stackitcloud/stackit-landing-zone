@@ -21,7 +21,7 @@ one directory. The scripts verify all three binaries. Docker needs
 `postgres:17-alpine` and `ubuntu:22.04`. From this directory run
 
 ```bash
-python3 -B -m unittest test_register.py
+python3 -B -m unittest test_register.py test_placement.py test_boot.py
 bash test.sh /path/to/binaries "$RUNNER_SHA256"
 ```
 

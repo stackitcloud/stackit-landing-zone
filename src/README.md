@@ -148,5 +148,6 @@ The generated technical reference below documents this root module.
 | <a name="output_platform_contract"></a> [platform\_contract](#output\_platform\_contract) | Non-secret Application handoff. The organization ID is the default CLI namespace; revision changes when exported references change. |
 | <a name="output_platform_kubernetes_projects"></a> [platform\_kubernetes\_projects](#output\_platform\_kubernetes\_projects) | Map of platform Kubernetes projects and cluster metadata per key. |
 | <a name="output_private_runner_pools"></a> [private\_runner\_pools](#output\_private\_runner\_pools) | Non-secret pool inventory for STACKIT Git registration. Presence does not establish operational readiness. |
+| <a name="output_private_runner_routes"></a> [private\_runner\_routes](#output\_private\_runner\_routes) | Cluster placement and runner inventory for private registration. Only private clusters are included. |
 | <a name="output_sandbox_projects"></a> [sandbox\_projects](#output\_sandbox\_projects) | The created sandbox projects. |
 <!-- END_TF_DOCS -->

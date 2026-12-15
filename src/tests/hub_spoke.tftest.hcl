@@ -312,7 +312,8 @@ run "automation_pool" {
   }
 
   assert {
-    condition     = stackit_resourcemanager_project.automation["training"].name == "tst-pltfm-auto-training" && length(module.private_runner_eu01) == 1 && length(module.private_runner_eu02) == 0
+    # Inventory is independent of VM registration and Kubernetes credentials.
+    condition     = contains(keys(output.private_runner_routes.clusters), "eu01") && contains(keys(output.private_runner_routes.pools), "training") && stackit_resourcemanager_project.automation["training"].name == "tst-pltfm-auto-training" && length(module.private_runner_eu01) == 1 && length(module.private_runner_eu02) == 0
     error_message = "The platform must create the automation project and only the selected regional pool."
   }
 }

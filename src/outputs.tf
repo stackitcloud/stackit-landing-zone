@@ -226,3 +226,18 @@ output "private_runner_pools" {
   description = "Non-secret pool inventory for STACKIT Git registration. Presence does not establish operational readiness."
   value       = { for key, instance in merge(module.private_runner_eu01, module.private_runner_eu02) : key => instance.pool }
 }
+
+output "private_runner_routes" {
+  description = "Cluster placement and runner inventory for private registration. Only private clusters are included."
+  value = {
+    clusters = {
+      for key, cluster in merge(module.platform_kubernetes, module.platform_kubernetes_eu01, module.platform_kubernetes_eu02) : key => {
+        name            = cluster.ske_cluster_name
+        project_id      = cluster.project_id
+        region          = cluster.ske_cluster_region
+        network_area_id = cluster.private_network_area_id
+      } if var.platform_kubernetes[key].network.sna_enabled
+    }
+    pools = { for key, instance in merge(module.private_runner_eu01, module.private_runner_eu02) : key => instance.pool }
+  }
+}

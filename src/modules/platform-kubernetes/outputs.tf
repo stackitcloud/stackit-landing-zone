@@ -74,3 +74,8 @@ output "kube_config" {
   value       = stackit_ske_kubeconfig.this.kube_config
   sensitive   = true
 }
+
+output "private_network_area_id" {
+  description = "SNA used by this cluster, or null for a public control plane."
+  value       = var.network.sna_enabled ? var.network.sna_network_area_id : null
+}

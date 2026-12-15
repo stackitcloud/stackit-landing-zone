@@ -22,7 +22,7 @@ ein Verzeichnis. Die Skripte prüfen alle drei Binärdateien. Docker benötigt
 `postgres:17-alpine` und `ubuntu:22.04`. Starte in diesem Verzeichnis
 
 ```bash
-python3 -B -m unittest test_register.py
+python3 -B -m unittest test_register.py test_placement.py test_boot.py
 bash test.sh /pfad/zu/binaerdateien "$RUNNER_SHA256"
 ```
 
