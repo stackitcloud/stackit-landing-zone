@@ -728,7 +728,10 @@ export function registerApplications(
           .discriminatedUnion("enabled", [
             z.strictObject({
               enabled: z.literal(true),
-              stateBackendId: z.uuid(),
+              stateBackendId: applications.executionCapabilities?.()
+                .federatedExecutionEnabled
+                ? z.never().optional()
+                : z.uuid(),
               confirmExecution: z.literal(true),
             }),
             z.strictObject({
@@ -978,7 +981,10 @@ export function registerApplications(
         instances: await applications.listInstances(session),
         orderDecisionEnabled: Boolean(applications.decideOrder),
         executionDelegationEnabled:
-          stateBackendsAvailable && Boolean(applications.configureExecution),
+          (stateBackendsAvailable ||
+            applications.executionCapabilities?.().federatedExecutionEnabled ===
+              true) &&
+          Boolean(applications.configureExecution),
         executionLifecycleEnabled: Boolean(
           applications.executionLifecycle && applications.upgradeExecution,
         ),

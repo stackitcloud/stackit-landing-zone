@@ -64,7 +64,7 @@ export function ApplicationPublication({
   draft: CommonConfiguration;
   configurationId: string | null;
   platforms: PublicationPlatform[];
-  profiles: { id: string; name: string }[];
+  profiles: { id: string; name: string; state?: string }[];
   backends: { id: string; bucket: string }[];
   delegationEnabled: boolean;
   deploymentPolicyEnabled: boolean;
@@ -116,8 +116,11 @@ export function ApplicationPublication({
     platformChoice || (available.length === 1 ? (available[0]?.id ?? "") : "");
   const credentialId =
     profileChoice || (profiles.length === 1 ? (profiles[0]?.id ?? "") : "");
-  const backendId =
-    backendChoice || (backends.length === 1 ? (backends[0]?.id ?? "") : "");
+  const nativeProfile =
+    profiles.find((p) => p.id === credentialId)?.state === "federation_pending";
+  const backendId = nativeProfile
+    ? ""
+    : backendChoice || (backends.length === 1 ? (backends[0]?.id ?? "") : "");
   const template = templates.find((item) => item.id === templateId);
   const targets = publicationTargets(review, template);
   const targetKey =
@@ -134,7 +137,9 @@ export function ApplicationPublication({
     !!template &&
     !!platform &&
     profiles.some((item) => item.id === credentialId) &&
-    (!delegationEnabled || backends.some((item) => item.id === backendId));
+    (!delegationEnabled ||
+      nativeProfile ||
+      backends.some((item) => item.id === backendId));
   async function run(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -221,7 +226,7 @@ export function ApplicationPublication({
               </select>
             </div>
           )}
-          {delegationEnabled && backends.length !== 1 && (
+          {delegationEnabled && !nativeProfile && backends.length !== 1 && (
             <div className="field">
               <label htmlFor="publication-backend">
                 {t("Speicher für den Ausführungsstatus")}
@@ -314,7 +319,9 @@ export function ApplicationPublication({
               <>
                 <dt>{t("Speicher für den Ausführungsstatus")}</dt>
                 <dd>
-                  {backends.find((item) => item.id === backendId)?.bucket}
+                  {nativeProfile
+                    ? platform?.configurationName
+                    : backends.find((item) => item.id === backendId)?.bucket}
                 </dd>
               </>
             )}
