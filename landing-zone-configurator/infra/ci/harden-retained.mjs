@@ -13,7 +13,24 @@ async function treeHash(root) {
   async function add(relative){const path=join(root,relative);const info=await lstat(path);if(info.isSymbolicLink())throw Error("Linked native runtime dependency");result.update(relative+"\0");if(info.isDirectory()){for(const name of (await readdir(path)).sort())await add(join(relative,name));}else if(info.isFile()){for await(const chunk of createReadStream(path))result.update(chunk);}else throw Error("Invalid native runtime dependency");}
   await add("");return result.digest("hex");
 }
+// This exact shell revision rejected federated maintenance before tofu init.
+// Retain the original Worker, plan contract and IaC. Never transplant an
+// arbitrary future entry point into a historical runner.
+async function needsApplicationShell(current, original) {
+  const script = "run-plan.sh";
+  const worker = "apps/worker/dist/runner.js";
+  const path = join(original,script);
+  if (!await lstat(path).then(info=>info.isFile(),error=>{if(error.code==="ENOENT")return false;throw error;})) return false;
+  if (await hash(path)!=="bb947082d8f08eb2d984d58931e7821c3dc3734b63f17b462920ea6e6ae8d860") return false;
+  await regular(join(current,script));
+  if (await hash(join(current,script))!=="8d08bf02ed0abcb904751553790b31b3bd4e9d8c72a90b0693dfba4258ef3787") return false;
+  await regular(join(current,worker));
+  await regular(join(original,worker));
+  return await hash(join(current,worker))===await hash(join(original,worker));
+}
+
 export async function needsNativeMaintenance(current, original, engineVersion) {
+  if(await needsApplicationShell(current,original))return true;
   const target=JSON.parse(await readFile(join(current,"tools/native-runtime.json"),"utf8"));
   const bytes=await readFile(join(original,"tools/native-runtime.json"),"utf8").catch(error=>{if(error.code!=="ENOENT")throw error;return null;});
   if(bytes===null)return true;
@@ -56,6 +73,8 @@ export async function hardenRetainedRuntime(current, original, destination, engi
   const previousZod=JSON.parse(await readFile(join(original,"node_modules/zod/package.json"),"utf8"));
   if(!/^4\./.test(zod.version)||!/^4\./.test(previousZod.version))throw Error("Retained Zod major version requires qualification");
   await cp(original,destination,{recursive:true,mode:constants.COPYFILE_FICLONE,errorOnExist:true,force:false,verbatimSymlinks:true});
+  if(await needsApplicationShell(current,original))
+    await replace(join(current,"run-plan.sh"),join(destination,"run-plan.sh"));
   // Original HCL, source locks, Worker and source-contract constants remain exact.
   for(const path of ["runtime","providers","node_modules/zod"])
     await replace(join(current,path),join(destination,path));
@@ -102,6 +121,7 @@ export async function hardenRetainedRuntime(current, original, destination, engi
   const proof={schemaVersion:1,engineVersion,recipeSha256:native.recipeSha256,
     nodeSha256:await hash(join(current,"runtime/bin/node")),zodVersion:zod.version,
     sourceLockUnchanged:true,workerUnchanged:true};
+  await rm(join(destination,"tools/native-maintenance.json"),{force:true});
   await writeFile(join(destination,"tools/native-maintenance.json"),JSON.stringify(proof),{mode:0o400});
   return proof;
 }

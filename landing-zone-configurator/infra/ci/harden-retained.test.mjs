@@ -35,6 +35,20 @@ test('maintenance preserves original sources and Worker while replacing runtimes
   assert.equal(JSON.parse(await readFile(join(corrected,'package-lock.json'),'utf8')).packages['node_modules/zod'].version,'4.6.7');
   await assert.rejects(readFile(join(corrected,'dev-provider-transport.json')),{code:'ENOENT'});
   assert.equal(await needsNativeMaintenance(current,corrected,'1.12.6'),false);
+  const script=await readFile(new URL('../../deploy/runner/run-plan.sh',import.meta.url),'utf8');
+  const predecessor=script.replace(/    # Federated orders[^]*?\n    fi/, '    test "${LZC_BACKEND_KIND:-}" = s3 || exit 1');
+  assert.equal(sha(predecessor),'bb947082d8f08eb2d984d58931e7821c3dc3734b63f17b462920ea6e6ae8d860');
+  await file(current,'run-plan.sh',script);
+  await file(corrected,'run-plan.sh',predecessor);
+  assert.equal(await needsNativeMaintenance(current,corrected,'1.12.6'),false);
+  await file(current,'apps/worker/dist/runner.js',await readFile(join(corrected,'apps/worker/dist/runner.js'),'utf8'));
+  assert.equal(await needsNativeMaintenance(current,corrected,'1.12.6'),true);
+  const successor=join(scratch,'successor');
+  await hardenRetainedRuntime(current,corrected,successor,'1.12.6');
+  assert.equal(await readFile(join(successor,'run-plan.sh'),'utf8'),script);
+  assert.equal(await needsNativeMaintenance(current,successor,'1.12.6'),false);
+  await file(corrected,'run-plan.sh',predecessor+'# other');
+  assert.equal(await needsNativeMaintenance(current,corrected,'1.12.6'),false);
   await file(corrected,'runtime/bin/node','tampered');
   assert.equal(await needsNativeMaintenance(current,corrected,'1.12.6'),true);
  } finally {await rm(scratch,{recursive:true,force:true});}
