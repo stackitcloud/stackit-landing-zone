@@ -1,8 +1,8 @@
 {
-  "acceleratorRevision": "76aa91ef7e63db08f6fa33cafae4682a293ed027",
+  "acceleratorRevision": "ed2f38d48b13bde4d5d56ed1d4b1d3c0104986fa",
   "files": {
     "src/main.tf": "8b2c5774221dd8328fc3f13b6e9ad7cfd526840a38d1d11562eff995357cf0dc",
-    "src/variables.tf": "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
+    "src/variables.tf": "89ed86db43991befb57cdc8e04081e4f24d5e03856e7e1a6fe0405fbc8bcfc00",
     "src/locals.tf": "7c4f7c2887755b8581b31982ada8d63c2c0796c963994e61da95c270db1c8d78",
     "src/modules/governance/1-rm-folders.tf": "f1ff318487c780914620a3b516f55b2f17f13af4dd38364937d9567c93cd865b",
     "src/modules/governance/2-custom-roles.tf": "5cf14fc37fb6ad76d0914d38177c0b9bf7600606f2110827f85fded466a1c3d0",

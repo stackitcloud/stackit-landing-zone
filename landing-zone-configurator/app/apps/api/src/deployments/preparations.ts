@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   namespacedPlatformRevisions,
   platformUpgradeAcceleratorCommit,
+  previousHaAddressPlatform,
   type S3BackendDescriptor,
 } from "@lzc/contracts";
 import {
@@ -392,6 +393,7 @@ export class Preparations {
           // A CAS state version identifies the checkpoint already verified by
           // explicit reconciliation. Never make a fresh/empty bootstrap here.
           const compatibleSources = [
+            previousHaAddressPlatform,
             platformUpgradeAcceleratorCommit,
             "a15aa0e94d4e0dba5e1ac1075b063240bbaafb41",
             "0158273593f9c99ec7bc34b46b85facf3e1f7f21",

@@ -4,6 +4,8 @@
 
 An Application Landing Zone template can request **a dedicated namespace on the platform cluster**. The project still has a separate OpenTofu lifecycle. This option creates no application cluster. The advanced native namespace services remain separate and cannot be published with this option.
 
+For federated platform runs, the Configurator enables STACKIT identity on SKE and omits the admin kubeconfig from the plan and state. Register each namespace worker separately. Standalone OpenTofu keeps the module’s original authentication settings.
+
 | Application target | Required cluster | Worker |
 | --- | --- | --- |
 | Corporate | SNA endpoint, same region and SNA ID | Private runner with connectivity to that SNA |

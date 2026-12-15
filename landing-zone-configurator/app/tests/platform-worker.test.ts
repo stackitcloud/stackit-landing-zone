@@ -161,6 +161,7 @@ const http = Boolean(env.TF_HTTP_ADDRESS);
 const s3 = env.LZC_BACKEND_KIND === "s3";
 const backend = s3 ? JSON.parse(fs.readFileSync("backend.tf.json", "utf8")) : null;
 fs.appendFileSync(${JSON.stringify(callsPath)}, JSON.stringify({args, work: process.cwd(), http, s3, backend,
+  skeOverride: fs.existsSync("modules/platform-kubernetes/lzc_federation_override.tf.json") ? JSON.parse(fs.readFileSync("modules/platform-kubernetes/lzc_federation_override.tf.json","utf8")) : null,
   federationModuleOverrides: fs.existsSync("lzc_federation_override.tf.json") ? JSON.parse(fs.readFileSync("lzc_federation_override.tf.json","utf8")).module : null,
   tfvarsSha256: fs.existsSync("landing-zone.tfvars") ? crypto.createHash("sha256").update(fs.readFileSync("landing-zone.tfvars")).digest("hex") : null,
   keyMode: fs.statSync(env.STACKIT_SERVICE_ACCOUNT_KEY_PATH || env.STACKIT_FEDERATED_TOKEN_FILE).mode & 0o777,
@@ -1578,6 +1579,9 @@ it.each(["initial-plan-only", "platform-plan", "platform-apply"])(
   "runs federated %s without creating a customer key file",
   async (mode) => {
     const test = await fixture(mode);
+    await mkdir(join(test.root, "accelerator/modules/platform-kubernetes"), {
+      recursive: true,
+    });
     if (test.input.backend)
       (test.input.backend as { kind: string }).kind = "federated-http";
     const { stdout: pinnedLock } = await promisify(execFile)("git", [
@@ -1611,6 +1615,15 @@ it.each(["initial-plan-only", "platform-plan", "platform-apply"])(
       expect(call).toMatchObject({
         federated: true,
         keyMode: 0o600,
+        skeOverride: {
+          resource: {
+            stackit_ske_kubeconfig: { this: { count: 0 } },
+            stackit_ske_cluster: {
+              this: { access: { idp: { enabled: true, type: "stackit" } } },
+            },
+          },
+          output: { kube_config: { value: null } },
+        },
         federationModuleOverrides: Object.fromEntries(
           [
             "management",

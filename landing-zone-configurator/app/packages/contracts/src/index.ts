@@ -178,6 +178,7 @@ export {
   platformProviderLock,
   platformRunnerSourceSchema,
   platformUpgradeAcceleratorCommit,
+  previousHaAddressPlatform,
   summarizePlan,
 } from "./plan.js";
 export type { PlanOutput } from "./plan-output.js";
