@@ -5,6 +5,7 @@ import os
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 script=Path(__file__).resolve().parents[2]/'app/apps/api/assets/retained-runtime.py'
@@ -96,6 +97,18 @@ class ArchiveTests(unittest.TestCase):
   self.assertEqual((out/'provider').stat().st_mode&0o777,0o444)
   self.assertEqual((out/'tofu').read_bytes(),b'qualified engine')
   self.assertFalse((out/m.SHARED_MANIFEST).exists())
+ def test_delta_changed_members_are_read_once_even_for_equal_sizes(self):
+  donor=self.base/'current';donor.mkdir(mode=0o700)
+  (donor/'tofu').write_bytes(b'qualified engine');(donor/'tofu').chmod(0o755)
+  (donor/'source').write_bytes(b'current')
+  (self.root/'source').write_bytes(b'earlier')
+  archive=self.base/'delta.tar.xz';sha=m.pack(self.root,archive,'xz',donor)
+  out=self.base/'restored'
+  with patch.object(m,'matching_donor',side_effect=AssertionError('unexpected second pass')):
+   m.unpack(archive,sha,out,donor)
+  self.assertEqual((out/'source').read_bytes(),b'earlier')
+  self.assertTrue(os.path.samefile(out/'tofu',donor/'tofu'))
+
  def test_delta_requires_exact_regular_donor_before_any_writes(self):
   donor=self.base/'current';donor.mkdir(mode=0o700)
   (donor/'tofu').write_bytes(b'qualified engine');(donor/'tofu').chmod(0o755)

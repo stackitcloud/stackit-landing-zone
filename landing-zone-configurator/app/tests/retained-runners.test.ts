@@ -7,7 +7,19 @@ const mocks = vi.hoisted(() => ({
   image: vi.fn(),
 }));
 vi.mock("../apps/api/src/plans/local.js", () => ({
-  LocalPlanRunner: { open: mocks.open },
+  LocalPlanRunner: {
+    open: mocks.open,
+    openRetainedPair: async (
+      root: string,
+      jobs: string,
+      appJobs: string,
+      platform: unknown,
+      app: unknown,
+    ) => ({
+      platform: await mocks.open(root, jobs, "platform", platform),
+      application: await mocks.open(root, appJobs, "application", app),
+    }),
+  },
 }));
 vi.mock("../apps/api/src/plans/retained-archive.js", () => ({
   restoreRetainedArchive: mocks.archive,

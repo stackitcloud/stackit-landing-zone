@@ -183,20 +183,35 @@ export async function retainedRunnerPackages(
           );
         }
       }
+      const jobs = join("/tmp/lzc-retained-inspection", entry.dropletId);
+      const expected = {
+        inspectionId: entry.platformInspectionId,
+        engineVersion: entry.engineVersion,
+        ...(entry.firewallImageSha256
+          ? { firewallImageSha256: entry.firewallImageSha256 }
+          : {}),
+      };
       cached = {
         descriptor,
-        platform: await LocalPlanRunner.open(
-          root,
-          join("/tmp/lzc-retained-inspection", entry.dropletId),
-          "platform",
-          {
-            inspectionId: entry.platformInspectionId,
-            engineVersion: entry.engineVersion,
-            ...(entry.firewallImageSha256
-              ? { firewallImageSha256: entry.firewallImageSha256 }
-              : {}),
-          },
-        ),
+        ...(entry.applicationInspectionId
+          ? await LocalPlanRunner.openRetainedPair(
+              root,
+              jobs,
+              join("/tmp/lzc-retained-application-inspection", entry.dropletId),
+              expected,
+              {
+                inspectionId: entry.applicationInspectionId,
+                engineVersion: entry.engineVersion,
+              },
+            )
+          : {
+              platform: await LocalPlanRunner.open(
+                root,
+                jobs,
+                "platform",
+                expected,
+              ),
+            }),
       };
       inspected.set(root, cached);
     }
@@ -251,15 +266,8 @@ export async function retainedRunnerPackages(
           }),
         );
     if (entry.applicationInspectionId) {
-      cached.application ??= await LocalPlanRunner.open(
-        root,
-        join("/tmp/lzc-retained-application-inspection", entry.dropletId),
-        "application",
-        {
-          inspectionId: entry.applicationInspectionId,
-          engineVersion: entry.engineVersion,
-        },
-      );
+      if (!cached.application)
+        throw new Error("Missing retained application inspection");
       const app = cached.application;
       application.push(
         new CloudFoundryPlanRunner({
