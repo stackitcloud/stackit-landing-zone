@@ -561,3 +561,31 @@ it("reviews bundled current values and default provenance without repeating disc
   expect(wire).toContain("accelerator");
   expect(wire).not.toContain("neverRepeatDiscovery");
 });
+
+it("only offers actual user indices to the reviewer and still validates its response", async () => {
+  const complete = vi.fn().mockResolvedValue({
+    ready: true,
+    findings: [],
+    requestChecks: [{ ...requestChecks[0], userTurn: 1 }],
+    boundaryChecks: [],
+  });
+  const result = await reviewConsultationAnswer({
+    ...input,
+    serviceFacts: {},
+    complete,
+    turns: [
+      ...input.turns,
+      { role: "assistant", content: "Which plan?" },
+      { role: "user", content: "Use the smaller one." },
+    ],
+  });
+  expect(
+    complete.mock.calls[0]![1].properties.requestChecks.items.properties
+      .userTurn.enum,
+  ).toEqual([0, 2]);
+  expect(
+    complete.mock.calls[0]![1].properties.requestChecks.items.properties
+      .resolution.enum,
+  ).toEqual(["already_configured", "advice"]);
+  expect(result.ready).toBe(false);
+});

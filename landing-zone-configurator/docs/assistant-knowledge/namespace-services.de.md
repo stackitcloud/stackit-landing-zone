@@ -42,6 +42,18 @@ DNS/Gateway, Secrets Manager, Observability und Demos haben verschiedene
 Voraussetzungen.
 Ein Kubernetes-Namespace ist kein eigenes Cloud-Projekt, VM-Netz oder Firewall.
 
+Die Anlage über die STACKIT-API funktioniert ohne privaten Runner.
+Prüfe vor Namespaces, Kubernetes- oder Helm-Änderungen an einer privaten
+API die Region und SNA des Clusters. Vergleiche private_runner_pools nach
+Region und network_area_key (Standard default) oder bei expliziter
+sna_network_area_id über genau diese ID und die Region. Ein Pool in einer
+anderen SNA oder Region reicht nicht. Frage bei fehlender Zuordnung nach
+einem bestehenden privaten Ausführungsweg oder biete ein Automation-Projekt
+mit einer dauerhaften VM an. Lass Image-UUID, private Verwaltungs-IP und
+öffentlichen Ed25519-Schlüssel im Editor bestätigen. Erfinde keine Werte
+und fordere keine Token an. Prüfe Git-Registrierung, Erreichbarkeit und
+Kubernetes-Rechte separat. Der Endpunkt bleibt privat. Die eigene Namespace-Option im Template benötigt genau einen passenden angewendeten Cluster und einen aktuell erreichbaren Worker. Für Corporate laufen die Aufträge in derselben SNA und Region, für Public über einen gehosteten Worker am öffentlichen Endpunkt derselben Region. Bei aktiviertem STACKIT-IDP erhält der verifizierte Besteller nach dem Projekt-Apply Leserechte im Namespace. Der Benutzer braucht selbst eine Netzwerkverbindung zum Endpunkt. Die erweiterten nativen Namespace-Dienste bleiben separat.
+
 <a id="dialogue"></a>
 
 ## Dialog

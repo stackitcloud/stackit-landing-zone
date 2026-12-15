@@ -1,0 +1,13 @@
+[Unit]
+Description=Pass TLS through to the pinned SKE endpoint
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd @PRIVATE_IP@:443
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=@PRIVATE_IP@/32

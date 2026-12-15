@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { currentLanguage, t } from "../i18n";
 import type { Session } from "./Account";
+import { PrivateClusterCheck } from "./PrivateClusterCheck";
 import { RetirementExecutionPanel } from "./RetirementExecution";
 
 const phases: Record<Retirement["phase"], string> = {
@@ -28,6 +29,8 @@ const messages: Record<string, string> = {
     "Für diese Aktion fehlen die aktuelle Plattformberechtigung oder der Organisationsnachweis.",
   retirement_dependent_applications_require_cleanup:
     "Der föderierte Plattform-Rückbau kann die zugehörigen Application Landing Zones noch nicht gemeinsam zurückbauen. Prüfe deren Rückbaustatus vor dem Start.",
+  retirement_private_cleanup_required:
+    "Bereinige zuerst die privaten Cluster-Ressourcen. Aktualisiere anschließend die Plattformliste.",
   retirement_transition_unavailable:
     "Diese Aktion ist im aktuellen Rückbaustand nicht verfügbar. Prüfe laufende Ausführungen und Wiederherstellungsschritte.",
   "retirement-platform-writer-unresolved":
@@ -185,6 +188,33 @@ export function RetirementPanel({
         setError(
           messages[cause instanceof Error ? cause.message : ""] ??
             "Der Rückbau wurde nicht geändert. Aktualisiere den Status und prüfe deine Berechtigung.",
+        );
+    } finally {
+      if (current.current === owner) setPending(false);
+    }
+  }
+  const candidate = candidates.find((item) => item.stateKey === selected);
+  const cleanupRequired = Boolean(
+    candidate?.privateUnavailable || candidate?.privateCleanup?.length,
+  );
+  async function refreshCandidates() {
+    const owner = identity;
+    setPending(true);
+    setConfirmed(false);
+    setError("");
+    try {
+      const updated = z
+        .array(retirementCandidateSchema)
+        .parse(await call("/candidates"));
+      if (current.current === owner) {
+        setCandidates(updated);
+        if (!updated.some((item) => item.stateKey === selected))
+          setSelected("");
+      }
+    } catch {
+      if (current.current === owner)
+        setError(
+          "Der Rückbaustatus konnte nicht geladen werden. Prüfe Anmeldung und Arbeitsbereich.",
         );
     } finally {
       if (current.current === owner) setPending(false);
@@ -392,7 +422,8 @@ export function RetirementPanel({
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (!confirmed || !selected || !reason.trim()) return;
+              if (cleanupRequired || !confirmed || !candidate || !reason.trim())
+                return;
               void mutate("", {
                 stateKey: selected,
                 reason: reason.trim(),
@@ -424,6 +455,39 @@ export function RetirementPanel({
                 ))}
               </select>
             </label>
+            {cleanupRequired && (
+              <section>
+                <h4>{t("Private Ressourcen vor dem Rückbau entfernen")}</h4>
+                <p>
+                  {t(
+                    "Der Rückbau sperrt den privaten Runner. Prüfe die Inhalte und entferne nur freigegebene Ressourcen. Aktualisiere danach die Liste.",
+                  )}
+                </p>
+                {candidate?.privateUnavailable && (
+                  <p role="alert">
+                    {t(
+                      "Eine private Zuordnung ist nicht verfügbar. Lass die Bindung an den Plattform-Apply prüfen.",
+                    )}
+                  </p>
+                )}
+                {candidate?.privateCleanup?.map((check) => (
+                  <PrivateClusterCheck
+                    cleanupOnly
+                    key={identity + check.target}
+                    check={check}
+                    csrf={session.csrfToken}
+                  />
+                ))}
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={pending}
+                  onClick={() => void refreshCandidates()}
+                >
+                  {t("Plattformliste aktualisieren")}
+                </button>
+              </section>
+            )}
             <label>
               {t("Grund für den Rückbau")}
               <textarea
@@ -461,7 +525,13 @@ export function RetirementPanel({
             <button
               type="submit"
               className="button primary"
-              disabled={pending || !confirmed || !selected || !reason.trim()}
+              disabled={
+                cleanupRequired ||
+                pending ||
+                !confirmed ||
+                !candidate ||
+                !reason.trim()
+              }
             >
               {t("Rückbau ankündigen und Neuanlagen sperren")}
             </button>

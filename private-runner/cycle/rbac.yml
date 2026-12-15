@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lza-runner-test
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cycle
+  namespace: lza-runner-test
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  namespace: lza-runner-test
+  name: cycle
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["lza-check"]
+    verbs: ["get", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  namespace: lza-runner-test
+  name: cycle
+subjects:
+  - kind: ServiceAccount
+    name: cycle
+    namespace: lza-runner-test
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cycle

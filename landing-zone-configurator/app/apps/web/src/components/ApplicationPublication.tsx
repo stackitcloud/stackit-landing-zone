@@ -1,6 +1,7 @@
 import type { appliedPlatformSourceSchema } from "@lzc/contracts";
 import {
   type CommonConfiguration,
+  namespaceDestination,
   type platformContractSchema,
   projectTemplates,
 } from "@lzc/domain";
@@ -31,14 +32,17 @@ export function publicationPlatforms(
 }
 
 export function publicationTargets(
-  preview: PublicationPreview | null,
+  preview: Pick<PublicationPreview, "document"> | null,
   template: ReturnType<typeof projectTemplates>[number] | undefined,
 ) {
   return Object.entries(preview?.document.targets ?? {}).filter(
     ([, target]) =>
       template &&
       target.region === template.region &&
-      target.corporate === (template.kind === "corporate"),
+      target.corporate === (template.kind === "corporate") &&
+      ((!template.platformNamespace &&
+        template.namespaceServices === undefined) ||
+        namespaceDestination(target) !== null),
   );
 }
 
@@ -118,6 +122,13 @@ export function ApplicationPublication({
   const targets = publicationTargets(review, template);
   const targetKey =
     targetChoice || (targets.length === 1 ? (targets[0]?.[0] ?? "") : "");
+  const selectedTarget = targets.find(([key]) => key === targetKey)?.[1];
+  const namespace =
+    (template?.platformNamespace ||
+      template?.namespaceServices !== undefined) &&
+    selectedTarget
+      ? namespaceDestination(selectedTarget)
+      : null;
   const platform = available.find((item) => item.id === applyId);
   const canReview =
     !!template &&
@@ -356,6 +367,22 @@ export function ApplicationPublication({
               {t("Zielbereich")}: {targets[0]?.[0]} · {targets[0]?.[1].region}
             </p>
           )}
+          {namespace && (
+            <p className="info-banner">
+              <strong>{namespace.name}</strong> · {namespace.region} ·{" "}
+              {namespace.execution === "private"
+                ? t("Private Kubernetes-API über einen Runner in derselben SNA")
+                : t("Öffentliche Kubernetes-API ohne privaten Runner")}
+              {template?.platformNamespace && !namespace.stackit_idp && (
+                <>
+                  <br />
+                  {t(
+                    "Der Cluster bestätigt keinen STACKIT-IDP. Der Namespace wird ohne automatische Leserechte angelegt.",
+                  )}
+                </>
+              )}
+            </p>
+          )}
           {!targets.length && (
             <p role="status">
               {t(
@@ -363,16 +390,24 @@ export function ApplicationPublication({
               )}
             </p>
           )}
-          <p>
-            {t(
-              "Die Vorlage wird bestellbar. Bestehende Landing Zones bleiben auf ihrer bisherigen Version; neue Ressourcen entstehen erst nach Plan und Apply.",
-            )}
-          </p>
+          {template?.namespaceServices !== undefined ? (
+            <p role="status">
+              {t(
+                "Du kannst Namespace-Dienste im Entwurf konfigurieren. Die Veröffentlichung und Bestellung solcher Vorlagen ist noch nicht verfügbar.",
+              )}
+            </p>
+          ) : (
+            <p>
+              {t(
+                "Die Vorlage wird bestellbar. Bestehende Landing Zones bleiben auf ihrer bisherigen Version; neue Ressourcen entstehen erst nach Plan und Apply.",
+              )}
+            </p>
+          )}
           <label className="toggle-label">
             <input
               type="checkbox"
+              disabled={busy || template?.namespaceServices !== undefined}
               checked={confirmed}
-              disabled={busy}
               onChange={(e) => setConfirmed(e.target.checked)}
             />
             {t(
@@ -396,6 +431,7 @@ export function ApplicationPublication({
               className="button primary"
               disabled={
                 busy ||
+                template?.namespaceServices !== undefined ||
                 !confirmed ||
                 !canReview ||
                 !targets.some(([key]) => key === targetKey)

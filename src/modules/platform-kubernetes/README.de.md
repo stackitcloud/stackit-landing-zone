@@ -78,9 +78,11 @@ maßgeblich ist die [kanonische englische Referenz](README.de.md).
 | <a name="output_kube_config"></a> [kube\_config](#output\_kube\_config) | Kubeconfig for the created SKE cluster. |
 | <a name="output_observability_instance_id"></a> [observability\_instance\_id](#output\_observability\_instance\_id) | The observability instance ID used for cluster extension. |
 | <a name="output_observability_targets_url"></a> [observability\_targets\_url](#output\_observability\_targets\_url) | The Prometheus query endpoint URL of the optional platform observability instance. |
+| <a name="output_private_network_area_id"></a> [private\_network\_area\_id](#output\_private\_network\_area\_id) | SNA used by this cluster, or null for a public control plane. |
 | <a name="output_project_container_id"></a> [project\_container\_id](#output\_project\_container\_id) | The container ID of the created STACKIT project. |
 | <a name="output_project_id"></a> [project\_id](#output\_project\_id) | The project ID of the created STACKIT project. |
 | <a name="output_project_name"></a> [project\_name](#output\_project\_name) | The name of the created STACKIT project. |
 | <a name="output_ske_cluster_name"></a> [ske\_cluster\_name](#output\_ske\_cluster\_name) | The name of the created SKE cluster. |
 | <a name="output_ske_cluster_region"></a> [ske\_cluster\_region](#output\_ske\_cluster\_region) | The region of the created SKE cluster. |
+| <a name="output_stackit_idp_enabled"></a> [stackit\_idp\_enabled](#output\_stackit\_idp\_enabled) | Whether SKE confirms authentication via the STACKIT identity provider. |
 <!-- END_TF_DOCS -->

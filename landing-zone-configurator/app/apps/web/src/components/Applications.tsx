@@ -62,6 +62,7 @@ import { ApplicationPlatformUpgradePublication } from "./ApplicationPlatformUpgr
 import {
   ApplicationPublication,
   type PublicationPreview,
+  publicationTargets,
 } from "./ApplicationPublication";
 import { ApplicationStateRecovery } from "./ApplicationStateRecovery";
 import { ApplicationUpgradeApproval } from "./ApplicationUpgradeApproval";
@@ -78,6 +79,8 @@ import { RetirementPanel } from "./Retirements";
 import { templateObservabilityConfigurable } from "./TemplateParameters";
 
 const errors: Record<string, string> = {
+  namespace_target_unavailable:
+    "Für diesen Namespace fehlen eine bestätigte Identität oder ein passender Runner am aktuellen Plattformziel.",
   application_governance_unavailable:
     "Budget- und Laufzeitregeln sind auf dieser Instanz noch nicht verfügbar. Kontaktiere den Betreiber.",
   application_lifetime_automation_not_configured:
@@ -3137,12 +3140,9 @@ export function Applications({
   const publicationContract = contracts.find(
     (item) => item.document.revision === platformRevision,
   );
-  const targets = Object.entries(
-    publicationContract?.document.targets ?? {},
-  ).filter(
-    ([, target]) =>
-      target.region === publicationTemplate?.region &&
-      target.corporate === (publicationTemplate?.kind === "corporate"),
+  const targets = publicationTargets(
+    publicationContract ?? null,
+    publicationTemplate,
   );
   const inputs = selected
     ? templateParameterFields.filter(
@@ -4711,6 +4711,12 @@ export function Applications({
                     ? t("Public")
                     : t("Corporate")}
                 </span>
+                {item.template.platformNamespace && (
+                  <span>
+                    {t("Eigenen Namespace im Plattform-Cluster bestellen")}
+                  </span>
+                )}
+
                 <span>
                   {item.template.kind === "corporate"
                     ? t("STACKIT Network Area")
@@ -4904,6 +4910,13 @@ export function Applications({
               </dd>
               <dt>{t("Projektart")}</dt>
               <dd>
+                {selected.template.platformNamespace && (
+                  <p>
+                    {t(
+                      "Nach dem Projekt-Apply wird ein eigener Namespace angelegt. Bei bestätigter Identitätszuordnung erhält der Besteller dort Leserechte.",
+                    )}
+                  </p>
+                )}
                 {selected.template.kind === "public"
                   ? t("Public")
                   : t("Corporate")}
@@ -5480,6 +5493,69 @@ export function Applications({
               hidden={orderView !== "overview"}
             >
               <OrderPortalLink session={session} instance={selectedInstance} />
+              {selectedInstance.namespacePhase && (
+                <section>
+                  <h4>{t("Kubernetes")}</h4>
+                  <code>{`lza-${selectedInstance.id}`}</code>
+                  {selectedInstance.namespaceAccess &&
+                    selectedInstance.namespacePhase !== "removed" && (
+                      <>
+                        <p>
+                          {selectedInstance.namespaceAccess.cluster} ·{" "}
+                          {selectedInstance.namespaceAccess.region} ·{" "}
+                          <code>
+                            {selectedInstance.namespaceAccess.endpoint}
+                          </code>
+                        </p>
+                        {selectedInstance.namespaceAccess.execution ===
+                          "private" && (
+                          <p>
+                            {t(
+                              "Für die private Kubernetes-API brauchst du eine Verbindung zur SNA, etwa über das Firmennetz.",
+                            )}
+                          </p>
+                        )}
+                        {selectedInstance.namespacePhase === "ready" && (
+                          <details>
+                            <summary>
+                              {t("Mit meiner STACKIT-ID anmelden")}
+                            </summary>
+                            <p>
+                              {t(
+                                "Verwende die STACKIT-ID der Bestellung. Zum Abruf der IDP-Kubeconfig brauchst du im Cluster-Projekt die Berechtigung ske.cluster.kubeconfig.idp.create. Alternativ stellt das Plattformteam die IDP-Kubeconfig bereit.",
+                              )}
+                            </p>
+                            <pre>
+                              <code>{`stackit auth login
+stackit ske kubeconfig create ${selectedInstance.namespaceAccess.cluster} --idp --project-id ${selectedInstance.namespaceAccess.project} --region ${selectedInstance.namespaceAccess.region} --filepath ./lza-${selectedInstance.id}.yaml
+kubectl --kubeconfig ./lza-${selectedInstance.id}.yaml -n lza-${selectedInstance.id} get pods`}</code>
+                            </pre>
+                          </details>
+                        )}
+                      </>
+                    )}
+
+                  <p role="status">
+                    {
+                      {
+                        waiting: t("Wartet auf den Projekt-Apply"),
+                        pending: t("Namespace wird eingerichtet"),
+                        unmapped: t(
+                          "Namespace bereit. Die Cluster-Identität ist nicht zugeordnet. Es wurden keine Leserechte vergeben.",
+                        ),
+                        ready: t(
+                          "Namespace bereit mit Leserechten für den Besteller",
+                        ),
+                        failed: t(
+                          "Namespace-Auftrag fehlgeschlagen. Die Prüfung wird wiederholt.",
+                        ),
+                        removing: t("Namespace wird entfernt"),
+                        removed: t("Namespace entfernt"),
+                      }[selectedInstance.namespacePhase]
+                    }
+                  </p>
+                </section>
+              )}
               {selectedInstance.governanceConfigured && (
                 <ApplicationGovernance
                   key={`${session.tenant?.id}:${selectedInstance.id}`}

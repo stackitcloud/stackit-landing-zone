@@ -42,7 +42,7 @@ export const featureGroups = {
   },
   platform: {
     title: "Plattformdienste",
-    inputs: ["devops", "platform_kubernetes"],
+    inputs: ["devops", "platform_kubernetes", "private_runner_pools"],
   },
   projects: {
     title: "Projekte und Namespace-Dienste",

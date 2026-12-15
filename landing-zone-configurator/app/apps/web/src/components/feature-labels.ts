@@ -14,6 +14,9 @@ export const labels: Record<string, string> = {
   rm_folders: "Ordner",
   organization_owners: "Organisationsverantwortliche",
   organization_auditors: "Organisationsauditoren",
+  private_runner_pools: "Private Runner",
+  pool_size: "Runner-Anzahl",
+  management_ip: "Private Verwaltungs-IP",
   devops: "Git-Service",
   platform_kubernetes: "Plattform-Kubernetes",
   observability: "STACKIT Observability",
@@ -217,6 +220,8 @@ export const labels: Record<string, string> = {
   zones: "Zonen",
 };
 export const hints: Record<string, string> = {
+  private_runner_pools:
+    "Der Pool erstellt ein Automation-Projekt mit privaten VMs. Gib nur den öffentlichen SSH-Schlüssel an. Registriere den Pool nach dem Apply in STACKIT Git.",
   organization_id:
     "Die ID findest du in den Organisationsdetails im STACKIT Portal.",
   company_code:
@@ -234,7 +239,7 @@ export const hints: Record<string, string> = {
   firewalls:
     "Die Kennungen müssen zu den Netzwerkbereichen passen. Richtlinien für mehrere Appliances sind noch eingeschränkt.",
   sna_enabled:
-    "Die private Kubernetes-API ist vom aktuellen CF-Runner nicht nachweislich erreichbar. Siehe Issue #37.",
+    "Die Cluster-Anlage läuft über die STACKIT-API. Für Namespace- und Helm-Aufträge an der privaten API prüfe Runner, Region und SNA.",
   router_egress_cidrs:
     "Automatisch ergänzt der Accelerator die aktuellen öffentlichen STACKIT-Netze zur Logs-ACL. Diese Netze sind nicht auf Router beschränkt; der Zugriff benötigt weiterhin ein Token. Nur für eine bewusst engere Freigabe geprüfte Router-CIDRs eintragen. Bestehende Client-Netze bleiben erhalten.",
   managed_resources:

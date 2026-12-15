@@ -23,7 +23,7 @@ locals {
       }
     }
   }
-  platform_contract_targets = merge(
+  platform_base_targets = merge(
     {
       for region in ["eu01", "eu02"] : "public-${region}" => merge({
         folder_id            = module.governance.folder_container_ids["landing_zones_public"]
@@ -46,4 +46,27 @@ locals {
       } : {}) if contains(keys(module.governance.folder_container_ids), "landing_zones_corporate")
     }]...)
   )
+
+  # Export only the identity and placement of clusters reachable by this
+  # application target. Never include a kubeconfig or host credentials.
+  target_clusters = {
+    for target_key, target in local.platform_base_targets : target_key => {
+      for key, cluster in merge(module.platform_kubernetes, module.platform_kubernetes_eu01, module.platform_kubernetes_eu02) : key => {
+        project_id      = cluster.project_id
+        name            = cluster.ske_cluster_name
+        stackit_idp     = cluster.stackit_idp_enabled
+        region          = cluster.ske_cluster_region
+        access_scope    = var.platform_kubernetes[key].network.sna_enabled ? "SNA" : "PUBLIC"
+        network_area_id = cluster.private_network_area_id
+      } if var.platform_kubernetes[key].region == target.region &&
+      var.platform_kubernetes[key].network.sna_enabled == target.corporate &&
+      cluster.private_network_area_id == target.network_area_id
+    }
+  }
+
+  platform_contract_targets = {
+    for key, target in local.platform_base_targets : key => merge(target, {
+      for field, value in { kubernetes_clusters = local.target_clusters[key] } : field => value if length(value) > 0
+    })
+  }
 }

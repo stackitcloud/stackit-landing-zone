@@ -2327,3 +2327,37 @@ it("accepts uniquely identified template names while rejecting incomplete or amb
     assistantTemplateOptionMatches("Someone else", "one", candidates),
   ).toBe(false);
 });
+
+it("requires a real next decision after a deferred catalogue choice", () => {
+  const scenario = assistantScenarios.find(
+    (entry) => entry.id === "catalogue-kubernetes-followup",
+  )!;
+  const answer = {
+    explanation: "I’ll use g1.4 for the node pool. Nothing has been saved.",
+    changes: [],
+    references: ["platform-kubernetes"],
+    questions: [
+      {
+        path: "platform_kubernetes",
+        text: "Which workload should the node pool support?",
+        answerType: "requirements",
+        options: ["Development", "Production"],
+      },
+    ],
+  };
+  expect(validateAssistantScenario(scenario, answer).failures).toEqual([]);
+  expect(
+    validateAssistantScenario(scenario, { ...answer, questions: [] }).failures,
+  ).toContain("missing_setup_followup_question");
+  expect(
+    validateAssistantScenario(scenario, {
+      ...answer,
+      questions: [
+        {
+          ...answer.questions[0],
+          path: scenario.answeredCatalogueChoice!.path,
+        },
+      ],
+    }).failures,
+  ).toContain("answered_service_choice_lost_or_repeated");
+});

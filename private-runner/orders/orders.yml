@@ -1,0 +1,17 @@
+name: Application namespaces
+on:
+  schedule:
+    - cron: "*/2 * * * *"
+  workflow_dispatch: {}
+jobs:
+  reconcile:
+    runs-on: lza-private-orders
+    timeout-minutes: 2
+    steps:
+      - name: Reconcile one approved namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -S /var/run/docker.sock
+          test ! -w /run/lza-orders/reconcile.mjs
+          /home/vcap/app/runtime/bin/node /run/lza-orders/reconcile.mjs

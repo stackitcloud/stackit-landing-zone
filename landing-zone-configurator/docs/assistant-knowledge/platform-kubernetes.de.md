@@ -45,6 +45,20 @@ KMS benoetigt Rechte und kompatiblen Speicher; Namespaces verwenden den
 unterstuetzten Cluster-/Provider-Pfad.
 Public-Modus bedeutet nicht automatisch private Erreichbarkeit.
 
+Die Anlage über die STACKIT-API funktioniert ohne privaten Runner.
+Prüfe vor Namespaces, Kubernetes- oder Helm-Änderungen an einer privaten
+API die Region und SNA des Clusters. Vergleiche private_runner_pools nach
+Region und network_area_key (Standard default) oder bei expliziter
+sna_network_area_id über genau diese ID und die Region. Ein Pool in einer
+anderen SNA oder Region reicht nicht. Frage bei fehlender Zuordnung nach
+einem bestehenden privaten Ausführungsweg oder biete ein Automation-Projekt
+mit einer dauerhaften VM an. Lass Image-UUID, private Verwaltungs-IP und
+öffentlichen Ed25519-Schlüssel im Editor bestätigen. Erfinde keine Werte
+und fordere keine Token an. Prüfe Git-Registrierung, Erreichbarkeit und
+Kubernetes-Rechte separat. Der Endpunkt bleibt privat. Namespace-Vorlagen
+bleiben bis zur Unterstützung im Bestellablauf Entwürfe. Der Clustertest
+verwaltet nur eine Test-ConfigMap.
+
 <a id="dialogue"></a>
 
 ## Dialog

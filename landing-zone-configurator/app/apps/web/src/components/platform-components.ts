@@ -141,6 +141,23 @@ export function platformProjectComponents(
     result[area.path] = components;
   }
 
+  for (const [key, raw] of Object.entries(
+    objectValue(values.private_runner_pools),
+  )) {
+    const pool = objectValue(raw),
+      name = `${company}-runner-${key}`;
+    const count = Math.max(0, Math.min(16, Number(pool.pool_size ?? 1)));
+    result[`runner-${key}`] = [
+      ...Array.from({ length: count }, (_, i) => ({
+        key: `vm-${i}`,
+        type: "Privater Runner",
+        name: i === 0 ? name : `${name}-${String(i + 1).padStart(2, "0")}`,
+      })),
+      { key: "network", type: "Netzwerk", name: name + "-network" },
+      { key: "security", type: "Security Group", name: name + "-runner" },
+      { key: "ssh", type: "SSH-Schlüsselpaar", name: name + "-management" },
+    ];
+  }
   const devops = effectiveInput(values, "devops");
   if (devops != null && objectValue(devops).git_flavor != null)
     result.devops = [

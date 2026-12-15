@@ -1,0 +1,28 @@
+name: Standalone private Kubernetes qualification
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: plan, destroy (plan only), or apply
+        required: true
+        type: string
+      approval:
+        description: Approved saved plan SHA-256 for apply
+        required: false
+        type: string
+jobs:
+  execute:
+    runs-on: lza-private-standalone
+    timeout-minutes: 8
+    steps:
+      - name: Manage the qualification ConfigMap
+        shell: bash
+        env:
+          OPERATION: ${{ inputs.operation }}
+          APPROVAL: ${{ inputs.approval }}
+        run: |
+          set -euo pipefail
+          test "$(ls /sys/class/net)" = lo
+          test ! -S /var/run/docker.sock
+          test ! -w /run/lza-cycle/job.mjs
+          /home/vcap/app/runtime/bin/node /run/lza-cycle/job.mjs

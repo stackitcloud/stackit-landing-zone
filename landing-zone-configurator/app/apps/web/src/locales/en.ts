@@ -1,4 +1,140 @@
 export const englishMessages: Record<string, string> = {
+  "Der Cluster bestätigt keinen STACKIT-IDP. Der Namespace wird ohne automatische Leserechte angelegt.":
+    "The cluster does not confirm STACKIT IDP support. The namespace will be created without automatic read access.",
+  "Erweiterte Namespace-Dienste für den OpenTofu-Export":
+    "Advanced namespace services for OpenTofu export",
+  "Für die private Kubernetes-API brauchst du eine Verbindung zur SNA, etwa über das Firmennetz.":
+    "To reach the private Kubernetes API, connect to the SNA, for example through your corporate network.",
+  "Mit meiner STACKIT-ID anmelden": "Sign in with my STACKIT ID",
+  "Verwende die STACKIT-ID der Bestellung. Zum Abruf der IDP-Kubeconfig brauchst du im Cluster-Projekt die Berechtigung ske.cluster.kubeconfig.idp.create. Alternativ stellt das Plattformteam die IDP-Kubeconfig bereit.":
+    "Use the STACKIT ID that placed the order. Downloading the IDP kubeconfig requires ske.cluster.kubeconfig.idp.create in the cluster project. Alternatively, ask the platform team for the IDP kubeconfig.",
+  "Wartet auf den Projekt-Apply": "Waiting for project apply",
+  "Namespace wird eingerichtet": "Provisioning namespace",
+  "Namespace bereit. Die Cluster-Identität ist nicht zugeordnet. Es wurden keine Leserechte vergeben.":
+    "Namespace ready. The cluster identity is not mapped. No read access was granted.",
+  "Namespace bereit mit Leserechten für den Besteller":
+    "Namespace ready with read access for the requester",
+  "Namespace-Auftrag fehlgeschlagen. Die Prüfung wird wiederholt.":
+    "Namespace operation failed. The check will be repeated.",
+  "Namespace wird entfernt": "Removing namespace",
+  "Namespace entfernt": "Namespace removed",
+  "Eigenen Namespace im Plattform-Cluster bestellen":
+    "Request a dedicated namespace on the platform cluster",
+  "Nach dem Projekt-Apply wird ein eigener Namespace angelegt. Bei bestätigter Identitätszuordnung erhält der Besteller dort Leserechte.":
+    "A dedicated namespace is created after project apply. The requester gets read access there if their cluster identity is confirmed.",
+  "Für diesen Namespace fehlen eine bestätigte Identität oder ein passender Runner am aktuellen Plattformziel.":
+    "This namespace requires a verified identity and a matching runner for the current platform target.",
+  "Wähle für Corporate genau einen privaten Plattform-Cluster in derselben Region und SNA.":
+    "Corporate requires exactly one private platform cluster in the same region and SNA.",
+  "Für Public wird genau ein Plattform-Cluster mit öffentlicher Kubernetes-API in derselben Region benötigt.":
+    "Public requires exactly one platform cluster with a public Kubernetes API in the same region.",
+  "Prüfe beim Veröffentlichen, ob die SNA-ID des Clusters zum Plattformziel gehört.":
+    "When publishing, verify that the cluster SNA ID matches the platform target.",
+  "Private Kubernetes-API über einen Runner in derselben SNA":
+    "Private Kubernetes API via a runner in the same SNA",
+  "Öffentliche Kubernetes-API ohne privaten Runner":
+    "Public Kubernetes API without a private runner",
+  "Bereinige zuerst die privaten Cluster-Ressourcen. Aktualisiere anschließend die Plattformliste.":
+    "Clean up the private cluster resources first. Then refresh the platform list.",
+  "Private Ressourcen vor dem Rückbau entfernen":
+    "Remove private resources before retirement",
+  "Der Rückbau sperrt den privaten Runner. Prüfe die Inhalte und entferne nur freigegebene Ressourcen. Aktualisiere danach die Liste.":
+    "Retirement disables private execution for this platform. Inspect the contents and remove only approved resources. Then refresh the list.",
+  "Eine private Zuordnung ist nicht verfügbar. Lass die Bindung an den Plattform-Apply prüfen.":
+    "A private target is unavailable. Ask the operator to check its platform apply binding.",
+  "Plattformliste aktualisieren": "Refresh platform list",
+  "Kubernetes-Namespace im Entwurf vorsehen":
+    "Include a Kubernetes namespace in the draft",
+  "Private Runner in STACKIT Git": "Private runners in STACKIT Git",
+  "Registrierung nicht bestätigt": "Registration unconfirmed",
+  "Runner-Pool anzeigen": "View runner pool",
+  "Erwartetes Paket": "Expected package",
+  Verfügbar: "Available",
+  Beschäftigt: "Busy",
+  Offline: "Offline",
+  "Letzte erfolgreiche Ausführung": "Last successful execution",
+  "Git meldet den Runner-Status. Der Zugriff auf den Cluster wird separat geprüft.":
+    "Git reports runner status. Cluster access is checked separately.",
+  "Namespace anlegen": "Create namespace",
+  "Namespace korrigieren": "Repair namespace",
+  "Namespace löschen": "Delete namespace",
+  "Namespace-Plan erstellen": "Plan namespace",
+  "Namespace-Löschung planen": "Plan namespace removal",
+  "Namespace erfolgreich gelöscht.": "Namespace deleted successfully.",
+  "Namespace erfolgreich gespeichert.": "Namespace saved successfully.",
+  "Kein Namespace zum Löschen vorhanden.": "No namespace to delete.",
+  "Namespace ist unverändert.": "Namespace unchanged.",
+  "Die Löschung entfernt alle Inhalte des Namespace, auch manuell angelegte Ressourcen. Gib zur Bestätigung den Namen ein.":
+    "Deleting this namespace removes all its contents, including manually created resources. Enter its name to confirm.",
+  "Dieser Namespace hat einen eigenen OpenTofu-State. Jede Änderung erfordert deine Freigabe.":
+    "This namespace has its own OpenTofu state. Each change requires your approval.",
+  online: "online",
+  "Der Pool erstellt ein Automation-Projekt mit privaten VMs. Gib nur den öffentlichen SSH-Schlüssel an. Registriere den Pool nach dem Apply in STACKIT Git.":
+    "The pool creates an automation project with private VMs. Supply only the public SSH key. Register the pool in STACKIT Git after apply.",
+  "Der Namespace benötigt eine separate Kubernetes-Ausführung. Der Plattformlauf darf diese Änderung nicht überspringen.":
+    "The namespace requires a separate Kubernetes operation. The platform run cannot skip this change.",
+  "Die Plattform enthält keinen zentralen Git-Service. Registriere die Runner nach dem Apply in einem vorhandenen privaten STACKIT-Git-Repository oder ergänze Git.":
+    "The platform has no central Git service. Register the runners in an existing private STACKIT Git repository after apply or add Git.",
+  "Gib die Image-UUID, eine private Verwaltungs-IP und den öffentlichen Ed25519-Schlüssel an. Zugangstoken gehören nicht in die Konfiguration.":
+    "Provide the image UUID, a private management IP and the public Ed25519 key. Keep access tokens out of the configuration.",
+  "Prüfe Pool-Schlüssel, Region, Zone, VM-Anzahl und Netzgröße. Verwende 1–16 VMs und ausreichend freie Adressen.":
+    "Check the pool key, region, zone, VM count and subnet size. Use 1–16 VMs and allow enough addresses.",
+  "Der Pool benötigt eine vorhandene SNA-ID oder einen Netzwerkbereich seiner Region.":
+    "The pool needs an existing SNA ID or a network area in its region.",
+  "Namespace-Vorlagen benötigen den unterstützten Einzelregionen-Pfad für Cluster und Projekte.":
+    "Namespace templates require the supported single-region cluster and project configuration.",
+  "Die Namespace-Vorlage benötigt genau einen Plattform-Cluster. Prüfe die Cluster-Auswahl vor der Bestellung.":
+    "The namespace template requires exactly one platform cluster. Check the cluster selection before ordering.",
+  "Ein passender Pool ist geplant. Prüfe vor dem Namespace-Auftrag die Git-Registrierung, private Erreichbarkeit und Kubernetes-Rechte. Die Cluster-Prüfung allein aktiviert keine Namespace-Bestellungen.":
+    "A matching pool is planned. Verify Git registration, private connectivity and Kubernetes permissions before requesting the namespace. The cluster check alone does not enable namespace orders.",
+  "Für den Namespace fehlt ein privater Runner in der Region und SNA des Clusters. Ergänze unter Plattform einen passenden Pool. Die Cluster-Anlage selbst benötigt ihn nicht.":
+    "This namespace needs a private runner in the cluster’s region and SNA. Add a matching pool under Platform. Cluster creation itself does not require the pool.",
+  "Die Cluster-Anlage nutzt die STACKIT-API. Für spätere Namespace- oder Helm-Aufträge brauchst du Zugriff auf die private Kubernetes-API.":
+    "Cluster creation uses the STACKIT API. Subsequent namespace or Helm operations require access to the private Kubernetes API.",
+  "SSH-Schlüsselpaar": "SSH key pair",
+  "Private Verwaltungs-IP": "Private management IP",
+  "Runner-Anzahl": "Runner count",
+  "Privater Runner": "Private runner",
+  "Private Runner": "Private runners",
+  "Git-Auftrag": "Git job",
+  "Änderung zur Freigabe": "Change awaiting approval",
+  Prüfnachweis: "Check details",
+  "Freigabe bis": "Approve by",
+  "Das private Git-Repository konnte nicht geprüft werden. Prüfe Zugriff und Workflow.":
+    "The private Git repository could not be verified. Check access and workflow.",
+  "Für diesen Cluster fehlt die Berechtigung. Prüfe Workspace und Rolle.":
+    "Access to this cluster was denied. Check your workspace and role.",
+  "Dieser Prüfplan kann nicht mehr freigegeben werden. Prüfe den aktuellen Status.":
+    "This plan can no longer be approved. Check the current status.",
+  "Der Prüfstatus ist unklar. Aktualisiere ihn vor einer weiteren Aktion.":
+    "The check status is uncertain. Refresh it before taking further action.",
+  "Die Übernahmefrist ist abgelaufen. Ziehe den Auftrag zurück und plane erneut.":
+    "The pickup deadline has passed. Withdraw the request and plan again.",
+  "Der Plattformstand ist nicht mehr verfügbar oder gesperrt. Aktualisiere den Ausführungsstatus.":
+    "The platform state is unavailable or locked. Refresh the execution status.",
+  "Kein passender privater Runner verfügbar. Prüfe die Registrierung und den Status in STACKIT Git.":
+    "No matching private runner is available. Check registration and status in STACKIT Git.",
+  "Der Plan ist abgelaufen. Verwirf ihn und erstelle einen neuen.":
+    "The plan has expired. Discard it and create a new one.",
+  "Prüfstatus aktualisieren": "Refresh check status",
+  "Wartenden Auftrag zurückziehen": "Withdraw queued request",
+  "Prüfplan verwerfen": "Discard check plan",
+  "Testdaten erfolgreich gespeichert.": "Test data saved successfully.",
+  "Testdaten erfolgreich gelöscht.": "Test data removed successfully.",
+  "Die freigegebene Änderung wird ausgeführt.": "Applying the approved change.",
+  "Der Plan wird erstellt.": "Preparing the plan.",
+  "Wartet auf Übernahme im privaten Netz.":
+    "Waiting for execution in the private network.",
+  "Keine Testdaten zum Löschen vorhanden.": "No test data to remove.",
+  "Testdaten sind unverändert.": "Test data is unchanged.",
+  "Testdaten löschen": "Delete test data",
+  "Testdaten korrigieren": "Repair test data",
+  "Testdaten anlegen": "Create test data",
+  "Entfernen der Testdaten planen": "Plan test data removal",
+  "Prüfung planen": "Plan check",
+  "Die Prüfung verwaltet nur die ConfigMap lza-runner-test/lza-check. Jeder Schreibzugriff erfordert deine Freigabe.":
+    "This check manages only the lza-runner-test/lza-check ConfigMap. Each write requires your approval.",
+  "Privaten Cluster prüfen": "Check private cluster",
   "Datei oder Namen ändern": "Change file or name",
   "Keine Datei ausgewählt": "No file selected",
   "Konfiguration importieren": "Import configuration",
@@ -2131,8 +2267,8 @@ export const englishMessages: Record<string, string> = {
     "As a Platform Engineer, define templates for future application projects here. Application Owners select a published Application Landing Zone Template and provide a project name when ordering; the responsible person must come from their verified STACKIT identity.",
   ". Dies ist keine Projektkennung; jedes spätere Projekt erhält eine eigene Identität.":
     ". This is not a project identifier; each future project receives its own identity.",
-  "Diese Vorlage enthält Kubernetes-Namespace-Dienste aus der Accelerator-Vorlage. Sie bleiben als Entwurf erhalten; ihre spätere Zuordnung zu einem Plattform-Cluster und die Ausführung sind noch nicht freigegeben.":
-    "This template contains Kubernetes namespace services from the accelerator template. They are retained as drafts; assignment to a platform cluster and execution are not yet approved.",
+  "Du kannst Namespace-Dienste im Entwurf konfigurieren. Die Veröffentlichung und Bestellung solcher Vorlagen ist noch nicht verfügbar.":
+    "You can configure namespace services in the draft. Publishing and ordering these templates is not available yet.",
   "Kleinbuchstaben, Ziffern und Bindestriche; innerhalb dieser Konfiguration eindeutig.":
     "Lowercase letters, digits and hyphens; unique within this configuration.",
   ". Änderungen an Kürzel oder Umgebung können bestehende Ressourcen umbenennen oder ersetzen.":
@@ -2775,8 +2911,8 @@ export const englishMessages: Record<string, string> = {
     "Organization management is currently unavailable.",
   "Die Organisationsverwaltung ist derzeit nicht verfügbar. Bitte erneut anmelden oder später versuchen.":
     "Organization management is currently unavailable. Sign in again or try later.",
-  "Die private Kubernetes-API ist vom aktuellen CF-Runner nicht nachweislich erreichbar. Siehe Issue #37.":
-    "Reachability of the private Kubernetes API from the current CF runner has not been established. See issue #37.",
+  "Die Cluster-Anlage läuft über die STACKIT-API. Für Namespace- und Helm-Aufträge an der privaten API prüfe Runner, Region und SNA.":
+    "Cluster creation uses the STACKIT API. For namespace and Helm jobs on the private API, check the runner, region and SNA.",
   "Die Rollen platform, landing_zones_public, landing_zones_corporate und sandboxes bestimmen die Projektzuordnung. Anzeigenamen sind frei wählbar.":
     "The platform, landing_zones_public, landing_zones_corporate and sandboxes roles determine project assignments. Display names can be chosen freely.",
   "Die Schlüsseldatei wird serverseitig geschützt abgelegt. Sie wird weder im Git-Repository gespeichert noch wieder angezeigt. Deine Anmeldung und technische STACKIT-Zugriffe verwenden getrennte Identitäten.":

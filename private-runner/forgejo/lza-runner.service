@@ -1,0 +1,26 @@
+[Unit]
+Description=Private STACKIT Git qualification runner
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+User=lza-runner
+Group=lza-runner
+SupplementaryGroups=docker
+UMask=0077
+WorkingDirectory=/var/lib/lza-runner
+Environment=HOME=/var/lib/lza-runner
+ExecStartPre=/usr/local/lib/lza-runner/check-image
+ExecStart=/usr/local/lib/lza-runner/forgejo-runner daemon --config /etc/lza-runner/runner.yml
+Restart=on-failure
+RestartSec=30s
+TimeoutStopSec=3660
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/lza-runner
+
+[Install]
+WantedBy=multi-user.target

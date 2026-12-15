@@ -29,7 +29,7 @@ describe("guided Application publication", () => {
       folder_id: "folder",
       region: "eu01" as const,
       corporate: true,
-      network_area_id: null,
+      network_area_id: "11111111-2222-4333-8444-555555555555",
       firewall_next_hop_ip: null,
       ipv4_nameservers: null,
     };
@@ -54,10 +54,81 @@ describe("guided Application publication", () => {
         documentSha256: "0".repeat(64),
       },
     };
-    expect(
-      publicationTargets(preview, legacyAccessTemplate).map(([key]) => key),
-    ).toEqual(["first", "second"]);
+    expect(publicationTargets(preview, legacyAccessTemplate)).toEqual([]);
+    const ordinary = { ...legacyAccessTemplate };
+    delete ordinary.namespaceServices;
+    expect(publicationTargets(preview, ordinary).map(([key]) => key)).toEqual([
+      "first",
+      "second",
+    ]);
     expect(publicationTargets(null, legacyAccessTemplate)).toEqual([]);
     expect(publicationTargets(preview, undefined)).toEqual([]);
+  });
+});
+
+import { namespaceDestination } from "@lzc/domain";
+
+describe("applied namespace routes", () => {
+  const id = "11111111-2222-4333-8444-555555555555";
+  const cluster = {
+    name: "shared",
+    project_id: id,
+    region: "eu01" as const,
+    access_scope: "SNA" as const,
+    network_area_id: id,
+  };
+  const target = {
+    folder_id: "folder",
+    region: "eu01" as const,
+    corporate: true,
+    network_area_id: id,
+    firewall_next_hop_ip: null,
+    ipv4_nameservers: null,
+  };
+  it("only sends private endpoints to a runner in the relevant SNA", () => {
+    expect(
+      namespaceDestination({
+        ...target,
+        kubernetes_clusters: { central: cluster },
+      }),
+    ).toMatchObject({
+      key: "central",
+      execution: "private",
+      network_area_id: id,
+    });
+    expect(
+      namespaceDestination({
+        ...target,
+        corporate: false,
+        network_area_id: null,
+        kubernetes_clusters: {
+          shared: { ...cluster, network_area_id: null, access_scope: "PUBLIC" },
+        },
+      }),
+    ).toMatchObject({ execution: "hosted" });
+  });
+  it("keeps historical contracts usable but never guesses a cluster", () => {
+    expect(namespaceDestination(target)).toBeNull();
+    expect(
+      namespaceDestination({
+        ...target,
+        kubernetes_clusters: {
+          first: cluster,
+          second: { ...cluster, name: "other" },
+        },
+      }),
+    ).toBeNull();
+  });
+  it.each([
+    { network_area_id: "22222222-2222-4222-8222-222222222222" },
+    { region: "eu02" as const },
+    { access_scope: "PUBLIC" as const },
+  ])("rejects mismatched cluster placement %o", (other) => {
+    expect(() =>
+      namespaceDestination({
+        ...target,
+        kubernetes_clusters: { central: { ...cluster, ...other } },
+      }),
+    ).toThrow();
   });
 });

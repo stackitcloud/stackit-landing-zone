@@ -120,6 +120,19 @@ export function Topology({
                 components={components[hub.path]}
               />,
             );
+          for (const [id, raw] of Object.entries(
+            objectValue(values.private_runner_pools),
+          )) {
+            const pool = objectValue(raw);
+            nodes.push(
+              <Project
+                key={`runner-${id}`}
+                name={`${company}-pltfm-auto-${id}`}
+                detail={`${t("Private Runner")} · ${textValue(pool.region) || "eu01"} · SNA ${textValue(pool.sna_network_area_id) || textValue(pool.network_area_key) || "default"}`}
+                components={components[`runner-${id}`]}
+              />,
+            );
+          }
           if (values.devops != null)
             nodes.push(
               <Project

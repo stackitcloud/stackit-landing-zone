@@ -44,6 +44,7 @@ async function run() {
     "--generate",
     "--list",
     "--local-credentials",
+    "--experiment-low",
     "--topic",
     "--case",
     "--repeat",
@@ -126,13 +127,42 @@ async function run() {
     ...process.env,
     LZC_MODEL_SERVING_TOKEN: token,
   });
-  const model = assistantTestModel(configuration);
+  const experiment = args.includes("--experiment-low");
+  if (
+    experiment &&
+    (!caseId ||
+      ![
+        "editor-devops-sized-80-followup",
+        "editor-devops-sized-80-en",
+        "editor-observability",
+        "editor-monitoring-retention",
+      ].includes(caseId) ||
+      configuration.model !== "Qwen/Qwen3.8-27B")
+  )
+    throw new Error("unsupported_reasoning_experiment");
+  const model = assistantTestModel(
+    configuration,
+    experiment
+      ? async (url, init) => {
+          if (typeof init?.body !== "string")
+            throw new Error("missing_experiment_request");
+          const payload = JSON.parse(init.body);
+          if (!payload.reasoning_effort)
+            throw new Error("unsupported_experiment_model");
+          return fetch(url, {
+            ...init,
+            body: JSON.stringify({ ...payload, reasoning_effort: "low" }),
+          });
+        }
+      : fetch,
+  );
   const sourceSha256 = assistantSourceSha256();
   const knowledge = buildAssistantKnowledge();
   let failed = 0;
   console.log(
     JSON.stringify({
       status: "started",
+      experiment: experiment ? "low" : undefined,
       model: configuration.model,
       intentModel: configuration.intentModel ?? configuration.model,
       knowledgeSha256: knowledge.sha256,
@@ -147,6 +177,7 @@ async function run() {
     for (const scenario of scenarios) {
       const started = Date.now();
       const consultationTrace: unknown[] = [];
+      const timings: { phase: string; elapsedMs: number; ok: boolean }[] = [];
       let phase = "fixture";
       try {
         const fixture = assistantScenarioFixture(scenario);
@@ -164,6 +195,8 @@ async function run() {
           [],
           undefined,
           {
+            onTiming: ({ phase, elapsedMs, ok }) =>
+              timings.push({ phase, elapsedMs: Math.round(elapsedMs), ok }),
             onEvent: (event) => consultationTrace.push(event),
             validateChanges: (changes) => {
               return assistantPublicValues(
@@ -199,6 +232,7 @@ async function run() {
             status: checked.failures.length ? "failed" : "passed",
             elapsedMs: Date.now() - started,
             consultationTrace,
+            timings,
             failures: checked.failures,
             result: checked.dialogue,
             exportBytes: Buffer.byteLength(exported),
@@ -216,6 +250,7 @@ async function run() {
             phase,
             elapsedMs: Date.now() - started,
             consultationTrace,
+            timings,
             reason:
               error instanceof AssistantInferenceError
                 ? error.reason
@@ -238,7 +273,9 @@ async function run() {
   console.log(
     JSON.stringify({
       status: failed ? "failed" : "passed",
-      qualification: "synthetic-smoke-and-regression-only",
+      qualification: experiment
+        ? "experiment-only-low"
+        : "synthetic-smoke-and-regression-only",
       sourceSha256,
       model: configuration.model,
       intentModel: configuration.intentModel ?? configuration.model,

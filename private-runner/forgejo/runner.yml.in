@@ -1,0 +1,20 @@
+runner:
+  file: /var/lib/lza-runner/.runner
+  capacity: 1
+  timeout: 1h
+  shutdown_timeout: 1h
+  insecure: false
+  labels:
+    - lza-private-test:docker://lzc-runner:@PACKAGE@
+cache:
+  enabled: false
+container:
+  # Qualification needs only the local mirror. The daemon talks to Git.
+  network: "none"
+  privileged: false
+  valid_volumes: []
+  docker_host: "-"
+  force_pull: false
+  force_rebuild: false
+  # The runner initializes its workspace as UID 0 before starting UID 10001.
+  options: --cap-drop ALL --cap-add CHOWN --security-opt no-new-privileges --tmpfs /tmp:rw,exec,nosuid,nodev,size=2g

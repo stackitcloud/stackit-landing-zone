@@ -15,6 +15,7 @@ import {
   selectAssistantProposalFields,
 } from "@lzc/contracts";
 import {
+  assessCommonConfiguration,
   catalogue,
   commonNetworkAreas,
   compileCommonConfiguration,
@@ -114,12 +115,48 @@ export function assistantPublicValues(
   const template = catalogue.templates.find(
     (entry) => entry.id === draft.origin.templateId,
   );
+  const assessment = assessCommonConfiguration(draft);
   return {
     ...assistantEditorPublicValues(draft),
     "assistant.owner_email_is_template_default":
       values.owner_email !== undefined &&
       values.owner_email === template?.values.owner_email,
     "assistant.platform_draft": draft.projectTemplates !== undefined,
+    "assistant.private_execution": {
+      clusters: Object.entries(objectValue(values.platform_kubernetes)).map(
+        ([key, v]) => {
+          const cluster = objectValue(v),
+            network = objectValue(cluster.network);
+          return {
+            key,
+            region: cluster.region,
+            private: network.sna_enabled === true,
+            area:
+              network.sna_network_area_id ??
+              network.network_area_key ??
+              "default",
+          };
+        },
+      ),
+      pools: Object.entries(objectValue(values.private_runner_pools)).map(
+        ([key, v]) => {
+          const pool = objectValue(v);
+          return {
+            key,
+            region: pool.region ?? "eu01",
+            area:
+              pool.sna_network_area_id ?? pool.network_area_key ?? "default",
+            count: pool.pool_size ?? 1,
+          };
+        },
+      ),
+      requirements: assessment.privateExecution,
+      findings: assessment.findings
+        .filter((f) =>
+          /^(private-|runner-|namespace-|regional-namespace)/.test(f.code),
+        )
+        .map(({ code, path }) => ({ code, path })),
+    },
     "assistant.network_areas": commonNetworkAreas(draft).map(
       ({ key, region }) => ({
         key,

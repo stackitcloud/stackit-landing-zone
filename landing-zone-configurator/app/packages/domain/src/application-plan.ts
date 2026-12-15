@@ -17,8 +17,19 @@ import {
 } from "./template-parameters.js";
 
 const uuid = z.uuid();
+const platformCluster = z.strictObject({
+  stackit_idp: z.boolean().optional(),
+  project_id: uuid,
+  name: z.string().min(1).max(253),
+  region: z.enum(["eu01", "eu02"]),
+  network_area_id: uuid.nullable(),
+  access_scope: z.enum(["SNA", "PUBLIC"]),
+});
 const targetSchema = z
   .strictObject({
+    kubernetes_clusters: z
+      .record(z.string().min(1), platformCluster)
+      .optional(),
     audit_router: z
       .strictObject({ project_id: uuid, instance_id: uuid })
       .optional(),
@@ -36,7 +47,41 @@ const targetSchema = z
   .refine(
     (target) => !target.corporate || target.network_area_id !== null,
     "Corporate target needs SNA",
+  )
+  .refine(
+    (target) =>
+      Object.values(target.kubernetes_clusters ?? {}).every(
+        (cluster) =>
+          cluster.region === target.region &&
+          cluster.network_area_id === target.network_area_id &&
+          (target.corporate
+            ? cluster.access_scope === "SNA"
+            : cluster.access_scope === "PUBLIC" &&
+              cluster.network_area_id === null),
+      ),
+    "Platform cluster does not belong to this target",
   );
+
+export function namespaceDestination(
+  target: z.infer<typeof targetSchema>,
+  clusterKey?: string,
+) {
+  const validated = targetSchema.parse(target);
+  const candidates = Object.entries(validated.kubernetes_clusters ?? {}).filter(
+    ([key]) => clusterKey === undefined || key === clusterKey,
+  );
+  if (candidates.length !== 1) return null;
+  const [key, cluster] = candidates[0]!;
+  return {
+    key,
+    ...cluster,
+    execution:
+      cluster.access_scope === "SNA"
+        ? ("private" as const)
+        : ("hosted" as const),
+  };
+}
+
 export const platformContractSchema = z.strictObject({
   schema_version: z.literal(1),
   tenant_id: uuid,

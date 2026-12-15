@@ -404,3 +404,22 @@ der Backend-Guard verhindert entsprechende Deployment-Vorbereitungen.
 Code `527bd95` ist auf lzc-dev veröffentlicht. Release und vollständige Validierung
 erfolgreich; 95 Anwendungstests und 20 Browserprüfungen bestanden. Live-Assets und
 CF-Verbindungstests geprüft. [Belege und Prüfliste](common-editor.de.md#live-abnahme).
+
+## Runner-Pools in der Platform Landing Zone
+
+Unter **Plattform → Private Runner** oder über `private_runner_pools` im Root
+`src` erstellt der Accelerator je Pool ein Automation-Projekt unter dem
+Plattformordner, bindet es an die SNA an und erstellt die VMs.
+`tofu output -json private_runner_pools` liefert die Daten für die Registrierung.
+Der separate Root `vm` weiter unten ist für bestehende Projekte gedacht.
+
+Die SKE-Anlage erfolgt über die STACKIT-API. Erstelle zuerst Cluster und Pool,
+registriere die VMs in einem eigenen STACKIT-Git-Repository und prüfe aus dem
+Job DNS, Routing, TLS und Kubernetes-Rechte. Ergänze danach Namespace-Dienste.
+Region und SNA müssen zusammenpassen, über Bereichsschlüssel oder explizite ID.
+Die Git-Registrierung allein belegt keinen API-Zugriff. Wer OpenTofu direkt
+nutzt, kann beim entsprechenden Warnhinweis einen angebundenen Ausführungsort
+verwenden. Der Configurator prüft derzeit eine ConfigMap. [Namespace-Bestellungen](../../private-runner/orders/README.de.md) benötigen einen registrierten Worker. Entferne beim Rückbau erst die Verbraucher, danach Cluster und
+Pool. Token und private Schlüssel gehören nie in die tfvars.
+
+[Private Runner](../../private-runner/README.de.md)

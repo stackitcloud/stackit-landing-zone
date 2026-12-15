@@ -855,3 +855,26 @@ variable "landing_zone_namespace_services" {
     error_message = "Each enabled namespace service must resolve to a non-empty namespace name."
   }
 }
+
+variable "private_runner_pools" {
+  description = "Private STACKIT Git runner pools. Each pool creates an automation project in one SNA. Register hosts separately after Apply."
+  type = map(object({
+    region                = optional(string, "eu01")
+    network_area_key      = optional(string, "default")
+    sna_network_area_id   = optional(string)
+    network_prefix_length = optional(number, 25)
+    pool_size             = optional(number, 1)
+    machine_type          = optional(string, "c1.2")
+    availability_zone     = optional(string)
+    image_id              = string
+    management_ip         = string
+    ssh_public_key        = string
+  }))
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = alltrue([for k, p in var.private_runner_pools : can(regex("^[a-z][a-z0-9-]{0,15}$", k)) && contains(["eu01", "eu02"], p.region) && (p.availability_zone == null ? true : startswith(p.availability_zone, "${p.region}-")) && p.pool_size >= 1 && p.pool_size <= 16 && floor(p.pool_size) == p.pool_size && p.network_prefix_length >= 16 && p.network_prefix_length <= 28 && floor(p.network_prefix_length) == p.network_prefix_length && p.pool_size + 5 <= pow(2, 32 - p.network_prefix_length) && can(regex("^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$", p.image_id))])
+    error_message = "Use short lowercase pool keys, a valid image UUID, region and zone, 1–16 runners and a subnet with enough addresses."
+  }
+}

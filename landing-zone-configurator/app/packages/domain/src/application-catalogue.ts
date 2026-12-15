@@ -80,6 +80,10 @@ export type PublishedProjectTemplate = z.infer<
   typeof publishedProjectTemplateSchema
 >;
 
+// Even {} requests the native namespace defaults. Never silently omit them.
+const namespaceUnavailable =
+  "Namespace-Dienste benötigen einen gesonderten Kubernetes-Ausführungspfad und sind noch nicht bestellbar.";
+
 export function validateApplicationPublication(input: unknown) {
   assertBoundedJson(input);
   const publication = applicationPublicationSchema.parse(input);
@@ -109,6 +113,15 @@ export function validateApplicationPublication(input: unknown) {
       "Projekt-Git benötigt eine neue Template-Version mit der aktuellen Runner-Quelle.",
     );
   validateProjectTemplateDraft(template);
+  if (
+    template.platformNamespace &&
+    (!publication.platformRevision ||
+      !publication.targetKey ||
+      publication.acceleratorRevision !== applicationExecutionCurrentRevision)
+  )
+    throw Error("Ein aktuelles Plattformziel ist erforderlich.");
+  if (template.namespaceServices !== undefined)
+    throw new Error(namespaceUnavailable);
   validateApplicationAccessProfile(
     template.accessProfile,
     template.settings,
@@ -139,6 +152,8 @@ export function resolveApplicationOrder(
   const version = publishedProjectTemplateSchema.parse(published);
   if (version.retiredAt)
     throw new Error("Diese Template-Version wurde stillgelegt.");
+  if (version.template.namespaceServices !== undefined)
+    throw new Error(namespaceUnavailable);
   const order = applicationOrderSchema.parse(input);
   if (
     version.template.governancePolicy?.lifetime?.action === "retire-project" &&
@@ -199,10 +214,8 @@ export function applicationPlanScopeIssues(
     );
   if (template.kind === "sandbox")
     issues.push("Sandbox-Bestellungen sind noch nicht ausführbar.");
-  if (Object.keys(template.namespaceServices ?? {}).length)
-    issues.push(
-      "Namespace-Dienste benötigen einen gesonderten Kubernetes-Ausführungspfad und sind noch nicht bestellbar.",
-    );
+  if (template.namespaceServices !== undefined)
+    issues.push(namespaceUnavailable);
   if (
     acceleratorRevision !== "9e7fb46c329aca32e878ce1f0ea3b944ea240354" &&
     acceleratorRevision !== "1ed855609d4dcbfded6759c7c8b4fabf7bd6725d" &&

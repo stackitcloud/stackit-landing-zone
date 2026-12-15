@@ -1,4 +1,7 @@
-import { applicationMvpAcceleratorCommit } from "@lzc/contracts";
+import {
+  applicationExecutionCurrentRevision,
+  applicationMvpAcceleratorCommit,
+} from "@lzc/contracts";
 import { expect, it } from "vitest";
 import { applicationAuditScope } from "../apps/worker/src/application-audit.js";
 import {
@@ -46,6 +49,45 @@ it("orders an immutable published project snapshot using only authorized inputs"
     name: "Application",
     parameters: { env: "prod" },
   };
+  const scoped = { ...template, platformNamespace: true as const };
+  const binding = {
+    acceleratorRevision: applicationExecutionCurrentRevision,
+    platformRevision: template.id,
+    targetKey: "public-eu01",
+  };
+  expect(() => validateApplicationPublication({ template: scoped })).toThrow();
+  expect(() =>
+    validateApplicationPublication({
+      ...binding,
+      template: { ...scoped, namespaceServices: {} },
+    }),
+  ).toThrow();
+  expect(
+    validateApplicationPublication({ ...binding, template: scoped }),
+  ).toEqual(scoped);
+  expect(() =>
+    resolveApplicationOrder(
+      { ...published, ...binding, template: scoped },
+      request,
+    ),
+  ).not.toThrow();
+  const namespaceTemplate = { ...template, namespaceServices: {} };
+  expect(() =>
+    validateApplicationPublication({ template: namespaceTemplate }),
+  ).toThrow("Namespace-Dienste");
+  expect(() =>
+    resolveApplicationOrder(
+      { ...published, template: namespaceTemplate },
+      request,
+    ),
+  ).toThrow("Namespace-Dienste");
+  expect(
+    applicationPlanScopeIssues(
+      namespaceTemplate,
+      template.settings,
+      applicationMvpAcceleratorCommit,
+    ),
+  ).toContainEqual(expect.stringContaining("Namespace-Dienste"));
   template.settings.network_enabled = false;
   const result = resolveApplicationOrder(published, request);
   expect(() =>

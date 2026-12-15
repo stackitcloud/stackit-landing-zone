@@ -87,7 +87,12 @@ function model(
       });
     else {
       expect(raw.response_format).toBeUndefined();
-      expect(raw.tools).toHaveLength(9);
+      if (raw.tools.length === 1) {
+        expect(["read_knowledge", "ask_question"]).toContain(
+          raw.tools[0].function.name,
+        );
+        expect(raw.tool_choice.function.name).toBe(raw.tools[0].function.name);
+      } else expect(raw.tools).toHaveLength(9);
       expect(raw.messages[0].content).toContain("NATIVE_CONSULTATION_PROTOCOL");
     }
     const review = body.messages.some(
@@ -141,7 +146,7 @@ function model(
         ...result,
       };
       return Response.json({
-        model: configuration.model,
+        model: raw.model,
         choices: [
           {
             finish_reason: "stop",
@@ -155,7 +160,7 @@ function model(
     }
     const step = steps[index++];
     if (!step) throw new Error("Unexpected additional inference round");
-    return Response.json(nativeStepResponse(step(body), configuration.model));
+    return Response.json(nativeStepResponse(step(body), raw.model));
   });
   return { client: new AssistantModelServing(configuration, request), request };
 }
@@ -2298,3 +2303,485 @@ it("loads an actual selector once before review while leaving a business questio
     );
   }
 });
+
+it("shares the verified private execution assessment with consultation and answer review", async () => {
+  const execution = {
+    requirements: [
+      {
+        cluster: "central",
+        region: "eu01",
+        area: "training",
+        matchingPools: [],
+        status: "missing-pool",
+        consumers: ["projectTemplates.training.namespaceServices"],
+      },
+    ],
+  };
+  const { client } = model(
+    [
+      (body) => {
+        expect(
+          JSON.parse(body.messages.find((m) => m.role === "user")!.content)
+            .currentContext.privateExecution,
+        ).toEqual(execution);
+        return {
+          action: "inspect",
+          requests: [{ tool: "knowledge", topics: ["namespace-services"] }],
+        };
+      },
+      () =>
+        final({
+          references: ["namespace-services"],
+          explanation:
+            "Register a private runner in training, eu01 and verify Kubernetes access. Namespace orders are unavailable.",
+        }),
+    ],
+    [
+      (body) => {
+        expect(
+          JSON.parse(body.messages.find((m) => m.role === "user")!.content)
+            .privateExecution,
+        ).toEqual(execution);
+        return { ready: true, findings: [] };
+      },
+    ],
+  );
+  await client.converse(
+    selection,
+    { "assistant.private_execution": execution, "assistant.language": "en" },
+    [],
+    "Can the training template get a namespace in my private cluster?",
+  );
+});
+
+it("keeps the independent Qwen review at medium effort for a short follow-up", async () => {
+  const { request } = model([
+    () => ({
+      action: "inspect",
+      requests: [{ tool: "knowledge", topics: ["devops-git"] }],
+    }),
+    () =>
+      final({
+        kind: "clarification",
+        references: ["devops-git"],
+        explanation: "I’ll retain git-100 for this discussion. Nothing saved.",
+        questions: [
+          {
+            path: "devops.allowed_network_ranges",
+            text: "Who needs access?",
+            options: [],
+          },
+        ],
+      }),
+  ]);
+  const client = new AssistantModelServing(
+    { ...configuration, model: "Qwen/Qwen3.8-27B" },
+    request,
+  );
+  const answer = await client.converse(
+    selection,
+    { region: "eu01", "assistant.language": "en" },
+    [
+      { role: "user", content: "Please configure central Git." },
+      { role: "assistant", content: "Which plan do you prefer?" },
+    ],
+    "Use git-100 and ask the next question. No changes yet.",
+  );
+  expect(answer.changes).toEqual([]);
+  expect(answer.questions).toHaveLength(1);
+  expect(
+    request.mock.calls.map(
+      ([, init]) => JSON.parse(String(init?.body)).reasoning_effort,
+    ),
+  ).toEqual(["low", "medium", "medium"]);
+});
+
+it.each(assistantScenarios.filter((s) => s.answeredCatalogueChoice))(
+  "uses one bounded lookup for $id and keeps evidence for the next turn",
+  async (scenario) => {
+    const f = assistantScenarioFixture(scenario);
+    const selectionValue = scenario.answeredCatalogueChoice!;
+    const request = vi.fn<typeof fetch>(async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      expect(
+        body.tools.map((t: { function: { name: string } }) => t.function.name),
+      ).toEqual(["read_knowledge"]);
+      expect(JSON.stringify(body.messages)).not.toContain(
+        "do-not-send@example.org",
+      );
+      return Response.json(
+        nativeStepResponse({
+          action: "inspect",
+          requests: [
+            {
+              tool: "knowledge",
+              topics: [scenario.topic],
+              deferredChoice: selectionValue.value,
+              deferQuote: "Do not propose configuration changes yet.",
+            },
+          ],
+        }),
+      );
+    });
+    const loadCatalogues = vi.fn(async () => f.catalogues);
+    const onState = vi.fn(),
+      onText = vi.fn(),
+      validateChanges = vi.fn();
+    const result = await new AssistantModelServing(
+      configuration,
+      request,
+    ).converse(
+      selection,
+      {
+        ...f.values,
+        "assistant.language": "de",
+        "assistant.user_email": "do-not-send@example.org",
+      },
+      f.history,
+      scenario.message,
+      { regions: [] },
+      [],
+      { onText },
+      { onState, loadCatalogues, validateChanges },
+    );
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(loadCatalogues).toHaveBeenCalledWith("eu01");
+    expect(validateChanges).not.toHaveBeenCalled();
+    expect(result.changes).toEqual([]);
+    expect(result.explanation).toContain(selectionValue.value);
+    expect(result.explanation).toContain("Noch nichts gespeichert");
+    expect(result.questions.length).toBeGreaterThan(1);
+    expect(result.questions.some((q) => q.path === selectionValue.path)).toBe(
+      false,
+    );
+    expect(onText).toHaveBeenCalledWith(result.explanation);
+    expect(onState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pendingQuestions: result.questions,
+        memory: expect.objectContaining({
+          decisions: [
+            expect.objectContaining({
+              key: selectionValue.path,
+              evidence: { turn: 2, quote: selectionValue.value },
+            }),
+          ],
+        }),
+      }),
+    );
+  },
+);
+
+it.each([
+  "unavailable",
+  "conflict",
+  "truncated",
+  "configured",
+  "wrong-region",
+  "unsupported",
+  "missing-quote",
+  "proposal",
+] as const)("retains full review for a %s continuation", async (reason) => {
+  const scenario = assistantScenarios.find(
+    (s) => s.id === "catalogue-kubernetes-followup",
+  )!;
+  const f = assistantScenarioFixture(scenario);
+  const region = f.catalogues.regions[0]!;
+  if (reason === "unavailable")
+    region.products.machineTypes!.status = "unavailable";
+  if (reason === "truncated") region.products.machineTypes!.truncated = true;
+  if (reason === "wrong-region") region.region = "eu02";
+  const { client, request } = model([
+    () => ({
+      action: "inspect",
+      requests: [
+        {
+          tool: "knowledge",
+          topics: [scenario.topic],
+          deferQuote:
+            reason === "missing-quote"
+              ? "invented"
+              : "Do not propose configuration changes yet.",
+          deferredChoice: reason === "unsupported" ? "g1.40" : "g1.4",
+        },
+      ],
+    }),
+    () =>
+      final({
+        references: [scenario.topic],
+        kind: "clarification",
+        questions: [
+          {
+            path: "platform_kubernetes",
+            text: "Which setup?",
+            answerType: "requirements",
+            options: [],
+          },
+        ],
+      }),
+  ]);
+  await client.converse(
+    selection,
+    reason === "configured"
+      ? { ...f.values, platform_kubernetes: { existing: { region: "eu01" } } }
+      : f.values,
+    f.history,
+    scenario.message + (reason === "conflict" ? " Or g1.8?" : ""),
+    f.catalogues,
+    [],
+    undefined,
+    reason === "proposal" ? { pendingProposal: { id: "pending" } } : {},
+  );
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(
+    JSON.parse(String(request.mock.calls[2]![1]?.body)).response_format
+      .json_schema.name,
+  ).toBe("assistant_consultation_review");
+});
+
+it.each([
+  [
+    "Observability-Monitoring-Small-EU01",
+    ["observability.acl", "observability.metrics_retention_days"],
+  ],
+  ["Observability-Frontend-EU01", ["observability.acl"]],
+  [
+    "Observability-Medium-EU01",
+    [
+      "observability.acl",
+      "observability.logs_retention_days",
+      "observability.traces_retention_days",
+      "observability.metrics_retention_days",
+    ],
+  ],
+] as const)(
+  "limits retention questions to supported fields for %s",
+  async (plan, paths) => {
+    const scenario = assistantScenarios.find(
+      (s) => s.id === "catalogue-observability-followup",
+    )!;
+    const f = assistantScenarioFixture(scenario);
+    const region = f.catalogues.regions[0]!;
+    region.products.observabilityPlans!.options[1] = {
+      value: plan,
+      label: plan,
+    };
+    const { client, request } = model([
+      () => ({
+        action: "inspect",
+        requests: [
+          {
+            tool: "knowledge",
+            topics: [scenario.topic],
+            deferredChoice: plan,
+            deferQuote: "Do not propose configuration changes yet.",
+          },
+        ],
+      }),
+    ]);
+    const answer = await client.converse(
+      selection,
+      f.values,
+      f.history,
+      scenario.message.replace("Observability-Medium", plan),
+      f.catalogues,
+    );
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(answer.questions.map((q) => q.path)).toEqual(paths);
+  },
+);
+
+it.each(["git-100", "git-10"])(
+  "only adds the capacity card when the verified offer matches the proposed %s",
+  async (flavor) => {
+    const scenario = assistantScenarios.find(
+      (s) => s.id === "editor-devops-sized-80-followup",
+    )!;
+    const f = assistantScenarioFixture(scenario);
+    const { client, request } = model([
+      () => ({
+        action: "inspect",
+        requests: [{ tool: "knowledge", topics: ["devops-git"] }],
+      }),
+      () => ({
+        action: "validate_proposal",
+        changes: [
+          {
+            path: "devops",
+            operation: "merge",
+            value: {
+              git_flavor: flavor,
+              allowed_network_ranges: ["203.0.113.0/24"],
+            },
+          },
+        ],
+        basis: [],
+      }),
+      (body) =>
+        final({
+          kind: "proposal",
+          proposal: lastResult(body).validation.proposal,
+          references: ["devops-git"],
+        }),
+    ]);
+    const result = await client.converse(
+      selection,
+      f.values,
+      f.history,
+      scenario.message,
+      f.catalogues,
+      [],
+      undefined,
+      {
+        validateChanges: (changes) =>
+          assistantPublicValues(applyAssistantChanges(f.draft, changes)),
+      },
+    );
+    expect(request).toHaveBeenCalledTimes(4);
+    expect(
+      JSON.parse(String(request.mock.calls[3]![1]?.body)).response_format
+        .json_schema.name,
+    ).toBe("assistant_consultation_review");
+    if (flavor === "git-100")
+      expect(result.recommendations).toMatchObject([
+        {
+          path: "devops.git_flavor",
+          value: flavor,
+          requirements: [{ metric: "users", minimum: 80 }],
+        },
+      ]);
+    else expect(result.recommendations).toBeUndefined();
+  },
+);
+
+it.each(["complete", "truncated", "offline"] as const)(
+  "bundles only complete regional product lists with setup facts (%s)",
+  async (mode) => {
+    const snapshot = structuredClone(catalogues);
+    snapshot.regions[0]!.products.gitFlavors!.truncated = mode === "truncated";
+    const loadCatalogues = vi.fn(async () => {
+      if (mode === "offline") throw new Error("offline");
+      return snapshot;
+    });
+    const { client } = model([
+      () => ({
+        action: "inspect",
+        requests: [
+          {
+            tool: "knowledge",
+            topics: ["devops-git", "observability", "vpn"],
+            includeConfiguration: true,
+          },
+        ],
+      }),
+      (request) => {
+        const result = lastResult(request).toolResults[0].result;
+        expect(result.configuration).toBeDefined();
+        if (mode === "complete")
+          expect(result.catalogues).toMatchObject([
+            {
+              path: "devops.git_flavor",
+              catalogue: {
+                options: [{ value: "git-10" }, { value: "git-100" }],
+              },
+              reviewedConstraints: expect.anything(),
+            },
+          ]);
+        else expect(result.catalogues).toBeUndefined();
+        return final({ references: ["devops-git"] });
+      },
+    ]);
+    await client.converse(
+      selection,
+      { region: "eu01" },
+      [],
+      "Compare Git setup options.",
+      { regions: [] },
+      [],
+      undefined,
+      { loadCatalogues },
+    );
+    expect(loadCatalogues).toHaveBeenCalledExactlyOnceWith("eu01");
+  },
+);
+
+it.each([
+  ["observability", "observabilityPlans"],
+  ["vpn", "vpnPlans"],
+  ["firewall-infrastructure", "bastionMachineTypes"],
+  ["platform-kubernetes", "kubernetesVersions"],
+] as const)(
+  "supplies the same regional %s evidence to the assistant and the independent reviewer",
+  async (topic, field) => {
+    const snapshot: AssistantCatalogueContext = {
+      regions: [
+        {
+          region: "eu02",
+          fetchedAt: null,
+          products: {
+            [field]: {
+              status: "available",
+              options: [{ label: "Current option", value: "test-option" }],
+              totalOptions: 1,
+              truncated: false,
+            },
+          },
+        },
+      ],
+    };
+    const loadCatalogues = vi.fn(async () => snapshot);
+    const expected = {
+      source: "project-catalogue",
+      region: "eu02",
+      options: [{ value: "test-option" }],
+    };
+    const { client } = model(
+      [
+        () => ({
+          action: "inspect",
+          requests: [
+            { tool: "knowledge", topics: [topic], includeConfiguration: true },
+          ],
+        }),
+        (request) => {
+          expect(
+            lastResult(request).toolResults[0].result.catalogues,
+          ).toMatchObject([{ field, catalogue: expected }]);
+          return final({ references: [topic] });
+        },
+      ],
+      [
+        (request) => {
+          const payload = JSON.parse(
+            request.messages.find((message) => message.role === "user")!
+              .content,
+          );
+          expect(payload.inspectedEvidence).toContainEqual(
+            expect.objectContaining({
+              request: expect.objectContaining({ tool: "catalogue" }),
+              result: expect.objectContaining({
+                catalogue: expect.objectContaining({
+                  region: "eu02",
+                  source: "project-catalogue",
+                }),
+              }),
+            }),
+          );
+          expect(payload.boundaryReviewContract).toBeDefined();
+          expect(payload.recipientScopeContract).toBeUndefined();
+          return { ready: true, findings: [] };
+        },
+      ],
+    );
+    await client.converse(
+      selection,
+      { region: "eu02" },
+      [],
+      "Compare available options.",
+      { regions: [] },
+      [],
+      undefined,
+      { loadCatalogues },
+    );
+    expect(loadCatalogues).toHaveBeenCalledExactlyOnceWith("eu02");
+  },
+);

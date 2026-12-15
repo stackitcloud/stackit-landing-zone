@@ -19,10 +19,16 @@ Model comparisons and qualification receipts must record the exact selection.
 A comparison success never qualifies another model or an older source snapshot.
 
 Qwen3.8 uses its published reasoning sampling profile (`temperature=1.0`,
-`top_p=0.95`) with `reasoning_effort=medium` for the bounded interactive workflow,
-using standard API parameters; other model selections retain their
-existing sampling. This is an inference configuration, not evidence of quality:
-the complete source-bound qualification still applies. See the
+`top_p=0.95`) with `reasoning_effort=medium` by default. For follow-ups, the initial
+knowledge lookup and a forced clarification use `low`. All open-ended steps
+and the independent review use `medium`. Other models retain their existing sampling.
+
+When you choose an option and ask for the next question without a draft,
+the Assistant keeps the choice in the conversation. This does not confirm
+availability or change the configuration. The live test report records
+the duration and outcome of each model call separately.
+Assessing answer quality still requires full qualification of the
+tested source revision. See the
 [official model card](https://huggingface.co/Qwen/Qwen3.8-27B#api-usage).
 
 Bounded provider `reasoning`/`reasoning_content` fields remain in the private native
@@ -50,6 +56,10 @@ flowchart LR
     T --> K[Reviewed service knowledge]
     T --> N[Native configuration and defaults]
     T --> P[Project and region catalogues]
+    P -->|Explicit deferred choice| D[Check selection and setup scope]
+    D -->|Exact match| F[Fixed follow-up questions]
+    F --> U
+    D -->|Unclear| C
     C --> V[Proposal validation]
     V -->|Feedback| C
     V --> Q[Semantic review of compiler delta]
@@ -61,7 +71,8 @@ flowchart LR
 
 ## Consultation and tools
 
-Mandatory rules and the active brief are supplied initially. The model retrieves
+Full consultation starts with mandatory rules and the active brief.
+Short follow-ups can start with a [scoped lookup](#read-and-response-latency). The model retrieves
 reviewed service facts and dependencies through native OpenAI function calls. The
 first inference names `read_knowledge` explicitly in `tool_choice`, so general model
 knowledge cannot bypass the initial source lookup; later calls use automatic selection.
@@ -87,8 +98,27 @@ the model does not maintain a second list of default values.
 
 ### Read and response latency
 
-Editor consultation loads product catalogues only when a catalogue tool or a
-catalogue-backed selector needs them. Requests for the same region share one
+If you select a node machine type for platform Kubernetes, a VPN plan or an
+Observability plan and explicitly postpone draft changes, the Assistant can
+confirm your choice and ask the next setup questions in one model call.
+
+The first lookup uses the recent exchange, region, available topics and any
+pending questions and goal. The model identifies the option and quotes your
+request to defer changes. The application checks both against your message
+and looks up the exact option in the current regional catalogue. It uses
+reviewed wording and field paths for the questions. For example, it asks about
+minimum and maximum node counts separately. It only offers retention overrides
+when supported by the selected Observability plan.
+
+This response contains no model-generated advice or changes. Local validation
+is sufficient for these fixed questions. The choice remains in the conversation,
+with a reference to your answer. It grants no permissions and creates no
+resources. Conflicting choices, incomplete catalogues, an existing setup or a
+pending proposal return to the full consultation. Model-written answers and
+configuration proposals still go through independent semantic review.
+
+Editor consultation loads product catalogues for setup bundles, option confirmations, catalogue tools and
+catalogue-backed selectors. Requests for the same region share one
 in-flight lookup within that turn. Authenticated offerings are read again on the
 next turn and remain scoped to the current user's project access. Only public
 PIM metadata is cached across turns: at most 60 seconds, by region, with its
@@ -104,6 +134,29 @@ and default provenance also reach the semantic reviewer. The full template key/n
 specific evidence rather than repeat whole documents; its completeness, intent,
 language and boundary checks remain mandatory. Folder proposals include a localized
 summary of the exact validated folder names before review.
+
+For explicitly selected setup topics the same read includes small, complete
+product lists when the target region is clear. The bundle covers up to eight
+regional product types with up to ten options each. Larger lists, ambiguous
+regions, permission lookups and evidence-based comparisons remain available
+through dedicated tools. A missing list gives no evidence about availability.
+
+The model can submit an explanation with a draft. The server forwards the pair
+for independent review only after successful compilation with no outstanding
+decisions or staged questions. A rejected answer goes back for correction.
+Review instructions for template permissions, publication decisions and
+question wording are included when relevant. All answers retain intent,
+language and scope checks.
+
+For a synthetic comparison, run the following command twice, adding
+`--experiment-low` on the second run. Compare each turn's duration, compiler
+result, recommendation and failures. The flag changes Qwen reasoning only in
+the test client for selected simple cases. Experimental results are excluded
+from release qualification.
+
+```sh
+node --import tsx scripts/assistant-tests.ts --case editor-devops-sized-80-followup --repeat 2
+```
 
 The browser negotiates phase events with `X-LZC-Assistant-Progress: 1` on NDJSON
 requests. It displays preparation, catalogue lookup, consultation, semantic review
@@ -123,7 +176,10 @@ Concrete setup recommendations use this project/region lookup even when the mode
 already knows the documented plan ceilings. The lookup drives recommendation cards
 and source-backed selectors; a prose plan name alone does not replace that UI.
 General advice about product limits remains independent of project availability.
-The shared evaluator compares them with reviewed numeric ceilings and matched
+For central Git, the application checks the compiler’s proposed plan against
+the confirmed user count and project catalogue. When only that plan fits, the
+application can supply the recommendation card even if the model omitted it.
+The evaluator compares user requirements with reviewed ceilings and matched
 catalogue facts. It distinguishes eligible, excluded and unknown offerings. Known
 Git user limits and supplied VM/VPN characteristics use the same evaluator; unknown
 capacity or unverified RAM units cannot become a performance claim.
@@ -153,8 +209,10 @@ they use the same proposal validator. Explicit custom permission lists replace
 the previous lists exactly. Full Owner selection uses the registered atomic preset.
 The initial template summary identifies existing profiles and legacy inputs.
 
-Interactive decisions use `ask_question` with one flat path/text/options payload
-per question. Independent questions may be returned as several calls in one reply.
+The Assistant uses `ask_question` for the first decision and can include up
+to seven more independent questions in `additionalQuestions` in the same call.
+Each question has its own path, text and options. Multiple calls in one reply
+are also supported.
 `finish=false` stages a question privately while further reads or questions continue.
 The final question with `finish=true`, or a final explanation, assembles all staged
 questions before ordinary validation and review. Staging grants no authority and
@@ -204,7 +262,7 @@ with call IDs; results are never simulated as new user messages. Normal explanat
 may be natural-language replies. Structured questions use `ask_question`. A textual
 reply can carry only the latest successfully validated local proposal; a rejected
 replacement clears that handle. Neither text nor a function name can execute cloud
-changes. The final answer still passes the same semantic review before publication.
+changes. Model-generated answers pass semantic review before publication.
 
 A rejected final answer withholds the candidate's automatic attachment to later
 prose or questions. Schema/compiler validity alone does not establish a suitable

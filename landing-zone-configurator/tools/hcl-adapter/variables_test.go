@@ -19,7 +19,7 @@ func TestCompleteRootVariableInventory(t *testing.T) {
 	if err := json.Unmarshal(raw, &result); err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Variables) != 34 {
+	if len(result.Variables) != 35 {
 		t.Fatalf("review Accelerator feature coverage: %d inputs", len(result.Variables))
 	}
 	variables := map[string]variableDefinition{}

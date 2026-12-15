@@ -1,0 +1,23 @@
+name: Private service qualification
+on:
+  workflow_dispatch:
+    inputs:
+      request:
+        description: Opaque request UUID
+        required: true
+        type: string
+jobs:
+  execute:
+    runs-on: lza-private-cycle
+    timeout-minutes: 8
+    steps:
+      - name: Execute the claimed service operation
+        shell: bash
+        env:
+          REQUEST: ${{ inputs.request }}
+        run: |
+          set -euo pipefail
+          test "$(ls /sys/class/net)" = lo
+          test ! -S /var/run/docker.sock
+          test ! -w /run/lza-cycle/job.mjs
+          /home/vcap/app/runtime/bin/node /run/lza-cycle/job.mjs

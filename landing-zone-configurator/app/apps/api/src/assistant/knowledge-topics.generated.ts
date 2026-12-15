@@ -25,7 +25,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/docs/common-feature-model.md",
           sha256:
-            "fbb34277b25bd5e37eafc74952f57eb295af87f3669956612b43a8ccccef791d",
+            "9ef7c6a7adaa7d235dba66a936f7dff038b0485975a58fc0aa15a65ed02abce2",
         },
         {
           path: "landing-zone-configurator/docs/deployment-credentials.md",
@@ -35,7 +35,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
+            "89ed86db43991befb57cdc8e04081e4f24d5e03856e7e1a6fe0405fbc8bcfc00",
         },
         {
           path: "src/providers.tf",
@@ -50,12 +50,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service.ts",
           sha256:
-            "9b3093114fc61ce42b2d0c0e9900c777631e80913ff7b336414a894df60e7495",
+            "e6258bb5f41ae96a73ca6fe8be4cd3981e43ed8c51def548bf177f09b7502063",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -80,12 +80,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -131,6 +131,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -213,17 +218,17 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
+            "89ed86db43991befb57cdc8e04081e4f24d5e03856e7e1a6fe0405fbc8bcfc00",
         },
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-validation.ts",
           sha256:
-            "fa801f254244eaf9124d7d406aeac95321f55b8d3c1750e9738a37f2d2d8291c",
+            "f5e9a93dd8498ff3cecb17047c22581c8ba15ce65dfaf18adea0dbd6e0eecea5",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/knowledge.ts",
           sha256:
-            "431d8d12ed3a013857e17b65f5ce126e8d6ed3eae82491dfa5a228c99f22a84d",
+            "544826e378a86b0f5408f16dd7cb784318c2961cdfaf61958127210980c1187a",
         },
         {
           path: "src/modules/landing-zone/3-network.tf",
@@ -233,7 +238,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -258,12 +263,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -309,6 +314,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -410,7 +420,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
+            "89ed86db43991befb57cdc8e04081e4f24d5e03856e7e1a6fe0405fbc8bcfc00",
         },
         {
           path: "src/providers.tf",
@@ -425,7 +435,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -450,12 +460,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -501,6 +511,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -590,12 +605,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-validation.ts",
           sha256:
-            "fa801f254244eaf9124d7d406aeac95321f55b8d3c1750e9738a37f2d2d8291c",
+            "f5e9a93dd8498ff3cecb17047c22581c8ba15ce65dfaf18adea0dbd6e0eecea5",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -620,12 +635,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -671,6 +686,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -770,7 +790,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/docs/common-feature-model.md",
           sha256:
-            "fbb34277b25bd5e37eafc74952f57eb295af87f3669956612b43a8ccccef791d",
+            "9ef7c6a7adaa7d235dba66a936f7dff038b0485975a58fc0aa15a65ed02abce2",
         },
         {
           path: "landing-zone-configurator/docs/deployment-credentials.md",
@@ -785,7 +805,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/initial-plan.ts",
           sha256:
-            "0b5bcd3e9ecaf5eaa97ef600c62704a30c1e402eb7a8871725028059242635fd",
+            "5372c6194a98ed5538c5be84e6d30fd2fd53eedec6de6e7dd089244213bbe7f0",
         },
         {
           path: "landing-zone-configurator/app/apps/api/db/098_managed_state_serialization.sql",
@@ -800,7 +820,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -825,12 +845,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -876,6 +896,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -931,7 +956,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
+            "89ed86db43991befb57cdc8e04081e4f24d5e03856e7e1a6fe0405fbc8bcfc00",
         },
         {
           path: "src/modules/management/variables.tf",
@@ -959,6 +984,16 @@ export const assistantKnowledgeTopics = {
             "bfc5ed4b5cd45d33a0fc785c780aafe399b105f16a55a99c7ab24d3883037407",
         },
         {
+          path: "src/_private-runners.tf",
+          sha256:
+            "90a012aba9ea58df8606e9c8c338a607319e88caf38d8060170903a84b49084a",
+        },
+        {
+          path: "src/modules/private-runner/main.tf",
+          sha256:
+            "0dc55fd8158b550e61a33bc24b59456d74c80933f1f0954c9d90f32717374c06",
+        },
+        {
           path: "src/modules/platform-kubernetes/variables.tf",
           sha256:
             "e28b32bc80ca8c3e6a74c12b93318912e30af17f2c7b7bc2d8b37361cf7514e7",
@@ -966,17 +1001,17 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service.ts",
           sha256:
-            "9b3093114fc61ce42b2d0c0e9900c777631e80913ff7b336414a894df60e7495",
+            "e6258bb5f41ae96a73ca6fe8be4cd3981e43ed8c51def548bf177f09b7502063",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/model-serving.ts",
           sha256:
-            "840db121225d718ecfa5c5edac4bce1faf674bf949d4cf60a0db82f2e4cd9880",
+            "b34501be05eadbbf3d1109450518d36edcd2e03d29dde18e42a4fb484b8dd2e3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -1001,12 +1036,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -1052,6 +1087,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -1120,7 +1160,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
+            "89ed86db43991befb57cdc8e04081e4f24d5e03856e7e1a6fe0405fbc8bcfc00",
         },
         {
           path: "src/main.tf",
@@ -1145,7 +1185,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/platform-contract.tf",
           sha256:
-            "d710a8f41bcf94bb8e933df6e210847fcf781018a526d369885e4410fbc330e7",
+            "1238246c30e4596be54f12684502e77670decd8118b25e35233ec618005aacd1",
         },
         {
           path: "src/application/audit.tf",
@@ -1180,7 +1220,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -1205,12 +1245,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -1256,6 +1296,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -1324,7 +1369,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
+            "89ed86db43991befb57cdc8e04081e4f24d5e03856e7e1a6fe0405fbc8bcfc00",
         },
         {
           path: "src/main.tf",
@@ -1344,7 +1389,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -1369,12 +1414,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -1420,6 +1465,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -1510,12 +1560,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-validation.ts",
           sha256:
-            "fa801f254244eaf9124d7d406aeac95321f55b8d3c1750e9738a37f2d2d8291c",
+            "f5e9a93dd8498ff3cecb17047c22581c8ba15ce65dfaf18adea0dbd6e0eecea5",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -1540,12 +1590,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -1591,6 +1641,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -1706,7 +1761,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -1731,12 +1786,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -1782,6 +1837,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -1891,7 +1951,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
+            "89ed86db43991befb57cdc8e04081e4f24d5e03856e7e1a6fe0405fbc8bcfc00",
         },
         {
           path: "src/main.tf",
@@ -1916,7 +1976,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -1941,12 +2001,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -1992,6 +2052,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -2173,7 +2238,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
+            "89ed86db43991befb57cdc8e04081e4f24d5e03856e7e1a6fe0405fbc8bcfc00",
         },
         {
           path: "src/modules/firewall-config/variables.tf",
@@ -2198,7 +2263,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -2223,12 +2288,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -2274,6 +2339,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -2406,7 +2476,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
+            "89ed86db43991befb57cdc8e04081e4f24d5e03856e7e1a6fe0405fbc8bcfc00",
         },
         {
           path: "src/_firewall-bootstrap.tf",
@@ -2431,7 +2501,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -2456,12 +2526,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -2507,6 +2577,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -2567,7 +2642,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
+            "89ed86db43991befb57cdc8e04081e4f24d5e03856e7e1a6fe0405fbc8bcfc00",
         },
         {
           path: "src/modules/devops/variables.tf",
@@ -2587,7 +2662,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/model-serving.ts",
           sha256:
-            "840db121225d718ecfa5c5edac4bce1faf674bf949d4cf60a0db82f2e4cd9880",
+            "b34501be05eadbbf3d1109450518d36edcd2e03d29dde18e42a4fb484b8dd2e3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/git-dialogue.ts",
@@ -2602,7 +2677,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service.ts",
           sha256:
-            "9b3093114fc61ce42b2d0c0e9900c777631e80913ff7b336414a894df60e7495",
+            "e6258bb5f41ae96a73ca6fe8be4cd3981e43ed8c51def548bf177f09b7502063",
         },
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
@@ -2627,7 +2702,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -2652,12 +2727,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -2703,6 +2778,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -2750,12 +2830,13 @@ export const assistantKnowledgeTopics = {
     {
       id: "platform-kubernetes",
       file: "platform-kubernetes.md",
-      version: 1,
-      checkedOn: "2026-10-10",
+      version: 2,
+      checkedOn: "2026-12-14",
       qualification: "local-draft-not-reviewed-release",
       groups: ["platform"],
       mandatory: false,
       inputs: [
+        "private_runner_pools",
         "platform_kubernetes",
         "platform_kubernetes_kube_config_override",
       ],
@@ -2764,7 +2845,17 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
+            "89ed86db43991befb57cdc8e04081e4f24d5e03856e7e1a6fe0405fbc8bcfc00",
+        },
+        {
+          path: "src/_private-runners.tf",
+          sha256:
+            "90a012aba9ea58df8606e9c8c338a607319e88caf38d8060170903a84b49084a",
+        },
+        {
+          path: "src/modules/private-runner/main.tf",
+          sha256:
+            "0dc55fd8158b550e61a33bc24b59456d74c80933f1f0954c9d90f32717374c06",
         },
         {
           path: "src/modules/platform-kubernetes/variables.tf",
@@ -2789,12 +2880,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-validation.ts",
           sha256:
-            "fa801f254244eaf9124d7d406aeac95321f55b8d3c1750e9738a37f2d2d8291c",
+            "f5e9a93dd8498ff3cecb17047c22581c8ba15ce65dfaf18adea0dbd6e0eecea5",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -2819,12 +2910,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -2870,6 +2961,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -2971,12 +3067,24 @@ export const assistantKnowledgeTopics = {
         "platform_kubernetes[*].role_assignments[*]",
         "platform_kubernetes[*].role_assignments[*].role",
         "platform_kubernetes[*].role_assignments[*].subject",
+        "private_runner_pools",
+        "private_runner_pools[*]",
+        "private_runner_pools[*].availability_zone",
+        "private_runner_pools[*].image_id",
+        "private_runner_pools[*].machine_type",
+        "private_runner_pools[*].management_ip",
+        "private_runner_pools[*].network_area_key",
+        "private_runner_pools[*].network_prefix_length",
+        "private_runner_pools[*].pool_size",
+        "private_runner_pools[*].region",
+        "private_runner_pools[*].sna_network_area_id",
+        "private_runner_pools[*].ssh_public_key",
       ],
       source:
         "landing-zone-configurator/docs/assistant-knowledge/platform-kubernetes.md",
-      text: '# Platform Kubernetes, KMS and Bastion\n\n## Purpose\n\nConfigure shared STACKIT Kubernetes with deliberate networking and node pools.\nDNS, monitoring, encrypted storage and debug access are separate choices, not\nimplicit parts of an SNA request.\n\n## Accelerator Contract\n\nplatform_kubernetes is a keyed map. Each entry has region and cluster with\nname, kubernetes_version_min, node_pools and maintenance. Pools define name,\nmachine_type, minimum/maximum, availability_zones and optional system-component,\nvolume, OS and label settings. network uses sna_enabled, network_area_key,\nsna_network_area_id, firewall_next_hop_ip and sna_network_prefix_length; root\nresolves native area keys or an explicitly bound external area for eu01/eu02.\ndns, observability, encrypted_volumes, debug_bastion and role_assignments are\nseparate options. KMS-backed storage classes do not encrypt every volume.\nDebug bastion is a separate VM/SSH feature. Protected\nplatform_kubernetes_kube_config_override is not public chat configuration.\n\n## Dependencies\n\nSNA/region for corporate mode, governance/platform ownership and credential\nfoundations. DNS and observability are independent nested options. KMS needs\nrights and compatible storage; namespaces consume the supported cluster/provider\npath. Public mode is not private reachability by assumption.\n\n## Dialogue\n\nAsk about scale, connectivity, system/workload pools, availability, maintenance,\nencryption and operational access.\nUse live versions/machines/zones/volumes, not static default SKUs. Never create\na bastion, expose SSH to all networks or enable demos merely to "test SNA".\n\n## Examples\n\nSynthetic opt-out: platform_kubernetes = {}. Enabled clusters need confirmed\ncluster/pool settings; a /24 or key default guarantees neither free addresses,\nworkload capacity, quotas nor namespace isolation.\n\n## Limits\n\nThe Editor supports reviewed public cluster/KMS/bastion drafts, not credentials\nor deployment. Validate region, prefixes, pool minimum/maximum, system pools\nand area references. Defaults may contain regional zones. Connectivity, provider\naccess, KMS and node health need separate execution qualification.\n\n## Credentials\n\nProvider/KMS rights, Kubernetes access and bastion SSH need distinct secure\nbindings. Never request kubeconfig, private SSH keys or KMS secrets; external\noverrides must match the native contract.\n\n## Sources\n\nRoot calls, cluster/bastion variables, providers and validation define this\nscope. Review DNS, region, provider and encryption changes before generation.\nMarkdown does not certify private-cluster execution.',
+      text: '# Platform Kubernetes, KMS and Bastion\n\n## Purpose\n\nConfigure SKE and node pools. Ask separately about DNS, monitoring,\nencryption and debug access.\n\n## Accelerator Contract\n\nplatform_kubernetes is a keyed map. Each entry has region and cluster with\nname, kubernetes_version_min, node_pools and maintenance. Pools define name,\nmachine_type, minimum/maximum, availability_zones and optional system-component,\nvolume, OS and label settings. network uses sna_enabled, network_area_key,\nsna_network_area_id, firewall_next_hop_ip and sna_network_prefix_length; root\nresolves native area keys or an explicitly bound external area for eu01/eu02.\ndns, observability, encrypted_volumes, debug_bastion and role_assignments are\nseparate options. KMS-backed storage classes do not encrypt every volume.\nDebug bastion is a separate VM/SSH feature. Protected\nplatform_kubernetes_kube_config_override is not public chat configuration.\n\n## Dependencies\n\nSKE creation needs no private runner. For private Kubernetes/Helm, match\nprivate_runner_pools by region and SNA key or explicit ID. Offer one VM if\nmissing. Confirm image UUID, private admin IP and public Ed25519 key. Verify\nGit enrollment, routing and RBAC separately. Keep the API private.\n\n## Dialogue\n\nAsk about scale, connectivity, system/workload pools, availability, maintenance,\nencryption and operational access.\nUse live versions/machines/zones/volumes, not static default SKUs. Never create\na bastion, expose SSH to all networks or enable demos merely to "test SNA".\n\n## Examples\n\nDisable with platform_kubernetes = {}. Check addresses, capacity and quotas.\n\n## Limits\n\nThe Editor supports reviewed public cluster/KMS/bastion drafts, not credentials\nor deployment. Validate region, prefixes, pool minimum/maximum, system pools\nand area references. Defaults may contain regional zones. Connectivity, provider\naccess, KMS and node health need separate execution qualification.\n\n## Credentials\n\nProvider/KMS rights, Kubernetes access and bastion SSH need distinct secure\nbindings. Never request kubeconfig, private SSH keys or KMS secrets; external\noverrides must match the native contract.\n\n## Sources\n\nReview root wiring, cluster and bastion variables, providers and validation.',
       sha256:
-        "90669bb4c25a91714c74caca6b015e69810d878d55f040d266e09a5b4582e3f4",
+        "3818849752b0e55f7b5dee94fcc2058c46c80ee8ade2bcd2e35b31ea7c39fb77",
     },
     {
       id: "project-templates",
@@ -2996,7 +3104,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
+            "89ed86db43991befb57cdc8e04081e4f24d5e03856e7e1a6fe0405fbc8bcfc00",
         },
         {
           path: "src/modules/landing-zone/variables.tf",
@@ -3011,12 +3119,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/project-templates.ts",
           sha256:
-            "445c31cbc02a1d60fcb161c408e0e24919b40b9cf1878c3dd65ce55b7101d5ee",
+            "80b551e10c48ef6672d1c3caa5cc1cf3a5cbaee06ca95ac0673c5bde9d9cc744",
         },
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-validation.ts",
           sha256:
-            "fa801f254244eaf9124d7d406aeac95321f55b8d3c1750e9738a37f2d2d8291c",
+            "f5e9a93dd8498ff3cecb17047c22581c8ba15ce65dfaf18adea0dbd6e0eecea5",
         },
         {
           path: "src/modules/landing-zone/3-network.tf",
@@ -3026,7 +3134,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/application-plan.ts",
           sha256:
-            "ae7c00e4598c0fd2d2a152fe30bba862c24cbf0aecfa4de187b10276175239de",
+            "fc7cf58ca5f2d0fd39a2014eac8959b1a310279bf71f6d0b208ac81037043c19",
         },
         {
           path: "landing-zone-configurator/app/packages/domain/src/application-access.ts",
@@ -3056,7 +3164,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -3081,12 +3189,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -3132,6 +3240,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -3227,7 +3340,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "src/variables.tf",
           sha256:
-            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
+            "89ed86db43991befb57cdc8e04081e4f24d5e03856e7e1a6fe0405fbc8bcfc00",
         },
         {
           path: "src/modules/sandboxes/variables.tf",
@@ -3242,12 +3355,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-document.ts",
           sha256:
-            "7d764081835529b8ac46066eda8bce720103e91ec0991b68738b057201df464c",
+            "6a327a57e71406cfbedd04812c3dca0e198db712df8bfddd0e61a8a4a47997a7",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -3272,12 +3385,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -3323,6 +3436,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -3374,8 +3492,8 @@ export const assistantKnowledgeTopics = {
     {
       id: "namespace-services",
       file: "namespace-services.md",
-      version: 1,
-      checkedOn: "2026-10-10",
+      version: 3,
+      checkedOn: "2026-12-15",
       qualification: "local-draft-not-reviewed-release",
       groups: ["projects"],
       mandatory: false,
@@ -3383,9 +3501,24 @@ export const assistantKnowledgeTopics = {
       dependencies: ["platform-kubernetes", "project-templates"],
       sources: [
         {
+          path: "src/platform-contract.tf",
+          sha256:
+            "1238246c30e4596be54f12684502e77670decd8118b25e35233ec618005aacd1",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/applications/namespaces.ts",
+          sha256:
+            "20fec2ecb31d63269dfa29b3f32440a6261d3d7f0a94946543fc12e9d1cc1b04",
+        },
+        {
+          path: "landing-zone-configurator/app/packages/domain/src/application-plan.ts",
+          sha256:
+            "fc7cf58ca5f2d0fd39a2014eac8959b1a310279bf71f6d0b208ac81037043c19",
+        },
+        {
           path: "src/variables.tf",
           sha256:
-            "3c74188f5886cd225023b16b753b016f91c9eb5feb95294aab85b81aab4441ec",
+            "89ed86db43991befb57cdc8e04081e4f24d5e03856e7e1a6fe0405fbc8bcfc00",
         },
         {
           path: "src/_landing-zone-kubernetes.tf",
@@ -3405,12 +3538,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-validation.ts",
           sha256:
-            "fa801f254244eaf9124d7d406aeac95321f55b8d3c1750e9738a37f2d2d8291c",
+            "f5e9a93dd8498ff3cecb17047c22581c8ba15ce65dfaf18adea0dbd6e0eecea5",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -3435,12 +3568,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -3486,6 +3619,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",
@@ -3558,9 +3696,9 @@ export const assistantKnowledgeTopics = {
       ],
       source:
         "landing-zone-configurator/docs/assistant-knowledge/namespace-services.md",
-      text: "# Kubernetes Namespace Services and Secret Enforcement\n\n## Purpose\n\nProvide supported per-landing-zone namespace slices, scoped Kubernetes access,\noptional Secrets Manager integration and explicitly chosen policy/demo services.\n\n## Accelerator Contract\n\nNative landing_zone_namespace_services is keyed by existing landing-zone keys.\nFields cover namespace/dns_subdomain, kubernetes_access, secretsmanager,\nsecrets_enforcement (mode and break_glass), labels/annotations, sample_load,\ndemo_enabled and demo_metrics_ingestion. Root derives names and references and\ncreates supported Kubernetes/Helm objects. Kyverno policy modes and exemptions\nfollow actual source behavior, not invented universal isolation guarantees.\nCurrent namespace root code references single-region platform/project module\npaths; do not infer multi-region namespace parity from regional SKE support.\n\n## Dependencies\n\nSupported platform Kubernetes/provider access and existing project templates.\nDNS/gateway, Secrets Manager, observability and demos have distinct prerequisites.\nA Kubernetes namespace is not a separate cloud project, VM network or firewall.\n\n## Dialogue\n\nAsk about namespace tenancy, service-account access, external secret flow,\naudit versus enforcement needs and narrowly scoped break-glass operations.\nDo not turn on sample workloads, public demo routes, ingestion or monitoring\njust to demonstrate a production feature. Confirm labels/policies separately.\n\n## Examples\n\nSynthetic opt-out: landing_zone_namespace_services = {}. An enabled entry must\nreference a real landing-zone key. Explicit demo/sample_load opt-in remains\nseparate from namespace and service-account requirements.\n\n## Limits\n\nNative Editor proposals support reviewed public namespace settings, not\nkubeconfig values or secret material. Acceptance is a local draft change.\nPolicy audit is not enforcement; supported strict/other modes must be checked\nagainst their actual match/exemption rules. Break-glass TTL settings are not\nproof of operational revocation. Kubernetes/Helm reachability, RBAC, secret flow\nand demo behavior need separate integration and runtime tests.\n\n## Credentials\n\nKubernetes provider access and secret-service bindings remain externally\nsupplyable and protected. Never expose kubeconfigs, service-account tokens,\nsecret values or dashboard passwords to the model or example fragments.\n\n## Sources\n\nNamespace root code, demo variables, providers and shared reference validation\nare manifest sources. Re-review policy modes, provider selection and regional\nconstraints before generation; demos do not qualify production tenant isolation.",
+      text: "# Kubernetes Namespace Services and Secret Enforcement\n\n## Purpose\n\nOffer namespace tenancy on shared SKE with scoped access.\n\n## Accelerator Contract\n\nKey landing_zone_namespace_services by existing landing zone. Review\nnamespace/dns_subdomain, kubernetes_access, secretsmanager, secrets_enforcement\n(mode and break_glass), labels/annotations, sample_load, demo_enabled and\ndemo_metrics_ingestion. Native Kubernetes/Helm paths reference single-region\nmodules. Do not infer multi-region parity or universal Kyverno isolation.\n\n## Dependencies\n\nSKE provisioning uses STACKIT. Kubernetes access needs a reachable API.\nFor Configurator orders choose a platform namespace in the template editor.\nCorporate needs a private endpoint and runner in the same region and SNA.\nPublic needs a public endpoint and hosted worker in the same region.\nRequire one matching applied cluster and recent worker check. A pool or\nConfigMap test alone is insufficient. After project Apply the worker grants\nnamespace view to the verified requester only with STACKIT IDP enabled.\nPrivate users need their own network path. Advanced native services remain\nseparate. Check DNS, monitoring, secrets and demos independently.\n\n## Dialogue\n\nAsk about tenancy, service accounts, secret flow, enforcement and exemptions.\nConfirm labels and policies. Keep sample workloads and public demos opt-in.\n\n## Examples\n\nDisable with landing_zone_namespace_services = {}.\n\n## Limits\n\nEditor acceptance changes a local draft only. Audit does not enforce.\nVerify exceptions, break-glass expiry, RBAC and reachability independently.\n\n## Credentials\n\nKeep kubeconfigs, service-account tokens, secrets and passwords out of\nprompts, examples and proposals.\n\n## Sources\n\nSee manifest sources for provider selection, templates and worker admission.\n",
       sha256:
-        "3173eafda0a2a51ec369c61e4e57e2a12ddc4c00551e88dbcc99fccfb39113c0",
+        "2477e5669ac0c3a310b0ecb6e2f225d024e0be62cddc15e3beb4555b814b1717",
     },
     {
       id: "configuration-lifecycle",
@@ -3576,12 +3714,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/knowledge.ts",
           sha256:
-            "431d8d12ed3a013857e17b65f5ce126e8d6ed3eae82491dfa5a228c99f22a84d",
+            "544826e378a86b0f5408f16dd7cb784318c2961cdfaf61958127210980c1187a",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service.ts",
           sha256:
-            "9b3093114fc61ce42b2d0c0e9900c777631e80913ff7b336414a894df60e7495",
+            "e6258bb5f41ae96a73ca6fe8be4cd3981e43ed8c51def548bf177f09b7502063",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/dialogue.ts",
@@ -3591,7 +3729,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/model-serving.ts",
           sha256:
-            "840db121225d718ecfa5c5edac4bce1faf674bf949d4cf60a0db82f2e4cd9880",
+            "b34501be05eadbbf3d1109450518d36edcd2e03d29dde18e42a4fb484b8dd2e3",
         },
         {
           path: "landing-zone-configurator/docs/application-execution-lifecycle.md",
@@ -3611,7 +3749,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/application-upgrades.ts",
           sha256:
-            "e31d4b6c69df6a461bd96645a1a426b37d59ba2b933d9f81b19755988286e499",
+            "0036b6b7640f2b90cbc75474c7f8140999d64ae0ffb12e9ab0176fdc826185c8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/applications/upgrades.ts",
@@ -3636,7 +3774,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "a20c6c92514337b4080f97f4ce99e11d48ffd8fc5b91dd0ea45cd54bfa2147d6",
+            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -3661,12 +3799,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-consultation.ts",
           sha256:
-            "b3c838e4d41d6f44d3ea4236163e70d75e9f5e661e4eb8009ebb7569d675075f",
+            "b5ba56986fdade1a62bcb6f8df45e0b2daf3dad5f96b24b2e1835355607c86d1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/answer-review.ts",
           sha256:
-            "7f05b53df241efaa9000d690ac38517d654143848f79d32c7b6e61b0993b5b01",
+            "cc175efd1ba7b8891ac062b97b125612a703214aad48aa1fb95ae6d9718297e8",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/proposal-diff.ts",
@@ -3712,6 +3850,11 @@ export const assistantKnowledgeTopics = {
           path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-guidance.ts",
           sha256:
             "a8550494ccf2d3c0cdb80af56839df5ef6d9b525016c818f2b39736c04721c8f",
+        },
+        {
+          path: "landing-zone-configurator/app/apps/api/src/assistant/catalogue-continuation.ts",
+          sha256:
+            "32ecba1f6e48384c04fb677f080b82b6c7b2ea53fda99825346d6fa86ba19d2e",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/service-requirements.ts",

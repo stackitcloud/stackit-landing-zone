@@ -77,6 +77,8 @@ Git-Integration, Container-Regeln und Wartungsautomatisierung benötigen
 Umsetzung und Qualifikation; sie sind keine bestehenden Funktionen des
 CF-Runners.
 
+[Privaten Runner einrichten und testen](../private-runner/README.de.md)
+
 ## 3. Platzierung und Netzwerkmodell
 
 Ein eigenes Automatisierungsprojekt innerhalb der Platform Landing Zone wird an
@@ -410,6 +412,30 @@ Eingabe-/Ergebnisschemata und Artefaktaufbewahrung; dienstspezifische
 Root-/State-Migration; erwartete feste Kapazität, Verfügbarkeit und Kosten.
 Diese Punkte brauchen Entscheidungen und Qualifikation statt versteckter
 Defaults einer Erstimplementierung.
+
+### Lokaler Test des Job-Images
+
+Für Linux AMD64 mit Docker im Verzeichnis `landing-zone-configurator` verwenden.
+Das vollständige `runner.tar.gz` und seinen SHA-256-Wert aus einem bereits
+verifizierten Release beziehen. Die Prüfsumme allein bestätigt keine Herkunft.
+Der Build führt Code aus dem Archiv aus.
+
+```bash
+deploy/runner/oci/build.sh /path/to/runner.tar.gz "$RUNNER_SHA256"
+deploy/runner/oci/smoke.sh "$RUNNER_SHA256"
+```
+
+Der lokale Tag `lzc-runner:<Paket-SHA256>` bezeichnet die Paketversion.
+Für eine Verteilung zählt der Digest des fertigen Images. Das Image verwendet
+das unveränderte Worker-Paket mit dem Provider-Mirror und lädt beim Build kein
+Firewall-Image. Der Standardstart erwartet einen autorisierten Broker-Auftrag.
+
+Der Test läuft ohne Netzwerk in frischen Containern mit schreibgeschütztem
+Root-Dateisystem. Er prüft die nativen Laufzeiten und nutzt für Plan, Apply,
+Drift-Prüfung und Rückbau ausschließlich eine lokale `random_uuid`-Ressource.
+Die Pipeline zwischen den Containern überträgt nur synthetische Testdaten.
+Für echte Aufträge sind gesicherte Artefaktübergabe und Freigabe erforderlich.
+Dieser Test registriert keinen Forgejo-Runner und prüft keinen SNA-Zugriff.
 
 ## 10. Quellen und aktuelle Implementierungsgrenzen
 

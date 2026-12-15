@@ -19,10 +19,17 @@ Qualifikationsnachweise müssen die genaue Auswahl festhalten. Ein erfolgreicher
 Vergleich qualifiziert weder ein anderes Modell noch einen älteren Quellstand.
 
 Qwen3.8 verwendet die veröffentlichten Reasoning-Samplingwerte (`temperature=1.0`,
-`top_p=0.95`) mit `reasoning_effort=medium` für den begrenzten interaktiven Ablauf
-über Standard-API-Parameter. Andere Modelle behalten ihre bisherigen
-Einstellungen. Dies belegt noch keine Antwortqualität; die vollständige
-quellgebundene Qualifikation bleibt erforderlich. Siehe die
+`top_p=0.95`) mit `reasoning_effort=medium` als Standard. Bei Folgefragen verwenden
+der erste Wissensabruf und eine gezielte Rückfrage die Stufe `low`. Alle
+offenen Schritte und die unabhängige Antwortprüfung verwenden `medium`. Andere
+Modelle behalten ihre bisherigen Einstellungen.
+
+Wenn du eine Option wählst und zunächst nur um die nächste Frage bittest,
+merkt sich der Assistant die Auswahl im Gespräch. Dadurch ändert sich die
+Konfiguration noch nicht. Auch die Verfügbarkeit bleibt zu prüfen. Der
+Live-Testbericht erfasst Dauer und Ergebnis jedes Modellaufrufs einzeln.
+Für die Bewertung der Antwortqualität bleibt die vollständige Prüfung
+des jeweiligen Quellstands erforderlich. Siehe die
 [offizielle Modellkarte](https://huggingface.co/Qwen/Qwen3.8-27B#api-usage).
 
 Begrenzte Providerfelder `reasoning`/`reasoning_content` bleiben für diese Antwort
@@ -47,7 +54,8 @@ Nutzer und gespeicherter Gesprächsstand → Beratung und lesende Werkzeuge →
 Vorschlagsvalidierung mit Rückmeldung → Antwort und Empfehlungen → ausdrückliche
 Entwurfsübernahme → separates Speichern, Plan und Apply.
 
-Zu Beginn werden Pflichtregeln und der aktive Gesprächsstand übergeben. Das Modell
+Die vollständige Beratung beginnt mit den Pflichtregeln und dem aktiven Gesprächsstand.
+Kurze Folgefragen können mit einer [gezielten Abfrage](#laufzeit-von-abfragen-und-antworten) beginnen. Das Modell
 liest Servicewissen und Abhängigkeiten über native OpenAI-Funktionsaufrufe. Der
 erste Aufruf wählt `read_knowledge` ausdrücklich per `tool_choice`; allgemeines
 Modellvorwissen ersetzt den ersten Quellenabruf nicht. Danach wählt das Modell automatisch.
@@ -74,6 +82,10 @@ auch wenn das Modell dokumentierte Grenzen bereits kennt. Daraus entstehen die
 Empfehlungskarten und belegten Auswahloptionen; ein Tarifname im Fließtext ersetzt
 diese Oberfläche nicht. Allgemeine Beratung zu Produktgrenzen benötigt keine
 Bestellbarkeitsprüfung im Projekt.
+
+Bei zentralem Git gleicht die Anwendung den Tarif im kompilierten Vorschlag mit
+der bestätigten Nutzerzahl und dem Projektkatalog ab. Wenn nur dieser Tarif
+passt, kann die Anwendung eine fehlende Empfehlungskarte selbst ergänzen.
 
 Das Modell kann Wissen, Konfiguration, Defaults und Kataloge gemeinsam nachschlagen.
 Es liest ausschließlich bereits eingegrenzte öffentliche Konfiguration und
@@ -116,8 +128,10 @@ Berechtigungslisten ersetzen die bisherigen Listen exakt. Volle Owner-Rechte
 verwenden das registrierte atomare Profil. Die anfängliche Template-Übersicht
 kennzeichnet vorhandene Profile und ältere Eingabefelder.
 
-Interaktive Entscheidungen verwenden `ask_question` mit jeweils einem flachen
-Pfad-/Text-/Auswahlargument. Fragen können mit `finish=false` intern gesammelt werden, während weitere
+Der Assistant stellt die erste Frage mit `ask_question` und kann im selben
+Aufruf bis zu sieben weitere unabhängige Fragen in `additionalQuestions`
+mitgeben. Jede Frage hat einen eigenen Pfad, Text und Auswahlmöglichkeiten.
+Fragen können mit `finish=false` intern gesammelt werden, während weitere
 Leseaufrufe oder Rückfragen folgen. `finish=true` oder die abschließende Erklärung
 führt sie vor der normalen Validierung und Prüfung zusammen. Eine Teilantwort
 wird dabei nicht angezeigt; Rechte sowie Fragen- und Laufzeitgrenzen bleiben gleich.
@@ -239,7 +253,28 @@ Konkrete Katalogoptionen werden vor der semantischen Prüfung mit beobachteten P
 
 ## Laufzeit von Abfragen und Antworten
 
-Der Editor-Dialog lädt Produktkataloge erst, wenn ein Katalogwerkzeug oder eine
+Wenn du einen Maschinentyp für Plattform-Kubernetes, einen VPN-Tarif oder
+einen Observability-Tarif auswählst und Änderungen ausdrücklich auf später
+verschiebst, kann der Assistant deine Auswahl mit einem Modellaufruf bestätigen
+und die nächsten Fragen stellen.
+
+Für die erste Abfrage genügen der letzte Gesprächsausschnitt, die Region, die
+verfügbaren Themen und gegebenenfalls das Gesprächsziel und offene Fragen.
+Das Modell nennt die Auswahl und zitiert deine Bitte, die Änderungen aufzuschieben.
+Die Anwendung gleicht beides mit deiner Nachricht ab und prüft das Angebot im
+regionalen Katalog. Sie stellt vorab geprüfte Fragen zu konkreten Feldern,
+etwa zur minimalen und maximalen Knotenzahl. Nach abweichenden
+Aufbewahrungszeiten fragt sie nur, wenn der Observability-Tarif dies unterstützt.
+
+Für diese fest vorgegebenen Fragen genügt die lokale Prüfung. Die Auswahl
+bleibt mit einem Verweis auf deine Antwort im Gespräch. Sie erteilt keine
+Rechte und legt keine Ressourcen an. Bei widersprüchlichen Angaben, einem
+unvollständigen Katalog, einer bestehenden Einrichtung oder einem offenen
+Vorschlag greift die vollständige Beratung. Frei formulierte Modellantworten
+und Konfigurationsvorschläge durchlaufen weiterhin die unabhängige fachliche
+Prüfung.
+
+Der Editor-Dialog lädt Produktkataloge, wenn ein Einrichtungsdialog, eine Bestätigung, ein Katalogwerkzeug oder eine
 kataloggestützte Auswahl sie benötigt. Abfragen derselben Region teilen sich pro
 Dialogschritt einen laufenden Abruf. Authentifizierte Angebote werden bei der
 nächsten Nachricht erneut im Projektzugriff des aktuellen Benutzers gelesen.
@@ -258,6 +293,31 @@ Ihr Ergebnis soll konkrete Nachweise referenzieren, statt ganze Dokumente zu
 wiederholen. Vollständigkeits-, Absichts-, Sprach- und Grenzprüfungen bleiben
 verpflichtend. Ordnervorschläge enthalten vor der Prüfung eine lokalisierte
 Zusammenfassung der exakt validierten Ordnernamen.
+
+Für ausdrücklich ausgewählte Einrichtungsthemen liefert dieselbe Abfrage bei
+eindeutiger Region kleine, vollständige Produktlisten. Sie umfasst bis zu acht
+regionale Produkttypen mit jeweils höchstens zehn Optionen. Für größere Listen,
+mehrdeutige Regionen, Berechtigungen und Vergleiche mit konkreten Anforderungen
+stehen gesonderte Werkzeuge bereit. Eine fehlende Liste belegt keine
+Nichtverfügbarkeit.
+
+Das Modell kann die Erklärung zusammen mit dem Entwurf einreichen. Erst wenn
+der Compiler den Vorschlag bestätigt und keine offenen Entscheidungen oder
+vorbereiteten Rückfragen vorliegen, gibt der Server beides direkt zur
+unabhängigen Prüfung weiter. Abgelehnte Antworten gehen zurück zur Korrektur.
+Die Prüfung erhält Hinweise zu Template-Rechten, Veröffentlichungsentscheidungen
+und Fragetexten bei Bedarf. Absicht, Sprache und Umfang bleiben immer Teil der
+Prüfung.
+
+Führe für einen synthetischen Vergleich diesen Befehl zweimal aus und ergänze
+beim zweiten Lauf `--experiment-low`. Vergleiche je Dialogschritt Laufzeit,
+Compiler-Ergebnis, Empfehlung und Fehler. Die Option verändert den Denkaufwand
+von Qwen ausschließlich im Testclient für ausgewählte einfache Fälle.
+Experimentelle Ergebnisse zählen nicht als Release-Nachweis.
+
+```sh
+node --import tsx scripts/assistant-tests.ts --case editor-devops-sized-80-followup --repeat 2
+```
 
 Der Browser fordert mit `X-LZC-Assistant-Progress: 1` bei NDJSON-Anfragen feste
 Phasenmeldungen an. Er zeigt Vorbereitung, Katalogabruf, Bearbeitung, fachliche

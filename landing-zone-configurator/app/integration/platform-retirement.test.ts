@@ -4665,3 +4665,62 @@ it("keeps forgotten-runner cleanup durable through late creation, leases and res
   ).not.toBeNull();
   expect((await pending()).some((r) => r.runner_id === runner)).toBe(false);
 });
+
+it("queues namespace work only after successful application completion and prevents stale reactivation", async () => {
+  const f = await fixture();
+  const binding = randomUUID();
+  await admin.query(
+    "INSERT INTO lzc.application_namespaces(tenant_id,instance_id,platform_apply,binding,fingerprint,principal) VALUES ($1,$2,$3,$4,'fixture','fixture')",
+    [owner.tenantId, f.instance, f.run, binding],
+  );
+  const status = async () =>
+    (
+      await admin.query(
+        "SELECT phase FROM lzc.application_namespaces WHERE instance_id=$1",
+        [f.instance],
+      )
+    ).rows[0].phase;
+  // Replay completion events against the migration trigger, without dispatching a runner.
+  await admin.query(
+    "CREATE TEMP TABLE namespace_events(job_id uuid,tenant_id uuid,instance_id uuid,status text,finished_at timestamptz)",
+  );
+  await admin.query(
+    "CREATE TRIGGER namespace_events AFTER INSERT ON namespace_events FOR EACH ROW EXECUTE FUNCTION lzc_auth.namespace_after_apply()",
+  );
+  const event = async (operation: string, purpose: string, status: string) => {
+    const id = randomUUID();
+    await imported(async () => {
+      await admin.query(
+        "INSERT INTO lzc.application_jobs(id,tenant_id,instance_id,owner_user_id,issuer_session_id,idempotency_key,operation,inputs,binding_sha256,expires_at,plan_id,artifact_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()+interval '1 hour',$10,$11)",
+        [
+          id,
+          owner.tenantId,
+          f.instance,
+          owner.userId,
+          owner.id,
+          randomUUID(),
+          operation,
+          { purpose },
+          "a".repeat(64),
+          operation === "apply" ? randomUUID() : null,
+          operation === "apply" ? "a".repeat(64) : null,
+        ],
+      );
+    });
+    await admin.query(
+      "INSERT INTO namespace_events VALUES($1,$2,$3,$4,now())",
+      [id, owner.tenantId, f.instance, status],
+    );
+  };
+  await event("plan", "standard", "succeeded");
+  await event("apply", "standard", "failed");
+  expect(await status()).toBe("waiting");
+  await event("apply", "standard", "succeeded");
+  expect(await status()).toBe("pending");
+  await event("apply", "destroy", "failed");
+  expect(await status()).toBe("pending");
+  await event("apply", "destroy", "succeeded");
+  expect(await status()).toBe("removing");
+  await event("apply", "standard", "succeeded");
+  expect(await status()).toBe("removing");
+});

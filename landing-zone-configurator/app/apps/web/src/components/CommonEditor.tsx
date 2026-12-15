@@ -62,7 +62,13 @@ const steps: { id: EditorStep; title: string; inputs: string[] }[] = [
   {
     id: "platform",
     title: "Plattform",
-    inputs: ["devops", "platform_kubernetes", "observability", "audit_logs"],
+    inputs: [
+      "devops",
+      "private_runner_pools",
+      "platform_kubernetes",
+      "observability",
+      "audit_logs",
+    ],
   },
   {
     id: "projects",
@@ -209,9 +215,14 @@ export function CommonEditor({
         effective={effectiveInput(values, name)}
         optional={!definition.required}
         allowDisable={
-          definition.default === null || name === "platform_kubernetes"
+          definition.default === null ||
+          ["platform_kubernetes", "private_runner_pools"].includes(name)
         }
-        disableValue={name === "platform_kubernetes" ? {} : null}
+        disableValue={
+          ["platform_kubernetes", "private_runner_pools"].includes(name)
+            ? {}
+            : null
+        }
         referenceKeys={Object.keys(objectValue(values.landing_zones))}
         regionContext={textValue(values.region) || "eu01"}
         networkAreaKeys={Object.fromEntries(
@@ -753,6 +764,13 @@ export function CommonEditor({
                 )
                 .map((item) => (
                   <p className="info-banner" key={`${item.path}-${item.code}`}>
+                    {(item.path.startsWith("projectTemplates.") ||
+                      item.path.startsWith(
+                        "landing_zone_namespace_services.",
+                      ) ||
+                      item.path.startsWith("platform_kubernetes.")) && (
+                      <strong>{item.path.split(".")[1]} · </strong>
+                    )}
                     {t(item.message)}{" "}
                     {item.issue && (
                       <a

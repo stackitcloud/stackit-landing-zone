@@ -6,6 +6,7 @@ import { buildApp } from "./app.js";
 import { FederatedApplicationState } from "./applications/federated-state.js";
 import { ApplicationGovernanceMonitor } from "./applications/governance-monitor.js";
 import { ApplicationLifetimeRetirement } from "./applications/lifetime-retirement.js";
+import { NamespaceOrders } from "./applications/namespaces.js";
 import { Applications } from "./applications/service.js";
 import {
   AssistantModelServing,
@@ -44,6 +45,8 @@ import { CloudFoundryPlanRunner } from "./plans/cloud-foundry.js";
 import { ArtifactCrypto } from "./plans/crypto.js";
 import { PlatformExecution } from "./plans/execution.js";
 import { LocalPlanRunner } from "./plans/local.js";
+import { configuredCycles, hostedCycles } from "./plans/private-cycle.js";
+import { configuredSkeCheck } from "./plans/private-ske.js";
 import { retainedRunnerPackages } from "./plans/retained-runners.js";
 import { RunnerCleanup } from "./plans/runner-cleanup.js";
 import { RunnerPool, runnerPoolSize } from "./plans/runner-pool.js";
@@ -69,8 +72,10 @@ let plans: Plans | undefined;
 let backends: Backends | undefined;
 let catalogues: PostgresCloudCatalogues | undefined;
 let pool: pg.Pool | undefined;
+let runnerVault: VaultConnection | undefined;
 let auth: AuthServices | undefined;
 let credentials: PostgresCredentialProfiles | undefined;
+let namespaces: NamespaceOrders | undefined;
 let applications: Applications | undefined;
 let applicationGovernanceMonitor: ApplicationGovernanceMonitor | undefined;
 let applicationLifetimeRetirement: ApplicationLifetimeRetirement | undefined;
@@ -160,9 +165,8 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
     username: required("LZC_SECRETS_USERNAME"),
     password: required("LZC_SECRETS_PASSWORD"),
   };
-  const vaultCredentials = new VaultCredentialSecrets(
-    new VaultConnection(secretConfig),
-  );
+  runnerVault = new VaultConnection(secretConfig);
+  const vaultCredentials = new VaultCredentialSecrets(runnerVault);
   const credentialSecrets = new MigrationGuardedSecrets(
     pool,
     vaultCredentials,
@@ -408,6 +412,16 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
       await pool.query(
         "SELECT job_id, 'lzc_auth.application_recovery_reconciliation_context(uuid,uuid)'::regprocedure FROM lzc.application_recovery_reviews LIMIT 0",
       );
+    if (executionEnabled && process.env.LZC_NAMESPACE_BINDING_IDS) {
+      if (!runnerVault || !artifactCrypto)
+        throw Error("Namespace storage unavailable");
+      namespaces = await NamespaceOrders.load(
+        process.env.LZC_NAMESPACE_BINDING_IDS,
+        runnerVault,
+        pool,
+        artifactCrypto,
+      );
+    }
     applications = new Applications(
       pool,
       credentials,
@@ -423,6 +437,7 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
         recoveryReviewsEnabled:
           !federation &&
           process.env.LZC_APPLICATION_RECOVERY_REVIEWS_ENABLED === "true",
+        ...(namespaces ? { namespaces } : {}),
         governanceEnabled: Boolean(applicationGovernanceMonitor),
         lifetimeRetirementEnabled: Boolean(applicationLifetimeRetirement),
         projectPermissions: async (session, region) => {
@@ -498,7 +513,25 @@ const delivery =
         Math.ceil(3600 / mailConfig.ratePerHour),
       )
     : undefined;
+const privateSkeCheck = configuredSkeCheck();
+const runnerIds = process.env.LZC_PRIVATE_RUNNER_TARGET_IDS;
+if (
+  executionEnabled &&
+  runnerIds &&
+  (!runnerVault ||
+    !pool ||
+    !artifactCrypto ||
+    process.env.LZC_PRIVATE_CYCLE_TARGETS)
+)
+  throw Error("Private runner execution configuration incomplete");
+const privateCycles = !executionEnabled
+  ? undefined
+  : runnerIds && runnerVault && pool && artifactCrypto
+    ? await hostedCycles(runnerIds, runnerVault, pool, artifactCrypto)
+    : configuredCycles(pool, artifactCrypto);
 const app = buildApp({
+  ...(privateCycles ? { privateCycles } : {}),
+  ...(privateSkeCheck ? { privateSkeCheck } : {}),
   ...(discovery ? { workloadDiscovery: discovery } : {}),
   ...(retirementExecution ? { retirementExecution } : {}),
   ...(federation ? { workloadFederation: federation } : {}),
@@ -510,6 +543,7 @@ const app = buildApp({
         retirements: new Retirements(
           pool,
           new RetirementStartSource(pool, artifactCrypto, backends),
+          privateCycles ?? undefined,
         ),
         ...(retirementAutomation ? { retirementAutomation } : {}),
         ...(retirementPreparation ? { retirementPreparation } : {}),
@@ -754,6 +788,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
   });
 }
 try {
+  namespaces?.register(app);
   await app.listen({ port, host: process.env.HOST ?? "127.0.0.1" });
   void maintainRunners();
   maintainNotifications();

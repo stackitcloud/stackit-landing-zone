@@ -2,9 +2,8 @@
 
 ## Purpose
 
-Configure shared STACKIT Kubernetes with deliberate networking and node pools.
-DNS, monitoring, encrypted storage and debug access are separate choices, not
-implicit parts of an SNA request.
+Configure SKE and node pools. Ask separately about DNS, monitoring,
+encryption and debug access.
 
 ## Accelerator Contract
 
@@ -21,10 +20,10 @@ platform_kubernetes_kube_config_override is not public chat configuration.
 
 ## Dependencies
 
-SNA/region for corporate mode, governance/platform ownership and credential
-foundations. DNS and observability are independent nested options. KMS needs
-rights and compatible storage; namespaces consume the supported cluster/provider
-path. Public mode is not private reachability by assumption.
+SKE creation needs no private runner. For private Kubernetes/Helm, match
+private_runner_pools by region and SNA key or explicit ID. Offer one VM if
+missing. Confirm image UUID, private admin IP and public Ed25519 key. Verify
+Git enrollment, routing and RBAC separately. Keep the API private.
 
 ## Dialogue
 
@@ -35,9 +34,7 @@ a bastion, expose SSH to all networks or enable demos merely to "test SNA".
 
 ## Examples
 
-Synthetic opt-out: platform_kubernetes = {}. Enabled clusters need confirmed
-cluster/pool settings; a /24 or key default guarantees neither free addresses,
-workload capacity, quotas nor namespace isolation.
+Disable with platform_kubernetes = {}. Check addresses, capacity and quotas.
 
 ## Limits
 
@@ -54,6 +51,4 @@ overrides must match the native contract.
 
 ## Sources
 
-Root calls, cluster/bastion variables, providers and validation define this
-scope. Review DNS, region, provider and encryption changes before generation.
-Markdown does not certify private-cluster execution.
+Review root wiring, cluster and bastion variables, providers and validation.

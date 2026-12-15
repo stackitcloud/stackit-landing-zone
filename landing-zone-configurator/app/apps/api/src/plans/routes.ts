@@ -11,6 +11,7 @@ import {
 import { CredentialError } from "../credentials/profiles.js";
 import { RepositoryError } from "../github/repositories.js";
 import { sendPlanOutput } from "./output-stream.js";
+import type { privateCycles } from "./private-cycle.js";
 import type { Plans } from "./service.js";
 export type PlanRoutesServices = Pick<
   Plans,
@@ -47,6 +48,7 @@ export function registerPlans(
   app: FastifyInstance,
   auth: AuthServices,
   plans: PlanRoutesServices,
+  cycles?: ReturnType<typeof privateCycles>,
 ) {
   const outputStreams = new Map<string, number>();
   app.register(async (routes) => {
@@ -119,7 +121,31 @@ export function registerPlans(
       user.get("/api/v1/plans", async (request, reply) => {
         const session = await authenticatedSession(request, auth);
         if (!session) return reply.code(401).send();
-        return { runs: await plans.list(session) };
+        const runs = await plans.list(session);
+        if (!cycles) return { runs };
+        const targets = await cycles.forApplies(
+          session,
+          runs
+            .filter(
+              (r) =>
+                r.operation === "apply" &&
+                r.status === "succeeded" &&
+                !r.retirementBlocked,
+            )
+            .map((r) => r.id),
+        );
+        return {
+          runs: runs.map((run) => {
+            const privateChecks = targets
+              .filter((t) => t.apply === run.id)
+              .map(({ target, cluster, namespace }) => ({
+                target,
+                cluster,
+                ...(namespace ? { namespace } : {}),
+              }));
+            return privateChecks.length ? { ...run, privateChecks } : run;
+          }),
+        };
       });
       if (plans.applicationImpact)
         user.get(

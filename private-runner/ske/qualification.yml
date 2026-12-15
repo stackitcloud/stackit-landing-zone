@@ -1,0 +1,23 @@
+name: Private SKE read
+on:
+  workflow_dispatch:
+    inputs:
+      request:
+        description: Correlation ID
+        required: true
+        type: string
+run-name: SKE ${{ inputs.request }}
+jobs:
+  read:
+    runs-on: lza-private-ske
+    timeout-minutes: 5
+    steps:
+      - name: Read the cluster CA ConfigMap with the Kubernetes provider
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(ls /sys/class/net)" = lo
+          test ! -S /var/run/docker.sock
+          test -S /run/lza-ske/api.sock
+          test ! -w /run/lza-ske/token
+          /home/vcap/app/runtime/bin/node /run/lza-ske/probe.mjs

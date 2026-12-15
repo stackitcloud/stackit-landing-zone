@@ -931,3 +931,251 @@ it("accepts null optional tool_calls as no calls without inventing or executing 
     }).success,
   ).toBe(false);
 });
+
+it("presents independent questions in one reviewed turn and bounds the combined batch", async () => {
+  const extra = {
+    path: "devops.allowed_network_ranges",
+    text: "Which networks?",
+  };
+  const batch = (additionalQuestions: unknown) =>
+    new NativeConsultation(async () => ({
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        call("ask_question", {
+          path: "devops.git_flavor",
+          text: "Which size?",
+          explanation: "Choose size and access.",
+          references: ["devops-git"],
+          finish: true,
+          additionalQuestions,
+        }),
+      ],
+    })).next(context, schema);
+  const answer = await batch([extra]);
+  expect(answer).toMatchObject({
+    action: "answer",
+    kind: "clarification",
+    questions: [{ text: "Which size?" }, extra],
+  });
+  expect(consultationStepSchema.safeParse(answer).success).toBe(true);
+  for (const invalid of ["invalid", Array(8).fill(extra)])
+    expect(await batch(invalid)).toMatchObject({
+      action: "invalid_native_arguments",
+    });
+  expect(
+    consultationStepSchema.safeParse(await batch([{ text: "missing path" }]))
+      .success,
+  ).toBe(false);
+});
+
+it.each(["g1.4", "g1", "g1.40", "old-plan"])(
+  "only narrows the next tool for an exact current selection (%s)",
+  async (id) => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({
+        role: "assistant",
+        content: null,
+        tool_calls: [
+          call("read_knowledge", {
+            topics: ["platform-kubernetes"],
+            deferredChoice: id,
+          }),
+        ],
+      })
+      .mockResolvedValue({
+        role: "assistant",
+        content: null,
+        tool_calls: [
+          call("ask_question", {
+            path: "platform_kubernetes",
+            text: "What workload?",
+            explanation: "Retained g1.4",
+            finish: true,
+          }),
+        ],
+      });
+    const native = new NativeConsultation(request);
+    const logical = [
+      {
+        role: "user" as const,
+        content: JSON.stringify({
+          turns: [
+            { role: "assistant", content: "old-plan?" },
+            { role: "user", content: "Use g1.4." },
+          ],
+          request: "Use g1.4.",
+        }),
+      },
+    ];
+    const step = await native.next(logical, schema);
+    expect(step).toEqual({
+      action: "inspect",
+      requests: [
+        {
+          tool: "knowledge",
+          topics: ["platform-kubernetes"],
+          ...(id === "g1.4" ? { includeConfiguration: true } : {}),
+        },
+      ],
+    });
+    logical.push({
+      role: "user",
+      content: JSON.stringify({
+        toolResults: [
+          { request: { tool: "knowledge" }, result: { topics: [] } },
+        ],
+      }),
+    });
+    await native.next(logical, schema);
+    logical.push({
+      role: "user",
+      content: JSON.stringify({
+        answerReview: { ready: false, findings: ["Clarify the workload."] },
+      }),
+    });
+    await native.next(logical, schema);
+    expect(request.mock.calls[2]![4]).toBe(
+      id === "g1.4" ? "ask_question" : undefined,
+    );
+    expect(request.mock.calls[1]![4]).toBe(
+      id === "g1.4" ? "ask_question" : undefined,
+    );
+    if (id === "g1.4") {
+      const properties =
+        request.mock.calls[1]![1][0].function.parameters.properties;
+      for (const key of ["references", "activeTopics", "proposal", "memory"])
+        expect(properties).not.toHaveProperty(key);
+      expect(properties).toHaveProperty("additionalQuestions");
+    }
+    expect(request.mock.calls[1]![1]).toHaveLength(id === "g1.4" ? 1 : 9);
+  },
+);
+
+it.each([
+  { name: "complete", ok: true, evidence: true, decisions: [], combined: true },
+  {
+    name: "unverified",
+    ok: true,
+    evidence: false,
+    decisions: [],
+    combined: false,
+  },
+  {
+    name: "incomplete",
+    ok: true,
+    evidence: true,
+    decisions: ["owner"],
+    combined: false,
+  },
+  {
+    name: "invalid",
+    ok: false,
+    evidence: true,
+    decisions: [],
+    combined: false,
+  },
+])(
+  "uses a bundled explanation only for a complete compiler result ($name)",
+  async ({ ok, evidence, decisions, combined }) => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({
+        role: "assistant",
+        content: null,
+        tool_calls: [
+          call("validate_proposal", {
+            changes: [],
+            explanation: "Review this draft.",
+            references: ["devops-git"],
+            activeTopics: ["devops-git"],
+            memory: { goal: "Git", decisions: [], openQuestions: [] },
+          }),
+        ],
+      })
+      .mockResolvedValueOnce({ role: "assistant", content: "Next step." });
+    const native = new NativeConsultation(request);
+    const draft = await native.next(context, schema);
+    expect(draft).toEqual({
+      action: "validate_proposal",
+      changes: [],
+      basis: [],
+    });
+    const messages = [
+      ...context,
+      {
+        role: "user" as const,
+        content: JSON.stringify({
+          validation: {
+            ok,
+            proposal: "local-1",
+            compilerEvidence: evidence ? { compilerDelta: [] } : undefined,
+            requiredDecisions: decisions,
+          },
+        }),
+      },
+    ];
+    const response = await native.next(messages, schema);
+    expect(request).toHaveBeenCalledTimes(combined ? 1 : 2);
+    expect(response).toMatchObject({
+      action: "answer",
+      explanation: combined ? "Review this draft." : "Next step.",
+      proposal: ok ? "local-1" : null,
+    });
+    if (combined) {
+      expect(response).toMatchObject({
+        references: ["devops-git"],
+        activeTopics: ["devops-git"],
+        memory: { goal: "Git" },
+      });
+      const corrected = await native.next(
+        [
+          ...messages,
+          {
+            role: "user" as const,
+            content: JSON.stringify({
+              answerReview: {
+                ready: false,
+                findings: ["Missing access decision"],
+              },
+            }),
+          },
+        ],
+        schema,
+      );
+      expect(corrected).toMatchObject({
+        proposal: null,
+        explanation: "Next step.",
+      });
+      expect(
+        request.mock.calls[1]![0].slice(-2).map((m: NativeMessage) => m.role),
+      ).toEqual(["tool", "system"]);
+    }
+  },
+);
+it("retains unexpected proposal fields for strict rejection even with response metadata", async () => {
+  const native = new NativeConsultation(
+    vi.fn().mockResolvedValue({
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        call("validate_proposal", {
+          changes: [
+            {
+              path: "devops.git_flavor",
+              operation: "replace",
+              value: "git-100",
+            },
+          ],
+          explanation: "Draft",
+          references: [],
+          unexpected: true,
+        }),
+      ],
+    }),
+  );
+  const step = await native.next(context, schema);
+  expect(step).toHaveProperty("unexpected", true);
+  expect(consultationStepSchema.safeParse(step).success).toBe(false);
+});

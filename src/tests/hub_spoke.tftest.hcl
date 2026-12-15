@@ -1,3 +1,5 @@
+mock_provider "vault" {}
+
 mock_provider "stackit" {
   mock_resource "stackit_resourcemanager_project" {
     defaults = {
@@ -62,6 +64,18 @@ mock_provider "stackit" {
 
 mock_provider "stackit" {
   alias = "eu01"
+  mock_resource "stackit_network" {
+    defaults = { network_id = "88888888-8888-4888-8888-888888888888" }
+  }
+  mock_resource "stackit_security_group" {
+    defaults = { security_group_id = "66666666-6666-4666-8666-666666666666" }
+  }
+  mock_resource "stackit_network_interface" {
+    defaults = { network_interface_id = "77777777-7777-4777-8777-777777777777" }
+  }
+  mock_data "stackit_resourcemanager_project" {
+    defaults = { labels = { networkArea = "22222222-2222-4222-8222-222222222222" } }
+  }
 }
 
 mock_provider "stackit" {
@@ -191,7 +205,13 @@ variables {
 # Resource-computed outputs (network_area_id, project_id) are unknown during plan
 # and cannot be asserted — a successful plan is the primary validation.
 run "hub_spoke_plan" {
-  command = plan
+  expect_failures = [check.private_namespace_access]
+  command         = plan
+
+  assert {
+    condition     = output.platform_contract.targets["corporate-eu01-${substr(sha256("default"), 0, 16)}"].kubernetes_clusters.eu01.access_scope == "SNA" && !can(output.platform_contract.targets["public-eu01"].kubernetes_clusters)
+    error_message = "Only corporate targets in the cluster SNA may reference private SKE."
+  }
 
   assert {
     condition     = output.platform_contract.targets["corporate-eu01-${substr(sha256("default"), 0, 16)}"].corporate && output.platform_contract.targets["corporate-eu01-${substr(sha256("default"), 0, 16)}"].region == "eu01"
@@ -236,7 +256,8 @@ run "hub_spoke_plan" {
 }
 
 run "secrets_enforcement_audit_plan" {
-  command = plan
+  expect_failures = [check.private_namespace_access]
+  command         = plan
 
   variables {
     landing_zone_namespace_services = {
@@ -254,7 +275,8 @@ run "secrets_enforcement_audit_plan" {
 }
 
 run "secrets_enforcement_strict_plan" {
-  command = plan
+  expect_failures = [check.private_namespace_access]
+  command         = plan
 
   variables {
     landing_zone_namespace_services = {
@@ -268,5 +290,87 @@ run "secrets_enforcement_strict_plan" {
         }
       }
     }
+  }
+}
+
+run "private_cluster_without_runner" {
+  command = plan
+  variables {
+    landing_zone_namespace_services = {}
+  }
+
+  assert {
+    condition     = length(output.private_runner_pools) == 0 && length(output.platform_kubernetes_projects) == 1
+    error_message = "Cluster provisioning must remain independent of private API consumers."
+  }
+}
+
+run "automation_pool" {
+  command = plan
+  variables {
+    private_runner_pools = {
+      training = {
+        pool_size      = 2
+        image_id       = "33333333-3333-4333-8333-333333333333"
+        management_ip  = "10.0.0.5"
+        ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG9mZmxpbmUtZml4dHVyZQ=="
+      }
+    }
+  }
+
+  assert {
+    # Inventory is independent of VM registration and Kubernetes credentials.
+    condition     = contains(keys(output.private_runner_routes.clusters), "eu01") && contains(keys(output.private_runner_routes.pools), "training") && stackit_resourcemanager_project.automation["training"].name == "tst-pltfm-auto-training" && length(module.private_runner_eu01) == 1 && length(module.private_runner_eu02) == 0
+    error_message = "The platform must create the automation project and only the selected regional pool."
+  }
+}
+
+run "unknown_runner_area" {
+  command = plan
+  variables {
+    private_runner_pools = {
+      training = {
+        network_area_key = "missing"
+        image_id         = "33333333-3333-4333-8333-333333333333"
+        management_ip    = "10.0.0.5"
+        ssh_public_key   = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG9mZmxpbmUtZml4dHVyZQ=="
+      }
+    }
+  }
+  expect_failures = [stackit_resourcemanager_project.automation, check.private_namespace_access]
+}
+
+run "public_and_corporate_cluster_targets" {
+  command = plan
+
+  variables {
+    landing_zone_namespace_services = {}
+    platform_kubernetes = {
+      for scope in ["public", "private"] : scope => {
+        region        = "eu01"
+        network       = { sna_enabled = scope == "private" }
+        dns           = { enabled = false }
+        observability = { enabled = false }
+        cluster = {
+          name = "shared-${scope}"
+          node_pools = [{
+            name               = "system"
+            machine_type       = "g3i.4"
+            minimum            = 1
+            maximum            = 1
+            availability_zones = ["eu01-1"]
+          }]
+        }
+      }
+    }
+  }
+  assert {
+    condition = (
+      keys(output.platform_contract.targets["public-eu01"].kubernetes_clusters) == ["public"] &&
+      output.platform_contract.targets["public-eu01"].kubernetes_clusters.public.access_scope == "PUBLIC" &&
+      !can(output.platform_contract.targets["public-eu02"].kubernetes_clusters) &&
+      keys(output.platform_contract.targets["corporate-eu01-${substr(sha256("default"), 0, 16)}"].kubernetes_clusters) == ["private"]
+    )
+    error_message = "Public and private endpoints must stay separate on a mixed platform."
   }
 }

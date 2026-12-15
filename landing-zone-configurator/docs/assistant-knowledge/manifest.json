@@ -198,6 +198,8 @@
         "landing-zone-configurator/app/packages/domain/src/observability-plans.ts",
         "landing-zone-configurator/app/apps/api/src/credentials/catalogues.ts",
         "src/modules/landing-zone/variables.tf",
+        "src/_private-runners.tf",
+        "src/modules/private-runner/main.tf",
         "src/modules/platform-kubernetes/variables.tf",
         "landing-zone-configurator/app/apps/api/src/assistant/service.ts",
         "landing-zone-configurator/app/apps/api/src/assistant/model-serving.ts"
@@ -499,14 +501,15 @@
     {
       "id": "platform-kubernetes",
       "file": "platform-kubernetes.md",
-      "version": 1,
-      "checkedOn": "2026-10-10",
+      "version": 2,
+      "checkedOn": "2026-12-14",
       "qualification": "local-draft-not-reviewed-release",
       "groups": [
         "platform"
       ],
       "mandatory": false,
       "inputs": [
+        "private_runner_pools",
         "platform_kubernetes",
         "platform_kubernetes_kube_config_override"
       ],
@@ -516,6 +519,8 @@
       ],
       "sources": [
         "src/variables.tf",
+        "src/_private-runners.tf",
+        "src/modules/private-runner/main.tf",
         "src/modules/platform-kubernetes/variables.tf",
         "src/modules/debug-bastion/variables.tf",
         "src/main.tf",
@@ -610,8 +615,8 @@
     {
       "id": "namespace-services",
       "file": "namespace-services.md",
-      "version": 1,
-      "checkedOn": "2026-10-10",
+      "version": 3,
+      "checkedOn": "2026-12-15",
       "qualification": "local-draft-not-reviewed-release",
       "groups": [
         "projects"
@@ -625,6 +630,9 @@
         "project-templates"
       ],
       "sources": [
+        "src/platform-contract.tf",
+        "landing-zone-configurator/app/apps/api/src/applications/namespaces.ts",
+        "landing-zone-configurator/app/packages/domain/src/application-plan.ts",
         "src/variables.tf",
         "src/_landing-zone-kubernetes.tf",
         "src/modules/namespace-service-demo/variables.tf",

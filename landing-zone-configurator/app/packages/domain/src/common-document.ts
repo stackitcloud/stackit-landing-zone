@@ -410,6 +410,14 @@ export function removeCommonNetworkArea(
           area.key,
     ) ||
     clusterReference ||
+    Object.values(objectValue(values.private_runner_pools)).some((raw) => {
+      const pool = objectValue(raw);
+      return (
+        pool.sna_network_area_id == null &&
+        (textValue(pool.region) || "eu01") === area.region &&
+        (textValue(pool.network_area_key) || "default") === area.key
+      );
+    }) ||
     dnsReference ||
     Object.hasOwn(objectValue(base.firewalls), area.key) ||
     base.firewall != null ||

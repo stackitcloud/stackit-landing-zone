@@ -125,6 +125,12 @@ export function exportAcceleratorExample(input: CommonConfiguration): string {
   return [
     "# Native STACKIT Landing Zone Accelerator example (combined src/ root).",
     `# Accelerator source: ${platformUpgradeAcceleratorCommit}`,
+    ...(input.projectTemplates ?? [])
+      .filter((t) => t.platformNamespace)
+      .map(
+        (t) =>
+          `# ${t.key}: the Configurator namespace and requester RoleBinding are excluded. Review landing_zone_namespace_services separately.`,
+      ),
     "# Each Application template becomes one example project, not a hosted order.",
     "# Before plan/apply: review all entries; replace example.com subjects, project names/codes",
     "# and organization values. Input defaults or the first allowed choice are example values.",
