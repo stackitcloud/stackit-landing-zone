@@ -369,13 +369,15 @@ export class Applications {
           this.profiles &&
           this.artifactCrypto,
       ),
+      federatedExecutionEnabled: Boolean(
+        this.options.federation && this.dispatch,
+      ),
       delegatedExecutionEnabled: Boolean(this.dispatch),
       maintenanceEnabled: Boolean(
         this.dispatch?.runner.applicationMaintenanceEnabled &&
           this.dispatch.runner.preview &&
           this.dispatch.runner.supportsArtifact &&
-          this.backends &&
-          this.secrets &&
+          (this.options.federation || (this.backends && this.secrets)) &&
           this.profiles &&
           this.artifactCrypto,
       ),
@@ -457,6 +459,70 @@ export class Applications {
 
   async configureExecution(session: Session, revision: string, input: unknown) {
     z.uuid().parse(revision);
+    if (
+      this.options.federation &&
+      z.object({ enabled: z.literal(true) }).safeParse(input).success
+    ) {
+      z.strictObject({
+        enabled: z.literal(true),
+        confirmExecution: z.literal(true),
+      }).parse(input);
+      if (!this.platforms || !this.profiles)
+        throw new ApplicationError(503, "application_execution_unavailable");
+      const source = await this.work(
+        session,
+        "publish",
+        async (client) =>
+          (
+            await client.query<{
+              apply_run_id: string;
+              credential_profile_id: string;
+              organization_id: string;
+            }>(
+              "SELECT s.apply_run_id,c.credential_profile_id,c.organization_id FROM lzc.application_platform_sources s JOIN lzc.application_platform_contracts c USING(tenant_id,revision) WHERE c.revision=$1 AND c.approved_by=$2 AND c.tenant_id=$3",
+              [revision, session.userId, session.tenantId],
+            )
+          ).rows[0],
+      );
+      if (!source) throw new ApplicationError(403, "application_access_denied");
+      const verified = await this.profiles.verifyForPreparation(
+        session,
+        source.credential_profile_id,
+        source.organization_id,
+      );
+      if (
+        verified.check.status !== "passed" ||
+        verified.check.organizationId !== source.organization_id ||
+        verified.keyId !== "wif:" + source.credential_profile_id ||
+        verified.version !== 1
+      )
+        throw new ApplicationError(409, "application_credential_changed");
+      const { managementBucket } = await this.platforms.outputs(
+        session,
+        source.apply_run_id,
+        true,
+      );
+      if (!managementBucket)
+        throw new ApplicationError(409, "application_execution_unavailable");
+      const descriptor = s3BackendDescriptorSchema.parse({
+        bucket: managementBucket,
+        endpoint: "https://object.storage.eu01.onstackit.cloud",
+        region: "eu01",
+        key: "terraform.tfstate",
+        useLockfile: true,
+      });
+      return this.work(session, "publish", async (client) => {
+        const { rows } = await client.query<{ id: string }>(
+          "SELECT lzc_auth.configure_native_application($1,$2,$3) AS id",
+          [session.id, revision, JSON.stringify(descriptor)],
+        );
+        return {
+          id: rows[0]?.id ?? null,
+          platformRevision: revision,
+          enabled: true,
+        };
+      });
+    }
     const request = z
       .discriminatedUnion("enabled", [
         z.strictObject({
@@ -951,8 +1017,12 @@ export class Applications {
         503,
         "application_technical_access_unavailable",
       );
-    const stored = (await this.profiles.list(session)).filter(
-      (profile) => profile.state === "stored",
+    const stored = (await this.profiles.list(session)).filter((profile) =>
+      this.options.federation
+        ? Boolean(source) &&
+          profile.state === "federation_pending" &&
+          profile.keyId === null
+        : profile.state === "stored",
     );
     const profile = request.credentialProfileId
       ? stored.find((item) => item.id === request.credentialProfileId)

@@ -2020,6 +2020,7 @@ export class Plans {
       )
         throw invalid("platform_contract_unavailable");
       let raw: unknown;
+      let managementBucket: string | undefined;
       try {
         const current = await this.execution!.current(client, session, state);
         const document =
@@ -2033,6 +2034,9 @@ export class Plans {
         if (output?.sensitive === true)
           throw invalid("platform_contract_unavailable");
         raw = output?.value;
+        if (state.federated_http && withSource) {
+          managementBucket = applicationBucket(document);
+        }
       } catch {
         throw invalid("state_failed");
       }
@@ -2059,6 +2063,7 @@ export class Plans {
         throw invalid("platform_contract_unavailable");
       return {
         applicationPlatformContract: parsed.data,
+        ...(managementBucket ? { managementBucket } : {}),
         ...(withSource
           ? {
               source: {
@@ -2116,4 +2121,50 @@ export class Plans {
     }
     if (retirementError) throw retirementError;
   }
+}
+
+export function applicationBucket(document: unknown) {
+  const result = z
+    .object({
+      outputs: z.object({
+        management_bucket_name_tfstate: z.object({ value: z.string() }),
+        management_project_id: z.object({ value: z.uuid() }),
+      }),
+      resources: z.array(z.unknown()),
+    })
+    .safeParse(document);
+  if (!result.success) return;
+  const { outputs, resources } = result.data;
+  const bucket = outputs.management_bucket_name_tfstate.value;
+  const project = outputs.management_project_id.value;
+  const matches = resources.filter(
+    (r) =>
+      z
+        .object({
+          mode: z.literal("managed"),
+          module: z.literal("module.management"),
+          type: z.literal("stackit_objectstorage_bucket"),
+          name: z.literal("tfstate"),
+        })
+        .safeParse(r).success,
+  );
+  if (
+    matches.length === 1 &&
+    bucket.endsWith("-" + project + "-tfstate") &&
+    z
+      .object({
+        instances: z.tuple([
+          z.object({
+            deposed: z.undefined().optional(),
+            attributes: z.object({
+              name: z.literal(bucket),
+              project_id: z.literal(project),
+              region: z.literal("eu01"),
+            }),
+          }),
+        ]),
+      })
+      .safeParse(matches[0]).success
+  )
+    return bucket;
 }

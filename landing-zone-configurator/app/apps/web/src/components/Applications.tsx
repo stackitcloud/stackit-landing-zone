@@ -2666,6 +2666,7 @@ export function Applications({
   const [stateRecoveryEnabled, setStateRecoveryEnabled] = useState(false);
   const [planRefresh, setPlanRefresh] = useState(0);
   const [delegationRequired, setDelegationRequired] = useState(false);
+  const [nativeExecution, setNativeExecution] = useState(false);
   const [delegationEnabled, setDelegationEnabled] = useState(false);
   const [executionBindings, setExecutionBindings] = useState<
     {
@@ -2925,6 +2926,7 @@ export function Applications({
               recoveryReviewsEnabled: z.boolean().default(false),
               stateRecoveryEnabled: z.boolean().default(false),
               maintenanceEnabled: z.boolean().default(false),
+              federatedExecutionEnabled: z.boolean().default(false),
               delegatedExecutionEnabled: z.boolean().default(false),
               acceleratorRevision: z
                 .string()
@@ -2939,6 +2941,7 @@ export function Applications({
               stateRecoveryEnabled: false,
               maintenanceEnabled: false,
               acceleratorRevision: null,
+              federatedExecutionEnabled: false,
               delegatedExecutionEnabled: false,
             }),
         })
@@ -2956,6 +2959,8 @@ export function Applications({
       setStateRecoveryEnabled(storedOrders.execution.stateRecoveryEnabled);
       setMaintenanceEnabled(storedOrders.execution.maintenanceEnabled);
       setDelegationRequired(storedOrders.execution.delegatedExecutionEnabled);
+      const native = storedOrders.execution?.federatedExecutionEnabled === true;
+      setNativeExecution(native);
       setDelegationEnabled(storedOrders.executionDelegationEnabled);
       if (storedOrders.executionDelegationEnabled) {
         const bindings = z
@@ -2977,8 +2982,9 @@ export function Applications({
         if (signal?.aborted) return;
         setExecutionBindings(bindings.bindings);
         if (
-          session.tenant?.kind !== "organisation" ||
-          session.tenant.roles?.includes("platform-engineer")
+          !native &&
+          (session.tenant?.kind !== "organisation" ||
+            session.tenant.roles?.includes("platform-engineer"))
         ) {
           const response = await fetch("/api/v1/backends", {
             credentials: "same-origin",
@@ -3029,12 +3035,21 @@ export function Applications({
           .object({
             profiles: z
               .array(
-                z.object({ id: z.uuid(), name: z.string(), state: z.string() }),
+                z.object({
+                  id: z.uuid(),
+                  name: z.string(),
+                  state: z.string(),
+                  keyId: z.string().nullable().optional(),
+                }),
               )
               .max(20),
           })
           .parse(await response.json())
-          .profiles.filter((item) => item.state === "stored");
+          .profiles.filter((item) =>
+            native
+              ? item.state === "federation_pending" && item.keyId === null
+              : item.state === "stored",
+          );
         if (signal?.aborted) return;
         setTechnicalProfiles(stored);
         setCredentialProfileId((previous) =>
@@ -3233,7 +3248,7 @@ export function Applications({
         session,
         {
           enabled: true,
-          stateBackendId: input.backendId,
+          ...(input.backendId ? { stateBackendId: input.backendId } : {}),
           confirmExecution: true,
         },
         input.signal,
@@ -3684,7 +3699,7 @@ export function Applications({
       !session ||
       !executionRevision ||
       busy ||
-      (enabled && !executionBackend)
+      (enabled && !nativeExecution && !executionBackend)
     )
       return;
     if (
@@ -3705,7 +3720,7 @@ export function Applications({
         enabled
           ? {
               enabled: true,
-              stateBackendId: executionBackend,
+              ...(!nativeExecution ? { stateBackendId: executionBackend } : {}),
               confirmExecution: true,
             }
           : { enabled: false, confirmRevocation: true },
@@ -4162,35 +4177,37 @@ export function Applications({
                     <PlatformContractDetails item={executionContract} />
                   )}
                 </div>
-                <div className="field">
-                  <label htmlFor="execution-state-backend">
-                    {t("State-Backend für Applications")}
-                  </label>
-                  <select
-                    id="execution-state-backend"
-                    value={
-                      executionBindings.find(
-                        (item) => item.platformRevision === executionRevision,
-                      )?.backendId ?? executionBackend
-                    }
-                    disabled={
-                      !executionRevision ||
-                      executionBindings.some(
-                        (item) => item.platformRevision === executionRevision,
-                      )
-                    }
-                    onChange={(event) =>
-                      setExecutionBackend(event.target.value)
-                    }
-                  >
-                    <option value="">{t("State-Backend wählen")}</option>
-                    {executionBackends.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.bucket}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {!nativeExecution && (
+                  <div className="field">
+                    <label htmlFor="execution-state-backend">
+                      {t("State-Backend für Applications")}
+                    </label>
+                    <select
+                      id="execution-state-backend"
+                      value={
+                        executionBindings.find(
+                          (item) => item.platformRevision === executionRevision,
+                        )?.backendId ?? executionBackend
+                      }
+                      disabled={
+                        !executionRevision ||
+                        executionBindings.some(
+                          (item) => item.platformRevision === executionRevision,
+                        )
+                      }
+                      onChange={(event) =>
+                        setExecutionBackend(event.target.value)
+                      }
+                    >
+                      <option value="">{t("State-Backend wählen")}</option>
+                      {executionBackends.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.bucket}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
               {executionBindings.some(
                 (item) => item.platformRevision === executionRevision,
@@ -4206,7 +4223,10 @@ export function Applications({
                 <button
                   type="button"
                   className="button secondary"
-                  disabled={!executionRevision || !executionBackend}
+                  disabled={
+                    !executionRevision ||
+                    (!nativeExecution && !executionBackend)
+                  }
                   onClick={() => void configureExecution(true)}
                 >
                   {t("Ausführung einrichten")}

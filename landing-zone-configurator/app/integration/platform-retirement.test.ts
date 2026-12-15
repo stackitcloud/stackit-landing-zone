@@ -4724,3 +4724,82 @@ it("queues namespace work only after successful application completion and preve
   await event("apply", "standard", "succeeded");
   expect(await status()).toBe("removing");
 });
+
+it("pins a native namespace binding to the applying workspace profile without a prior key", async () => {
+  const f = await fixture(),
+    profile = randomUUID(),
+    apply = randomUUID();
+  await imported(async () => {
+    await admin.query(
+      "INSERT INTO lzc.credential_profiles(id,tenant_id,owner_user_id,name,service_account,key_id,state) VALUES($1,$2,$3,'Namespace fixture','orders@sa.stackit.cloud',null,'federation_pending')",
+      [profile, owner.tenantId, outsider.userId],
+    );
+    await admin.query(
+      "UPDATE lzc.deployment_preparations SET credential_id=$1 WHERE id=$2",
+      [profile, f.preparation],
+    );
+    await admin.query(
+      "UPDATE lzc.platform_states SET stable_aad=true,federated_http=true WHERE state_key=$1",
+      [f.stateKey],
+    );
+    await admin.query(
+      "INSERT INTO lzc.plan_runs(id,tenant_id,owner_user_id,preparation_id,ticket_hash,status,mode,operation,plan_id,artifact_sha256,state_key,state_version,applied_state_version,cleaned,finished_at) VALUES($1,$2,$3,$4,$5,'succeeded','platform-apply','apply',$6,$7,$8,1,1,true,now())",
+      [
+        apply,
+        owner.tenantId,
+        owner.userId,
+        f.preparation,
+        randomUUID(),
+        f.run,
+        "a".repeat(64),
+        f.stateKey,
+      ],
+    );
+    await admin.query(
+      "UPDATE lzc.application_platform_contracts SET credential_profile_id=$1,credential_key_id=$2 WHERE revision=$3",
+      [profile, "wif:" + profile, f.revision],
+    );
+    await admin.query(
+      "UPDATE lzc.application_platform_sources SET credential_profile_id=$1,credential_key_id=$2,apply_run_id=$4 WHERE revision=$3",
+      [profile, "wif:" + profile, f.revision, apply],
+    );
+  });
+  const descriptor = {
+    endpoint: "https://object.storage.eu01.onstackit.cloud",
+    region: "eu01",
+    bucket: "yxq-" + randomUUID() + "-tfstate",
+    key: "terraform.tfstate",
+    useLockfile: true,
+  };
+  const enable = (session: Session) =>
+    withTenant(
+      runtime,
+      session,
+      async (client) =>
+        (
+          await client.query(
+            "SELECT lzc_auth.configure_native_application($1,$2,$3) AS id",
+            [session.id, f.revision, descriptor],
+          )
+        ).rows[0].id,
+    );
+  await expect(enable(outsider)).rejects.toThrow();
+  const id = await enable(owner);
+  expect(await enable(owner)).toBe(id);
+  const resolved = async () =>
+    (
+      await admin.query(
+        "SELECT lzc_auth.application_federated_delegation($1,$2) AS id",
+        [owner.tenantId, f.instance],
+      )
+    ).rows[0].id;
+  expect(await resolved()).toBe(id);
+  await imported(async () => {
+    await admin.query(
+      "UPDATE lzc.deployment_preparations SET credential_id=NULL WHERE id=$1",
+      [f.preparation],
+    );
+  });
+  expect(await resolved()).toBeNull();
+  await expect(enable(owner)).rejects.toThrow();
+});
