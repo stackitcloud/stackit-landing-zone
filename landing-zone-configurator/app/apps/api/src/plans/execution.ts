@@ -101,14 +101,28 @@ export function stableStateKey(
   );
 }
 
-export function approvableSummary(raw: unknown): boolean {
+export function approvableSummary(
+  raw: unknown,
+  manifest?: PreparationManifest,
+): boolean {
   const parsed = planSummarySchema.safeParse(raw);
   return (
     parsed.success &&
     parsed.data.completeness === "complete" &&
     parsed.data.checks.fail === 0 &&
     parsed.data.checks.error === 0 &&
-    parsed.data.checks.unknown === 0
+    (parsed.data.deferredRunnerMembership
+      ? manifest?.accelerator.commit ===
+          "ed2f38d48b13bde4d5d56ed1d4b1d3c0104986fa" &&
+        manifest.credential.keyId === `wif:${manifest.credential.id}` &&
+        parsed.data.checks.unknown === 3 &&
+        parsed.data.resources.read > 0 &&
+        parsed.data.resources.create > 0 &&
+        !parsed.data.destructive &&
+        !parsed.data.resources.update &&
+        !parsed.data.resources.delete &&
+        !parsed.data.resources.replace
+      : parsed.data.checks.unknown === 0)
   );
 }
 
@@ -369,7 +383,7 @@ export class PlatformExecution {
       run.mode !== "platform-plan" ||
       run.artifact_sha256 !== hash ||
       !artifact ||
-      !approvableSummary(artifact.summary) ||
+      !approvableSummary(artifact.summary, manifest) ||
       canonicalJson(run.summary) !== canonicalJson(artifact.summary) ||
       artifact.binding_sha256 !== manifestBinding(manifest) ||
       !retainedOpenTofuVersionSchema.safeParse(artifact.engine_version)

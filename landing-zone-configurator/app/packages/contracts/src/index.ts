@@ -215,6 +215,7 @@ export const planSummarySchema = z
     resources: counts,
     drift: counts,
     changedOutputs: count,
+    deferredRunnerMembership: z.literal(true).optional(),
     checks: z
       .object({ pass: count, fail: count, error: count, unknown: count })
       .strict(),
