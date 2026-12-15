@@ -90,7 +90,7 @@ class Registration(unittest.TestCase):
         import bootstrap
         for name in bootstrap.FILES:
             self.assertTrue((bootstrap.ROOT / name).is_file(), name)
-        for name in ("ske/probe.tf", "ske/probe.mjs", "cycle/issue-token",
+        for name in ("ske/probe.tf", "ske/probe.mjs", "ske/bridge.mjs", "ske/endpoint.py", "cycle/issue-token",
                      "namespace/main.tf", "cycle/namespace-identity.mjs"):
             self.assertIn(name, bootstrap.FILES)
 
@@ -123,3 +123,28 @@ systemctl(){ [[ "$1" != is-active || -z ${FAIL:-} ]]; }
             self.assertTrue(gate.exists())
             self.assertEqual(run("resume"), 0)
             self.assertFalse(gate.exists())
+
+    def test_ske_shared_endpoint_is_not_a_management_network(self):
+        from bootstrap import cluster_endpoint
+        from register import validate_hosts
+        host = "api.runner-test.0123456789.s.ske.eu01.onstackit.cloud"
+        self.assertTrue(cluster_endpoint("100.83.0.1", host))
+        self.assertTrue(cluster_endpoint("10.0.0.2", "api.test.internal"))
+        for ip, name in (("100.83.0.1", "api.example.org"), ("100.83.0.1", host+".example.org"),
+                         ("100.128.0.1", host), ("8.8.8.8", host)):
+            self.assertFalse(cluster_endpoint(ip, name))
+        with self.assertRaises(ValueError):
+            validate_hosts({"runner": "100.83.0.1"})
+
+    def test_bootstrap_failure_reports_stage_without_ssh_details(self):
+        import bootstrap
+        import subprocess
+        from pathlib import Path
+        failure = subprocess.CalledProcessError(1, "hidden", stderr=b"secret")
+        run = Mock(side_effect=[None, None, None, failure])
+        with self.assertRaises(bootstrap.HostSetupError) as caught:
+            bootstrap.prepare("10.1.1.5", "runner", Path(__file__), self.binding["package"],
+                              b"archive", "cycle", ["api.test"], b"claim-secret", run)
+        self.assertIn("lza-prepare.service", str(caught.exception))
+        self.assertNotIn("hidden", str(caught.exception))
+        self.assertNotIn("secret", str(caught.exception))

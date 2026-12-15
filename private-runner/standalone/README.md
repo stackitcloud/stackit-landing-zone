@@ -14,6 +14,17 @@ Keep the state directory on an encrypted persistent disk. Never share this
 local backend across VMs. It stores a test plan for review and local state,
 including backups. Clean up after verifying destruction.
 
+## Private SKE test
+
+On 15 December 2026, two complete cycles ran in EU01 using STACKIT Git, one
+private runner VM and SKE with `access_scope = "SNA"`. An independent
+Kubernetes read confirmed the ConfigMap after plan and apply, then confirmed
+its removal after destroy plan and apply. Before the second cycle the VM
+was drained, rebooted and returned to service. Hosted Configurator callbacks
+and namespace orders were outside this test.
+
+## Procedure
+
 1. Provision the pool, verify the host and job image, and load the image per
    the host guide. Copy the reviewed private-runner tree to the VM. Install
    [test RBAC](../cycle/rbac.yml) on an isolated test cluster.

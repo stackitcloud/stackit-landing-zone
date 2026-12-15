@@ -14,6 +14,17 @@ Nutze ein verschlüsseltes persistentes Laufwerk für den lokalen State einer
 einzelnen VM. Dort liegen auch Prüfplan und Sicherungen. Bereinige diese
 nach dem bestätigten Rückbau.
 
+## Test mit privatem SKE
+
+Am 15. Dezember 2026 liefen in EU01 zwei vollständige Durchläufe mit STACKIT Git,
+einer privaten Runner-VM und SKE mit `access_scope = "SNA"`. Nach Plan und
+Apply bestätigte eine separate Kubernetes-Abfrage die ConfigMap. Nach Löschplan
+und Apply bestätigte sie deren Entfernung. Vor dem zweiten Durchlauf wurde die VM
+im Wartungsmodus neu gestartet und anschließend wieder freigegeben.
+Der Test umfasste weder die gehostete Configurator-Anbindung noch Namespace-Bestellungen.
+
+## Ablauf
+
 1. Richte den Pool nach der Anleitung ein, prüfe VM und Job-Image und lade
    das Image. Kopiere das geprüfte Verzeichnis private-runner auf die VM.
    Installiere die [Testrechte](../cycle/rbac.yml) im isolierten Testcluster.

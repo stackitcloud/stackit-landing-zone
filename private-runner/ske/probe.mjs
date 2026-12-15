@@ -1,5 +1,5 @@
 // The job has loopback only. TLS terminates at the SKE API, never at the socket.
-import { createServer, connect } from "node:net";
+import { clusterBridge } from "./bridge.mjs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
@@ -18,14 +18,7 @@ const block = (await readFile(lock, "utf8")).match(
 if (!block) throw Error("Missing Kubernetes lock");
 await writeFile(lock, block[0] + "\n");
 
-const bridge = createServer((client) => {
-  const upstream = connect("/run/lza-ske/api.sock");
-  client.on("error", () => upstream.destroy());
-  upstream.on("error", () => client.destroy());
-  client.on("close", () => upstream.destroy());
-  upstream.on("close", () => client.destroy());
-  client.pipe(upstream).pipe(client);
-});
+const bridge = clusterBridge((await readFile("/run/lza-ske/hostname", "utf8")).trim(), "/run/lza-ske/api.sock");
 bridge.listen(0, "127.0.0.1");
 await once(bridge, "listening");
 try {

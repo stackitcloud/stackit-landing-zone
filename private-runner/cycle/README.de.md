@@ -9,8 +9,8 @@ Die folgende Anleitung beschreibt den Standardtest mit einer ConfigMap.
 Dieser optionale API-Test verwaltet standardmäßig die ConfigMap
 `lza-runner-test/lza-check` mit einem eigenen State pro Ziel. Plattform- und
 Application-Bestellungen behalten ihren bisherigen Ausführungsweg. Der lokale
-Test verwendet K3s. Die Prüfung mit verwaltetem SKE und der gehosteten
-Callback-Route steht noch aus.
+Test verwendet K3s. Der [Standalone-Test](../standalone/README.de.md) deckt privates SKE ab.
+Die Prüfung der gehosteten Callback-Route steht noch aus.
 
 ## Lokal wiederholen
 
@@ -23,6 +23,7 @@ ein Verzeichnis. Die Skripte prüfen alle drei Binärdateien. Docker benötigt
 
 ```bash
 python3 -B -m unittest test_register.py test_placement.py test_boot.py
+node --test ../ske/bridge.test.mjs namespace-identity.test.mjs
 bash test.sh /pfad/zu/binaerdateien "$RUNNER_SHA256"
 ```
 

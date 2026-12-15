@@ -51,3 +51,15 @@ printf '%s' "$0" > prepared
     def test_unknown_mode_is_never_dispatched(self):
         self.assertNotEqual(self.start("invalid", 4), 0)
         self.assertFalse((self.root / "prepared").exists())
+
+    def test_sockets_do_not_require_a_host_user_for_the_job_uid(self):
+        cycle = Path(__file__).parent
+        unit = (cycle.parent / "ske" / "lza-ske.socket").read_text()
+        self.assertIn("ListenStream=/run/lza-ske/api.sock", unit)
+        self.assertIn("SocketMode=0600", unit)
+        self.assertNotIn("SocketUser=", unit)
+        self.assertIn("ExecStartPost=/usr/bin/chown 10001 /run/lza-ske/api.sock", unit)
+        self.assertNotIn("SocketUser=", (cycle / "prepare.sh").read_text())
+        issuer = (cycle / "enable-issuer.sh").read_text()
+        self.assertNotIn("SocketUser=", issuer)
+        self.assertIn("ExecStartPost=/usr/bin/chown 10001 $dir/token.sock", issuer)

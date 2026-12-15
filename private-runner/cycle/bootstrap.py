@@ -14,12 +14,15 @@ import tarfile
 from register import register
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "ske"))
+from endpoint import cluster_endpoint
+
 BINARY = "forgejo-runner-12.13.3-linux-amd64"
 PIN = "7f3cce915b922e6567272bf706d35c3b9cec6b69ed4d27340ace5cf52abdeefe"
 SSH = ["ssh", "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes", "-oForwardAgent=no"]
 FILES = ["forgejo/" + name for name in ("install.sh", "runner.yml.in", "lza-runner.service", "check-image", "maintenance.sh")]
 FILES += ["cycle/" + name for name in ("main.tf","setup-host.sh","start-host.sh", "job.mjs", "issue-token", "enable-issuer.sh", "prepare.sh")]
-FILES += ["namespace/main.tf","cycle/namespace-identity.mjs","ske/prepare.sh", "ske/probe.tf", "ske/probe.mjs", "ske/lza-ske.socket", "ske/lza-ske.service.in",
+FILES += ["namespace/main.tf","cycle/namespace-identity.mjs","ske/prepare.sh", "ske/endpoint.py", "ske/probe.tf", "ske/probe.mjs", "ske/bridge.mjs", "ske/lza-ske.socket", "ske/lza-ske.service.in",
           "standalone/prepare.sh", "standalone/standalone.mjs"]
 
 
@@ -28,7 +31,9 @@ def endpoint(values, cluster):
     ip = ipaddress.IPv4Address(address)
     private = any(ip in ipaddress.ip_network(cidr) for cidr in
                   ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
-    if not (private or (not cluster and ip.is_global and not ip.is_multicast)):
+    if cluster and not cluster_endpoint(address, host):
+        raise ValueError("Invalid cluster endpoint")
+    if not cluster and not (private or (ip.is_global and not ip.is_multicast)):
         raise ValueError("Invalid endpoint")
     if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,251}[a-z0-9]", host):
         raise ValueError("Invalid TLS hostname")
@@ -54,20 +59,27 @@ def bundle(binary, certs):
     return output.getvalue()
 
 
-def prepare(addr, name, image, package, payload, mode, args, claim, run=subprocess.run, namespace=""):
-    def remote(command, **kwargs):
-        run([*SSH, addr, command], check=True, timeout=600, stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL, **kwargs)
+class HostSetupError(RuntimeError):
+    """Sanitized phase name only. SSH diagnostics may contain secrets."""
 
-    remote(f'test "$(hostname)" = {name} && cloud-init status --wait && '
+
+def prepare(addr, name, image, package, payload, mode, args, claim, run=subprocess.run, namespace=""):
+    def remote(stage, command, **kwargs):
+        try:
+            run([*SSH, addr, command], check=True, timeout=600, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, **kwargs)
+        except (OSError, subprocess.SubprocessError) as error:
+            raise HostSetupError(f"{stage} ({type(error).__name__})") from None
+
+    remote('host prerequisites', f'test "$(hostname)" = {name} && cloud-init status --wait && '
            'sudo -n test ! -e /etc/systemd/system/lza-runner.service && '
            'sudo -n test -s /etc/lza-issuer/config && sudo -n test -x /usr/local/bin/kubectl',
            stdin=subprocess.DEVNULL)
     with image.open("rb") as stream:
-        remote("sudo -n docker load", stdin=stream)
-    remote("sudo -n install -d -m 755 /opt/lza && sudo -n tar --no-same-owner --no-same-permissions -xf - -C /opt/lza",
+        remote("image upload", "sudo -n docker load", stdin=stream)
+    remote("pool files", "sudo -n install -d -m 755 /opt/lza && sudo -n tar --no-same-owner --no-same-permissions -xf - -C /opt/lza",
            input=payload)
-    remote(shlex.join(["sudo", "-n", "bash", "/opt/lza/cycle/setup-host.sh",
+    remote("transport startup, check lza-prepare.service and lza-token.socket", shlex.join(["sudo", "-n", "bash", "/opt/lza/cycle/setup-host.sh",
                        mode, namespace, *args, package]), input=claim)
 
 
@@ -110,5 +122,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except HostSetupError as error:
+        sys.exit(f"Pool setup stopped during {error}. Check host status before resuming.")
     except Exception as error:
         sys.exit("Pool setup stopped (" + type(error).__name__ + "). Verify the host and Git registration before resuming.")

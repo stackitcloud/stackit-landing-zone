@@ -17,11 +17,11 @@ const sha = (v: string | Buffer) =>
   createHash("sha256").update(v).digest("hex");
 const hash = z.string().regex(/^[0-9a-f]{64}$/);
 export const source =
-  "0f2063c1078e97fa8603a46614ba8193739acfa92d0d8cf2b148218bae59aa05";
+  "db58ea8a06259202bba7562ca0fec117e2f1e26903640e5034d900d2ba9c32f5";
 export const workflow =
   "6e60d6cb6be4538cdc30d0e1e49da928c06b3bfd943951f2b4bd446a9e5b9ec5";
 export const namespaceSource =
-  "5b24f85bb68e91774cc5bfe65bd3e4d1c1a302ce42431574445cc66cd05c5615";
+  "8e1dff4149be86bc24d21d06dae8d3ed7cd73286c0cd08cc28ed8dfb0cc9503d";
 const namespaceName = z
   .string()
   .regex(/^lza-[a-z0-9][a-z0-9-]{0,57}[a-z0-9]$/)

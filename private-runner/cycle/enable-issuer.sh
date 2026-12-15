@@ -12,7 +12,8 @@ install -D -m 755 issue-token /usr/local/lib/lza-runner/issue-token
 cat >/run/systemd/system/lza-token.socket <<UNIT
 [Socket]
 ListenStream=$dir/token.sock
-SocketUser=10001
+# Container UID has no account on the VM. Set ownership after binding.
+ExecStartPost=/usr/bin/chown 10001 $dir/token.sock
 SocketMode=0600
 Accept=yes
 MaxConnections=1

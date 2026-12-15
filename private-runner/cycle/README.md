@@ -9,7 +9,8 @@ The instructions below describe the default ConfigMap test.
 This opt-in API test by default manages the ConfigMap `lza-runner-test/lza-check`.
 It uses an isolated state per target. Existing platform and application orders
 continue to use their existing execution path. The local test uses K3s.
-Managed SKE and the hosted callback route still require verification.
+The [standalone test](../standalone/README.md) covers private SKE.
+The hosted Configurator callback route still requires verification.
 
 ## Repeat locally
 
@@ -22,6 +23,7 @@ one directory. The scripts verify all three binaries. Docker needs
 
 ```bash
 python3 -B -m unittest test_register.py test_placement.py test_boot.py
+node --test ../ske/bridge.test.mjs namespace-identity.test.mjs
 bash test.sh /path/to/binaries "$RUNNER_SHA256"
 ```
 

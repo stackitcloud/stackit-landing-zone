@@ -7,11 +7,17 @@ Der Kubernetes-Provider des geprüften Job-Images liest die ConfigMap
 Host leitet TLS an eine feste private IPv4-Adresse auf Port 443 weiter.
 Der Provider prüft den API-Hostnamen und die CA des Clusters.
 
-Der Test mit STACKIT Git und einer temporären Kubernetes-API auf der
-Runner-VM war erfolgreich. Der Nachweis mit einem verwalteten SKE-Cluster
-mit `access_scope = "SNA"` steht aus. Lehnt STACKIT PrivateCluster für das
-Projekt ab, vor der Bereitstellung die Freischaltung beantragen. Der
-Endpunkt bleibt privat.
+Verwende den Hostnamen und die CA aus dem SKE-Zugang sowie die über die SNA
+erreichbare API-Adresse. Der lokale CONNECT-Proxy akzeptiert nur diesen
+Hostnamen auf Port 443 und verbindet sich über einen fest zugeordneten Socket.
+So erhält SKE den API-Hostnamen sowohl beim TLS-Aufbau als auch im HTTP-Header.
+Eine Loopback-Adresse als Provider-Host kann trotz gültigem TLS zu HTTP 404 führen.
+
+Neben RFC1918 akzeptiert die Installation Adressen aus `100.64.0.0/10` nur für
+SKE-API-Namen der Form `api.<cluster>.<id>.s.ske.eu01.onstackit.cloud` oder
+das entsprechende Format in EU02. Für die VM-Verwaltung gilt weiterhin RFC1918.
+Bei fehlender PrivateCluster-Freischaltung die Freischaltung beantragen.
+Der [Standalone-Test](../standalone/README.de.md) beschreibt den geprüften Ablauf.
 
 ## Eigener Testhost
 

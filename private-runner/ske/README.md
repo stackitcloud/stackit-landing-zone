@@ -7,10 +7,17 @@ read only `default/kube-root-ca.crt`. The pod network is unnecessary. The job
 has loopback only. A host socket forwards TLS to one private IPv4 address on
 port 443. The provider verifies the API hostname and the cluster CA.
 
-The integration was exercised with STACKIT Git and a temporary Kubernetes
-API on the runner VM. A managed SKE cluster with `access_scope = "SNA"` remains
-to be tested. If STACKIT rejects PrivateCluster for the project, request
-enablement before provisioning. Never substitute a public endpoint.
+Use the API hostname and CA from the SKE credentials and the API address
+reachable from the SNA. The local CONNECT proxy accepts only that hostname on
+port 443 and connects through a fixed socket. This preserves the hostname
+in both TLS and the HTTP Host header. A loopback provider host can cause
+HTTP 404 even with a valid TLS connection.
+
+In addition to RFC1918, installation accepts addresses in `100.64.0.0/10` only
+for SKE API names matching `api.<cluster>.<id>.s.ske.eu01.onstackit.cloud`
+or the equivalent EU02 format. VM management still requires RFC1918.
+Request PrivateCluster enablement if needed. See the
+[standalone test](../standalone/README.md) for the verified workflow.
 
 ## Dedicated test host
 

@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { request } from "node:https";
 import { readFile, writeFile, copyFile } from "node:fs/promises";
-import { createServer, connect } from "node:net";
+import { clusterBridge } from "./bridge.mjs";
+import { connect } from "node:net";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -65,14 +66,7 @@ const post = local
         req.on("error", reject);
         req.end(JSON.stringify(payload));
       });
-const bridge = createServer((client) => {
-  const upstream = connect(dir + "/api.sock");
-  client.on("error", () => upstream.destroy());
-  upstream.on("error", () => client.destroy());
-  client.on("close", () => upstream.destroy());
-  upstream.on("close", () => client.destroy());
-  client.pipe(upstream).pipe(client);
-});
+const bridge = clusterBridge(await read("hostname"), dir + "/api.sock");
 async function jobToken() {
   // A configured issuer never falls back to a file on failure.
   if (!existsSync(dir + "/token.sock")) return read("token");

@@ -44,7 +44,7 @@ done
 k create -f - <private-runner/cycle/rbac.yml
 mkdir "$w/share"
 chmod 755 "$w/share"
-cp private-runner/cycle/{main.tf,job.mjs} "$w/share/"
+cp private-runner/ske/bridge.mjs private-runner/cycle/{main.tf,job.mjs} "$w/share/"
 docker exec "$KUBE_NAME" cat /var/lib/rancher/k3s/server/tls/server-ca.crt > "$w/share/ca.pem"
 if [[ ${NAMESPACE_TEST:-0} == 1 ]]; then
   k create -f - <private-runner/namespace/lab.yml

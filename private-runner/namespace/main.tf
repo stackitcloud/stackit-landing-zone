@@ -10,8 +10,8 @@ terraform {
 }
 
 provider "kubernetes" {
-  host                   = "https://127.0.0.1:18443"
-  tls_server_name        = trimspace(file("/run/lza-cycle/hostname"))
+  proxy_url              = "http://127.0.0.1:18443"
+  host                   = "https://${trimspace(file("/run/lza-cycle/hostname"))}"
   cluster_ca_certificate = file("/run/lza-cycle/ca.pem")
 }
 

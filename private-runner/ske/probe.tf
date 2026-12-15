@@ -12,8 +12,8 @@ variable "port" {
 }
 
 provider "kubernetes" {
-  host                   = "https://127.0.0.1:${var.port}"
-  tls_server_name        = trimspace(file("/run/lza-ske/hostname"))
+  proxy_url              = "http://127.0.0.1:${var.port}"
+  host                   = "https://${trimspace(file("/run/lza-ske/hostname"))}"
   cluster_ca_certificate = file("/run/lza-ske/ca.pem")
   token                  = sensitive(trimspace(file("/run/lza-ske/token")))
 }
