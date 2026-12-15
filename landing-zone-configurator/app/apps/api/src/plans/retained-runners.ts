@@ -124,6 +124,13 @@ export async function retainedRunnerPackages(
       currentImage.firewallImageSha256,
       join(currentInspection, "accelerator/firewall-image.qcow2"),
     );
+  const prepared: {
+    entry: z.infer<typeof entrySchema>;
+    root: string;
+    descriptor: string;
+    restore: boolean;
+  }[] = [];
+  const roots = new Map<string, string>();
   for (const entry of entries) {
     const storageKey = entry.inspectionArchiveKey ?? entry.archiveSha256;
     const descriptor = JSON.stringify([
@@ -152,143 +159,191 @@ export async function retainedRunnerPackages(
       entry.platformInspectionId === currentPlatformInspectionId
         ? currentInspection
         : join("/home/vcap/app/retained-inspection", storageKey);
-    let cached = inspected.get(root);
-    if (cached && cached.descriptor !== descriptor)
+    if (roots.has(root) && roots.get(root) !== descriptor)
       throw new Error("Conflicting retained inspection identity");
-    if (!cached) {
-      if (root !== currentInspection) {
-        if (entry.inspectionArchiveSha256)
-          await restoreRetainedArchive(
-            root,
-            entry.inspectionArchiveSha256,
-            currentInspection,
-            entry.inspectionArchiveFormat,
-          );
-        if (entry.firewallImageSha256 && !entry.firewallImageDelivery) {
-          const sharedImage = imageFiles.get(entry.firewallImageSha256);
-          await restoreRetainedImage(
-            root,
-            {
-              sha256: entry.firewallImageSha256,
-              url: entry.firewallImageUrl,
-            },
-            fetch,
-            sharedImage
-              ? { path: sharedImage, sha256: entry.firewallImageSha256 }
-              : undefined,
-          );
-          imageFiles.set(
-            entry.firewallImageSha256,
-            join(root, "accelerator/firewall-image.qcow2"),
-          );
-        }
-      }
-      const jobs = join("/tmp/lzc-retained-inspection", entry.dropletId);
-      const expected = {
-        inspectionId: entry.platformInspectionId,
-        engineVersion: entry.engineVersion,
-        ...(entry.firewallImageSha256
-          ? { firewallImageSha256: entry.firewallImageSha256 }
-          : {}),
-      };
-      cached = {
-        descriptor,
-        ...(entry.applicationInspectionId
-          ? await LocalPlanRunner.openRetainedPair(
+    const restore =
+      !roots.has(root) &&
+      root !== currentInspection &&
+      !!entry.inspectionArchiveSha256;
+    roots.set(root, descriptor);
+    prepared.push({ entry, root, descriptor, restore });
+  }
+  // At most one archive decoder alongside verification. Each destination is
+  // unique, the current inspection is read-only and image linking stays serial.
+  async function unpack(index: number) {
+    const next = prepared[index];
+    if (!next?.restore || !next.entry.inspectionArchiveSha256) return;
+    const start = performance.now();
+    await restoreRetainedArchive(
+      next.root,
+      next.entry.inspectionArchiveSha256,
+      currentInspection,
+      next.entry.inspectionArchiveFormat,
+    );
+    console.info(
+      JSON.stringify({
+        event: "retained_archive_ready",
+        index,
+        ms: Math.round(performance.now() - start),
+      }),
+    );
+  }
+  // Attach a rejection handler immediately, even while checking the prior pair.
+  const decode = (index: number) =>
+    unpack(index).then(
+      () => ({ ok: true as const }),
+      (error: unknown) => ({ ok: false as const, error }),
+    );
+  let pending = decode(0);
+  try {
+    for (const [index, { entry, root, descriptor }] of prepared.entries()) {
+      const result = await pending;
+      if (!result.ok) throw result.error;
+      pending = decode(index + 1);
+      const started = performance.now();
+      let cached = inspected.get(root);
+      if (cached && cached.descriptor !== descriptor)
+        throw new Error("Conflicting retained inspection identity");
+      if (!cached) {
+        if (root !== currentInspection) {
+          if (entry.firewallImageSha256 && !entry.firewallImageDelivery) {
+            const sharedImage = imageFiles.get(entry.firewallImageSha256);
+            await restoreRetainedImage(
               root,
-              jobs,
-              join("/tmp/lzc-retained-application-inspection", entry.dropletId),
-              expected,
               {
-                inspectionId: entry.applicationInspectionId,
-                engineVersion: entry.engineVersion,
+                sha256: entry.firewallImageSha256,
+                url: entry.firewallImageUrl,
               },
-            )
-          : {
-              platform: await LocalPlanRunner.open(
+              fetch,
+              sharedImage
+                ? { path: sharedImage, sha256: entry.firewallImageSha256 }
+                : undefined,
+            );
+            imageFiles.set(
+              entry.firewallImageSha256,
+              join(root, "accelerator/firewall-image.qcow2"),
+            );
+          }
+        }
+        const jobs = join("/tmp/lzc-retained-inspection", entry.dropletId);
+        const expected = {
+          inspectionId: entry.platformInspectionId,
+          engineVersion: entry.engineVersion,
+          ...(entry.firewallImageSha256
+            ? { firewallImageSha256: entry.firewallImageSha256 }
+            : {}),
+        };
+        cached = {
+          descriptor,
+          ...(entry.applicationInspectionId
+            ? await LocalPlanRunner.openRetainedPair(
                 root,
                 jobs,
-                "platform",
+                join(
+                  "/tmp/lzc-retained-application-inspection",
+                  entry.dropletId,
+                ),
                 expected,
-              ),
-            }),
+                {
+                  inspectionId: entry.applicationInspectionId,
+                  engineVersion: entry.engineVersion,
+                },
+              )
+            : {
+                platform: await LocalPlanRunner.open(
+                  root,
+                  jobs,
+                  "platform",
+                  expected,
+                ),
+              }),
+        };
+        inspected.set(root, cached);
+      }
+      const inspection = cached.platform;
+      const baseConfig = {
+        ...connection,
+        templateId: entry.templateId,
+        dropletId: entry.dropletId,
+        inspection,
       };
-      inspected.set(root, cached);
-    }
-    const inspection = cached.platform;
-    const baseConfig = {
-      ...connection,
-      templateId: entry.templateId,
-      dropletId: entry.dropletId,
-      inspection,
-    };
-    const successor = entry.maintenance
-      ? await CloudFoundryPlanRunner.qualifiedTemplate(
-          baseConfig,
-          entry.maintenance.templateName,
-        )
-      : undefined;
-    const config = {
-      ...baseConfig,
-      ...successor,
-      ...(entry.maintenance
-        ? {
-            maintenancePredecessors: entry.maintenance.predecessors.map(
-              (p) => p.dropletId,
-            ),
-          }
-        : {}),
-    };
-    platform.push(new CloudFoundryPlanRunner(config));
-    if (entry.maintenance)
-      for (const previous of entry.maintenance.predecessors)
-        platform.push(
-          new CloudFoundryPlanRunner({
-            ...baseConfig,
-            templateId: previous.templateId,
-            dropletId: previous.dropletId,
-            executionRetired: true,
-          }),
-        );
-    if (inspection.retirementEnabled)
-      retirement.push(
-        new CloudFoundryPlanRunner({ ...config, broker: "retirement" }),
-      );
-    if (entry.maintenance && inspection.retirementEnabled)
-      for (const previous of entry.maintenance.predecessors)
-        retirement.push(
-          new CloudFoundryPlanRunner({
-            ...baseConfig,
-            templateId: previous.templateId,
-            dropletId: previous.dropletId,
-            broker: "retirement",
-            executionRetired: true,
-          }),
-        );
-    if (entry.applicationInspectionId) {
-      if (!cached.application)
-        throw new Error("Missing retained application inspection");
-      const app = cached.application;
-      application.push(
-        new CloudFoundryPlanRunner({
-          ...config,
-          inspection: app,
-          broker: "application",
-        }),
-      );
+      const successor = entry.maintenance
+        ? await CloudFoundryPlanRunner.qualifiedTemplate(
+            baseConfig,
+            entry.maintenance.templateName,
+          )
+        : undefined;
+      const config = {
+        ...baseConfig,
+        ...successor,
+        ...(entry.maintenance
+          ? {
+              maintenancePredecessors: entry.maintenance.predecessors.map(
+                (p) => p.dropletId,
+              ),
+            }
+          : {}),
+      };
+      platform.push(new CloudFoundryPlanRunner(config));
       if (entry.maintenance)
         for (const previous of entry.maintenance.predecessors)
-          application.push(
+          platform.push(
             new CloudFoundryPlanRunner({
               ...baseConfig,
-              inspection: app,
               templateId: previous.templateId,
               dropletId: previous.dropletId,
-              broker: "application",
               executionRetired: true,
             }),
           );
+      if (inspection.retirementEnabled)
+        retirement.push(
+          new CloudFoundryPlanRunner({ ...config, broker: "retirement" }),
+        );
+      if (entry.maintenance && inspection.retirementEnabled)
+        for (const previous of entry.maintenance.predecessors)
+          retirement.push(
+            new CloudFoundryPlanRunner({
+              ...baseConfig,
+              templateId: previous.templateId,
+              dropletId: previous.dropletId,
+              broker: "retirement",
+              executionRetired: true,
+            }),
+          );
+      if (entry.applicationInspectionId) {
+        if (!cached.application)
+          throw new Error("Missing retained application inspection");
+        const app = cached.application;
+        application.push(
+          new CloudFoundryPlanRunner({
+            ...config,
+            inspection: app,
+            broker: "application",
+          }),
+        );
+        if (entry.maintenance)
+          for (const previous of entry.maintenance.predecessors)
+            application.push(
+              new CloudFoundryPlanRunner({
+                ...baseConfig,
+                inspection: app,
+                templateId: previous.templateId,
+                dropletId: previous.dropletId,
+                broker: "application",
+                executionRetired: true,
+              }),
+            );
+      }
+      console.info(
+        JSON.stringify({
+          event: "retained_runner_verified",
+          index,
+          ms: Math.round(performance.now() - started),
+        }),
+      );
     }
+  } finally {
+    await pending;
   }
   return { platform, application, retirement };
 }

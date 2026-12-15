@@ -1,6 +1,12 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { constants, createReadStream } from "node:fs";
+import {
+  constants,
+  createReadStream,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+} from "node:fs";
 import {
   chmod,
   cp,
@@ -58,18 +64,28 @@ type Retained = {
   firewallImageSha256?: string;
 };
 
-function packageReader(root: string, hash: ReturnType<typeof createHash>) {
+// Retained pairs are qualified before listen(). Avoid a worker-pool round trip
+// per small file here. Large files still stream and live requests stay async.
+function packageReader(
+  root: string,
+  hash: ReturnType<typeof createHash>,
+  startup = false,
+) {
   async function add(relative: string) {
     const path = join(root, relative);
-    const info = await lstat(path);
+    const info = startup ? lstatSync(path) : await lstat(path);
     if (info.isSymbolicLink())
       throw new Error("Runner package contains a link");
     hash.update(`${relative}\0`);
     if (info.isDirectory()) {
-      for (const name of (await readdir(path)).sort())
+      for (const name of (startup
+        ? readdirSync(path)
+        : await readdir(path)
+      ).sort())
         await add(join(relative, name));
     } else if (info.isFile()) {
-      if (info.size <= 64 * 1024) hash.update(await readFile(path));
+      if (info.size <= 64 * 1024)
+        hash.update(startup ? readFileSync(path) : await readFile(path));
       else
         for await (const chunk of createReadStream(path, {
           highWaterMark: 1024 * 1024,
@@ -79,9 +95,9 @@ function packageReader(root: string, hash: ReturnType<typeof createHash>) {
   }
   return add;
 }
-async function hashPackage(root: string) {
+async function hashPackage(root: string, startup = false) {
   const hash = createHash("sha256");
-  const add = packageReader(root, hash);
+  const add = packageReader(root, hash, startup);
   for (const relative of [
     "accelerator",
     "apps/worker/dist",
@@ -102,8 +118,9 @@ async function finishFingerprint(
   root: string,
   broker: "platform" | "application",
   hash: ReturnType<typeof createHash>,
+  startup = false,
 ) {
-  const add = packageReader(root, hash);
+  const add = packageReader(root, hash, startup);
   if (broker === "application") {
     hash.update("application\0");
     await add("application-src");
@@ -210,9 +227,14 @@ export class LocalPlanRunner implements PlanRunner {
     const path = await realpath(root);
     if (((await lstat(path)).mode & 0o022) !== 0)
       throw new Error("Runner package is writable by other users");
-    const common = await hashPackage(path);
-    const first = await finishFingerprint(path, "platform", common.copy());
-    const second = await finishFingerprint(path, "application", common);
+    const common = await hashPackage(path, true);
+    const first = await finishFingerprint(
+      path,
+      "platform",
+      common.copy(),
+      true,
+    );
+    const second = await finishFingerprint(path, "application", common, true);
     if (first !== platform.inspectionId || second !== application.inspectionId)
       throw new Error("Retained runner inspection package mismatch");
     return {

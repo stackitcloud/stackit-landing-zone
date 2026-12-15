@@ -281,3 +281,34 @@ it("keeps image-free historical inspections bound to their own runner", async ()
   expect(mocks.image).not.toHaveBeenCalled();
   expect(mocks.open).toHaveBeenCalledTimes(2);
 });
+
+it("overlaps a single archive with verification and propagates its failure", async () => {
+  const next = { ...alias, inspectionArchiveKey: alias.archiveSha256 };
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let completed = false;
+  mocks.archive
+    .mockResolvedValueOnce(undefined)
+    .mockImplementationOnce(async () => {
+      await waiting;
+      completed = true;
+      throw new Error("Invalid next archive");
+    });
+  const result = retainedRunnerPackages(
+    JSON.stringify([entry, next]),
+    connection,
+    current,
+    "/qualified/current",
+  );
+  await vi.waitFor(() => expect(mocks.open).toHaveBeenCalledTimes(2));
+  expect(mocks.archive.mock.invocationCallOrder[1]).toBeLessThan(
+    mocks.open.mock.invocationCallOrder[0]!,
+  );
+  expect(mocks.archive).toHaveBeenCalledTimes(2);
+  release();
+  await expect(result).rejects.toThrow("Invalid next archive");
+  expect(completed).toBe(true);
+  expect(mocks.open).toHaveBeenCalledTimes(2);
+});
