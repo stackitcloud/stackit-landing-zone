@@ -234,7 +234,7 @@ if (phase === "show") {
     process.exit(0);
   }
   if (env.STACKIT_USE_OIDC === "true") {
-    console.log(JSON.stringify({format_version:"1.2",terraform_version:"1.12.6",errored:false,configuration:{},planned_values:{},resource_changes:[{mode:"managed",type:"stackit_resourcemanager_project",change:{actions:["create"],before_sensitive:false,after_sensitive:{labels:{}}}}]}));
+    console.log(JSON.stringify({format_version:"1.2",terraform_version:"1.12.6",errored:false,configuration:{},planned_values:{},resource_changes:[{mode:"managed",type:"stackit_resourcemanager_project",change:{actions:[${JSON.stringify(behavior === "destroy" ? "delete" : "create")}],before_sensitive:false,after_sensitive:{labels:{}}}}]}));
     process.exit(0);
   }
   if (${JSON.stringify(behavior)} === "upgrade-risk") {
@@ -1641,13 +1641,24 @@ it.each(["initial-plan-only", "platform-plan", "platform-apply"])(
     );
   },
 );
-it.each(["application-plan", "application-apply"])(
-  "runs federated %s with instance state and static key creation disabled",
-  async (mode) => {
+it.each([
+  ["application-plan", "standard"],
+  ["application-apply", "standard"],
+  ["application-plan", "drift"],
+  ["application-plan", "destroy"],
+] as const)(
+  "runs federated %s (%s) with instance state and static key creation disabled",
+  async (mode, purpose) => {
     const test = await fixture(
       mode === "application-plan" ? "platform-plan" : "platform-apply",
+      purpose === "standard" ? "success" : purpose,
     );
     applicationInput(test, mode);
+    if (purpose !== "standard")
+      test.input.application = {
+        ...(test.input.application as Record<string, unknown>),
+        purpose,
+      };
     await executionManifest(test);
     const address = brokerOrigin + "/api/application-runner/state";
     test.input.backend = {

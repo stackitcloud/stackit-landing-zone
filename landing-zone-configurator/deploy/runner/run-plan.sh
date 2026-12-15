@@ -10,7 +10,14 @@ fi
 mode="${2:-initial-plan-only}"
 case "$mode:${1:-}" in
   application-destroy-plan:initializing|application-destroy-plan:validating|application-destroy-plan:planning|application-drift-plan:initializing|application-drift-plan:validating|application-drift-plan:planning)
-    test "${LZC_BACKEND_KIND:-}" = s3 || exit 1
+    # Federated orders access the instance state through the validated broker.
+    if [[ "${LZC_BACKEND_KIND:-}" != s3 ]]; then
+      [[ "${LZC_BACKEND_KIND:-}" == bootstrap && "${STACKIT_USE_OIDC:-}" == true &&
+         "${TF_HTTP_ADDRESS:-}" == */api/application-runner/state &&
+         "${TF_HTTP_LOCK_ADDRESS:-}" == "$TF_HTTP_ADDRESS/lock" &&
+         "${TF_HTTP_UNLOCK_ADDRESS:-}" == "$TF_HTTP_ADDRESS/unlock" &&
+         -z "${AWS_ACCESS_KEY_ID:-}${AWS_SECRET_ACCESS_KEY:-}${AWS_SESSION_TOKEN:-}" ]] || exit 1
+    fi
     ;;
   initial-plan-only:initializing|initial-plan-only:validating|initial-plan-only:planning|platform-plan:initializing|platform-plan:validating|platform-plan:planning|platform-apply:initializing|platform-apply:validating) ;;
   platform-apply:applying)
