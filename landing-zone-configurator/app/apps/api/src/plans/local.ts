@@ -48,7 +48,16 @@ export async function fingerprint(
   root: string,
   broker: "platform" | "application" = "platform",
 ) {
-  const hash = createHash("sha256");
+  return finishFingerprint(root, broker, await hashPackage(root));
+}
+
+type Retained = {
+  inspectionId: string;
+  engineVersion: string;
+  firewallImageSha256?: string;
+};
+
+function packageReader(root: string, hash: ReturnType<typeof createHash>) {
   async function add(relative: string) {
     const path = join(root, relative);
     const info = await lstat(path);
@@ -59,9 +68,19 @@ export async function fingerprint(
       for (const name of (await readdir(path)).sort())
         await add(join(relative, name));
     } else if (info.isFile()) {
-      for await (const chunk of createReadStream(path)) hash.update(chunk);
+      if (info.size <= 64 * 1024) hash.update(await readFile(path));
+      else
+        for await (const chunk of createReadStream(path, {
+          highWaterMark: 1024 * 1024,
+        }))
+          hash.update(chunk);
     } else throw new Error("Invalid runner package entry");
   }
+  return add;
+}
+async function hashPackage(root: string) {
+  const hash = createHash("sha256");
+  const add = packageReader(root, hash);
   for (const relative of [
     "accelerator",
     "apps/worker/dist",
@@ -76,6 +95,14 @@ export async function fingerprint(
     "package-lock.json",
   ])
     await add(relative);
+  return hash;
+}
+async function finishFingerprint(
+  root: string,
+  broker: "platform" | "application",
+  hash: ReturnType<typeof createHash>,
+) {
+  const add = packageReader(root, hash);
   if (broker === "application") {
     hash.update("application\0");
     await add("application-src");
@@ -165,11 +192,52 @@ export class LocalPlanRunner implements PlanRunner {
     root: string,
     jobs: string,
     broker: "platform" | "application" = "platform",
-    retained?: {
-      inspectionId: string;
-      engineVersion: string;
-      firewallImageSha256?: string;
-    },
+    retained?: Retained,
+  ) {
+    return LocalPlanRunner.#open(root, jobs, broker, retained);
+  }
+
+  // This hash belongs to one immutable inspection during startup only. Both
+  // identities must match before executing even the engine version probe.
+  static async openRetainedPair(
+    root: string,
+    platformJobs: string,
+    applicationJobs: string,
+    platform: Retained,
+    application: Retained,
+  ) {
+    const path = await realpath(root);
+    if (((await lstat(path)).mode & 0o022) !== 0)
+      throw new Error("Runner package is writable by other users");
+    const common = await hashPackage(path);
+    const first = await finishFingerprint(path, "platform", common.copy());
+    const second = await finishFingerprint(path, "application", common);
+    if (first !== platform.inspectionId || second !== application.inspectionId)
+      throw new Error("Retained runner inspection package mismatch");
+    return {
+      platform: await LocalPlanRunner.#open(
+        path,
+        platformJobs,
+        "platform",
+        platform,
+        first,
+      ),
+      application: await LocalPlanRunner.#open(
+        path,
+        applicationJobs,
+        "application",
+        application,
+        second,
+      ),
+    };
+  }
+
+  static async #open(
+    root: string,
+    jobs: string,
+    broker: "platform" | "application",
+    retained?: Retained,
+    identityAtStartup?: string,
   ) {
     z.enum(["platform", "application"]).parse(broker);
     const packageRoot = await realpath(root);
@@ -177,7 +245,7 @@ export class LocalPlanRunner implements PlanRunner {
     if ((info.mode & 0o022) !== 0)
       throw new Error("Runner package is writable by other users");
     const originalIdentity = retained
-      ? await fingerprint(packageRoot, broker)
+      ? (identityAtStartup ?? (await fingerprint(packageRoot, broker)))
       : undefined;
     if (retained && originalIdentity !== retained.inspectionId)
       throw new Error("Retained runner inspection package mismatch");
@@ -273,7 +341,10 @@ export class LocalPlanRunner implements PlanRunner {
       if (!info.isFile() || info.isSymbolicLink())
         throw new Error("Invalid packaged firewall image");
       const hash = createHash("sha256");
-      for await (const chunk of createReadStream(image)) hash.update(chunk);
+      for await (const chunk of createReadStream(image, {
+        highWaterMark: 1024 * 1024,
+      }))
+        hash.update(chunk);
       if (hash.digest("hex") !== expectedImage)
         throw new Error("Packaged firewall image checksum mismatch");
     }

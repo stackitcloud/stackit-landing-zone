@@ -880,3 +880,31 @@ it("opens a historical engine only with its original complete fingerprint and ex
     }),
   ).rejects.toThrow("package mismatch");
 });
+
+it("checks both original identities on each retained pair, including application-only and shared changes", async () => {
+  const { root, jobs } = await fixture();
+  const platform = {
+    inspectionId: await fingerprint(root),
+    engineVersion: "1.12.6",
+  };
+  const application = {
+    inspectionId: await fingerprint(root, "application"),
+    engineVersion: "1.12.6",
+  };
+  const load = () =>
+    LocalPlanRunner.openRetainedPair(
+      root,
+      jobs,
+      join(jobs, "applications"),
+      platform,
+      application,
+    );
+  const pair = await load();
+  expect(pair.platform.packageId).toBe(platform.inspectionId);
+  expect(pair.application.packageId).toBe(application.inspectionId);
+  await writeFile(join(root, "application-src/new.tf"), "changed");
+  await expect(load()).rejects.toThrow("package mismatch");
+  application.inspectionId = await fingerprint(root, "application");
+  await writeFile(join(root, "runner.tfrc"), "changed common file");
+  await expect(load()).rejects.toThrow("package mismatch");
+});

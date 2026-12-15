@@ -181,8 +181,12 @@ def unpack(archive, expected, root, donor=None):
             destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             if destination.exists() or destination.is_symlink():
                 raise ValueError('Duplicate runtime archive entry')
-            with source.extractfile(item) as stream:
-                match = matching_donor(donor, relative, member, stream)
+            # Delta archives already identify every shared file. Re-reading
+            # changed members after comparison rewinds the entire XZ stream.
+            match = None
+            if manifest is None:
+                with source.extractfile(item) as stream:
+                    match = matching_donor(donor, relative, member, stream)
             if match is not None:
                 candidate, original = match
                 link_donor(candidate, destination, original)
