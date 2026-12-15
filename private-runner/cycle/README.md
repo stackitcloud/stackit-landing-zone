@@ -52,7 +52,7 @@ request, wrong digest and replay must fail. The test removes its own lab on exit
    Mount a repository API token at `/run/secrets/lzc-cycle-<target>-git` and
    32 random bytes encoded as lowercase hex at `/run/secrets/lzc-cycle-<target>-claim`.
    Keep the binding stable until teardown. Provide TLS access to the API's
-   `/internal/private-cycle/` route only from the test infrastructure.
+   `/api/internal/private-cycle/` route only from the test infrastructure.
 4. Load the verified image. Copy `forgejo/` with the checked runner binary,
    `cycle/` and `ske/` into root-owned `/opt/lza/` on each VM. As root run
    `/opt/lza/cycle/prepare.sh KUBE_IP KUBE_HOST KUBE_CA API_IP API_HOST API_CA TARGET PACKAGE`.
@@ -110,3 +110,7 @@ Run `node editor.mjs` to check the editor with synthetic data in Chromium
 in German and English. The preview lists planned VMs under the automation
 project. The Apply check shows Git availability for its bound pool when
 idle. Only a job can verify access to the private cluster.
+
+## Hosted API
+
+Set `LZC_PRIVATE_RUNNER_TARGET_IDS` on the API to a JSON array of unique target UUIDs instead of local file configuration. In the operator Secrets Manager, `configurator/private-runners/<UUID>` contains `binding` (including `platform.apply` and `platform.cluster`), `git` and `claim`. Use a unique claim secret per target. [Application namespace orders](../orders/README.md) use separate bindings.

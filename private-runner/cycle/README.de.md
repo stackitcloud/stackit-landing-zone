@@ -55,7 +55,7 @@ Das Skript räumt das eigene Testlabor am Ende auf.
    des Repositorys unter `/run/secrets/lzc-cycle-<target>-git` und 32 zufällige
    Bytes als kleingeschriebene Hex-Zeichenfolge unter
    `/run/secrets/lzc-cycle-<target>-claim` ein. Halte die Zuordnung bis zum
-   Rückbau stabil. Gib die TLS-Route `/internal/private-cycle/` zur API nur
+   Rückbau stabil. Gib die TLS-Route `/api/internal/private-cycle/` zur API nur
    für die Testinfrastruktur frei.
 4. Lade das geprüfte Image. Kopiere `forgejo/` mit geprüfter Runner-Binärdatei,
    `cycle/` und `ske/` nach `/opt/lza/` unter Kontrolle von root auf jede VM.
@@ -122,3 +122,7 @@ läuft in Chromium mit der Test-API und PostgreSQL.
 Deutsch und Englisch. Die Vorschau zeigt geplante VMs beim Automation-Projekt.
 Die Prüfung unter Apply zeigt im Leerlauf die Git-Verfügbarkeit des
 zugeordneten Pools. Erst ein Job kann den privaten Clusterzugriff bestätigen.
+
+## Gehostete API
+
+Setze auf der API `LZC_PRIVATE_RUNNER_TARGET_IDS` als JSON-Liste eindeutiger Ziel-UUIDs anstelle der lokalen Dateikonfiguration. Im Betreiber-Secrets-Manager enthält `configurator/private-runners/<UUID>` die Felder `binding` (mit `platform.apply` und `platform.cluster`), `git` und `claim`. Verwende je Ziel ein eigenes Claim-Secret. [Bestellbare Namespaces](../orders/README.de.md) verwenden eine eigene Zuordnung.

@@ -50,7 +50,7 @@ export function ProjectTemplates({
   const areas = commonNetworkAreas(draft);
   const values = compileCommonConfiguration(draft);
   const templates = projectTemplates(draft);
-  const findings = assessCommonConfiguration(draft).findings;
+  const { findings, namespaceRoutes } = assessCommonConfiguration(draft);
   const perform = (action: () => CommonConfiguration) => {
     try {
       const next = action();
@@ -143,6 +143,10 @@ export function ProjectTemplates({
             template.kind === "sandbox" ? "sandboxes" : "landing_zones",
           ).type;
           if (typeof collection === "string") return null;
+          const route = namespaceRoutes.find(
+            (r) =>
+              r.path === `projectTemplates.${template.key}.namespaceServices`,
+          );
           const patchSettings = (patch: Values) =>
             perform(() =>
               updateProjectTemplate(draft, template.id, {
@@ -500,50 +504,106 @@ export function ProjectTemplates({
                             />
                           )}
                         {template.kind !== "sandbox" && (
-                          <label className="check">
-                            <input
-                              type="checkbox"
-                              checked={template.namespaceServices !== undefined}
-                              onChange={(event) => {
-                                const enabled = event.currentTarget.checked;
-                                perform(() =>
-                                  updateProjectTemplate(draft, template.id, {
-                                    namespaceServices: enabled ? {} : null,
-                                  }),
-                                );
-                              }}
-                            />
-                            {t("Kubernetes-Namespace im Entwurf vorsehen")}
-                          </label>
-                        )}
-                        {template.namespaceServices !== undefined && (
                           <>
-                            <p className="info-banner">
+                            <label className="check">
+                              <input
+                                type="checkbox"
+                                checked={!!template.platformNamespace}
+                                disabled={
+                                  template.namespaceServices !== undefined
+                                }
+                                onChange={(e) => {
+                                  const enabled = e.currentTarget.checked;
+                                  perform(() =>
+                                    updateProjectTemplate(draft, template.id, {
+                                      platformNamespace: enabled,
+                                    }),
+                                  );
+                                }}
+                              />
                               {t(
-                                "Du kannst Namespace-Dienste im Entwurf konfigurieren. Die Veröffentlichung und Bestellung solcher Vorlagen ist noch nicht verfügbar.",
+                                "Eigenen Namespace im Plattform-Cluster bestellen",
                               )}
-                            </p>
-                            <StructuredField
-                              name="namespaceServices"
-                              hideInactiveDetails
-                              title={t("Kubernetes-Namespace-Dienste")}
-                              type={
-                                (
-                                  inputDefinition(
-                                    "landing_zone_namespace_services",
-                                  ).type as [string, InputType]
-                                )[1]
-                              }
-                              value={template.namespaceServices}
-                              regionContext={template.region}
-                              onChange={(value) =>
-                                perform(() =>
-                                  updateProjectTemplate(draft, template.id, {
-                                    namespaceServices: objectValue(value),
-                                  }),
-                                )
-                              }
-                            />
+                            </label>
+                            {template.platformNamespace && (
+                              <p>
+                                {t(
+                                  "Nach dem Projekt-Apply wird ein eigener Namespace angelegt. Bei bestätigter Identitätszuordnung erhält der Besteller dort Leserechte.",
+                                )}
+                              </p>
+                            )}
+                            <label className="check">
+                              <input
+                                type="checkbox"
+                                disabled={!!template.platformNamespace}
+                                checked={
+                                  template.namespaceServices !== undefined
+                                }
+                                onChange={(event) => {
+                                  const enabled = event.currentTarget.checked;
+                                  perform(() =>
+                                    updateProjectTemplate(draft, template.id, {
+                                      namespaceServices: enabled ? {} : null,
+                                    }),
+                                  );
+                                }}
+                              />
+                              {t(
+                                "Erweiterte Namespace-Dienste für den OpenTofu-Export",
+                              )}
+                            </label>
+                          </>
+                        )}
+                        {(template.platformNamespace ||
+                          template.namespaceServices !== undefined) && (
+                          <>
+                            {route && (
+                              <p className="field-hint">
+                                <strong>{route.cluster}</strong> ·{" "}
+                                {route.region} ·{" "}
+                                {route.scope === "SNA"
+                                  ? t(
+                                      "Private Kubernetes-API über einen Runner in derselben SNA",
+                                    )
+                                  : t(
+                                      "Öffentliche Kubernetes-API ohne privaten Runner",
+                                    )}
+                              </p>
+                            )}
+                            {!template.platformNamespace && (
+                              <>
+                                <p className="info-banner">
+                                  {t(
+                                    "Du kannst Namespace-Dienste im Entwurf konfigurieren. Die Veröffentlichung und Bestellung solcher Vorlagen ist noch nicht verfügbar.",
+                                  )}
+                                </p>
+                                <StructuredField
+                                  name="namespaceServices"
+                                  hideInactiveDetails
+                                  title={t("Kubernetes-Namespace-Dienste")}
+                                  type={
+                                    (
+                                      inputDefinition(
+                                        "landing_zone_namespace_services",
+                                      ).type as [string, InputType]
+                                    )[1]
+                                  }
+                                  value={template.namespaceServices}
+                                  regionContext={template.region}
+                                  onChange={(value) =>
+                                    perform(() =>
+                                      updateProjectTemplate(
+                                        draft,
+                                        template.id,
+                                        {
+                                          namespaceServices: objectValue(value),
+                                        },
+                                      ),
+                                    )
+                                  }
+                                />
+                              </>
+                            )}
                           </>
                         )}
                       </>

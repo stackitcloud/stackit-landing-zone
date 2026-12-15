@@ -1,4 +1,39 @@
 export const englishMessages: Record<string, string> = {
+  "Der Cluster bestätigt keinen STACKIT-IDP. Der Namespace wird ohne automatische Leserechte angelegt.":
+    "The cluster does not confirm STACKIT IDP support. The namespace will be created without automatic read access.",
+  "Erweiterte Namespace-Dienste für den OpenTofu-Export":
+    "Advanced namespace services for OpenTofu export",
+  "Für die private Kubernetes-API brauchst du eine Verbindung zur SNA, etwa über das Firmennetz.":
+    "To reach the private Kubernetes API, connect to the SNA, for example through your corporate network.",
+  "Mit meiner STACKIT-ID anmelden": "Sign in with my STACKIT ID",
+  "Verwende die STACKIT-ID der Bestellung. Zum Abruf der IDP-Kubeconfig brauchst du im Cluster-Projekt die Berechtigung ske.cluster.kubeconfig.idp.create. Alternativ stellt das Plattformteam die IDP-Kubeconfig bereit.":
+    "Use the STACKIT ID that placed the order. Downloading the IDP kubeconfig requires ske.cluster.kubeconfig.idp.create in the cluster project. Alternatively, ask the platform team for the IDP kubeconfig.",
+  "Wartet auf den Projekt-Apply": "Waiting for project apply",
+  "Namespace wird eingerichtet": "Provisioning namespace",
+  "Namespace bereit. Die Cluster-Identität ist nicht zugeordnet. Es wurden keine Leserechte vergeben.":
+    "Namespace ready. The cluster identity is not mapped. No read access was granted.",
+  "Namespace bereit mit Leserechten für den Besteller":
+    "Namespace ready with read access for the requester",
+  "Namespace-Auftrag fehlgeschlagen. Die Prüfung wird wiederholt.":
+    "Namespace operation failed. The check will be repeated.",
+  "Namespace wird entfernt": "Removing namespace",
+  "Namespace entfernt": "Namespace removed",
+  "Eigenen Namespace im Plattform-Cluster bestellen":
+    "Request a dedicated namespace on the platform cluster",
+  "Nach dem Projekt-Apply wird ein eigener Namespace angelegt. Bei bestätigter Identitätszuordnung erhält der Besteller dort Leserechte.":
+    "A dedicated namespace is created after project apply. The requester gets read access there if their cluster identity is confirmed.",
+  "Für diesen Namespace fehlen eine bestätigte Identität oder ein passender Runner am aktuellen Plattformziel.":
+    "This namespace requires a verified identity and a matching runner for the current platform target.",
+  "Wähle für Corporate genau einen privaten Plattform-Cluster in derselben Region und SNA.":
+    "Corporate requires exactly one private platform cluster in the same region and SNA.",
+  "Für Public wird genau ein Plattform-Cluster mit öffentlicher Kubernetes-API in derselben Region benötigt.":
+    "Public requires exactly one platform cluster with a public Kubernetes API in the same region.",
+  "Prüfe beim Veröffentlichen, ob die SNA-ID des Clusters zum Plattformziel gehört.":
+    "When publishing, verify that the cluster SNA ID matches the platform target.",
+  "Private Kubernetes-API über einen Runner in derselben SNA":
+    "Private Kubernetes API via a runner in the same SNA",
+  "Öffentliche Kubernetes-API ohne privaten Runner":
+    "Public Kubernetes API without a private runner",
   "Bereinige zuerst die privaten Cluster-Ressourcen. Aktualisiere anschließend die Plattformliste.":
     "Clean up the private cluster resources first. Then refresh the platform list.",
   "Private Ressourcen vor dem Rückbau entfernen":

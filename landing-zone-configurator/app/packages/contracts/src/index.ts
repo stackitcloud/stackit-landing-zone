@@ -117,6 +117,26 @@ export const applicationInstanceSchema = z.strictObject({
   executionConfigured: z.boolean().optional(),
   governanceConfigured: z.boolean().optional(),
   portalAvailable: z.boolean().optional(),
+  namespaceAccess: z
+    .strictObject({
+      cluster: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+      project: z.uuid(),
+      region: z.enum(["eu01", "eu02"]),
+      endpoint: z.url(),
+      execution: z.enum(["private", "hosted"]),
+    })
+    .optional(),
+  namespacePhase: z
+    .enum([
+      "waiting",
+      "pending",
+      "ready",
+      "unmapped",
+      "removing",
+      "removed",
+      "failed",
+    ])
+    .optional(),
   deployed: z.boolean().optional(),
   name: z.string().min(1).max(40),
   parameters: z.record(z.string(), z.json()),

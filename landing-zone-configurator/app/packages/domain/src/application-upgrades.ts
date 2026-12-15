@@ -152,6 +152,8 @@ export function assessApplicationTemplateUpgrade(input: {
     add("platform-target-unavailable", "targetKey", "blocked");
   else targetChanges(beforeTarget, afterTarget, add);
   if (
+    target.template.platformNamespace ||
+    current.template.platformNamespace ||
     target.template.namespaceServices !== undefined ||
     current.template.namespaceServices !== undefined
   )

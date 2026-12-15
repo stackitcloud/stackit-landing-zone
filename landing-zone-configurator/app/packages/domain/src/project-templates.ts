@@ -35,6 +35,7 @@ export const projectTemplateDraftSchema = z
     kind: z.enum(["public", "corporate", "sandbox"]),
     region: z.enum(["eu01", "eu02"]),
     settings: z.record(z.string(), z.json()),
+    platformNamespace: z.literal(true).optional(),
     namespaceServices: z.record(z.string(), z.json()).optional(),
     parameterPolicy: templateParameterPolicySchema.optional(),
     accessProfile: applicationAccessProfileSchema.optional(),
@@ -89,6 +90,11 @@ export function validateProjectTemplateDraft(
             },
           },
         };
+  if (
+    draft.platformNamespace &&
+    (draft.kind === "sandbox" || draft.namespaceServices !== undefined)
+  )
+    throw Error("Ungültige Namespace-Auswahl.");
   if (draft.namespaceServices !== undefined) {
     if (draft.kind === "sandbox")
       throw new Error(
@@ -272,6 +278,7 @@ export function updateProjectTemplate(
     name?: string;
     region?: "eu01" | "eu02";
     settings?: Values;
+    platformNamespace?: boolean;
     namespaceServices?: Values | null;
     parameterPolicy?: TemplateParameterPolicy | null;
     accessProfile?: ApplicationAccessProfile;
@@ -295,6 +302,8 @@ export function updateProjectTemplate(
   if (patch.parameterPolicy === null) delete template.parameterPolicy;
   else if (patch.parameterPolicy !== undefined)
     template.parameterPolicy = structuredClone(patch.parameterPolicy);
+  if (patch.platformNamespace === true) template.platformNamespace = true;
+  else if (patch.platformNamespace === false) delete template.platformNamespace;
   if (patch.namespaceServices === null) delete template.namespaceServices;
   else if (patch.namespaceServices !== undefined)
     template.namespaceServices = structuredClone(patch.namespaceServices);

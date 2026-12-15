@@ -10,6 +10,7 @@ import {
 } from "../auth/routes.js";
 import type { Session } from "../auth/store.js";
 import { withTenant } from "../storage/database.js";
+import type { VaultConnection } from "../storage/vault.js";
 import { type ArtifactCrypto, canonicalBase64 } from "./crypto.js";
 import { bindingSchema, runs, verifiedRepository } from "./private-ske.js";
 
@@ -564,6 +565,59 @@ export function privateCycles(
     },
   };
 }
+// Cloud Foundry injects identifiers only. Each secret is a complete, operator-
+// controlled binding so changing an environment variable cannot redirect a PAT.
+export async function hostedCycles(
+  rawIds: string,
+  vault: VaultConnection,
+  pool: pg.Pool,
+  crypto: ArtifactCrypto,
+) {
+  try {
+    const ids = z.array(z.uuid()).min(1).max(64).parse(JSON.parse(rawIds));
+    if (new Set(ids).size !== ids.length) throw Error();
+    const secrets = new Map<string, { claim: string; git: string }>();
+    const targets = await vault.authorized(async (headers) => {
+      const result: Target[] = [];
+      for (const id of ids) {
+        const response = await vault.call(
+          `${vault.config.instance}/data/configurator/private-runners/${id}`,
+          { headers },
+        );
+        if (!response.ok) throw Error();
+        const {
+          data: { data: record },
+        } = z
+          .object({
+            data: z.object({
+              data: z.strictObject({
+                binding: targetSchema,
+                claim: z.string().regex(/^[0-9a-f]{64}$/),
+                git: z.string().regex(/^\S{1,512}$/),
+              }),
+            }),
+          })
+          .parse(await response.json());
+        if (record.binding.target !== id || !record.binding.platform)
+          throw Error();
+        result.push(record.binding);
+        secrets.set(id, { claim: record.claim, git: record.git });
+      }
+      return result;
+    });
+    if (new Set([...secrets.values()].map((s) => s.claim)).size !== ids.length)
+      throw Error();
+    return privateCycles(targets, pool, crypto, async (id, kind) => {
+      const value = secrets.get(id)?.[kind];
+      if (!value) throw Error("Missing runner binding");
+      return value;
+    });
+  } catch {
+    // Do not surface Vault responses, validation values or authentication data.
+    throw Error("Private runner binding unavailable");
+  }
+}
+
 export function configuredCycles(
   pool: pg.Pool | undefined,
   crypto: ArtifactCrypto | undefined,
@@ -639,26 +693,30 @@ export function registerCycles(
         return view;
       },
     });
-    routes.post(
-      "/internal/private-cycle/:target/:request/:phase",
-      { bodyLimit: 1600000 },
-      async (req, reply) => {
-        reply.header("Cache-Control", "no-store");
-        const { target, request, phase } = z
-          .object({
-            target: z.uuid(),
-            request: z.uuid(),
-            phase: z.enum(["claim", "result"]),
-          })
-          .parse(req.params);
-        return service.runner(
-          target,
-          request,
-          phase,
-          req.headers.authorization ?? "",
-          req.body,
-        );
-      },
-    );
+    for (const prefix of [
+      "/internal/private-cycle",
+      "/api/internal/private-cycle",
+    ])
+      routes.post(
+        prefix + "/:target/:request/:phase",
+        { bodyLimit: 1600000 },
+        async (req, reply) => {
+          reply.header("Cache-Control", "no-store");
+          const { target, request, phase } = z
+            .object({
+              target: z.uuid(),
+              request: z.uuid(),
+              phase: z.enum(["claim", "result"]),
+            })
+            .parse(req.params);
+          return service.runner(
+            target,
+            request,
+            phase,
+            req.headers.authorization ?? "",
+            req.body,
+          );
+        },
+      );
   });
 }

@@ -82,4 +82,5 @@ The generated technical reference below documents this module.
 | <a name="output_project_name"></a> [project\_name](#output\_project\_name) | The name of the created STACKIT project. |
 | <a name="output_ske_cluster_name"></a> [ske\_cluster\_name](#output\_ske\_cluster\_name) | The name of the created SKE cluster. |
 | <a name="output_ske_cluster_region"></a> [ske\_cluster\_region](#output\_ske\_cluster\_region) | The region of the created SKE cluster. |
+| <a name="output_stackit_idp_enabled"></a> [stackit\_idp\_enabled](#output\_stackit\_idp\_enabled) | Whether SKE confirms authentication via the STACKIT identity provider. |
 <!-- END_TF_DOCS -->

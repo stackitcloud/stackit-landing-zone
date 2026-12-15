@@ -48,6 +48,15 @@ cp private-runner/ske/bridge.mjs private-runner/cycle/{main.tf,job.mjs} "$w/shar
 docker exec "$KUBE_NAME" cat /var/lib/rancher/k3s/server/tls/server-ca.crt > "$w/share/ca.pem"
 if [[ ${NAMESPACE_TEST:-0} == 1 ]]; then
   k create -f - <private-runner/namespace/lab.yml
+  # Restricted to this disposable, isolated k3s fixture.
+  k create clusterrole order-lab --verb=create,get,delete --resource=namespaces,rolebindings.rbac.authorization.k8s.io
+  k create clusterrole order-view --verb=bind --resource=clusterroles.rbac.authorization.k8s.io --resource-name=view
+  k create serviceaccount order -n lza-runner-test
+  for role in order-lab order-view; do
+    k create clusterrolebinding "$role" --clusterrole="$role" --serviceaccount=lza-runner-test:order
+  done
+  for attempt in {1..20}; do if k auth can-i get namespaces --as=system:serviceaccount:lza-runner-test:order >/dev/null; then break; fi; sleep 1; done
+  k create token order -n lza-runner-test --duration=10m | node private-runner/orders/lab.mjs "$ip" "$w/share/ca.pem"
   cp private-runner/cycle/namespace-identity.mjs private-runner/namespace/main.tf "$w/share/"
   echo lza-private-demo > "$w/share/namespace"
 fi
@@ -94,6 +103,7 @@ select json_build_object('apply',:'applied','id',:'sid','userId',:'uid','tenantI
 commit;
 SQL
 test -s "$w/identity" && echo seeded
+if [[ ${NAMESPACE_TEST:-0} == 1 ]]; then k create token order -n lza-runner-test --duration=10m | (cd "$w"; node "$APP/../../private-runner/orders/integration.mjs"); fi
 cat /proc/sys/kernel/random/uuid > "$w/area"
 cat /proc/sys/kernel/random/uuid > "$w/target-project"
 openssl rand -base64 32 > "$w/dbkey"

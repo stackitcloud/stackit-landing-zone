@@ -104,3 +104,75 @@ it("previews real hosts and exports the pool without promising API access", () =
     ),
   ).toBe(true);
 });
+
+it("routes Public and Corporate independently in a mixed platform", () => {
+  const draft = editCommonInput(platform(), "platform_kubernetes", {
+    public: { region: "eu01", cluster: { name: "public" } },
+    private: {
+      region: "eu01",
+      network: { sna_enabled: true },
+      cluster: { name: "private" },
+    },
+    unrelated: {
+      region: "eu02",
+      network: { sna_enabled: true, sna_network_area_id: id },
+      cluster: { name: "another" },
+    },
+  });
+  const base = draft.projectTemplates![0]!;
+  delete base.namespaceServices;
+  draft.projectTemplates = [
+    {
+      ...base,
+      key: "internal",
+      kind: "corporate",
+      region: "eu01",
+      settings: {},
+      platformNamespace: true,
+    },
+    {
+      ...base,
+      id: "22222222-2222-4222-8222-222222222222",
+      key: "external",
+      kind: "public",
+      region: "eu01",
+      settings: {},
+      platformNamespace: true,
+    },
+  ];
+  const report = assessCommonConfiguration(draft);
+  expect(
+    report.namespaceRoutes.map(({ cluster, scope }) => [cluster, scope]),
+  ).toEqual([
+    ["private", "SNA"],
+    ["public", "PUBLIC"],
+  ]);
+  expect(
+    report.privateExecution.find((c) => c.cluster === "unrelated")?.consumers,
+  ).toEqual([]);
+  expect(
+    report.findings
+      .filter((f) => f.code === "private-kubernetes-unreachable")
+      .map((f) => f.path),
+  ).toEqual(["projectTemplates.internal.namespaceServices"]);
+  expect(
+    report.findings.filter(
+      (f) => f.path === "projectTemplates.external.namespaceServices",
+    ),
+  ).toEqual([]);
+});
+
+it("never falls back to private SKE for a public order", () => {
+  const draft = platform();
+  const base = draft.projectTemplates![0]!;
+  delete base.namespaceServices;
+  draft.projectTemplates = [
+    { ...base, kind: "public", settings: {}, namespaceServices: {} },
+  ];
+  const report = assessCommonConfiguration(draft);
+  expect(report.namespaceRoutes).toEqual([]);
+  expect(
+    report.findings.some((f) => f.code === "namespace-template-cluster"),
+  ).toBe(true);
+  expect(report.privateExecution[0]?.status).toBe("cluster-only");
+});

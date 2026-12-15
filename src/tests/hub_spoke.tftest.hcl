@@ -1,3 +1,5 @@
+mock_provider "vault" {}
+
 mock_provider "stackit" {
   mock_resource "stackit_resourcemanager_project" {
     defaults = {
@@ -207,6 +209,11 @@ run "hub_spoke_plan" {
   command         = plan
 
   assert {
+    condition     = output.platform_contract.targets["corporate-eu01-${substr(sha256("default"), 0, 16)}"].kubernetes_clusters.eu01.access_scope == "SNA" && !can(output.platform_contract.targets["public-eu01"].kubernetes_clusters)
+    error_message = "Only corporate targets in the cluster SNA may reference private SKE."
+  }
+
+  assert {
     condition     = output.platform_contract.targets["corporate-eu01-${substr(sha256("default"), 0, 16)}"].corporate && output.platform_contract.targets["corporate-eu01-${substr(sha256("default"), 0, 16)}"].region == "eu01"
     error_message = "Corporate handoff targets must retain their region and SNA classification."
   }
@@ -331,4 +338,39 @@ run "unknown_runner_area" {
     }
   }
   expect_failures = [stackit_resourcemanager_project.automation, check.private_namespace_access]
+}
+
+run "public_and_corporate_cluster_targets" {
+  command = plan
+
+  variables {
+    landing_zone_namespace_services = {}
+    platform_kubernetes = {
+      for scope in ["public", "private"] : scope => {
+        region        = "eu01"
+        network       = { sna_enabled = scope == "private" }
+        dns           = { enabled = false }
+        observability = { enabled = false }
+        cluster = {
+          name = "shared-${scope}"
+          node_pools = [{
+            name               = "system"
+            machine_type       = "g3i.4"
+            minimum            = 1
+            maximum            = 1
+            availability_zones = ["eu01-1"]
+          }]
+        }
+      }
+    }
+  }
+  assert {
+    condition = (
+      keys(output.platform_contract.targets["public-eu01"].kubernetes_clusters) == ["public"] &&
+      output.platform_contract.targets["public-eu01"].kubernetes_clusters.public.access_scope == "PUBLIC" &&
+      !can(output.platform_contract.targets["public-eu02"].kubernetes_clusters) &&
+      keys(output.platform_contract.targets["corporate-eu01-${substr(sha256("default"), 0, 16)}"].kubernetes_clusters) == ["private"]
+    )
+    error_message = "Public and private endpoints must stay separate on a mixed platform."
+  }
 }

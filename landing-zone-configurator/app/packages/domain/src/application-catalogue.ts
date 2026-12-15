@@ -113,6 +113,13 @@ export function validateApplicationPublication(input: unknown) {
       "Projekt-Git benötigt eine neue Template-Version mit der aktuellen Runner-Quelle.",
     );
   validateProjectTemplateDraft(template);
+  if (
+    template.platformNamespace &&
+    (!publication.platformRevision ||
+      !publication.targetKey ||
+      publication.acceleratorRevision !== applicationExecutionCurrentRevision)
+  )
+    throw Error("Ein aktuelles Plattformziel ist erforderlich.");
   if (template.namespaceServices !== undefined)
     throw new Error(namespaceUnavailable);
   validateApplicationAccessProfile(

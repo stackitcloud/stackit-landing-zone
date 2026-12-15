@@ -20,8 +20,7 @@ Job DNS, Routing, TLS und Kubernetes-Rechte. Ergänze danach Namespace-Dienste.
 Region und SNA müssen zusammenpassen, über Bereichsschlüssel oder explizite ID.
 Die Git-Registrierung allein belegt keinen API-Zugriff. Wer OpenTofu direkt
 nutzt, kann beim entsprechenden Warnhinweis einen angebundenen Ausführungsort
-verwenden. Der Configurator prüft standardmäßig eine ConfigMap. Namespace-Bestellungen
-bleiben gesperrt. Entferne beim Rückbau erst die Verbraucher, danach Cluster und
+verwenden. Der Configurator prüft standardmäßig eine ConfigMap. [Namespace-Bestellungen](orders/README.de.md) benötigen einen registrierten Worker. Entferne beim Rückbau erst die Verbraucher, danach Cluster und
 Pool. Token und private Schlüssel gehören nie in die tfvars.
 
 ```hcl

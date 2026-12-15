@@ -39,6 +39,7 @@ export * from "./application-catalogue.js";
 export * from "./application-governance.js";
 export {
   compileApplicationPlan,
+  namespaceDestination,
   platformContractSchema,
 } from "./application-plan.js";
 export * from "./application-upgrades.js";

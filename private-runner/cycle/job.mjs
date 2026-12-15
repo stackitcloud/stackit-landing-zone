@@ -37,7 +37,7 @@ const post = local
             servername: host,
             host,
             ca,
-            path: "/internal/private-cycle/" + target + "/" + id + "/" + phase,
+            path: "/api/internal/private-cycle/" + target + "/" + id + "/" + phase,
             method: "POST",
             headers: {
               "content-type": "application/json",

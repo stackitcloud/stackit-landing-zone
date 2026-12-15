@@ -20,6 +20,12 @@ export type ConfigurationFinding = {
   issue?: number;
 };
 export type ConfigurationAssessment = {
+  namespaceRoutes: {
+    path: string;
+    cluster: string;
+    region: string;
+    scope: "SNA" | "PUBLIC";
+  }[];
   privateExecution: {
     cluster: string;
     region: string;
@@ -497,33 +503,67 @@ export function assessCommonConfiguration(
       "execution",
       "warning",
     );
-  const consumers = [
-    ...Object.keys(namespaces).map(
-      (key) => `landing_zone_namespace_services.${key}`,
-    ),
-    ...(document.projectTemplates ?? [])
-      .filter((t) => t.namespaceServices !== undefined)
-      .map((t) => `projectTemplates.${t.key}.namespaceServices`),
-  ];
-  for (const path of consumers) {
-    if (path.startsWith("projectTemplates.")) {
-      if (Object.keys(clusters).length !== 1)
-        add(
-          path,
-          "namespace-template-cluster",
-          "Die Namespace-Vorlage benötigt genau einen Plattform-Cluster. Prüfe die Cluster-Auswahl vor der Bestellung.",
-          undefined,
-          "execution",
-        );
-      if (regional)
-        add(
-          path,
-          "namespace-template-regional",
-          "Namespace-Vorlagen benötigen den unterstützten Einzelregionen-Pfad für Cluster und Projekte.",
-          80,
-          "execution",
-        );
+  // The native root has a single Kubernetes provider. Template orders
+  // select independently from the applied platform, per target.
+  const nativeConsumers = Object.keys(namespaces).map(
+    (key) => `landing_zone_namespace_services.${key}`,
+  );
+  const templateConsumers = new Map<string, string[]>();
+  const namespaceRoutes: ConfigurationAssessment["namespaceRoutes"] = [];
+  for (const template of document.projectTemplates ?? []) {
+    if (
+      (!template.platformNamespace &&
+        template.namespaceServices === undefined) ||
+      template.kind === "sandbox"
+    )
+      continue;
+    const path = `projectTemplates.${template.key}.namespaceServices`;
+    const corporate = template.kind === "corporate";
+    const area = textValue(template.settings.network_area_key) || "default";
+    const candidates = Object.entries(clusters).filter(([, raw]) => {
+      const cluster = objectValue(raw);
+      const network = objectValue(cluster.network);
+      if (cluster.region !== template.region) return false;
+      if (!corporate) return network.sna_enabled !== true;
+      return (
+        network.sna_enabled === true &&
+        (network.sna_network_area_id != null ||
+          (textValue(network.network_area_key) || "default") === area)
+      );
+    });
+    if (candidates.length !== 1) {
+      add(
+        path,
+        "namespace-template-cluster",
+        corporate
+          ? "Wähle für Corporate genau einen privaten Plattform-Cluster in derselben Region und SNA."
+          : "Für Public wird genau ein Plattform-Cluster mit öffentlicher Kubernetes-API in derselben Region benötigt.",
+        undefined,
+        "execution",
+      );
+      continue;
     }
+    const [key, raw] = candidates[0]!;
+    const externalArea =
+      corporate &&
+      objectValue(objectValue(raw).network).sna_network_area_id != null;
+    if (externalArea)
+      add(
+        path,
+        "namespace-area-verification",
+        "Prüfe beim Veröffentlichen, ob die SNA-ID des Clusters zum Plattformziel gehört.",
+        undefined,
+        "execution",
+        "warning",
+      );
+    namespaceRoutes.push({
+      path,
+      cluster: key,
+      region: template.region,
+      scope: corporate ? "SNA" : "PUBLIC",
+    });
+    if (corporate)
+      templateConsumers.set(key, [...(templateConsumers.get(key) ?? []), path]);
   }
   const privateExecution: ConfigurationAssessment["privateExecution"] = [];
   for (const [key, raw] of Object.entries(clusters)) {
@@ -542,6 +582,10 @@ export function assessCommonConfiguration(
       )
       .map(([name]) => name);
     const match = matchingPools.length > 0;
+    const consumers = [
+      ...nativeConsumers,
+      ...(templateConsumers.get(key) ?? []),
+    ];
     privateExecution.push({
       cluster: key,
       region: textValue(cluster.region),
@@ -553,7 +597,7 @@ export function assessCommonConfiguration(
       consumers,
       status: !consumers.length
         ? "cluster-only"
-        : Object.keys(clusters).length !== 1
+        : nativeConsumers.length && Object.keys(clusters).length !== 1
           ? "ambiguous-cluster"
           : match
             ? "verification-required"
@@ -569,8 +613,9 @@ export function assessCommonConfiguration(
         "warning",
       );
   }
-  for (const path of consumers) {
-    if (privateExecution.some((c) => !c.matchingPools.length))
+  for (const path of new Set(privateExecution.flatMap((c) => c.consumers))) {
+    const routes = privateExecution.filter((c) => c.consumers.includes(path));
+    if (routes.some((c) => !c.matchingPools.length))
       add(
         path,
         "private-kubernetes-unreachable",
@@ -578,7 +623,7 @@ export function assessCommonConfiguration(
         37,
         "execution",
       );
-    else if (privateExecution.some((c) => c.status === "verification-required"))
+    else if (routes.some((c) => c.status === "verification-required"))
       add(
         path,
         "private-runner-verification",
@@ -661,5 +706,10 @@ export function assessCommonConfiguration(
         "execution",
       );
   }
-  return { findings, requiredPhases: phases, privateExecution };
+  return {
+    findings,
+    requiredPhases: phases,
+    privateExecution,
+    namespaceRoutes,
+  };
 }

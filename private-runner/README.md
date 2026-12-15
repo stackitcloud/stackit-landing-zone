@@ -20,7 +20,7 @@ TLS and Kubernetes permissions from the job. Then add namespace services.
 Match both region and SNA by area key or explicit ID. A registered runner can
 still lack API access. Standalone operators can use a connected execution host
 when the native check warns. The Configurator tests a ConfigMap by default.
-Application namespace orders remain unavailable. Remove consumers before
+[Application namespace orders](orders/README.md) require a registered worker. Remove consumers before
 retiring the cluster and pool. Never put tokens or private keys in tfvars.
 
 ```hcl

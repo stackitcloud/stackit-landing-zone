@@ -186,6 +186,9 @@ function contract(row: ContractRow) {
 }
 
 type InstanceRow = {
+  namespaceAccess?: ApplicationInstance["namespaceAccess"];
+  namespace_ref?: [string, string];
+  namespace_phase?: ApplicationInstance["namespacePhase"];
   lifetime_deletion_accepted: boolean;
   id: string;
   tenant_id: string;
@@ -240,6 +243,8 @@ function instance(row: InstanceRow): ApplicationInstance {
     versionId: row.version_id,
     deploymentPolicy: row.deployment_policy,
     requestedBy: row.requested_by,
+    ...(row.namespaceAccess ? { namespaceAccess: row.namespaceAccess } : {}),
+    ...(row.namespace_phase ? { namespacePhase: row.namespace_phase } : {}),
     ...(row.deployed ? { deployed: true } : {}),
     ...(row.portal_available ? { portalAvailable: true } : {}),
     ...(row.governance_configured ? { governanceConfigured: true } : {}),
@@ -304,6 +309,7 @@ export class Applications {
         state: Pick<FederatedApplicationState, "transfer">;
         issueAssertion: (tenant: string, profile: string) => Promise<string>;
       };
+      namespaces?: import("./namespaces.js").NamespaceOrders;
       governanceEnabled?: boolean;
       lifetimeRetirementEnabled?: boolean;
       projectPermissions?: (
@@ -1105,6 +1111,20 @@ export class Applications {
     };
     return verifyPermissions().then(() =>
       this.work(session, "publish", async (client) => {
+        if (
+          template.platformNamespace &&
+          !(
+            binding.platformRevision &&
+            binding.targetKey &&
+            (await this.options.namespaces?.resolve(
+              client,
+              session.tenantId,
+              binding.platformRevision,
+              binding.targetKey,
+            ))
+          )
+        )
+          throw new ApplicationError(409, "namespace_target_unavailable");
         if (binding.platformRevision && binding.targetKey) {
           const contracts = await client.query<ContractRow>(
             "SELECT * FROM lzc.application_platform_contracts WHERE revision=$1",
@@ -1178,6 +1198,8 @@ export class Applications {
 
   private async instanceWithExecution(client: pg.PoolClient, row: InstanceRow) {
     const result = await client.query<{
+      namespace_ref?: [string, string];
+      namespace_phase?: ApplicationInstance["namespacePhase"];
       execution_configured: boolean;
       governance_configured: boolean;
       portal_available: boolean;
@@ -1185,11 +1207,19 @@ export class Applications {
       can_delete: boolean;
       can_archive: boolean;
     }>(
-      "SELECT lzc.application_deployed($3) AS deployed,lzc.application_portal_job($3) IS NOT NULL AS portal_available,lzc.application_order_deletable($3) AS can_delete,lzc.application_order_archivable($3) AS can_archive,EXISTS(SELECT 1 FROM lzc.application_template_versions v WHERE v.id=$1 AND v.tenant_id=$2 AND v.document?'governancePolicy') AS governance_configured,EXISTS(SELECT 1 FROM lzc.application_template_versions v JOIN lzc.application_execution_delegations binding ON binding.platform_revision=v.platform_revision AND binding.tenant_id=v.tenant_id AND binding.revoked_at IS NULL WHERE v.id=$1 AND v.tenant_id=$2) AS execution_configured",
+      "SELECT (SELECT CASE WHEN n.failed THEN 'failed' ELSE n.phase END FROM lzc.application_namespaces n WHERE n.instance_id=$3) AS namespace_phase,(SELECT json_build_array(n.binding,n.fingerprint) FROM lzc.application_namespaces n WHERE n.instance_id=$3) AS namespace_ref,lzc.application_deployed($3) AS deployed,lzc.application_portal_job($3) IS NOT NULL AS portal_available,lzc.application_order_deletable($3) AS can_delete,lzc.application_order_archivable($3) AS can_archive,EXISTS(SELECT 1 FROM lzc.application_template_versions v WHERE v.id=$1 AND v.tenant_id=$2 AND v.document?'governancePolicy') AS governance_configured,EXISTS(SELECT 1 FROM lzc.application_template_versions v JOIN lzc.application_execution_delegations binding ON binding.platform_revision=v.platform_revision AND binding.tenant_id=v.tenant_id AND binding.revoked_at IS NULL WHERE v.id=$1 AND v.tenant_id=$2) AS execution_configured",
       [row.version_id, row.tenant_id, row.id],
     );
     return instance({
       ...row,
+      ...(result.rows[0]?.namespace_ref
+        ? {
+            namespaceAccess: this.options.namespaces?.details(
+              ...result.rows[0].namespace_ref,
+            ),
+          }
+        : {}),
+      namespace_phase: result.rows[0]?.namespace_phase,
       can_delete: result.rows[0]?.can_delete ?? false,
       can_archive: result.rows[0]?.can_archive ?? false,
       execution_configured: result.rows[0]?.execution_configured ?? false,
@@ -1685,9 +1715,20 @@ export class Applications {
   listInstances(session: Session) {
     return this.work(session, "read", async (client) => {
       const result = await client.query<InstanceRow>(
-        "SELECT i.*,d.decision,d.decided_by,d.decided_at,d.reason,lzc.application_deployed(i.id) AS deployed,lzc.application_portal_job(i.id) IS NOT NULL AS portal_available,lzc.application_order_deletable(i.id) AS can_delete,lzc.application_order_archivable(i.id) AS can_archive,EXISTS(SELECT 1 FROM lzc.application_template_versions v WHERE v.id=i.version_id AND v.tenant_id=i.tenant_id AND v.document?'governancePolicy') AS governance_configured,EXISTS(SELECT 1 FROM lzc.application_template_versions v JOIN lzc.application_execution_delegations binding ON binding.platform_revision=v.platform_revision AND binding.tenant_id=v.tenant_id AND binding.revoked_at IS NULL WHERE v.id=i.version_id AND v.tenant_id=i.tenant_id) AS execution_configured FROM lzc.application_instances i LEFT JOIN lzc.application_order_decisions d ON d.instance_id=i.id AND d.tenant_id=i.tenant_id WHERE NOT EXISTS(SELECT 1 FROM lzc.application_order_deletions deleted WHERE deleted.instance_id=i.id AND deleted.tenant_id=i.tenant_id) ORDER BY i.created_at DESC,i.id DESC LIMIT 200",
+        "SELECT i.*,(SELECT CASE WHEN n.failed THEN 'failed' ELSE n.phase END FROM lzc.application_namespaces n WHERE n.instance_id=i.id) AS namespace_phase,(SELECT json_build_array(n.binding,n.fingerprint) FROM lzc.application_namespaces n WHERE n.instance_id=i.id) AS namespace_ref,d.decision,d.decided_by,d.decided_at,d.reason,lzc.application_deployed(i.id) AS deployed,lzc.application_portal_job(i.id) IS NOT NULL AS portal_available,lzc.application_order_deletable(i.id) AS can_delete,lzc.application_order_archivable(i.id) AS can_archive,EXISTS(SELECT 1 FROM lzc.application_template_versions v WHERE v.id=i.version_id AND v.tenant_id=i.tenant_id AND v.document?'governancePolicy') AS governance_configured,EXISTS(SELECT 1 FROM lzc.application_template_versions v JOIN lzc.application_execution_delegations binding ON binding.platform_revision=v.platform_revision AND binding.tenant_id=v.tenant_id AND binding.revoked_at IS NULL WHERE v.id=i.version_id AND v.tenant_id=i.tenant_id) AS execution_configured FROM lzc.application_instances i LEFT JOIN lzc.application_order_decisions d ON d.instance_id=i.id AND d.tenant_id=i.tenant_id WHERE NOT EXISTS(SELECT 1 FROM lzc.application_order_deletions deleted WHERE deleted.instance_id=i.id AND deleted.tenant_id=i.tenant_id) ORDER BY i.created_at DESC,i.id DESC LIMIT 200",
       );
-      return result.rows.map(instance);
+      return result.rows.map((row) =>
+        instance({
+          ...row,
+          ...(row.namespace_ref
+            ? {
+                namespaceAccess: this.options.namespaces?.details(
+                  ...row.namespace_ref,
+                ),
+              }
+            : {}),
+        }),
+      );
     });
   }
 
@@ -1938,7 +1979,10 @@ export class Applications {
       if (retired.rowCount !== 0)
         throw new ApplicationError(409, "template_version_retired");
       const identity = (
-        await client.query<{ email: string; organization_id: string | null }>(
+        await client.query<{
+          email: string;
+          organization_id: string | null;
+        }>(
           "SELECT i.email,a.organization_id FROM lzc.stackit_identities i LEFT JOIN lzc.stackit_organization_access a ON a.user_id=i.user_id AND a.tenant_id=$2 AND a.verified_at>=i.verified_at AND a.valid_until>now() WHERE i.user_id=$1 AND i.issuer='https://accounts.stackit.cloud' AND i.revoked_at IS NULL AND i.valid_until>now()",
           [session.userId, session.tenantId],
         )
@@ -1997,6 +2041,22 @@ export class Applications {
       );
       const row = result.rows[0];
       if (!row) throw new ApplicationError(503, "application_order_failed");
+      const v = published.rows[0];
+      if (version(v).template.platformNamespace) {
+        const service = this.options.namespaces;
+        const target =
+          v.platform_revision &&
+          v.target_key &&
+          (await service?.resolve(
+            client,
+            session.tenantId,
+            v.platform_revision,
+            v.target_key,
+          ));
+        if (!target || !service || !identity?.email)
+          throw new ApplicationError(409, "namespace_target_unavailable");
+        await service.reserve(client, target, row.id, identity.email);
+      }
       return this.instanceWithExecution(client, row);
     });
   }

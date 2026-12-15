@@ -79,3 +79,8 @@ output "private_network_area_id" {
   description = "SNA used by this cluster, or null for a public control plane."
   value       = var.network.sna_enabled ? var.network.sna_network_area_id : null
 }
+
+output "stackit_idp_enabled" {
+  description = "Whether SKE confirms authentication via the STACKIT identity provider."
+  value       = try(stackit_ske_cluster.this.access.idp.enabled == true && stackit_ske_cluster.this.access.idp.type == "stackit", false)
+}
