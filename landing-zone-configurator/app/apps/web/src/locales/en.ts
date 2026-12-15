@@ -3,6 +3,27 @@ export const englishMessages: Record<string, string> = {
     "Include a Kubernetes namespace in the draft",
   "Private Runner in STACKIT Git": "Private runners in STACKIT Git",
   "Registrierung nicht bestätigt": "Registration unconfirmed",
+  "Runner-Pool anzeigen": "View runner pool",
+  "Erwartetes Paket": "Expected package",
+  Verfügbar: "Available",
+  Beschäftigt: "Busy",
+  Offline: "Offline",
+  "Letzte erfolgreiche Ausführung": "Last successful execution",
+  "Git meldet den Runner-Status. Der Zugriff auf den Cluster wird separat geprüft.":
+    "Git reports runner status. Cluster access is checked separately.",
+  "Namespace anlegen": "Create namespace",
+  "Namespace korrigieren": "Repair namespace",
+  "Namespace löschen": "Delete namespace",
+  "Namespace-Plan erstellen": "Plan namespace",
+  "Namespace-Löschung planen": "Plan namespace removal",
+  "Namespace erfolgreich gelöscht.": "Namespace deleted successfully.",
+  "Namespace erfolgreich gespeichert.": "Namespace saved successfully.",
+  "Kein Namespace zum Löschen vorhanden.": "No namespace to delete.",
+  "Namespace ist unverändert.": "Namespace unchanged.",
+  "Die Löschung entfernt alle Inhalte des Namespace, auch manuell angelegte Ressourcen. Gib zur Bestätigung den Namen ein.":
+    "Deleting this namespace removes all its contents, including manually created resources. Enter its name to confirm.",
+  "Dieser Namespace hat einen eigenen OpenTofu-State. Jede Änderung erfordert deine Freigabe.":
+    "This namespace has its own OpenTofu state. Each change requires your approval.",
   online: "online",
   "Der Pool erstellt ein Automation-Projekt mit privaten VMs. Gib nur den öffentlichen SSH-Schlüssel an. Registriere den Pool nach dem Apply in STACKIT Git.":
     "The pool creates an automation project with private VMs. Supply only the public SSH key. Register the pool in STACKIT Git after apply.",

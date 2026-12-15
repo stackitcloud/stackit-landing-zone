@@ -2,8 +2,12 @@
 
 [English](README.md) · [Voraussetzungen für VM und Repository](../README.de.md)
 
+[Pool installieren und separaten Namespace verwalten](../namespace/README.de.md)
+
+Die folgende Anleitung beschreibt den Standardtest mit einer ConfigMap.
+
 Verwende eine dedizierte VM und ein eigenes privates STACKIT-Git-Repository.
-Der Workflow verwaltet nur die Test-ConfigMap `lza-runner-test/lza-check`.
+Der Workflow verwaltet standardmäßig die Test-ConfigMap `lza-runner-test/lza-check`.
 Nur vertrauenswürdige Betreiber dürfen Workflows oder das Repository ändern.
 Sie können auf den eingebundenen State und Testzugang zugreifen.
 Nutze ein verschlüsseltes persistentes Laufwerk für den lokalen State einer

@@ -1,0 +1,6 @@
+#!/bin/bash
+# Fixed target. Only this process can see the operator-provided issuer profile.
+set -euo pipefail
+set +x
+exec /usr/local/bin/kubectl --kubeconfig=/etc/lza-issuer/config --request-timeout=10s \
+  -n lza-runner-test create token cycle --duration=15m </dev/null

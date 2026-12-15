@@ -32,7 +32,7 @@ if [[ ${4:-} == ske-read ]]; then
         -e 's|^  options: |  options: --volume /run/lza-ske:/run/lza-ske:ro |' /etc/lza-runner/runner.yml
 elif [[ ${4:-} == standalone ]]; then
     test -S /run/lza-ske/api.sock
-    test -s /run/lza-ske/token
+    test -s /run/lza-ske/token || test -S /run/lza-ske/token.sock
     test -s /run/lza-ske/standalone.mjs
     test "$(cat /run/lza-ske/package)" = "$package"
     install -d -o 10001 -g 10001 -m 700 /var/lib/lza-private-state
@@ -42,7 +42,7 @@ elif [[ ${4:-} == standalone ]]; then
 elif [[ ${4:-} == cycle ]]; then
     test -S /run/lza-cycle/api.sock
     test -S /run/lza-cycle/configurator.sock
-    test -s /run/lza-cycle/token
+    test -s /run/lza-cycle/token || test -S /run/lza-cycle/token.sock
     test "$(cat /run/lza-cycle/package)" = "$package"
     sed -i -e 's/lza-private-test:/lza-private-cycle:/' \
         -e 's|^  valid_volumes: .*$|  valid_volumes: ["/run/lza-cycle"]|' \

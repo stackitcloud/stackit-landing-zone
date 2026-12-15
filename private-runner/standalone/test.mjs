@@ -5,7 +5,9 @@ import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
+import {testIssuer} from "../cycle/test-issuer.mjs";
 const ip = readFileSync("ip", "utf8").trim();
+const finishIssuer=await testIssuer(ip);
 const git = JSON.parse(readFileSync("git.json"));
 const bridge = createServer((s) => {
   const upstream = connect(6443, ip);
@@ -85,15 +87,16 @@ try {
         "kubectl",
         "--kubeconfig=/etc/rancher/k3s/k3s.yaml",
         "--server=https://" + ip + ":6443",
-        "-n",
+        ...(process.env.NAMESPACE_TEST==="1"?["get","namespace","lza-private-demo"]:["-n",
         "lza-runner-test",
         "get",
         "configmap",
-        "lza-check",
+        "lza-check"]),
       ]);
       await run("apply", digest, "failure");
     }
   }
 } finally {
+  finishIssuer(4);
   bridge.close();
 }

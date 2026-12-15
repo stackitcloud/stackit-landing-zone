@@ -1,9 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { currentLanguage, t } from "../i18n";
 
-export type PrivateCheck = { target: string; cluster: string };
+export type PrivateCheck = {
+  target: string;
+  cluster: string;
+  namespace?: string;
+};
 type Result = {
-  pool?: { region: string; online: number | null; total: number };
+  pool?: {
+    region: string;
+    online: number | null;
+    total: number;
+    area?: string;
+    package?: string;
+    machines?: {
+      name: string;
+      status: "idle" | "unregistered" | "busy" | "active" | "offline";
+    }[];
+  };
+  lastCompleted?: number;
   status: "idle" | "queued" | "running" | "review" | "done";
   request?: string;
   operation?: "plan" | "destroy" | "apply";
@@ -40,6 +55,7 @@ export function PrivateClusterCheck({
   const [row, setRow] = useState<Result>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [confirmation, setConfirmation] = useState("");
   const [expired, setExpired] = useState(false);
   const current = useRef<AbortController | null>(null);
   const send = useCallback(
@@ -65,6 +81,7 @@ export function PrivateClusterCheck({
                   body: JSON.stringify({
                     action,
                     request: plan?.request,
+                    namespace: action === "apply" ? check.namespace : undefined,
                     digest: action === "apply" ? plan?.digest : undefined,
                   }),
                 }
@@ -80,6 +97,7 @@ export function PrivateClusterCheck({
           setError(failure(data.reason));
           return;
         }
+        setConfirmation("");
         setRow(data);
         setExpired(data.deadline <= Date.now());
         setError("");
@@ -93,7 +111,7 @@ export function PrivateClusterCheck({
         }
       }
     },
-    [check.target, csrf],
+    [check.target, check.namespace, csrf],
   );
   useEffect(() => {
     void send();
@@ -120,21 +138,34 @@ export function PrivateClusterCheck({
   const change = row?.change;
   const label =
     change === "create"
-      ? t("Testdaten anlegen")
+      ? check.namespace
+        ? t("Namespace anlegen")
+        : t("Testdaten anlegen")
       : change === "update"
-        ? t("Testdaten korrigieren")
+        ? check.namespace
+          ? t("Namespace korrigieren")
+          : t("Testdaten korrigieren")
         : change === "delete"
-          ? t("Testdaten löschen")
+          ? check.namespace
+            ? t("Namespace löschen")
+            : t("Testdaten löschen")
           : "";
   return (
     <section className="project-form" aria-label={check.cluster}>
       <h4>
-        {t("Privaten Cluster prüfen")} · {check.cluster}
+        {check.namespace
+          ? "Namespace · " + check.namespace
+          : t("Privaten Cluster prüfen")}{" "}
+        · {check.cluster}
       </h4>
       <p className="field-hint">
-        {t(
-          "Die Prüfung verwaltet nur die ConfigMap lza-runner-test/lza-check. Jeder Schreibzugriff erfordert deine Freigabe.",
-        )}
+        {check.namespace
+          ? t(
+              "Dieser Namespace hat einen eigenen OpenTofu-State. Jede Änderung erfordert deine Freigabe.",
+            )
+          : t(
+              "Die Prüfung verwaltet nur die ConfigMap lza-runner-test/lza-check. Jeder Schreibzugriff erfordert deine Freigabe.",
+            )}
       </p>
       {error ? (
         <p role="alert" className="validation-box">
@@ -155,6 +186,47 @@ export function PrivateClusterCheck({
                 )}
               </p>
             )}
+            {row.pool?.machines && (
+              <details>
+                <summary>{t("Runner-Pool anzeigen")}</summary>
+                <p>
+                  {t("SNA")} · <code>{row.pool.area}</code>
+                </p>
+                <p>
+                  {t("Erwartetes Paket")} ·{" "}
+                  <code>{row.pool.package?.slice(0, 12)}</code>
+                </p>
+                <ul>
+                  {row.pool.machines.map((machine) => (
+                    <li key={machine.name}>
+                      {machine.name} ·{" "}
+                      {
+                        {
+                          idle: t("Verfügbar"),
+                          busy: t("Beschäftigt"),
+                          active: t("online"),
+                          offline: t("Offline"),
+                          unregistered: t("Registrierung nicht bestätigt"),
+                        }[machine.status]
+                      }
+                    </li>
+                  ))}
+                </ul>
+                {row.lastCompleted && (
+                  <p>
+                    {t("Letzte erfolgreiche Ausführung")} ·{" "}
+                    {new Date(row.lastCompleted).toLocaleString(
+                      currentLanguage(),
+                    )}
+                  </p>
+                )}
+                <p>
+                  {t(
+                    "Git meldet den Runner-Status. Der Zugriff auf den Cluster wird separat geprüft.",
+                  )}
+                </p>
+              </details>
+            )}
             <div role="status">
               {row.status === "queued" &&
                 (expired
@@ -168,12 +240,22 @@ export function PrivateClusterCheck({
                   : t("Der Plan wird erstellt."))}
               {row.status === "done" &&
                 (change === "delete"
-                  ? t("Testdaten erfolgreich gelöscht.")
-                  : t("Testdaten erfolgreich gespeichert."))}
+                  ? check.namespace
+                    ? t("Namespace erfolgreich gelöscht.")
+                    : t("Testdaten erfolgreich gelöscht.")
+                  : check.namespace
+                    ? t("Namespace erfolgreich gespeichert.")
+                    : t("Testdaten erfolgreich gespeichert."))}
               {row.status === "review" &&
                 (change === "no-op" ? (
                   row.operation === "destroy" ? (
-                    t("Keine Testdaten zum Löschen vorhanden.")
+                    check.namespace ? (
+                      t("Kein Namespace zum Löschen vorhanden.")
+                    ) : (
+                      t("Keine Testdaten zum Löschen vorhanden.")
+                    )
+                  ) : check.namespace ? (
+                    t("Namespace ist unverändert.")
                   ) : (
                     t("Testdaten sind unverändert.")
                   )
@@ -195,6 +277,22 @@ export function PrivateClusterCheck({
                   </>
                 ))}
             </div>
+            {check.namespace &&
+              row.status === "review" &&
+              change === "delete" &&
+              !expired && (
+                <label>
+                  {t(
+                    "Die Löschung entfernt alle Inhalte des Namespace, auch manuell angelegte Ressourcen. Gib zur Bestätigung den Namen ein.",
+                  )}{" "}
+                  <strong>{check.namespace}</strong>
+                  <input
+                    autoComplete="off"
+                    value={confirmation}
+                    onChange={(event) => setConfirmation(event.target.value)}
+                  />
+                </label>
+              )}
             <div className="actions">
               {(row.status === "idle" ||
                 row.status === "done" ||
@@ -206,7 +304,9 @@ export function PrivateClusterCheck({
                     disabled={busy}
                     onClick={() => void send("plan")}
                   >
-                    {t("Prüfung planen")}
+                    {check.namespace
+                      ? t("Namespace-Plan erstellen")
+                      : t("Prüfung planen")}
                   </button>
                   <button
                     type="button"
@@ -214,7 +314,9 @@ export function PrivateClusterCheck({
                     disabled={busy}
                     onClick={() => void send("destroy")}
                   >
-                    {t("Entfernen der Testdaten planen")}
+                    {check.namespace
+                      ? t("Namespace-Löschung planen")
+                      : t("Entfernen der Testdaten planen")}
                   </button>
                 </>
               )}
@@ -226,7 +328,14 @@ export function PrivateClusterCheck({
                   <button
                     type="button"
                     className="button primary"
-                    disabled={busy}
+                    disabled={
+                      busy ||
+                      Boolean(
+                        check.namespace &&
+                          change === "delete" &&
+                          confirmation !== check.namespace,
+                      )
+                    }
                     onClick={() => void send("apply", row)}
                   >
                     {label}

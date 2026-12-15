@@ -1,4 +1,6 @@
 """Register prepared VMs using one reviewed binding and a Git API token on stdin."""
+import base64
+from pathlib import Path
 import ipaddress
 import json
 import re
@@ -12,7 +14,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def register(binding, image, token, ssh=subprocess.run, client=None):
+def register(binding, image, token, ssh=subprocess.run, client=None, *, mode="cycle", provision=None):
     host, repo = binding["host"], binding["repository"]
     pool, package = binding["pool"], binding["package"]
     if not (re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}\.git\.onstackit\.cloud", host)
@@ -23,6 +25,8 @@ def register(binding, image, token, ssh=subprocess.run, client=None):
             and pool["network_area_id"] == binding["area"]
             and 0 < len(pool["hosts"]) <= 16):
         raise ValueError("Invalid binding")
+    if mode not in ("cycle", "standalone") or (mode=="standalone" and len(pool["hosts"]) != 1):
+        raise ValueError("Invalid mode or pool size")
     hosts = pool["hosts"]
     if len(set(hosts.values())) != len(hosts):
         raise ValueError("Duplicate address")
@@ -44,17 +48,34 @@ def register(binding, image, token, ssh=subprocess.run, client=None):
     if (info["id"] != binding["repositoryId"] or info["full_name"] != repo
             or info["private"] is not True or info["has_actions"] is not True):
         raise ValueError("Wrong repository")
-    existing = {r["name"] for r in get("/actions/runners")}
+    if provision:
+        commit = binding["commit"]
+        if not re.fullmatch("[0-9a-f]{40}", commit):
+            raise ValueError("Invalid commit")
+        path = f".forgejo/workflows/{mode}.yml"
+        content = get(f"/contents/{path}?ref={commit}")
+        expected = Path(__file__).resolve().parents[1] / mode / (mode + ".yml")
+        if (content["type"] != "file" or content["encoding"] != "base64"
+                or base64.b64decode(content["content"]) != expected.read_bytes()):
+            raise ValueError("Workflow mismatch")
+    runners = get("/actions/runners")
+    existing = {r["name"] for r in runners}
+    if len(existing)!=len(runners) or any(r["repo_id"] != binding["repositoryId"]
+            or r["name"] not in hosts or "lza-private-"+mode not in r["labels"] for r in runners):
+        raise ValueError("Unexpected runner in dedicated repository")
     for name, addr in hosts.items():
         if name in existing:
             print(name, "already registered, verify status in Git")
             continue
+        if provision:
+            provision(name, addr)
         registration = get("/actions/runners/registration-token")["token"]
         if not re.fullmatch(r"[A-Za-z0-9_-]+", registration):
             raise ValueError("Invalid registration")
-        command = (f'test "$(hostname)" = {name} && '
-                   f'test "$(cat /run/lza-cycle/target)" = {binding["target"]} && '
-                   f'sudo -n /opt/lza/forgejo/install.sh https://{host} {package} {image} cycle')
+        check = (f'test "$(cat /run/lza-cycle/target)" = {binding["target"]}' if mode == "cycle"
+                 else f'test "$(cat /run/lza-ske/package)" = {package}')
+        command = (f'test "$(hostname)" = {name} && {check} && '
+                   f'sudo -n /opt/lza/forgejo/install.sh https://{host} {package} {image} {mode}')
         ssh(["ssh", "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
              "-oForwardAgent=no", addr, command], input=(registration + "\n").encode(),
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=90)

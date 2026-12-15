@@ -2,8 +2,12 @@
 
 [Deutsch](README.de.md) · [Host and repository requirements](../README.md)
 
+[Install the pool and manage a separate namespace](../namespace/README.md)
+
+The instructions below describe the default ConfigMap test.
+
 Use one dedicated host and one trusted, private STACKIT Git repository. This
-workflow manages only the test ConfigMap `lza-runner-test/lza-check`. Restrict
+workflow by default manages the test ConfigMap `lza-runner-test/lza-check`. Restrict
 all workflow and repository write access to operators trusted with the host.
 A workflow author can access the mounted state and test credentials.
 Keep the state directory on an encrypted persistent disk. Never share this

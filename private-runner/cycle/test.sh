@@ -46,8 +46,14 @@ mkdir "$w/share"
 chmod 755 "$w/share"
 cp private-runner/cycle/{main.tf,job.mjs} "$w/share/"
 docker exec "$KUBE_NAME" cat /var/lib/rancher/k3s/server/tls/server-ca.crt > "$w/share/ca.pem"
+if [[ ${NAMESPACE_TEST:-0} == 1 ]]; then
+  k create -f - <private-runner/namespace/lab.yml
+  cp private-runner/cycle/namespace-identity.mjs private-runner/namespace/main.tf "$w/share/"
+  echo lza-private-demo > "$w/share/namespace"
+fi
 echo api.test.internal > "$w/share/hostname"
-k create token cycle -n lza-runner-test --duration=30m > "$w/share/token"
+k create -f - <private-runner/cycle/issuer-rbac.yml
+if k --as=lza-issuer create token default -n lza-runner-test >/dev/null 2>&1; then exit 1; fi
 echo "$sha" > "$w/share/package"
 chmod 444 "$w/share/"*
 if [[ ${STANDALONE:-0} == 1 ]]; then
@@ -104,4 +110,8 @@ else
 fi
 remaining=$(k get configmap -n lza-runner-test lza-check --ignore-not-found -o name)
 test -z "$remaining"
+if [[ ${NAMESPACE_TEST:-0} == 1 ]]; then
+  remaining=$(k get namespace lza-private-demo --ignore-not-found -o name)
+  test -z "$remaining"
+fi
 echo "Private cycle complete"

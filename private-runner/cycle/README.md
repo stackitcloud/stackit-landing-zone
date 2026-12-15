@@ -2,7 +2,11 @@
 
 [Deutsch](README.de.md) · [VM pool](../README.md)
 
-This opt-in API test manages only the ConfigMap `lza-runner-test/lza-check`.
+[Install the pool and manage a separate namespace](../namespace/README.md)
+
+The instructions below describe the default ConfigMap test.
+
+This opt-in API test by default manages the ConfigMap `lza-runner-test/lza-check`.
 It uses an isolated state per target. Existing platform and application orders
 continue to use their existing execution path. The local test uses K3s.
 Managed SKE and the hosted callback route still require verification.

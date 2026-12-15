@@ -20,7 +20,14 @@ export const source =
   "0f2063c1078e97fa8603a46614ba8193739acfa92d0d8cf2b148218bae59aa05";
 export const workflow =
   "6e60d6cb6be4538cdc30d0e1e49da928c06b3bfd943951f2b4bd446a9e5b9ec5";
+export const namespaceSource =
+  "5b24f85bb68e91774cc5bfe65bd3e4d1c1a302ce42431574445cc66cd05c5615";
+const namespaceName = z
+  .string()
+  .regex(/^lza-[a-z0-9][a-z0-9-]{0,57}[a-z0-9]$/)
+  .refine((n) => n !== "lza-runner-test");
 const targetSchema = bindingSchema.extend({
+  namespace: namespaceName.optional(),
   platform: z
     .object({
       apply: z.uuid(),
@@ -51,7 +58,12 @@ const action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("destroy") }).strict(),
   z.object({ action: z.literal("cancel"), request: z.uuid() }).strict(),
   z
-    .object({ action: z.literal("apply"), request: z.uuid(), digest: hash })
+    .object({
+      action: z.literal("apply"),
+      request: z.uuid(),
+      digest: hash,
+      namespace: namespaceName.optional(),
+    })
     .strict(),
 ]);
 const change = z.enum(["create", "update", "delete", "no-op"]);
@@ -69,6 +81,7 @@ type Entry = {
   change?: z.infer<typeof change>;
   approved?: string;
   runId?: number;
+  lastCompleted?: number;
 };
 class Rejected extends Error {}
 function requireCheck(ok: unknown, reason: string): asserts ok {
@@ -84,6 +97,7 @@ function visible(row: Entry) {
     deadline,
     approved,
     runId,
+    lastCompleted,
   } = row;
   return {
     status,
@@ -94,6 +108,7 @@ function visible(row: Entry) {
     deadline,
     approved,
     runId,
+    lastCompleted,
   };
 }
 export function privateCycles(
@@ -142,10 +157,25 @@ export function privateCycles(
       ) && new Set(eligible.map((r) => r.name)).size === eligible.length,
       "pool_unavailable",
     );
-    const online = eligible.filter((r) =>
-      ["idle", "active", "busy", "running"].includes(r.status),
+    const machines = Object.keys(t.pool.hosts)
+      .sort()
+      .map((name) => {
+        const runner = eligible.find((r) => r.name === name);
+        const status = !runner
+          ? "unregistered"
+          : runner.status === "idle"
+            ? "idle"
+            : ["running", "busy"].includes(runner.status)
+              ? "busy"
+              : runner.status === "active"
+                ? "active"
+                : "offline";
+        return { name, status };
+      });
+    const online = machines.filter((m) =>
+      ["idle", "active", "busy"].includes(m.status),
     ).length;
-    return { api, online, total: Object.keys(t.pool.hosts).length };
+    return { api, online, total: machines.length, machines };
   }
   async function repository(t: Target) {
     const { api, online } = await inspectPool(t);
@@ -268,6 +298,7 @@ export function privateCycles(
               {
                 apply: t.platform.apply,
                 cluster: t.platform.cluster,
+                namespace: t.namespace,
                 target: t.target,
                 organization: t.organization,
               },
@@ -284,7 +315,12 @@ export function privateCycles(
         const allowed = new Set(result.rows.map((r) => r.target));
         return candidates
           .filter((c) => allowed.has(c.target))
-          .map(({ apply, cluster, target }) => ({ apply, cluster, target }));
+          .map(({ apply, cluster, target, namespace }) => ({
+            apply,
+            cluster,
+            target,
+            ...(namespace ? { namespace } : {}),
+          }));
       });
     },
     async user(id: string, session: Session, body?: unknown) {
@@ -328,6 +364,7 @@ export function privateCycles(
               row.request === input.request &&
               row.plan &&
               row.digest === input.digest &&
+              input.namespace === t.namespace &&
               row.change !== "no-op" &&
               (row.deadline ?? 0) > Date.now(),
             "approval_invalid",
@@ -376,10 +413,20 @@ export function privateCycles(
           throw new Rejected("dispatch_unconfirmed");
         }
       }
-      if (!input && view.status === "idle") {
+      if (!input && view.status !== "queued" && view.status !== "running") {
         try {
-          const { online, total } = await inspectPool(t);
-          return { ...view, pool: { region: t.pool.region, online, total } };
+          const { online, total, machines } = await inspectPool(t);
+          return {
+            ...view,
+            pool: {
+              region: t.pool.region,
+              online,
+              total,
+              machines,
+              area: t.area,
+              package: t.package,
+            },
+          };
         } catch {
           return {
             ...view,
@@ -423,7 +470,8 @@ export function privateCycles(
           );
           await authorize(row.session, row.actor);
           z.object({
-            source: z.literal(source),
+            source: z.literal(t.namespace ? namespaceSource : source),
+            namespace: t.namespace ? z.literal(t.namespace) : z.undefined(),
             ca: z.literal(t.ca),
             package: z.literal(t.package),
           })
@@ -458,10 +506,14 @@ export function privateCycles(
                   name: string;
                   instances: { attributes: { id: string } }[];
                 }) =>
-                  r.type === "kubernetes_config_map_v1" &&
-                  r.name === "qualification" &&
+                  r.type ===
+                    (t.namespace
+                      ? "kubernetes_namespace_v1"
+                      : "kubernetes_config_map_v1") &&
+                  r.name === (t.namespace ? "landing_zone" : "qualification") &&
                   r.instances.length === 1 &&
-                  r.instances[0]?.attributes.id === "lza-runner-test/lza-check",
+                  r.instances[0]?.attributes.id ===
+                    (t.namespace ?? "lza-runner-test/lza-check"),
               ),
             "invalid_state",
           );
@@ -477,6 +529,7 @@ export function privateCycles(
           row.state = state.toString("base64");
           delete row.plan;
           delete row.deadline;
+          row.lastCompleted = Date.now();
           row.status = "done";
         } else {
           const report = z

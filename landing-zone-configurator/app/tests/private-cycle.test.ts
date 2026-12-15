@@ -4,6 +4,7 @@ import type pg from "pg";
 import { describe, expect, it, vi } from "vitest";
 import { ArtifactCrypto } from "../apps/api/src/plans/crypto.js";
 import {
+  namespaceSource,
   privateCycles,
   source,
   workflow,
@@ -40,6 +41,7 @@ describe("private qualification", () => {
   it("pins the executable inputs", () => {
     for (const [file, expected] of [
       ["main.tf", source],
+      ["../namespace/main.tf", namespaceSource],
       ["cycle.yml", workflow],
     ]) {
       const bytes = readFileSync(
@@ -47,6 +49,20 @@ describe("private qualification", () => {
       );
       expect(createHash("sha256").update(bytes).digest("hex")).toBe(expected);
     }
+  });
+  it("rejects reserved and malformed namespace targets", () => {
+    for (const namespace of [
+      "lza-runner-test",
+      "default",
+      "kube-system",
+      "lza-../escape",
+      "lza-demo-",
+    ]) {
+      expect(() => build([{ ...binding, namespace }])).toThrow();
+    }
+    expect(() =>
+      build([{ ...binding, namespace: "lza-private-demo" }]),
+    ).not.toThrow();
   });
   it("denies ambiguous, public or mismatched pools before credential use", () => {
     expect(() => build([binding])).not.toThrow();

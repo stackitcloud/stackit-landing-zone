@@ -19,6 +19,9 @@ const digest = (data) => createHash("sha256").update(data).digest("hex");
 if (process.getuid() !== 10001 || (!local && !/^[0-9a-f-]{36}$/.test(id)))
   throw Error("Invalid job");
 process.umask(0o077);
+const namespace = existsSync(dir + "/namespace") ? await read("namespace") : undefined;
+if(namespace==="lza-runner-test")throw Error("Reserved target");
+if(namespace && !/^lza-[a-z0-9][a-z0-9-]{0,57}[a-z0-9]$/.test(namespace))throw Error("Invalid namespace");
 const target = local ? null : await read("target");
 const host = local ? null : await read("api-host");
 const token = local ? null : await read("claim-token");
@@ -70,6 +73,25 @@ const bridge = createServer((client) => {
   upstream.on("close", () => client.destroy());
   client.pipe(upstream).pipe(client);
 });
+async function jobToken() {
+  // A configured issuer never falls back to a file on failure.
+  if (!existsSync(dir + "/token.sock")) return read("token");
+  const socket = connect(dir + "/token.sock");
+  socket.setTimeout(15000, () => socket.destroy(Error("Issuer timeout")));
+  let token = "";
+  try {
+    for await (const chunk of socket) {
+      token += chunk;
+      if (token.length > 16384) throw Error("Oversized token");
+    }
+  } finally { socket.destroy(); }
+  const jwt = token.trim();
+  if (!/^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+$/.test(jwt)) throw Error("Missing token");
+  const claims=JSON.parse(Buffer.from(jwt.split(".")[1],"base64url").toString());
+  const ttl=claims.exp-Date.now()/1000;
+  if(claims.sub!=="system:serviceaccount:lza-runner-test:cycle" || !(ttl>180 && ttl<=1000)) throw Error("Wrong identity or lifetime");
+  return jwt;
+}
 let phase = "prepare";
 let locked = false;
 try {
@@ -87,7 +109,7 @@ try {
     HOME: "/tmp",
     TF_CLI_CONFIG_FILE: app + "/runner.tfrc",
     CHECKPOINT_DISABLE: "1",
-    KUBE_TOKEN: await read("token"),
+
   };
   const tofu = async (...args) =>
     (
@@ -111,15 +133,27 @@ try {
   await tofu("init", "-lockfile=readonly", "-input=false");
   phase = "claim";
   const command = await post("claim", {
+    namespace,
     source: digest(await readFile("/tmp/main.tf")),
     ca: digest(await readFile(dir + "/ca.pem")),
     package: await read("package"),
   });
+  if(namespace) env.TF_VAR_namespace=namespace;
+  phase = "credential";
+  env.KUBE_TOKEN = await jobToken();
   if (command.state)
     await writeFile(
       "/tmp/terraform.tfstate",
       Buffer.from(command.state, "base64"),
     );
+  if(namespace){
+    phase="identity";
+    const {verifyNamespace}=await import(dir+"/namespace-identity.mjs");
+    const path=local?"/var/lib/lza-private-state/terraform.tfstate":"/tmp/terraform.tfstate";
+    const state=existsSync(path)?JSON.parse(await readFile(path,"utf8")):undefined;
+    const host=await read("hostname");
+    await verifyNamespace(state,namespace,{socketPath:dir+"/api.sock",host,servername:host,ca:await readFile(dir+"/ca.pem"),headers:{Authorization:"Bearer "+env.KUBE_TOKEN}});
+  }
   if (command.action === "apply") {
     phase = "approval";
     const bytes = Buffer.from(command.plan, "base64");
@@ -145,11 +179,16 @@ try {
     if (
       changes.length > 1 ||
       changes.some(
-        (c) => c.address !== "kubernetes_config_map_v1.qualification",
+        (c) => namespace ?
+          c.address !== "kubernetes_namespace_v1.landing_zone" ||
+          [c.change.before,c.change.after].some(v=>v && v.metadata?.[0]?.name!==namespace)
+          : c.address !== "kubernetes_config_map_v1.qualification",
       )
     )
       throw Error("Unexpected scope");
     const change = changes[0]?.change.actions.join(",") ?? "no-op";
+    if(!["create","delete","update","no-op"].includes(change) ||
+       (change!=="no-op" && (command.action==="destroy")!==(change==="delete"))) throw Error("Unexpected operation");
     phase = "report";
     await post("result", {
       plan: (await readFile("/tmp/saved")).toString("base64"),

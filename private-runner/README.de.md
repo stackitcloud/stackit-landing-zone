@@ -2,6 +2,10 @@
 
 [English](README.md) | [Deutsch](README.de.md) | [Architektur](../docs/private-runner-concept.de.md)
 
+[Pool installieren und separaten Namespace verwalten](namespace/README.de.md)
+
+Die folgende Anleitung beschreibt den Standardtest mit einer ConfigMap.
+
 ## Runner-Pools in der Platform Landing Zone
 
 Unter **Plattform → Private Runner** oder über `private_runner_pools` im Root
@@ -16,7 +20,7 @@ Job DNS, Routing, TLS und Kubernetes-Rechte. Ergänze danach Namespace-Dienste.
 Region und SNA müssen zusammenpassen, über Bereichsschlüssel oder explizite ID.
 Die Git-Registrierung allein belegt keinen API-Zugriff. Wer OpenTofu direkt
 nutzt, kann beim entsprechenden Warnhinweis einen angebundenen Ausführungsort
-verwenden. Der Configurator prüft derzeit eine ConfigMap. Namespace-Bestellungen
+verwenden. Der Configurator prüft standardmäßig eine ConfigMap. Namespace-Bestellungen
 bleiben gesperrt. Entferne beim Rückbau erst die Verbraucher, danach Cluster und
 Pool. Token und private Schlüssel gehören nie in die tfvars.
 

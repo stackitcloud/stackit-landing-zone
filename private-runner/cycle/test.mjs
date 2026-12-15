@@ -1,5 +1,6 @@
 import {
   readFileSync as file,
+  writeFileSync,
   chmodSync,
   unlinkSync,
   existsSync,
@@ -34,7 +35,10 @@ const pool = new pg.Pool({
   user: "configurator_app",
 });
 const target = read("share/target");
+const scope=process.env.NAMESPACE_TEST==="1"?{namespace:"lza-private-demo"}:{};
+const ha = process.env.HANDOVER_TEST==="1";
 const binding = {
+  ...scope,
   platform: { apply: identity.apply, cluster: "private-k3s" },
   workspace: session.tenantId,
   organization: identity.organization,
@@ -43,7 +47,7 @@ const binding = {
     network_area_id: read("area"),
     project_id: read("target-project"),
     region: "eu01",
-    hosts: { fixture: "10.1.1.1" },
+    hosts: { fixture: "10.1.1.1", ...(ha?{standby:"10.1.1.2"}:{}) },
   },
   target,
   package: read("share/package"),
@@ -104,7 +108,9 @@ const server = tls(
     res.end(r.payload);
   },
 );
+import {testIssuer} from "../cycle/test-issuer.mjs";
 const ip = read("ip");
+const finishIssuer=await testIssuer(ip);
 const kube = createServer((s) => {
   const dest = connect(6443, ip);
   dest.on("error", () => s.destroy());
@@ -154,7 +160,7 @@ try {
       })
     ).json().runs[0];
   assert.deepEqual((await list()).privateChecks, [
-    { target, cluster: "private-k3s" },
+    { target, cluster: "private-k3s",...scope },
   ]);
   assert.deepEqual(await service.forApplies(session, [randomUUID()]), []);
   session.productRoles = [];
@@ -166,17 +172,16 @@ try {
     (await call({ action: "plan" }, 409)).reason,
     "pool_unavailable",
   );
-  assert.deepEqual((await call()).pool, {
-    region: "eu01",
-    online: 0,
-    total: 1,
-  });
+  const offlinePool=(await call()).pool;
+  assert.equal(offlinePool.online,0);
+  assert.deepEqual(offlinePool.machines[0],{name:"fixture",status:"unregistered"});
   offline = false;
-  assert.deepEqual((await call()).pool, {
-    region: "eu01",
-    online: 1,
-    total: 1,
-  });
+  const poolView=(await call()).pool;
+  assert.equal(poolView.online,1);
+  assert.equal(poolView.total,ha?2:1);
+  assert.equal(poolView.machines[0].name,"fixture");
+  assert.equal(poolView.area,binding.area);
+  assert.equal(poolView.package,binding.package);
   const browser = process.env.CYCLE_BROWSER === "1";
   if (browser)
     await (await import("./browser.mjs")).checkBrowser(app, origin, csrfToken);
@@ -200,6 +205,7 @@ try {
         "kubectl",
         "--kubeconfig=/etc/rancher/k3s/k3s.yaml",
         "--server=https://" + ip + ":6443",
+        ...(scope.namespace?["patch","namespace",scope.namespace,"--type=merge","-p",'{"metadata":{"labels":{"stackit.cloud/landing-zone":"drift"}}}']:[
         "-n",
         "lza-runner-test",
         "patch",
@@ -207,7 +213,7 @@ try {
         "lza-check",
         "--type=merge",
         "-p",
-        '{"data":{"managed_by":"drift"}}',
+        '{"data":{"managed_by":"drift"}}']),
       ]);
     await call({ action: change === "delete" ? "destroy" : "plan" });
     await call({ action: "plan" }, 409);
@@ -215,13 +221,23 @@ try {
     assert.ok((await call()).runId);
     assert.equal(change, actual);
     console.log("PLAN", change);
+    if(ha && change==="create"){
+      writeFileSync("handover","");
+      for(let attempt=0;attempt<30;attempt++){
+        await new Promise(resolve=>setTimeout(resolve,1000));
+        if(existsSync("ready") && ["active","idle"].includes((await call()).pool?.machines?.find(m=>m.name==="standby")?.status)) break;
+        if(attempt===29)throw Error("Standby unavailable");
+      }
+      console.log("Plan retained across registration handover");
+    }
     if (change === "no-op") {
       await call({ action: "apply", request, digest }, 409);
       await call({ action: "cancel", request });
       continue;
     }
     await call({ action: "apply", request, digest: "0".repeat(64) }, 409);
-    await call({ action: "apply", request, digest });
+    if(scope.namespace)await call({action:"apply",request,digest},409);
+    await call({ action: "apply", request, digest,...scope });
     await wait("done");
     console.log("APPLIED", change);
     await call({ action: "apply", request, digest }, 409);
@@ -253,4 +269,5 @@ try {
   kube.close();
   await app.close();
   await pool.end();
+  finishIssuer(7);
 }

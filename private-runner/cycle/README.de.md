@@ -2,7 +2,11 @@
 
 [English](README.md) · [VM-Pool](../README.de.md)
 
-Dieser optionale API-Test verwaltet ausschließlich die ConfigMap
+[Pool installieren und separaten Namespace verwalten](../namespace/README.de.md)
+
+Die folgende Anleitung beschreibt den Standardtest mit einer ConfigMap.
+
+Dieser optionale API-Test verwaltet standardmäßig die ConfigMap
 `lza-runner-test/lza-check` mit einem eigenen State pro Ziel. Plattform- und
 Application-Bestellungen behalten ihren bisherigen Ausführungsweg. Der lokale
 Test verwendet K3s. Die Prüfung mit verwaltetem SKE und der gehosteten

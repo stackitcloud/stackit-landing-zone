@@ -131,6 +131,23 @@ LEVEL = Error
                     for _ in range(600):
                         if (cycle / "stop").exists():
                             return
+                        if (cycle / "handover").exists() and not (cycle / "ready").exists():
+                            runs = api(repo + "actions/runs")["workflow_runs"]
+                            if not runs or runs[0]["status"] != "success":
+                                time.sleep(0.5)
+                                continue
+                            # The second daemon has a separate registration and working directory.
+                            standby = root / "standby"
+                            standby.mkdir()
+                            (standby / "runner.yml").write_text(cfg.replace(str(root)+"/.runner",
+                                                                          str(standby)+"/.runner"))
+                            opts2 = dict(opts, cwd=standby)
+                            reg2 = api(repo + "actions/runners/registration-token")["token"]
+                            subprocess.run([*command, "register"], input=f"{url}\n{reg2}\nstandby\n".encode(),
+                                           check=True, stdout=subprocess.DEVNULL, timeout=30, **opts2)
+                            stop(daemon)
+                            daemon = subprocess.Popen([*command, "daemon"],stdout=subprocess.DEVNULL,**opts2)
+                            (cycle / "ready").touch()
                         if daemon.poll() is not None:
                             raise RuntimeError("Runner exited")
                         time.sleep(1)

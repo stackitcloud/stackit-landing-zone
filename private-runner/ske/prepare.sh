@@ -28,6 +28,11 @@ systemctl daemon-reload
 systemctl stop lza-ske.socket lza-ske.service
 systemctl start lza-ske.socket
 chown 10001 "$dir/api.sock"
+if [[ ${LZA_ISSUER:-} == socket ]]; then
+    test ! -e "$dir/token"
+    bash ../cycle/enable-issuer.sh standalone
+    exit 0
+fi
 IFS= read -rs token || test -n "$token"
 [[ "$token" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ ]]
 printf '%s' "$token" > "$dir/token.new"

@@ -32,7 +32,12 @@ printf '%s\n' "$5" > "$dir/api-host"
 printf '%s\n' "$7" > "$dir/target"
 printf '%s\n' "$8" > "$dir/package"
 chmod 444 "$dir"/{hostname,api-host,target,package,ca.pem,api-ca.pem}
-for name in claim-token token; do
+names=(claim-token token)
+if [[ ${LZA_ISSUER:-} == socket ]]; then
+    test ! -e "$dir/token"
+    names=(claim-token)
+fi
+for name in "${names[@]}"; do
     IFS= read -rs value || test -n "$value"
     if [[ $name == token ]]; then
         [[ "$value" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ ]]
@@ -56,3 +61,12 @@ done
 systemctl daemon-reload
 systemctl stop lza-cycle-{api,configurator}.{socket,service}
 systemctl start lza-cycle-{api,configurator}.socket
+if [[ ${LZA_ISSUER:-} == socket ]]; then bash enable-issuer.sh cycle; fi
+dir=/run/lza-cycle
+if [[ -f $dir/namespace ]]; then [[ $(cat "$dir/namespace") == "${LZA_NAMESPACE:-}" ]]; fi
+if [[ -n ${LZA_NAMESPACE:-} ]]; then
+    [[ $LZA_NAMESPACE =~ ^lza-[a-z0-9][a-z0-9-]{0,57}[a-z0-9]$ && $LZA_NAMESPACE != lza-runner-test ]]
+    install -m 444 ../namespace/main.tf ../cycle/namespace-identity.mjs "$dir/"
+    printf '%s\n' "$LZA_NAMESPACE" > "$dir/namespace"
+    chmod 444 "$dir/namespace"
+fi

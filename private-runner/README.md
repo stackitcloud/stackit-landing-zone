@@ -2,6 +2,10 @@
 
 [English](README.md) | [Deutsch](README.de.md) | [Architecture](../docs/private-runner-concept.md)
 
+[Install the pool and manage a separate namespace](namespace/README.md)
+
+The instructions below describe the default ConfigMap test.
+
 ## Runner pools in the Platform Landing Zone
 
 Configure **Platform → Private runners** or set `private_runner_pools` in
@@ -15,7 +19,7 @@ register the VMs in a dedicated STACKIT Git repository and test DNS, routing,
 TLS and Kubernetes permissions from the job. Then add namespace services.
 Match both region and SNA by area key or explicit ID. A registered runner can
 still lack API access. Standalone operators can use a connected execution host
-when the native check warns. The Configurator currently tests a ConfigMap.
+when the native check warns. The Configurator tests a ConfigMap by default.
 Application namespace orders remain unavailable. Remove consumers before
 retiring the cluster and pool. Never put tokens or private keys in tfvars.
 

@@ -2,6 +2,7 @@
 import {
   mkdir,
   readFile,
+  readdir,
   writeFile,
   rename,
   rm,
@@ -16,7 +17,7 @@ const action = process.env.OPERATION;
 const sha = process.env.GITHUB_SHA;
 const read = async (name) =>
   (await readFile("/run/lza-cycle/" + name, "utf8")).trim();
-let binding;
+let binding, namespace;
 export async function begin() {
   const info = await stat(root);
   if (
@@ -32,6 +33,16 @@ export async function begin() {
 export const end = () => rmdir(root + "/busy");
 export async function post(phase, payload) {
   if (phase === "claim") {
+    namespace = payload.namespace;
+    const owner = hash(JSON.stringify([payload.ca, await read("hostname"), namespace ?? null]));
+    const entries = await readdir(root);
+    if (!entries.includes("owner")) {
+      if (entries.some((name) => name !== "busy" && name !== "lost+found"))
+        throw Error("Review unbound standalone state before use");
+      await writeFile(root + "/owner", owner, { mode: 0o600, flag: "wx" });
+    }
+    if ((await readFile(root + "/owner", "utf8")) !== owner)
+      throw Error("Standalone cluster or namespace changed");
     binding = hash(
       JSON.stringify({ ...payload, sha, host: await read("hostname") }),
     );
@@ -63,5 +74,5 @@ export async function post(phase, payload) {
     { mode: 0o600 },
   );
   await rename(pending + ".new", pending);
-  console.log("lza-runner-test/lza-check", payload.change, "SHA-256", digest);
+  console.log(namespace ?? "lza-runner-test/lza-check", payload.change, "SHA-256", digest);
 }

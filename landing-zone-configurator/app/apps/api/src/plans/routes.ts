@@ -138,7 +138,11 @@ export function registerPlans(
           runs: runs.map((run) => {
             const privateChecks = targets
               .filter((t) => t.apply === run.id)
-              .map(({ target, cluster }) => ({ target, cluster }));
+              .map(({ target, cluster, namespace }) => ({
+                target,
+                cluster,
+                ...(namespace ? { namespace } : {}),
+              }));
             return privateChecks.length ? { ...run, privateChecks } : run;
           }),
         };

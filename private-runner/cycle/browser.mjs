@@ -54,19 +54,28 @@ export async function checkBrowser(app, origin, csrfToken, remove = false) {
       await page.goto(origin);
       await page.addScriptTag({ content: outputFiles[0].text });
       const button = (name) => page.getByRole("button", { name, exact: true });
-      const plan = button(locale === "de" ? "Prüfung planen" : "Plan check");
+      const ns = process.env.NAMESPACE_TEST==="1";
+      const plan = button(ns?(locale==="de"?"Namespace-Plan erstellen":"Plan namespace"):locale === "de" ? "Prüfung planen" : "Plan check");
       await plan.waitFor({ timeout: 6000 });
+      await page.getByText(locale==="de"?"Runner-Pool anzeigen":"View runner pool").click();
+      await page.getByText(/fixture ·/).waitFor({timeout:3000});
       if (remove) {
-        await button("Entfernen der Testdaten planen").click();
-        await button("Testdaten löschen").click({ timeout: 45000 });
+        await button(ns?"Namespace-Löschung planen":"Entfernen der Testdaten planen").click();
+        if(ns){
+          const field=page.getByRole("textbox",{name:/Die Löschung/});
+          await field.waitFor({timeout:45000});
+          assert(await button("Namespace löschen").isDisabled());
+          await field.fill("lza-private-demo");
+        }
+        await button(ns?"Namespace löschen":"Testdaten löschen").click({ timeout: 45000 });
         await page
-          .getByText("Testdaten erfolgreich gelöscht.")
+          .getByText(ns?"Namespace erfolgreich gelöscht.":"Testdaten erfolgreich gelöscht.")
           .waitFor({ timeout: 45000 });
       } else if (locale === "en") {
         await plan.click();
-        await button("Create test data").click({ timeout: 45000 });
+        await button(ns?"Create namespace":"Create test data").click({ timeout: 45000 });
         await page
-          .getByText("Test data saved successfully.")
+          .getByText(ns?"Namespace saved successfully.":"Test data saved successfully.")
           .waitFor({ timeout: 45000 });
       }
       assert.deepEqual(errors, []);
