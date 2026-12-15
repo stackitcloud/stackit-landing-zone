@@ -30,8 +30,12 @@ function platformConfiguration(): CommonConfiguration {
   );
 }
 
-async function mockWorkspace(page: Page, owner = false) {
-  let stored = platformConfiguration();
+async function mockWorkspace(
+  page: Page,
+  owner = false,
+  initial = platformConfiguration(),
+) {
+  let stored = initial;
   let revision = 1;
   const writes: string[] = [];
   const executionWrites: string[] = [];
@@ -692,7 +696,10 @@ for (const language of ["de", "en"] as const) {
   test(`guided publication reviews the current saved configuration and retains advanced capabilities (${language})`, async ({
     page,
   }, testInfo) => {
-    const state = await mockWorkspace(page);
+    // Native namespace services are export-only. Publish an ordinary project.
+    const initial = platformConfiguration();
+    delete initial.projectTemplates?.[0]?.namespaceServices;
+    const state = await mockWorkspace(page, false, initial);
     const message = (de: string) =>
       language === "en" ? (englishMessages[de] ?? de) : de;
     const applyId = "77777777-7777-4777-8777-777777777777";
