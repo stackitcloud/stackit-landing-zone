@@ -1,3 +1,4 @@
+import { StartupImages } from "./retained-image.js";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
@@ -223,6 +224,7 @@ export class LocalPlanRunner implements PlanRunner {
     applicationJobs: string,
     platform: Retained,
     application: Retained,
+    startup?: StartupImages,
   ) {
     const path = await realpath(root);
     if (((await lstat(path)).mode & 0o022) !== 0)
@@ -244,6 +246,7 @@ export class LocalPlanRunner implements PlanRunner {
         "platform",
         platform,
         first,
+        startup,
       ),
       application: await LocalPlanRunner.#open(
         path,
@@ -261,6 +264,7 @@ export class LocalPlanRunner implements PlanRunner {
     broker: "platform" | "application",
     retained?: Retained,
     identityAtStartup?: string,
+    startup?: StartupImages,
   ) {
     z.enum(["platform", "application"]).parse(broker);
     const packageRoot = await realpath(root);
@@ -363,16 +367,7 @@ export class LocalPlanRunner implements PlanRunner {
           );
     if (firewallPlansEnabled && !onDemandImage) {
       const image = join(packageRoot, "accelerator/firewall-image.qcow2");
-      const info = await lstat(image);
-      if (!info.isFile() || info.isSymbolicLink())
-        throw new Error("Invalid packaged firewall image");
-      const hash = createHash("sha256");
-      for await (const chunk of createReadStream(image, {
-        highWaterMark: 1024 * 1024,
-      }))
-        hash.update(chunk);
-      if (hash.digest("hex") !== expectedImage)
-        throw new Error("Packaged firewall image checksum mismatch");
+      await (startup ?? new StartupImages()).verify(image, expectedImage);
     }
     const retirement = await readRetirementSource(packageRoot);
     const retirementApplications = retirement

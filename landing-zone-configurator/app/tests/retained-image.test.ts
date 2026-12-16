@@ -16,6 +16,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import {
   restoreRetainedImage,
   retainedImageUrl,
+  StartupImages,
 } from "../apps/api/src/plans/retained-image.js";
 
 const roots: string[] = [];
@@ -158,4 +159,44 @@ it("rejects corrupted or linked shared images before reuse and retains distinct 
   });
   expect(request).toHaveBeenCalledTimes(1);
   expect(await readFile(target)).toEqual(bytes);
+});
+
+it("shares only unchanged verified images during one catalogue load", async () => {
+  const donor = await fixture(),
+    a = await fixture(),
+    b = await fixture(),
+    startup = new StartupImages();
+  await writeFile(donor.target, bytes, { mode: 0o600 });
+  const share = (root: string) =>
+    restoreRetainedImage(
+      root,
+      image,
+      fetch,
+      { path: donor.target, sha256: image.sha256 },
+      startup,
+    );
+  await share(a.root);
+  await startup.verify(a.target, image.sha256);
+  expect((await lstat(a.target)).ino).toBe((await lstat(donor.target)).ino);
+  await writeFile(donor.target, Buffer.alloc(bytes.length));
+  await expect(share(b.root)).rejects.toThrow("checksum mismatch");
+  await expect(startup.verify(a.target, image.sha256)).rejects.toThrow(
+    "checksum mismatch",
+  );
+  expect(await readdir(join(b.root, "accelerator"))).toEqual([]);
+});
+it("checks existing destinations and refuses symlink substitutions", async () => {
+  const donor = await fixture(),
+    a = await fixture(),
+    startup = new StartupImages();
+  await writeFile(donor.target, bytes, { mode: 0o600 });
+  await writeFile(a.target, Buffer.alloc(bytes.length), { mode: 0o600 });
+  await expect(
+    startup.link(donor.target, a.root, image.sha256),
+  ).rejects.toThrow("checksum mismatch");
+  await rm(a.target);
+  await symlink(donor.target, a.target);
+  await expect(
+    startup.link(donor.target, a.root, image.sha256),
+  ).rejects.toThrow("Invalid packaged");
 });
