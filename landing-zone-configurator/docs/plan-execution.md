@@ -584,7 +584,9 @@ Identical complete native inspection identities share one compressed inspection 
 
 Read-only saved-plan inspection copies configuration and uses the qualified provider mirror; it does not duplicate the large firewall image into its temporary work directory. The complete original package, including its image, remains fingerprint-verified. This keeps plan inspection within the API disk quota while preserving the original native runtime.
 
-New historical archives use XZ compression; existing Gzip archives remain readable. Previously verified XZ archives are copied with a fresh SHA-256 check after native identity validation, so later promotions do not recompress unchanged history.
+Historical packages use XZ compression. Existing Gzip archives remain readable. The pipeline restores each XZ archive with the new release as the source for shared files. It reuses the archive only when the referenced files match, native verification succeeds and the copied archive has the expected SHA-256 digest. Changed dependencies require rebuilding the affected archive. Historical firewall images are downloaded once per digest in the temporary deployment directory and shared through hard links. Each package retains its own fingerprint check.
+
+Cloud Foundry assembles the uploaded package from new and cached files. The pipeline retrieves the assembled ZIP in up to four concurrent ranges when supported and checks the full file inventory before staging.
 
 ### Engine compatibility acceptance
 

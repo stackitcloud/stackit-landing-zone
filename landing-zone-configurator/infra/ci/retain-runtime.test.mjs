@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmod, cp, mkdtemp, mkdir, writeFile, readFile, readdir, rm } from "node:fs/promises";
+import { chmod, cp, lstat, mkdtemp, mkdir, writeFile, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -118,7 +118,21 @@ test("historical image transport restores original bytes and rejects changed pro
   await assert.rejects(omitHistoricalImage(pkg,"d".repeat(64)),/checksum/);
   assert.deepEqual(await readFile(file),image);
   await omitHistoricalImage(pkg,sha);await assert.rejects(readFile(file),{code:"ENOENT"});
-  await restoreHistoricalImages(root,join(root,"cache"));assert.deepEqual(await readFile(file),image);
+  const another="b".repeat(64), second=join(root,"retained-inspection",another);
+  await cp(pkg,second,{recursive:true});
+  await writeFile(join(root,"retained-runners.json"),JSON.stringify([archive,another].map(archiveSha256=>({...entry,archiveSha256,firewallImageSha256:sha}))));
+  let calls=0;
+  const {prepareFirewallImage}=await import("../../deploy/cloud-foundry/firewall-image.mjs");
+  await restoreHistoricalImages(root,join(root,"cache"),(...args)=>{
+    assert.equal(++calls,1);
+    return prepareFirewallImage(...args);
+  });
+  assert.equal(calls,1);
+  assert.deepEqual(await readFile(file),image);
+  const secondFile=join(second,"accelerator/firewall-image.qcow2");
+  assert.equal((await lstat(file)).ino,(await lstat(secondFile)).ino);
+  await omitHistoricalImage(second,sha);
+  assert.deepEqual(await readFile(file),image);
   await omitHistoricalImage(pkg,sha);
   await writeFile(join(pkg,"platform-source.json"),JSON.stringify({firewallImageSha256:"d".repeat(64)}));
   await assert.rejects(restoreHistoricalImages(root,join(root,"cache")),/retained source/);
@@ -196,5 +210,31 @@ test("a stalled body is cancelled and partial files are removed without publishi
   await writeFile(file,'existing');calls=0;
   await assert.rejects(downloadRetainedDroplet({dropletId:id,token:'bearer hidden',archive:file,sha256:sha,verifyLocation:verifyDownloadLocation,request:async()=>++calls===1?new Response(null,{status:302,headers:{location:'https://blobstore.system.01.cf.eu01.stackit.cloud/object'}}):new Response(bytes)}),{code:'EEXIST'});
   assert.equal(await readFile(file,'utf8'),'existing');assert.equal((await readdir(dir)).length,1);
+ } finally {await rm(dir,{recursive:true,force:true});}
+});
+
+test("reuse an XZ delta only with an exact new donor and a valid archive digest", async () => {
+ const dir=await mkdtemp(join(tmpdir(),"reuse-runner-"));
+ try {
+  const prior=join(dir,"inspection"),next=join(dir,"next"),key=entry.archiveSha256;
+  const root=join(dir,"retained-inspection",key);
+  for(const path of [prior,next,root]){
+   await mkdir(path,{recursive:true});
+   await chmod(path,0o700);
+   await writeFile(join(path,"shared"),"verified",{mode:0o600});
+  }
+  await writeFile(join(root,"private-to-package"),"original");
+  const sum=await compressRetainedRuntime(root,"xz",prior);
+  const writeCatalogue=sha=>writeFile(join(dir,"retained-runners.json"),JSON.stringify([{...entry,inspectionArchiveFormat:"xz",inspectionArchiveSha256:sha}]));
+  await writeCatalogue(sum);
+  assert.equal((await restoreHistoricalArchives(dir,next)).get(key).sha256,sum);
+  assert.equal(await readFile(join(root,"private-to-package"),"utf8"),"original");
+  await rm(root,{recursive:true});
+  await writeFile(join(next,"shared"),"modified");
+  assert.equal((await restoreHistoricalArchives(dir,next)).size,0);
+  assert.equal(await readFile(join(root,"shared"),"utf8"),"verified");
+  await rm(root,{recursive:true});
+  await writeCatalogue("e".repeat(64));
+  await assert.rejects(restoreHistoricalArchives(dir,next));
  } finally {await rm(dir,{recursive:true,force:true});}
 });

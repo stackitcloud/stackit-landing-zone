@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Upload immutable API bits with CF resource matching; never stage or activate."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import http.client
 import json
@@ -236,13 +237,57 @@ def download_package(package, token, target):
     if url.scheme != 'https' or url.username or url.password or url.port or url.fragment or not (url.hostname and (url.hostname.endswith('.cf.eu01.stackit.cloud') or url.hostname == 'object.storage.eu01.onstackit.cloud')):
         raise UploadError('Unexpected package download origin')
     # Do not forward the CF token to the signed Object Storage redirect.
-    size, started = 0, time.monotonic()
-    with opener.open(urllib.request.Request(location), timeout=120) as response, open(target, 'xb') as output:
+    download_verified_source(opener, location, target)
+
+
+def download_verified_source(opener, location, target, chunk=32 * 1024**2):
+    # The assembled ZIP may include gigabytes of matched CF resources. Bound
+    # aggregate bytes and wall time, then verify every file against inventory.
+    started = time.monotonic()
+    deadline = started + 1200
+
+    def request(start, end):
+        if time.monotonic() >= deadline:
+            raise UploadError('CF package download budget exceeded')
+        headers = {'Range': f'bytes={start}-{end}', 'Accept-Encoding': 'identity'}
+        return opener.open(urllib.request.Request(location, headers=headers), timeout=120)
+
+    def transfer(response, output, limit):
+        size = 0
         for block in iter(lambda: response.read(1024 * 1024), b''):
             size += len(block)
-            if size > MAX_ZIP or time.monotonic()-started > 300:
+            if size > limit or time.monotonic() >= deadline:
                 raise UploadError('CF package download budget exceeded')
             output.write(block)
+        return size
+
+    def part(response, output, start, end, total):
+        if response.status != 206 or response.headers.get('Content-Range') != f'bytes {start}-{end}/{total}':
+            raise UploadError('Unexpected CF package range')
+        output.seek(start)
+        if transfer(response, output, end-start+1) != end-start+1:
+            raise UploadError('Truncated CF package range')
+
+    with request(0, chunk-1) as first, open(target, 'xb') as output:
+        if getattr(first, 'status', 200) == 200:
+            # Some storage gateways ignore Range and deliver the complete file.
+            return transfer(first, output, MAX_ZIP)
+        header = first.headers.get('Content-Range', '')
+        match = re.fullmatch(r'bytes 0-[0-9]+/([0-9]{1,10})', header)
+        if not match or not 0 < (total := int(match[1])) <= MAX_ZIP:
+            raise UploadError('Invalid CF package size')
+        part(first, output, 0, min(total, chunk)-1, total)
+
+    def fetch(start):
+        end = min(start + chunk, total) - 1
+        with request(start, end) as response, open(target, 'r+b') as output:
+            part(response, output, start, end, total)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for index, _ in enumerate(pool.map(fetch, range(chunk, total, chunk)), start=2):
+            print(json.dumps({'event': 'cf_package_download', 'bytesVerifiedForRange': min(index*chunk, total),
+                              'totalBytes': total, 'elapsedSeconds': int(time.monotonic()-started)}), file=sys.stderr)
+    return total
 
 
 def upload_bits(app, directory, space, client=None, upload=upload_multipart, download=download_package):
