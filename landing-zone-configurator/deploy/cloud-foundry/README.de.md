@@ -358,6 +358,14 @@ Zugangsdaten und Job-Verzeichnisse sind von dieser gemeinsamen Nutzung ausgeschl
 Dies reduziert das Wachstum komprimierter CF-Droplets über mehrere Releases,
 ohne historische Laufzeiten zu entfernen.
 
+Beim Deployment entpacken und prüfen bis zu drei lokale CI-Worker die
+Runner-Pakete parallel. Jedes gemeinsam genutzte Archiv wird nur einmal
+entpackt. Pakete mit historischem Firewall-Image warten auf dessen
+Wiederherstellung. Die übrigen Prüfungen können bereits während des Downloads
+laufen. Die CI wartet vor dem Aufräumen auf das Ende aller Prüfungen.
+Erst nach erfolgreicher Prüfung aller Pakete verarbeitet sie Korrekturen und
+schreibt den Katalog in der ursprünglichen Reihenfolge.
+
 Der Download des bisherigen CF-App-Pakets für die Runtime-Übernahme hat ein
 Gesamtzeitlimit von 30 Minuten und ein Stillstandslimit von 60 Sekunden. Bis zu
 drei Versuche sind ausschließlich bei Netzwerkfehlern möglich; jeder fordert

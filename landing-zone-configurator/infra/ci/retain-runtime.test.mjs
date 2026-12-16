@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { compressRetainedRuntime, restoreHistoricalArchives } from "../../deploy/cloud-foundry/retained-archives.mjs";
+import { retentionWidth, runRetentionWorkers } from "./retention-workers.mjs";
 import { retainRuntime, validateEntry, verifyDownloadLocation } from "./retain-runtime.mjs";
 const id="11111111-1111-4111-a111-111111111111", other="22222222-2222-4222-a222-222222222222";
 const entry={archiveSha256:"a".repeat(64),templateId:id,dropletId:other,platformInspectionId:id,engineVersion:"1.12.6"};
@@ -41,7 +42,17 @@ for (const engine of ["1.12.5","1.12.6"]) for (const deferred of [false,true,"co
   for(const file of ["package.json","platform-source.json","immutable-marker","packages/contracts/dist/index.js","accelerator/firewall-image.qcow2"])
    await chmod(join(directory,"inspection",file),0o644);
   await writeFile(join(directory,"package.json"),'{"type":"module"}');
-  await writeFile(join(directory,"apps/api/dist/plans/local.js"),`export async function fingerprint(){return ${JSON.stringify(id)}};export class LocalPlanRunner{static async open(root,jobs,broker,expected){if(expected.inspectionId!==${JSON.stringify(id)})throw Error('wrong inspection')}}`);
+  await writeFile(join(directory,"apps/api/dist/plans/local.js"),`export async function fingerprint(){return ${JSON.stringify(id)}};export class LocalPlanRunner{
+    static async open(root,jobs,broker,expected){
+      if(expected.inspectionId!==${JSON.stringify(id)})throw Error('wrong inspection');
+      if(broker==='platform')await import('node:fs/promises').then(fs=>fs.access(root+'/accelerator/firewall-image.qcow2'));
+      return {describe:()=>({broker,engine:expected.engineVersion})};
+    }
+    static async openRetainedPair(root,p,a,platform,application,startup,offline){
+      if(!offline)throw Error('expected offline verification');
+      return {platform:await this.open(root,p,'platform',platform),application:await this.open(root,a,'application',application)};
+    }
+  }`);
   const oldArchive="b".repeat(64), oldDroplet="33333333-3333-4333-a333-333333333333";
   if(deferred){
    const oldRoot=join(tree,"app/retained-inspection",oldArchive);
@@ -61,12 +72,15 @@ for (const engine of ["1.12.5","1.12.6"]) for (const deferred of [false,true,"co
    if(args[1].endsWith("environment_variables"))return {var:{LZC_EXECUTION_ENABLED:"true",LZC_RUNNER_TEMPLATE_ID:id,LZC_RUNNER_DROPLET_ID:other,LZC_RUNNER_SPACE_ID:other,PRIVATE_SECRET:"never copied"}};
    return {guid:other,state:"STAGED",checksum:{type:"sha256",value:checksum}};
   };
-  await retainRuntime({directory,privateDirectory:root,spaceId:id,runnerSpaceId:other,cf,
+  const descriptions=engine==="1.12.6"?{}:undefined;
+  await retainRuntime({descriptions,directory,privateDirectory:root,spaceId:id,runnerSpaceId:other,cf,
    ...(deferred?{restoreImages:async(extracted)=>{await writeFile(join(extracted,"retained-inspection",oldArchive,"accelerator/firewall-image.qcow2"),historicalImage);}}:{}),
    request:async(url,options)=>{
    calls.push({url:String(url),options});return calls.length===1?new Response(null,{status:302,headers:{location:"https://blobstore.system.01.cf.eu01.stackit.cloud/test"}}):new Response(bytes);
   }});
   const catalogue=JSON.parse(await readFile(join(directory,"retained-runners.json"),"utf8"));
+  if(descriptions)assert.deepEqual(descriptions[id],{broker:"application",engine});
+  if(deferred)assert.equal(catalogue[0].dropletId,oldDroplet);
   const captured=catalogue.find(x=>x.dropletId===other);
   assert.equal(catalogue.length,deferred==="shared-compressed"?3:deferred?2:1);assert.equal(captured.platformInspectionId,id);
   assert.equal(captured.archiveSha256,checksum);
@@ -237,4 +251,63 @@ test("reuse an XZ delta only with an exact new donor and a valid archive digest"
   await writeCatalogue("e".repeat(64));
   await assert.rejects(restoreHistoricalArchives(dir,next));
  } finally {await rm(dir,{recursive:true,force:true});}
+});
+
+test("parallel extraction assigns aliases to one worker and rejects altered archives",async t=>{
+ const dir=await mkdtemp(join(tmpdir(),"lzc-workers-"));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const donor=join(dir,"inspection");
+ await mkdir(donor,{mode:0o700});
+ const packages=[];
+ for(const letter of ["a","b","c","d"]){
+  const archiveSha256=letter.repeat(64);
+  const root=join(dir,"retained-inspection",archiveSha256);
+  await mkdir(root,{recursive:true,mode:0o700});
+  await writeFile(join(root,"marker"),letter);
+  const inspectionArchiveSha256=await compressRetainedRuntime(root,"xz",donor);
+  packages.push({...entry,archiveSha256,inspectionArchiveSha256,inspectionArchiveFormat:"xz"});
+ }
+ const alias={...packages[0],inspectionArchiveKey:packages[0].archiveSha256,archiveSha256:"f".repeat(64)};
+ const write=()=>writeFile(join(dir,"retained-runners.json"),JSON.stringify([...packages,alias]));
+ await write();
+ const run=()=>runRetentionWorkers({job:"archives",root:dir,directory:dir},packages.length+1);
+ const reused=await run();
+ assert.equal(reused.size,4);
+ for(const pkg of packages){
+  const root=join(dir,"retained-inspection",pkg.archiveSha256);
+  assert.equal(await readFile(join(root,"marker"),"utf8"),pkg.archiveSha256[0]);
+  await rm(root,{recursive:true});
+ }
+ alias.engineVersion="1.12.5";
+ await write();
+ await assert.rejects(run(),/Conflicting shared runtime archive/);
+ alias.engineVersion="1.12.6";
+ await write();
+ for(const pkg of packages)await rm(join(dir,"retained-inspection",pkg.archiveSha256),{recursive:true,force:true});
+ await writeFile(join(dir,"retained-inspection",packages[1].archiveSha256+".tar.xz"),"changed");
+ await assert.rejects(run());
+});
+
+test("a failed check rejects the batch only after sibling workers exit",async t=>{
+ assert.equal(retentionWidth(0),0);
+ assert.equal(retentionWidth(1),1);
+ assert.ok(retentionWidth(32)<=3);
+ const directory=await mkdtemp(join(tmpdir(),"lzc-worker-failure-"));
+ t.after(()=>rm(directory,{recursive:true,force:true}));
+ const api=join(directory,"apps/api/dist/plans");
+ await mkdir(api,{recursive:true});
+ await writeFile(join(directory,"package.json"),'{"type":"module"}');
+ await writeFile(join(api,"local.js"),`
+  import {writeFile} from "node:fs/promises";
+  export class LocalPlanRunner {
+   static async open(source){
+    if(source==="broken")throw Error("bad fingerprint");
+    await new Promise(resolve=>setTimeout(resolve,150));
+    await writeFile(source,"done");
+   }
+  }`);
+ const marker=join(directory,"finished");
+ const items=[{item:entry,source:"broken"},{item:{...entry,dropletId:id},source:marker}];
+ await assert.rejects(runRetentionWorkers({job:"inspect",directory,scratch:directory,items},items.length),/bad fingerprint/);
+ if(retentionWidth(2)>1)assert.equal(await readFile(marker,"utf8"),"done");
 });

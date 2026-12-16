@@ -7,8 +7,9 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { omitHistoricalImage, restoreHistoricalImages } from "../../deploy/cloud-foundry/retained-images.mjs";
 
-import { retainedArchiveHash, compressRetainedRuntime, removePrivateRuntime, restoreHistoricalArchives } from "../../deploy/cloud-foundry/retained-archives.mjs";
-import { hardenRetainedRuntime, needsNativeMaintenance } from "./harden-retained.mjs";
+import { retainedArchiveHash, compressRetainedRuntime, removePrivateRuntime } from "../../deploy/cloud-foundry/retained-archives.mjs";
+import { retentionWidth, runRetentionWorkers } from "./retention-workers.mjs";
+import { hardenRetainedRuntime } from "./harden-retained.mjs";
 import { downloadRetainedDroplet, retentionFailureReason } from "./retained-droplet.mjs";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -80,10 +81,8 @@ export async function retainRuntime({ descriptions, directory, privateDirectory,
     }));
     if (!Array.isArray(old) || old.length > 32) throw Error("Retained runtime capacity reached; review active deployments before cleanup");
     old.forEach(validateEntry);
-    stage = "restore_archives"; report({ stage });
-    const reusable=await restoreHistoricalArchives(root,join(directory,"inspection"));
-    stage = "restore_images"; report({ stage });
-    await restoreImages(root, join(scratch,"historical-image-cache"));
+    stage = "restore_archives"; report({ stage, workers: retentionWidth(old.length) });
+    const reusable = await runRetentionWorkers({ job: "archives", root, directory }, old.length);
     const { fingerprint, LocalPlanRunner } = await import(pathToFileURL(resolve(directory,"apps/api/dist/plans/local.js")));
     const { CloudFoundryPlanRunner } = await import(pathToFileURL(resolve(directory,"apps/api/dist/plans/cloud-foundry.js"))).catch(error=>{if(error.code!=="ERR_MODULE_NOT_FOUND")throw error;return {};});
     const inspection = join(root,"inspection");
@@ -101,30 +100,54 @@ export async function retainRuntime({ descriptions, directory, privateDirectory,
     const shared = new Map();
     const published = [];
     let maintenanceDonor = false;
-    for (const item of catalogue) {
+    const currentInspection = join(directory,"inspection");
+    const hardened = await readFile(join(currentInspection,"tools/native-runtime.json"),"utf8")
+      .then(()=>true,error=>{if(error.code!=="ENOENT")throw error;return false;});
+    const items = catalogue.map(item => ({
+      item, source: item === entry ? inspection : join(root,"retained-inspection",item.inspectionArchiveKey ?? item.archiveSha256),
+    }));
+    // Current and on-demand packages never read a deferred legacy image. Keep
+    // all aliases of a writable archive out of this first verification group.
+    const deferred = new Set(old.filter(item => item.firewallImageSha256 && !item.firewallImageDelivery)
+      .map(item => item.inspectionArchiveKey ?? item.archiveSha256));
+    const waitsForImage = ({ item }) => item !== entry && deferred.has(item.inspectionArchiveKey ?? item.archiveSha256);
+    const ready = items.filter(record => !waitsForImage(record));
+    const legacy = items.filter(waitsForImage);
+    const inspect = group => runRetentionWorkers({
+      job: "inspect", items: group, directory, scratch, describe: Boolean(descriptions), hardened,
+    }, group.length);
+    stage = "verify_historical"; report({ stage, count: ready.length, workers: retentionWidth(ready.length) });
+    const restore = async () => {
+      const started = Date.now();
+      report({ stage: "restore_images", count: deferred.size });
+      await restoreImages(root, join(scratch,"historical-image-cache"));
+      report({ stage: "images_restored", elapsedMs: Date.now() - started });
+    };
+    const [verified, images] = await Promise.allSettled([
+      inspect(ready), restore(),
+    ]);
+    if (images.status === "rejected") { stage = "restore_images"; throw images.reason; }
+    if (verified.status === "rejected") throw verified.reason;
+    const checks = verified.value;
+    if (legacy.length) {
+      stage = "verify_image_backed"; report({ stage, count: legacy.length, workers: retentionWidth(legacy.length) });
+      for (const [id, check] of await inspect(legacy)) checks.set(id, check);
+    }
+    if (checks.size !== items.length || items.some(({item}) => !checks.has(item.dropletId)))
+      throw Error("Incomplete retained runtime checks");
+    stage = "publish_historical"; report({ stage });
+    for (const record of items) {
+      const { item } = record;
+      let { source } = record;
       const sourceKey = item.inspectionArchiveKey ?? item.archiveSha256;
-      let source = item === entry ? inspection : join(root,"retained-inspection",sourceKey);
-      stage = "verify_historical"; report({ stage, index: published.length });
-      const platformJobs=join(scratch,"verify",item.dropletId);
-      const applicationJobs=join(scratch,"verify-app",item.dropletId);
-      const platform={inspectionId:item.platformInspectionId,engineVersion:item.engineVersion,...(item.firewallImageSha256?{firewallImageSha256:item.firewallImageSha256}:{})};
-      const application={inspectionId:item.applicationInspectionId,engineVersion:item.engineVersion};
-      let platformRunner,applicationRunner;
-      if(descriptions && item.applicationInspectionId){
-        ({platform:platformRunner,application:applicationRunner}=await LocalPlanRunner.openRetainedPair(source,platformJobs,applicationJobs,platform,application,undefined,true));
-      }else{
-        platformRunner=await LocalPlanRunner.open(source,platformJobs,"platform",platform);
-        if(item.applicationInspectionId)applicationRunner=await LocalPlanRunner.open(source,applicationJobs,"application",application);
-      }
+      const check = checks.get(item.dropletId);
       if (item.firewallImageSha256) {
         const { platformFirewallImage } = await import(pathToFileURL(join(source,"packages/contracts/dist/index.js")));
         if (platformFirewallImage?.sha256 !== item.firewallImageSha256) throw Error("Historical image descriptor mismatch");
         item.firewallImageUrl = platformFirewallImage.url;
         validateEntry(item);
       }
-      const currentInspection=join(directory,"inspection");
-      const hardened=await readFile(join(currentInspection,"tools/native-runtime.json"),"utf8").then(()=>true,error=>{if(error.code!=="ENOENT")throw error;return false;});
-      if(hardened && await needsNativeMaintenance(currentInspection,source,item.engineVersion)){
+      if(check.maintenance){
         if(!maintenanceDonor){
           await cp(currentInspection,join(privateDirectory,"native-maintenance-donor"),{recursive:true,mode:constants.COPYFILE_FICLONE,errorOnExist:true,force:false,verbatimSymlinks:true});
           maintenanceDonor=true;
@@ -142,8 +165,8 @@ export async function retainRuntime({ descriptions, directory, privateDirectory,
         item.platformInspectionId=await fingerprint(destination);
         if(item.applicationInspectionId)item.applicationInspectionId=await fingerprint(destination,"application");
         const verified=await LocalPlanRunner.open(destination,join(scratch,"verify-corrected",item.dropletId),"platform",{inspectionId:item.platformInspectionId,engineVersion:item.engineVersion,...(item.firewallImageSha256?{firewallImageSha256:item.firewallImageSha256}:{})});
-        platformRunner=verified;
-        if(descriptions && item.applicationInspectionId)applicationRunner=await LocalPlanRunner.open(destination,join(scratch,"verify-app-corrected",item.dropletId),"application",{inspectionId:item.applicationInspectionId,engineVersion:item.engineVersion});
+        if(descriptions)check.platform=verified.describe();
+        if(descriptions && item.applicationInspectionId)check.application=(await LocalPlanRunner.open(destination,join(scratch,"verify-app-corrected",item.dropletId),"application",{inspectionId:item.applicationInspectionId,engineVersion:item.engineVersion})).describe();
         const sourceLock=createHash("sha256").update(await readFile(join(destination,"accelerator/.terraform.lock.hcl"))).digest("hex");
         const appManifest=await readFile(join(destination,"application-execution.json"),"utf8").then(JSON.parse,error=>{if(error.code!=="ENOENT")throw error;return null;});
         const appMetadata=await readFile(join(destination,"application-source.json"),"utf8").then(JSON.parse,error=>{if(error.code!=="ENOENT")throw error;return null;});
@@ -164,8 +187,8 @@ export async function retainRuntime({ descriptions, directory, privateDirectory,
         }
       }
       if(descriptions){
-        descriptions[item.platformInspectionId]=platformRunner.describe();
-        if(item.applicationInspectionId)descriptions[item.applicationInspectionId]=applicationRunner.describe();
+        descriptions[item.platformInspectionId]=check.platform;
+        if(item.applicationInspectionId)descriptions[item.applicationInspectionId]=check.application;
       }
       const cleanupCorrected=async()=>{if(source.startsWith(join(scratch,"corrected")+"/"))await removePrivateRuntime(source);};
       const identity = JSON.stringify([item.platformInspectionId,item.applicationInspectionId,item.engineVersion,item.firewallImageSha256]);
