@@ -5,7 +5,11 @@ import { z } from "zod";
 import { CloudFoundryPlanRunner } from "./cloud-foundry.js";
 import { LocalPlanRunner } from "./local.js";
 import { restoreRetainedArchive } from "./retained-archive.js";
-import { restoreRetainedImage, retainedImageUrl } from "./retained-image.js";
+import {
+  restoreRetainedImage,
+  retainedImageUrl,
+  StartupImages,
+} from "./retained-image.js";
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
 // Only release operators supply this catalogue. Workspace requests carry no paths or runner credentials.
@@ -101,6 +105,7 @@ export async function retainedRunnerPackages(
       application?: LocalPlanRunner;
     }
   >();
+  const startupImages = new StartupImages();
   const imageFiles = new Map<string, string>();
   const currentImage = await readFile(
     join(currentInspection, "platform-source.json"),
@@ -218,6 +223,7 @@ export async function retainedRunnerPackages(
               sharedImage
                 ? { path: sharedImage, sha256: entry.firewallImageSha256 }
                 : undefined,
+              startupImages,
             );
             imageFiles.set(
               entry.firewallImageSha256,
@@ -248,6 +254,7 @@ export async function retainedRunnerPackages(
                   inspectionId: entry.applicationInspectionId,
                   engineVersion: entry.engineVersion,
                 },
+                startupImages,
               )
             : {
                 platform: await LocalPlanRunner.open(
