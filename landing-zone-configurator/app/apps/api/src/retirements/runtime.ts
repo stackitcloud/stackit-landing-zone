@@ -86,3 +86,22 @@ export function supportsHostedRetirementPrivateTargets(
         )),
   );
 }
+
+// Historical packages may prove a stop even after their execution was retired.
+// Unknown packages still require the current driver's strict CF evidence.
+export async function applicationWriterStopped(
+  current: PlanRunner | undefined,
+  retained: readonly PlanRunner[],
+  jobId: string,
+  appId: string,
+  packageId: string,
+): Promise<boolean> {
+  const driver = current?.supportsArtifact?.(packageId)
+    ? current
+    : (retained.find((candidate) => candidate.supportsArtifact?.(packageId)) ??
+      current);
+  if (!driver?.isStopped) return false;
+  return driver
+    .isStopped(jobId, appId, packageId, "historical-writer")
+    .catch(() => false);
+}

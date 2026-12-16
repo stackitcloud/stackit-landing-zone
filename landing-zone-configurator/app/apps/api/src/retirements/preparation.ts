@@ -23,7 +23,10 @@ import type { PlanRunner } from "../plans/cloud-foundry.js";
 import type { ArtifactCrypto } from "../plans/crypto.js";
 import { type RetirementActor, withRetirementActor } from "./authority.js";
 import { RetirementCapture } from "./capture.js";
-import { supportsHostedRetirementPrivateTargets } from "./runtime.js";
+import {
+  applicationWriterStopped,
+  supportsHostedRetirementPrivateTargets,
+} from "./runtime.js";
 import {
   privateRetirementRevision,
   retirementSourceInputs,
@@ -102,6 +105,7 @@ export class RetirementPreparation {
     private readonly applicationRunner?: PlanRunner,
     private readonly custody?: ApplicationRetirementCustody,
     private readonly retained: readonly PlanRunner[] = [],
+    private readonly retainedApplications: readonly PlanRunner[] = [],
   ) {
     z.array(z.uuid()).min(1).max(32).parse(controlProjectIds);
     if (
@@ -147,15 +151,13 @@ export class RetirementPreparation {
           "cancelled",
           "reconciliation_required",
         ].includes(writer.status) ||
-        !this.applicationRunner?.isStopped ||
-        !(await this.applicationRunner
-          .isStopped(
-            writer.jobId,
-            writer.appId,
-            writer.packageId,
-            "historical-writer",
-          )
-          .catch(() => false))
+        !(await applicationWriterStopped(
+          this.applicationRunner,
+          this.retainedApplications,
+          writer.jobId,
+          writer.appId,
+          writer.packageId,
+        ))
       )
         throw new CredentialError(409, "retirement_writers_unresolved");
       await withRetirementActor(this.pool, session, (client) =>

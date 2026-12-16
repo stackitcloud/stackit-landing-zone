@@ -6,6 +6,7 @@ import {
 import { expect, it, vi } from "vitest";
 import type { PlanRunner } from "../apps/api/src/plans/cloud-foundry.js";
 import {
+  applicationWriterStopped,
   retirementPlanRunner,
   supportsHostedRetirementPrivateTargets,
   supportsRetirementFirewallPolicy,
@@ -295,4 +296,34 @@ it("preserves existing Vault/Grafana cleanup and infrastructure-only preparation
       }),
     ).toBe(true);
   }
+});
+
+it("checks earlier application writers against their original template without launching a retired package", async () => {
+  const current = {
+    ...runner(),
+    supportsArtifact: (id: string) => id === "current",
+    isStopped: vi.fn(async () => false),
+  };
+  const original = {
+    ...runner(),
+    executionRetired: true,
+    supportsArtifact: (id: string) => id === "old",
+    isStopped: vi.fn(async () => true),
+  };
+  const stopped = (pkg: string) =>
+    applicationWriterStopped(current, [original], "job", "app", pkg);
+  expect(await stopped("old")).toBe(true);
+  expect(original.isStopped).toHaveBeenCalledWith(
+    "job",
+    "app",
+    "old",
+    "historical-writer",
+  );
+  original.isStopped.mockRejectedValueOnce(new Error("Missing CF evidence"));
+  expect(await stopped("old")).toBe(false);
+  expect(current.isStopped).not.toHaveBeenCalled();
+  expect(await stopped("current")).toBe(false);
+  expect(await stopped("unknown")).toBe(false);
+  expect(current.isStopped).toHaveBeenCalledTimes(2);
+  expect(original.start).not.toHaveBeenCalled();
 });
