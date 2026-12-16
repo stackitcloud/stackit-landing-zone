@@ -65,8 +65,8 @@ type Retained = {
   firewallImageSha256?: string;
 };
 
-// Retained pairs are qualified before listen(). Avoid a worker-pool round trip
-// per small file here. Large files still stream and live requests stay async.
+// Only offline qualification uses synchronous reads for small files.
+// The live API always yields to other requests between reads.
 function packageReader(
   root: string,
   hash: ReturnType<typeof createHash>,
@@ -216,7 +216,20 @@ export class LocalPlanRunner implements PlanRunner {
     return LocalPlanRunner.#open(root, jobs, broker, retained);
   }
 
-  // This hash belongs to one immutable inspection during startup only. Both
+  static async openQualified(
+    root: string,
+    jobs: string,
+    broker: "platform" | "application",
+    expected: string,
+  ) {
+    const path = await realpath(root);
+    const identity = await fingerprint(path, broker);
+    if (identity !== expected)
+      throw new Error("Runner inspection package mismatch");
+    return LocalPlanRunner.#open(path, jobs, broker, undefined, identity);
+  }
+
+  // This hash belongs to one immutable inspection only. Both
   // identities must match before executing even the engine version probe.
   static async openRetainedPair(
     root: string,
@@ -225,18 +238,24 @@ export class LocalPlanRunner implements PlanRunner {
     platform: Retained,
     application: Retained,
     startup?: StartupImages,
+    offline = false,
   ) {
     const path = await realpath(root);
     if (((await lstat(path)).mode & 0o022) !== 0)
       throw new Error("Runner package is writable by other users");
-    const common = await hashPackage(path, true);
+    const common = await hashPackage(path, offline);
     const first = await finishFingerprint(
       path,
       "platform",
       common.copy(),
-      true,
+      offline,
     );
-    const second = await finishFingerprint(path, "application", common, true);
+    const second = await finishFingerprint(
+      path,
+      "application",
+      common,
+      offline,
+    );
     if (first !== platform.inspectionId || second !== application.inspectionId)
       throw new Error("Retained runner inspection package mismatch");
     return {
@@ -271,9 +290,9 @@ export class LocalPlanRunner implements PlanRunner {
     const info = await lstat(packageRoot);
     if ((info.mode & 0o022) !== 0)
       throw new Error("Runner package is writable by other users");
-    const originalIdentity = retained
-      ? (identityAtStartup ?? (await fingerprint(packageRoot, broker)))
-      : undefined;
+    const originalIdentity =
+      identityAtStartup ??
+      (retained ? await fingerprint(packageRoot, broker) : undefined);
     if (retained && originalIdentity !== retained.inspectionId)
       throw new Error("Retained runner inspection package mismatch");
     const expectedEngine = retainedOpenTofuVersionSchema.parse(
@@ -414,6 +433,22 @@ export class LocalPlanRunner implements PlanRunner {
       (phase === "remove_projects" || phase === "finalize_folders") &&
       revision === this.retirementRevision
     );
+  }
+  describe() {
+    return {
+      packageId: this.packageId,
+      engineVersion: this.engineVersion,
+      acceleratorCommit: this.acceleratorCommit,
+      applicationMaintenanceEnabled: this.applicationMaintenanceEnabled,
+      firewallAccessEnabled: this.firewallAccessEnabled,
+      firewallPlansEnabled: this.firewallPlansEnabled,
+      retirementEnabled: this.retirementEnabled,
+      retirementRevision: this.retirementRevision ?? null,
+      retirementApplications: this.retirementApplicationRevisions,
+      accelerators: this.applicationExecution?.profiles
+        .filter((p) => this.supportsAccelerator(p.revision))
+        .map((p) => p.revision) ?? [this.acceleratorCommit],
+    };
   }
   get packageId() {
     return this.identity;

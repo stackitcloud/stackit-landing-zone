@@ -25,6 +25,10 @@ if (app.name !== name || app.relationships.space.data.guid !== process.env.LZC_C
     build.state !== "STAGED" || build.package.guid !== receipt.package || build.droplet.guid !== receipt.droplet ||
     droplet.state !== "STAGED" || droplet.relationships.app.data.guid !== receipt.app)
   throw new Error("Staged application no longer matches the verified release");
+if (!ui) {
+  const { bindCatalogue } = await import("./inspection-catalogue.mjs");
+  await bindCatalogue(".local/release",process.env.LZC_PRIVATE);
+}
 if (ui) {
   const stage = deploymentStage(process.env.LZC_ENVIRONMENT ?? "lzc-dev");
   cf(["apply-manifest", "-f", "deploy/cloud-foundry/ui-manifest.yml", "--var", "LZC_APP_ROUTE=" + stage.route]);

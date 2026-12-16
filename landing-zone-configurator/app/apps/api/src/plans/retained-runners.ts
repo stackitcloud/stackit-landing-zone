@@ -3,6 +3,12 @@ import { join } from "node:path";
 import { retainedOpenTofuVersionSchema } from "@lzc/contracts";
 import { z } from "zod";
 import { CloudFoundryPlanRunner } from "./cloud-foundry.js";
+import {
+  deferredInspection,
+  type Inspection,
+  type InspectionCatalogue,
+  singleLoad,
+} from "./inspection-catalogue.js";
 import { LocalPlanRunner } from "./local.js";
 import { restoreRetainedArchive } from "./retained-archive.js";
 import {
@@ -73,6 +79,7 @@ export async function retainedRunnerPackages(
   currentDropletId?: string,
   currentInspection = "/home/vcap/app/inspection",
   currentPlatformInspectionId?: string,
+  signed?: InspectionCatalogue,
 ) {
   const platform: CloudFoundryPlanRunner[] = [];
   const application: CloudFoundryPlanRunner[] = [];
@@ -101,26 +108,28 @@ export async function retainedRunnerPackages(
     string,
     {
       descriptor: string;
-      platform: LocalPlanRunner;
-      application?: LocalPlanRunner;
+      platform: Inspection;
+      application?: Inspection;
     }
   >();
   const startupImages = new StartupImages();
   const imageFiles = new Map<string, string>();
-  const currentImage = await readFile(
-    join(currentInspection, "platform-source.json"),
-    "utf8",
-  ).then(
-    (value) =>
-      JSON.parse(value) as {
-        firewallImageSha256?: string;
-        firewallImageDelivery?: string;
-      },
-    (error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") throw error;
-      return null;
-    },
-  );
+  const currentImage = signed
+    ? null
+    : await readFile(
+        join(currentInspection, "platform-source.json"),
+        "utf8",
+      ).then(
+        (value) =>
+          JSON.parse(value) as {
+            firewallImageSha256?: string;
+            firewallImageDelivery?: string;
+          },
+        (error: NodeJS.ErrnoException) => {
+          if (error.code !== "ENOENT") throw error;
+          return null;
+        },
+      );
   if (
     typeof currentImage?.firewallImageSha256 === "string" &&
     !currentImage.firewallImageDelivery
@@ -137,6 +146,16 @@ export async function retainedRunnerPackages(
   }[] = [];
   const roots = new Map<string, string>();
   for (const entry of entries) {
+    if (
+      signed &&
+      (signed.descriptions[entry.platformInspectionId]?.engineVersion !==
+        entry.engineVersion ||
+        (entry.applicationInspectionId &&
+          signed.descriptions[entry.applicationInspectionId]?.engineVersion !==
+            entry.engineVersion))
+    ) {
+      throw new Error("Missing or incompatible retained package");
+    }
     const storageKey = entry.inspectionArchiveKey ?? entry.archiveSha256;
     const descriptor = JSON.stringify([
       entry.platformInspectionId,
@@ -199,72 +218,110 @@ export async function retainedRunnerPackages(
       () => ({ ok: true as const }),
       (error: unknown) => ({ ok: false as const, error }),
     );
-  let pending = decode(0);
+  // Serialize only first-use extraction. Aliases share the same promise and file tree.
+  let tail = Promise.resolve();
+  function serialized<T>(task: () => Promise<T>) {
+    const work = tail.then(task);
+    tail = work.then(
+      () => {},
+      () => {},
+    );
+    return work;
+  }
+  let pending = signed ? Promise.resolve({ ok: true as const }) : decode(0);
   try {
     for (const [index, { entry, root, descriptor }] of prepared.entries()) {
       const result = await pending;
       if (!result.ok) throw result.error;
-      pending = decode(index + 1);
+      if (!signed) pending = decode(index + 1);
       const started = performance.now();
       let cached = inspected.get(root);
       if (cached && cached.descriptor !== descriptor)
         throw new Error("Conflicting retained inspection identity");
       if (!cached) {
-        if (root !== currentInspection) {
-          if (entry.firewallImageSha256 && !entry.firewallImageDelivery) {
-            const sharedImage = imageFiles.get(entry.firewallImageSha256);
-            await restoreRetainedImage(
-              root,
-              {
-                sha256: entry.firewallImageSha256,
-                url: entry.firewallImageUrl,
-              },
-              fetch,
-              sharedImage
-                ? { path: sharedImage, sha256: entry.firewallImageSha256 }
-                : undefined,
-              startupImages,
-            );
-            imageFiles.set(
-              entry.firewallImageSha256,
-              join(root, "accelerator/firewall-image.qcow2"),
-            );
-          }
-        }
-        const jobs = join("/tmp/lzc-retained-inspection", entry.dropletId);
-        const expected = {
-          inspectionId: entry.platformInspectionId,
-          engineVersion: entry.engineVersion,
-          ...(entry.firewallImageSha256
-            ? { firewallImageSha256: entry.firewallImageSha256 }
-            : {}),
-        };
-        cached = {
-          descriptor,
-          ...(entry.applicationInspectionId
-            ? await LocalPlanRunner.openRetainedPair(
+        const open = async () => {
+          if (signed) await unpack(index);
+          if (root !== currentInspection) {
+            if (entry.firewallImageSha256 && !entry.firewallImageDelivery) {
+              const sharedImage = imageFiles.get(entry.firewallImageSha256);
+              await restoreRetainedImage(
                 root,
-                jobs,
-                join(
-                  "/tmp/lzc-retained-application-inspection",
-                  entry.dropletId,
-                ),
-                expected,
                 {
-                  inspectionId: entry.applicationInspectionId,
-                  engineVersion: entry.engineVersion,
+                  sha256: entry.firewallImageSha256,
+                  url: entry.firewallImageUrl,
                 },
+                fetch,
+                sharedImage
+                  ? { path: sharedImage, sha256: entry.firewallImageSha256 }
+                  : undefined,
                 startupImages,
-              )
-            : {
-                platform: await LocalPlanRunner.open(
+              );
+              imageFiles.set(
+                entry.firewallImageSha256,
+                join(root, "accelerator/firewall-image.qcow2"),
+              );
+            }
+          }
+          const jobs = join("/tmp/lzc-retained-inspection", entry.dropletId);
+          const expected = {
+            inspectionId: entry.platformInspectionId,
+            engineVersion: entry.engineVersion,
+            ...(entry.firewallImageSha256
+              ? { firewallImageSha256: entry.firewallImageSha256 }
+              : {}),
+          };
+          return {
+            descriptor,
+            ...(entry.applicationInspectionId
+              ? await LocalPlanRunner.openRetainedPair(
                   root,
                   jobs,
-                  "platform",
+                  join(
+                    "/tmp/lzc-retained-application-inspection",
+                    entry.dropletId,
+                  ),
                   expected,
-                ),
-              }),
+                  {
+                    inspectionId: entry.applicationInspectionId,
+                    engineVersion: entry.engineVersion,
+                  },
+                  startupImages,
+                )
+              : {
+                  platform: await LocalPlanRunner.open(
+                    root,
+                    jobs,
+                    "platform",
+                    expected,
+                  ),
+                }),
+          };
         };
+        if (signed) {
+          const ready = singleLoad(() => serialized(open));
+          cached = {
+            descriptor,
+            platform: deferredInspection(
+              signed,
+              entry.platformInspectionId,
+              async () => (await ready()).platform,
+            ),
+            ...(entry.applicationInspectionId
+              ? {
+                  application: deferredInspection(
+                    signed,
+                    entry.applicationInspectionId,
+                    async () => {
+                      const pair = await ready();
+                      if (!("application" in pair) || !pair.application)
+                        throw new Error("Missing retained application");
+                      return pair.application;
+                    },
+                  ),
+                }
+              : {}),
+          };
+        } else cached = await open();
         inspected.set(root, cached);
       }
       const inspection = cached.platform;
@@ -275,11 +332,15 @@ export async function retainedRunnerPackages(
         inspection,
       };
       const successor = entry.maintenance
-        ? await CloudFoundryPlanRunner.qualifiedTemplate(
-            baseConfig,
-            entry.maintenance.templateName,
-          )
+        ? signed
+          ? signed.templates[entry.maintenance.templateName]
+          : await CloudFoundryPlanRunner.qualifiedTemplate(
+              baseConfig,
+              entry.maintenance.templateName,
+            )
         : undefined;
+      if (entry.maintenance && !successor)
+        throw new Error("Missing qualified template");
       const config = {
         ...baseConfig,
         ...successor,
@@ -343,7 +404,9 @@ export async function retainedRunnerPackages(
       }
       console.info(
         JSON.stringify({
-          event: "retained_runner_verified",
+          event: signed
+            ? "retained_runner_registered"
+            : "retained_runner_verified",
           index,
           ms: Math.round(performance.now() - started),
         }),

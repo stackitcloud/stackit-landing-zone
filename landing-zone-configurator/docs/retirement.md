@@ -379,8 +379,7 @@ are rejected. Public responses and logs exclude raw native plans and private Sta
 
 The release workflow carries `LZC_RETIREMENTS_ENABLED` from the environment's
 explicit variable and binds `LZC_RETIREMENT_CONTROL_PROJECT_IDS` to the operator's
-`LZC_PROJECT_ID`. Staging always disables retirement. Runtime startup rejects an
-unqualified/missing package or execution dependency. Production remains disabled
+`LZC_PROJECT_ID`. Staging always disables retirement. Startup rejects missing execution dependencies or invalid catalogue signatures. Native package verification runs during deployment and before inspection. Production remains disabled
 unless separately enabled and approved; no automatic production rollout is implied.
 
 ## Limits and qualification

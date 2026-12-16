@@ -1099,6 +1099,10 @@ ist auf 32 Pakete begrenzt; an dieser Grenze prüft der Betreiber die referenzie
 Deployments, statt automatisch Pakete zu löschen. Die API-Disk-Quota muss die
 aufbewahrten Pakete aufnehmen können.
 
+Der Build ermittelt die Fähigkeiten des aktuellen OpenTofu-Pakets. Beim Deployment prüft die Pipeline die historischen Pakete und signiert den Katalog zusammen mit dem Cloud-Foundry-Space, den Vorlagen und den Droplets der Runner. Die API enthält den öffentlichen Prüfschlüssel. Der temporäre Signaturschlüssel bleibt im Deployment-Job und wird nach dem Signieren entfernt.
+
+Beim Start prüft jede API-Instanz in Cloud Foundry diese Signatur und registriert die unterstützten Versionen. Dabei öffnet sie keine Archive und startet kein OpenTofu. Bei fehlender oder widersprüchlicher Zuordnung bricht der Start ab. Erst beim Anzeigen eines gespeicherten Plans bereitet die API das passende Paket vor und prüft vor dem Aufruf von OpenTofu dessen Prüfsumme. Gleichzeitige Anfragen teilen nur die Paketvorbereitung. Bei einem Fehler bleiben andere Versionen verfügbar. Ein automatischer Wechsel auf eine andere Version ist ausgeschlossen.
+
 Identische vollständige native Inspektionsidentitäten teilen sich ein komprimiertes Inspektionsarchiv. Jeder Executor behält seine ursprünglichen Vorlagen- und Droplet-IDs sowie die Prüfsumme seines ursprünglich erfassten Quellpakets. Stimmt ein aufbewahrtes Paket exakt mit dem aktuellen nativen Paket überein, verwendet die API dieses Paket nach Prüfung der ursprünglichen Identitäten, Engine und Image-Prüfsumme. Widersprüchliche Identitäten oder Archivprüfsummen stoppen den Start.
 
 Die lesende Inspektion eines gespeicherten Plans kopiert die Konfiguration und verwendet den qualifizierten Provider-Mirror. Das große Firewall-Image wird nicht zusätzlich in das temporäre Arbeitsverzeichnis kopiert. Das vollständige Originalpaket einschließlich Image bleibt fingerprintgeprüft. So bleibt die Plan-Inspektion innerhalb des API-Festplattenlimits und verwendet weiterhin die ursprüngliche native Laufzeit.

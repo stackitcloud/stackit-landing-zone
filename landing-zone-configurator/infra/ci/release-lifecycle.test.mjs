@@ -135,6 +135,7 @@ test("activation rejects a mismatched droplet before manifest mutation or restar
   const dir = mkdtempSync(join(tmpdir(), "lzc-activation-"));
   try {
     const id = "11111111-2222-4333-8444-555555555555";
+    writeFileSync(join(dir, "app-vars.json"), "{}");
     writeFileSync(join(dir, "app-stage.json"), JSON.stringify({ app: id, package: id, build: id, droplet: id }));
     writeFileSync(join(dir, "cf"), `#!/bin/bash\nif [ "$1" != curl ]; then touch '${dir}/unsafe'; exit 0; fi\nprintf '%s' '{"name":"wrong-app"}'\n`, { mode: 0o700 });
     const result = spawnSync(process.execPath, [join(import.meta.dirname, "activate-release.mjs")], { env: { ...env, PATH: `${dir}:${env.PATH}`, LZC_PRIVATE: dir }, encoding: "utf8" });
@@ -203,6 +204,7 @@ test("successful activation applies final variables then assigns only the verifi
   const dir = mkdtempSync(join(tmpdir(), "lzc-activation-success-"));
   try {
     const id = "11111111-2222-4333-8444-555555555555";
+    writeFileSync(join(dir, "app-vars.json"), "{}");
     writeFileSync(join(dir, "app-stage.json"), JSON.stringify({ app: id, package: id, build: id, droplet: id }));
     const replies = {
       [`/v3/apps/${id}`]: { name: "landing-zone-configurator", relationships: { space: { data: { guid: id } } } },
@@ -235,3 +237,34 @@ if (args[0] === 'curl') console.log(JSON.stringify(${JSON.stringify(replies)}[ar
   assert.match(workflow, /steps.legacy_push.outcome == 'success'/);
   assert.match(workflow, /if: steps.lifecycle.outputs.parallel == 'true' && !inputs.ui_only\n        id: stage_runner/);
  });
+
+test("activation qualifies signed runner metadata without archives or CF credentials", async () => {
+  const { stageCatalogue, bindCatalogue } = await import("./inspection-catalogue.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "lzc-catalogue-"));
+  const app = join(dir, "release");
+  try {
+    mkdirSync(app);
+    symlinkSync(join(root, "app/apps"), join(app, "apps"));
+    const id = "11111111-1111-4111-a111-111111111111";
+    const describe = packageId => ({
+      packageId, engineVersion: "1.12.6", acceleratorCommit: "a".repeat(40),
+      applicationMaintenanceEnabled: true, firewallAccessEnabled: false,
+      firewallPlansEnabled: false, retirementEnabled: true, retirementRevision: null,
+      retirementApplications: [], accelerators: ["a".repeat(40)],
+    });
+    writeFileSync(join(app, "inspection-build.json"), JSON.stringify({
+      platform: describe(id), application: describe("22222222-2222-4222-a222-222222222222"),
+    }));
+    writeFileSync(join(dir, "app-vars.json"), JSON.stringify({
+      LZC_EXECUTION_ENABLED: "true", LZC_RUNNER_SPACE_ID: id,
+      LZC_RUNNER_TEMPLATE_ID: id, LZC_RUNNER_DROPLET_ID: id,
+    }));
+    writeFileSync(join(dir, "inspection-templates.json"), "{}");
+    await stageCatalogue(app, dir, {});
+    assert.equal(statSync(join(dir, "inspection-signing.pem")).mode & 0o777, 0o600);
+    assert.ok(!readFileSync(join(app, "inspection-index.json"), "utf8").includes("PRIVATE KEY"));
+    await bindCatalogue(app, dir);
+    assert.ok(!existsSync(join(dir, "inspection-signing.pem")));
+    assert.ok(JSON.parse(readFileSync(join(dir, "app-vars.json"))).LZC_INSPECTION_RECEIPT);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

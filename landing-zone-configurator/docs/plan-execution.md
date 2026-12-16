@@ -576,6 +576,10 @@ stops deployment before staging. Capacity is bounded to 32 packages; reaching
 that boundary requires an operator review of referenced deployments rather than
 automatic deletion. The API disk quota must accommodate retained packages.
 
+The build records the capabilities of the current OpenTofu package. During deployment the pipeline verifies historical packages and signs the catalogue together with the Cloud Foundry runner space, templates and droplets. The staged API contains the verification key. The temporary signing key stays in the deployment job and is removed after signing.
+
+At startup each Cloud Foundry API replica checks this signature and registers the supported versions without opening archives or starting OpenTofu. A missing or inconsistent binding prevents startup. The first request to inspect a saved plan prepares the matching package and verifies its fingerprint before running OpenTofu. Concurrent requests share package preparation only. A failure leaves other versions available and never selects a different engine.
+
 Identical complete native inspection identities share one compressed inspection archive. Each executor keeps its original template and droplet IDs and its original captured source checksum. When a retained package exactly matches the current native package, the API uses that package after verifying the original identities, engine and image checksum. Conflicting identities or archive checksums stop startup.
 
 Read-only saved-plan inspection copies configuration and uses the qualified provider mirror; it does not duplicate the large firewall image into its temporary work directory. The complete original package, including its image, remains fingerprint-verified. This keeps plan inspection within the API disk quota while preserving the original native runtime.

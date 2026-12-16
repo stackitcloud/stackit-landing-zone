@@ -113,7 +113,7 @@ if(mode==="backend" && stage.name==="lzc-prod") {
   if(mailout.LZC_MAILOUT_PASSWORD)mask(mailout.LZC_MAILOUT_PASSWORD);
   if(mailout.LZC_MAILOUT_USERNAME)mask(mailout.LZC_MAILOUT_USERNAME);
   Object.assign(vars,mailout);
-  Object.assign(vars,{LZC_EXECUTION_ENABLED:String(executionEnabled),LZC_APPLICATION_EXECUTION_ENABLED:String(applicationExecutionEnabled),LZC_DEPLOYMENT_ARTIFACT_KEY:artifactKey,LZC_RUNNER_DROPLET_ID:"",LZC_RUNNER_POOL_SIZE:runnerPoolSize});
+  Object.assign(vars,{LZC_EXECUTION_ENABLED:String(executionEnabled),LZC_APPLICATION_EXECUTION_ENABLED:String(applicationExecutionEnabled),LZC_DEPLOYMENT_ARTIFACT_KEY:artifactKey,LZC_RUNNER_DROPLET_ID:"",LZC_INSPECTION_RECEIPT:"",LZC_RUNNER_POOL_SIZE:runnerPoolSize});
   if(clientSecret)mask(clientSecret);
   Object.assign(vars,{LZC_PLANS_ENABLED:"false",LZC_RUNNER_CF_USERNAME:"",LZC_RUNNER_CF_PASSWORD:"",LZC_RUNNER_SPACE_ID:"",LZC_RUNNER_TEMPLATE_ID:""});
   const runner=platform.plan_runner_cf?.value, runnerSpace=runtime.runner_space?.value;

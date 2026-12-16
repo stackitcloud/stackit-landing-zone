@@ -98,6 +98,7 @@ test("a controlled security assessment expires for later production redeployment
 for (const stage of ["lzc-dev","lzc-prod"]) test(stage+" rolling activation keeps existing replicas running and rejects unsuccessful deployments",()=>{
  const directory=mkdtempSync(join(tmpdir(),"lzc-prod-rolling-"));
  try{
+  writeFileSync(join(directory,"app-vars.json"),"{}");
   writeFileSync(join(directory,"app-stage.json"),JSON.stringify({app:id,package:id,build:id,droplet:id}));
   for(const reason of ["DEPLOYED","CANCELED"]){
    const replies={

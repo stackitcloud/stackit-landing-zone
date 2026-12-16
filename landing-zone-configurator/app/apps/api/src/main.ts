@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { StackitRetirementCloud } from "@lzc/contracts/recovery";
 import pg from "pg";
 import { z } from "zod";
@@ -44,6 +45,10 @@ import { PostgresOrganisations } from "./organisation/service.js";
 import { CloudFoundryPlanRunner } from "./plans/cloud-foundry.js";
 import { ArtifactCrypto } from "./plans/crypto.js";
 import { PlatformExecution } from "./plans/execution.js";
+import {
+  deferredInspection,
+  readCatalogue,
+} from "./plans/inspection-catalogue.js";
 import { LocalPlanRunner } from "./plans/local.js";
 import { configuredCycles, hostedCycles } from "./plans/private-cycle.js";
 import { configuredSkeCheck } from "./plans/private-ske.js";
@@ -247,22 +252,58 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
   const dropletId = executionEnabled
     ? required("LZC_RUNNER_DROPLET_ID")
     : undefined;
+  const catalogueStart = performance.now();
+  const signed =
+    inspectionRoot &&
+    dropletId &&
+    (process.env.VCAP_APPLICATION || process.env.LZC_INSPECTION_RECEIPT)
+      ? await readCatalogue(
+          join(inspectionRoot, ".."),
+          {
+            spaceId: required("LZC_RUNNER_SPACE_ID"),
+            templateId: required("LZC_RUNNER_TEMPLATE_ID"),
+            dropletId,
+          },
+          required("LZC_INSPECTION_RECEIPT"),
+        )
+      : undefined;
+  const currentInspection = async (
+    root: string,
+    broker: "platform" | "application",
+  ) => {
+    const jobs = "/tmp/lzc-" + broker + "-inspection";
+    return signed
+      ? deferredInspection(signed.catalogue, signed.catalogue[broker], () =>
+          LocalPlanRunner.openQualified(
+            root,
+            jobs,
+            broker,
+            signed.catalogue[broker],
+          ),
+        )
+      : LocalPlanRunner.open(root, jobs, broker);
+  };
   const platformInspection = inspectionRoot
-    ? await LocalPlanRunner.open(
-        inspectionRoot,
-        "/tmp/lzc-platform-inspection",
-        "platform",
-      )
+    ? await currentInspection(inspectionRoot, "platform")
     : undefined;
   const retained = executionEnabled
     ? await retainedRunnerPackages(
-        process.env.LZC_RETAINED_RUNNERS,
+        signed?.history ?? process.env.LZC_RETAINED_RUNNERS,
         runnerConfiguration(),
         dropletId,
         inspectionRoot,
         platformInspection?.packageId,
+        signed?.catalogue,
       )
     : { platform: [], application: [], retirement: [] };
+  if (signed)
+    console.info(
+      JSON.stringify({
+        event: "inspection_catalogue_ready",
+        packages: Object.keys(signed.catalogue.descriptions).length,
+        ms: Math.round(performance.now() - catalogueStart),
+      }),
+    );
   if (process.env.LZC_PLANS_ENABLED === "true") {
     runnerCleanup = new RunnerCleanup(
       pool,
@@ -287,11 +328,7 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
     await pool.query("SELECT id FROM lzc.runner_pool_slots LIMIT 0");
   }
   if (applicationExecutionEnabled && inspectionRoot && dropletId) {
-    const inspection = await LocalPlanRunner.open(
-      inspectionRoot,
-      "/tmp/lzc-application-inspection",
-      "application",
-    );
+    const inspection = await currentInspection(inspectionRoot, "application");
     if (!inspection.applicationMaintenanceEnabled)
       throw new Error("Application maintenance runner required");
     applicationRunnerPackageId = dropletId;
@@ -791,6 +828,12 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 try {
   namespaces?.register(app);
   await app.listen({ port, host: process.env.HOST ?? "127.0.0.1" });
+  console.info(
+    JSON.stringify({
+      event: "api_listening",
+      ms: Math.round(process.uptime() * 1000),
+    }),
+  );
   void maintainRunners();
   maintainNotifications();
 } catch (error) {
