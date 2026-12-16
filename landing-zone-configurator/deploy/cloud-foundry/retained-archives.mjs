@@ -27,7 +27,9 @@ export async function compressRetainedRuntime(root, encoding="gzip", donor) {
  execFileSync('python3',[script,'pack',root,archive,encoding,...(donor?[donor]:[])],{stdio:'pipe',timeout:300000});
  const sha=await retainedArchiveHash(archive);await removePrivateRuntime(root);return sha;
 }
-export async function restoreHistoricalArchives(directory, nextDonor) {
+export async function restoreHistoricalArchives(directory, nextDonor, { index=0, width=1 }={}) {
+ if (!Number.isInteger(width) || width<1 || width>3 || !Number.isInteger(index) || index<0 || index>=width)
+   throw Error('Invalid runtime archive partition');
  const reusable = new Map();
  const catalogue=JSON.parse(await readFile(join(directory,'retained-runners.json'),'utf8').catch(e=>{if(e.code!=='ENOENT')throw e;return '[]';}));
  const seen=new Map();
@@ -40,6 +42,8 @@ export async function restoreHistoricalArchives(directory, nextDonor) {
   if(seen.has(key)){if(seen.get(key)!==descriptor)throw Error('Conflicting shared runtime archive');continue;}
   seen.set(key,descriptor);
   const encoding=entry.inspectionArchiveFormat??'gzip';if(!['gzip','xz'].includes(encoding))throw Error('Unsupported runtime archive encoding');
+  // Every worker validates all aliases. Only one writes a given destination.
+  if ((seen.size-1)%width !== index) continue;
   const root=join(directory,'retained-inspection',key),archive=root+(encoding==='xz'?'.tar.xz':'.tar.gz');
   const existing=await lstat(root).catch(e=>{if(e.code!=='ENOENT')throw e;return null;});
   if(existing){if(!existing.isDirectory()||existing.isSymbolicLink())throw Error('Unsafe existing runtime directory');continue;}

@@ -346,6 +346,13 @@ file types and expanded size limits are checked before extraction. No customer s
 credentials or job directories participate in this sharing. This reduces compressed
 droplet growth across releases without discarding historical runtimes.
 
+During deployment, up to three local CI workers unpack independent archives
+and check Runner packages. One worker owns each shared archive. Packages that
+need a historical firewall image wait for its restoration. The other checks
+can run during that download. CI waits for all workers to exit before cleanup.
+It processes corrections and writes the catalogue in the original order only
+after every package passes verification.
+
 Downloading the previous CF application droplet for runtime retention has a
 30-minute overall budget and a 60-second inactivity limit. Up to three attempts
 are made only for transient network failures, each obtaining a fresh validated
