@@ -6,9 +6,9 @@ import { CloudFoundryPlanRunner } from "./cloud-foundry.js";
 import { LocalPlanRunner } from "./local.js";
 import { restoreRetainedArchive } from "./retained-archive.js";
 import {
-  StartupImages,
   restoreRetainedImage,
   retainedImageUrl,
+  StartupImages,
 } from "./retained-image.js";
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/);

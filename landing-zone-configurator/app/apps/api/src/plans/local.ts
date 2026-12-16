@@ -1,4 +1,3 @@
-import { StartupImages } from "./retained-image.js";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
@@ -48,6 +47,7 @@ import {
   inspectionFailure,
   PlanInspectionError,
 } from "./inspection-error.js";
+import { StartupImages } from "./retained-image.js";
 
 const origin = "http://127.0.0.1:3000";
 const marker = "running.json";
