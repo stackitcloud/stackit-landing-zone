@@ -1,7 +1,7 @@
 // Historical images travel by immutable URL and checksum, like the current image.
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, readFile, unlink } from "node:fs/promises";
+import { link, lstat, readFile, unlink } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { prepareFirewallImage } from "./firewall-image.mjs";
@@ -28,6 +28,7 @@ export async function restoreHistoricalImages(build, cache, prepare = prepareFir
   const entries = JSON.parse(raw);
   if (!Array.isArray(entries) || entries.length > 32) throw Error("Invalid historical image catalogue");
   const seen = new Map();
+  const images = new Map();
   for (const entry of entries) {
     const key = entry.inspectionArchiveKey ?? entry.archiveSha256;
     if (!digest.test(entry.archiveSha256) || !digest.test(key))
@@ -49,6 +50,16 @@ export async function restoreHistoricalImages(build, cache, prepare = prepareFir
     const source = JSON.parse(await readFile(resolve(root, "platform-source.json"), "utf8"));
     if (platformFirewallImage?.sha256 !== entry.firewallImageSha256 || source.firewallImageSha256 !== entry.firewallImageSha256)
       throw Error("Historical image does not match the retained source");
-    await prepare(platformFirewallImage, resolve(cache, "lzc-firewall-images"), resolve(root, "accelerator/firewall-image.qcow2"), { consume: true });
+    const target = resolve(root, "accelerator/firewall-image.qcow2");
+    const verified = images.get(entry.firewallImageSha256);
+    // consume moves the cache entry. Share the verified file for this isolated
+    // capture only. Each package still undergoes its full native fingerprint.
+    if (verified) {
+      if (!(await lstat(verified)).isFile()) throw Error("Invalid historical image source");
+      await link(verified, target);
+    } else {
+      await prepare(platformFirewallImage, resolve(cache, "lzc-firewall-images"), target, { consume: true });
+      images.set(entry.firewallImageSha256, target);
+    }
   }
 }

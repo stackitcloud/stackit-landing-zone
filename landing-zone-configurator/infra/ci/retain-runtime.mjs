@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { omitHistoricalImage, restoreHistoricalImages } from "../../deploy/cloud-foundry/retained-images.mjs";
 
-import { compressRetainedRuntime, removePrivateRuntime, restoreHistoricalArchives } from "../../deploy/cloud-foundry/retained-archives.mjs";
+import { retainedArchiveHash, compressRetainedRuntime, removePrivateRuntime, restoreHistoricalArchives } from "../../deploy/cloud-foundry/retained-archives.mjs";
 import { hardenRetainedRuntime, needsNativeMaintenance } from "./harden-retained.mjs";
 import { downloadRetainedDroplet, retentionFailureReason } from "./retained-droplet.mjs";
 
@@ -81,7 +81,7 @@ export async function retainRuntime({ descriptions, directory, privateDirectory,
     if (!Array.isArray(old) || old.length > 32) throw Error("Retained runtime capacity reached; review active deployments before cleanup");
     old.forEach(validateEntry);
     stage = "restore_archives"; report({ stage });
-    await restoreHistoricalArchives(root);
+    const reusable=await restoreHistoricalArchives(root,join(directory,"inspection"));
     stage = "restore_images"; report({ stage });
     await restoreImages(root, join(scratch,"historical-image-cache"));
     const { fingerprint, LocalPlanRunner } = await import(pathToFileURL(resolve(directory,"apps/api/dist/plans/local.js")));
@@ -188,10 +188,22 @@ export async function retainRuntime({ descriptions, directory, privateDirectory,
       }
       delete item.inspectionArchiveKey;
       const destination = join(directory,"retained-inspection",item.archiveSha256);
-      // Rebase every archive onto this release's complete inspection package.
+      // Only carry forward the exact input verified above. A corrected runtime
+      // has a different source and must always be packaged from scratch.
+      const prior=reusable.get(sourceKey);
+      if(prior && source===join(root,"retained-inspection",sourceKey) && prior.sha256===item.inspectionArchiveSha256){
+        stage = "reuse_archive"; report({ stage, index: published.length });
+        const output=destination+".tar.xz";
+        await copyFile(prior.archive,output,constants.COPYFILE_FICLONE|constants.COPYFILE_EXCL);
+        if(await retainedArchiveHash(output)!==prior.sha256)throw Error("Historical archive changed during transfer");
+        shared.set(identity,{key:item.archiveSha256,sha256:prior.sha256,item});
+        published.push(item);
+        continue;
+      }
+      // Rebase remaining archives onto this release's complete inspection package.
       // Its authenticated manifest carries old bytes only where they differ;
       // unchanged public files are reconstructed from exact SHA-256 matches.
-      // Never copy an old delta whose donor belongs to another release.
+
       stage = "copy_archive"; report({ stage });
       await cp(source,destination,{recursive:true,errorOnExist:true,force:false,preserveTimestamps:true});
       if (item.firewallImageSha256 && !item.firewallImageDelivery) await omitHistoricalImage(destination,item.firewallImageSha256);

@@ -149,6 +149,31 @@ class UploadTests(unittest.TestCase):
         self.assertIsNone(calls[1].get_header('Authorization'))
         self.assertEqual(target.read_bytes(),b'public package')
 
+    def test_range_download_checks_offsets_size_and_complete_payload(self):
+        data = b'0123456789abcdefghijk'
+        case = 'valid'
+        class Opener:
+            def open(_, request, timeout):
+                self.assertIsNone(request.get_header('Authorization'))
+                start, end = map(int, request.get_header('Range').split('=')[1].split('-'))
+                body = data[start:end+1]
+                response = io.BytesIO(body[:-1] if case == 'short' and start else body)
+                response.status = 206
+                total = m.MAX_ZIP+1 if case == 'oversized' else len(data)
+                offset = 0 if case == 'wrong' else start
+                response.headers = {'Content-Range':f'bytes {offset}-{end}/{total}'}
+                return response
+        for case in ('valid', 'short', 'wrong', 'oversized'):
+            target = Path(self.temp.name)/case
+            with self.subTest(case=case):
+                args = (Opener(), 'https://storage.invalid/test', target, 4)
+                if case == 'valid':
+                    self.assertEqual(m.download_verified_source(*args), len(data))
+                    self.assertEqual(target.read_bytes(), data)
+                else:
+                    with self.assertRaises(m.UploadError):
+                        m.download_verified_source(*args)
+
     def test_off_platform_redirect_fails_without_token_replay(self):
         calls=[]
         class Opener:

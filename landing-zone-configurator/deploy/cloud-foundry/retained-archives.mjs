@@ -27,7 +27,8 @@ export async function compressRetainedRuntime(root, encoding="gzip", donor) {
  execFileSync('python3',[script,'pack',root,archive,encoding,...(donor?[donor]:[])],{stdio:'pipe',timeout:300000});
  const sha=await retainedArchiveHash(archive);await removePrivateRuntime(root);return sha;
 }
-export async function restoreHistoricalArchives(directory) {
+export async function restoreHistoricalArchives(directory, nextDonor) {
+ const reusable = new Map();
  const catalogue=JSON.parse(await readFile(join(directory,'retained-runners.json'),'utf8').catch(e=>{if(e.code!=='ENOENT')throw e;return '[]';}));
  const seen=new Map();
  for(const entry of catalogue){
@@ -44,6 +45,23 @@ export async function restoreHistoricalArchives(directory) {
   if(existing){if(!existing.isDirectory()||existing.isSymbolicLink())throw Error('Unsafe existing runtime directory');continue;}
   const info=await lstat(archive);if(!info.isFile()||info.isSymbolicLink()||info.size>4*1024**3)throw Error('Invalid runtime archive');
   const temp=await mkdtemp(join(dirname(root),'.restore-'));
-  try {const output=join(temp,'package');execFileSync('python3',[script,'unpack',archive,entry.inspectionArchiveSha256,output,join(directory,'inspection')],{stdio:'pipe',timeout:180000});await rename(output,root);}finally{await rm(temp,{recursive:true,force:true});}
+  try {
+   const output=join(temp,'package');
+   const unpack=donor=>execFileSync('python3',[script,'unpack',archive,entry.inspectionArchiveSha256,output,donor],{stdio:'pipe',timeout:180000});
+   // A delta can travel unchanged only if every referenced file is present
+   // in the new donor with the exact digest, size and safe permissions.
+   if(nextDonor && encoding==='xz'){
+    try {
+     unpack(nextDonor);
+     reusable.set(key,{archive,sha256:entry.inspectionArchiveSha256});
+    }catch(error){
+     // The extractor checks the entire manifest before creating the destination.
+     if(error.status!==1 || !error.stderr?.toString().trimEnd().endsWith("ValueError: Shared runtime donor mismatch"))throw error;
+     unpack(join(directory,'inspection'));
+    }
+   }else unpack(join(directory,'inspection'));
+   await rename(output,root);
+  }finally{await rm(temp,{recursive:true,force:true});}
  }
+ return reusable;
 }

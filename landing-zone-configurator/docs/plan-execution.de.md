@@ -1107,7 +1107,9 @@ Identische vollständige native Inspektionsidentitäten teilen sich ein komprimi
 
 Die lesende Inspektion eines gespeicherten Plans kopiert die Konfiguration und verwendet den qualifizierten Provider-Mirror. Das große Firewall-Image wird nicht zusätzlich in das temporäre Arbeitsverzeichnis kopiert. Das vollständige Originalpaket einschließlich Image bleibt fingerprintgeprüft. So bleibt die Plan-Inspektion innerhalb des API-Festplattenlimits und verwendet weiterhin die ursprüngliche native Laufzeit.
 
-Neue historische Archive verwenden XZ-Kompression; bestehende Gzip-Archive bleiben lesbar. Bereits geprüfte XZ-Archive werden nach Prüfung der nativen Identität kopiert und erneut per SHA-256 geprüft. Folgende Promotions komprimieren unveränderte Historie deshalb nicht erneut.
+Historische Pakete verwenden XZ-Kompression. Bestehende Gzip-Archive bleiben lesbar. Die Pipeline verwendet beim Entpacken jedes XZ-Archivs das neue Release als Quelle für gemeinsam genutzte Dateien. Sie übernimmt das Archiv nur, wenn die referenzierten Dateien übereinstimmen, die native Prüfung erfolgreich ist und die SHA-256-Prüfsumme der Kopie stimmt. Bei geänderten Abhängigkeiten erstellt die Pipeline das betroffene Archiv neu. Historische Firewall-Images lädt sie im temporären Deployment-Verzeichnis einmal pro Prüfsumme und teilt die Datei über Hardlinks. Die Prüfung jedes einzelnen Pakets bleibt erhalten.
+
+Cloud Foundry setzt das hochgeladene Paket aus neuen und zwischengespeicherten Dateien zusammen. Wenn der Speicher es unterstützt, lädt die Pipeline das fertige ZIP in bis zu vier parallelen Teilabrufen herunter. Vor dem Staging prüft sie das vollständige Dateiinventar.
 
 ### Abnahme unterschiedlicher Engine-Versionen
 
