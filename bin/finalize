@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 buildpack_dir="$(cd "$(dirname "$0")/.." && pwd)"
+if [[ -d "$1/dev-native-payloads" ]]; then
+  bash "$buildpack_dir/landing-zone-configurator/deploy/cloud-foundry/native-transport.sh" restore "$1"
+fi
 exec "$1/runtime/bin/node" "$buildpack_dir/landing-zone-configurator/deploy/cloud-foundry/stage-image.mjs" "$1" "$2"

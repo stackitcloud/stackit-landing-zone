@@ -122,19 +122,11 @@ jobs:
           node --test ../infra/ci/ubuntu-dependencies.test.mjs
           node --test ../infra/ci/provider-transport.test.mjs ../infra/ci/release-lifecycle.test.mjs ../infra/ci/production.test.mjs ../infra/ci/manual-security-review.test.mjs ../infra/ci/retained-security-admission.test.mjs ../infra/ci/production-readiness.test.mjs ../infra/ci/retain-runtime.test.mjs ../infra/ci/harden-retained.test.mjs ../infra/ci/stage-native-successors.test.mjs
           python3 ../infra/ci/test_retained_runtime_extract.py
-      - name: Test first preparations and stateful platform Plan/Apply broker
-        if: steps.scope.outputs.ui_only != 'true'
-        run: npm run test:platform-database
-      - name: Test database migrations and tenant isolation
-        if: steps.scope.outputs.ui_only != 'true'
-        run: npm run test:database -- --maxWorkers=2 --testTimeout=30000
-        env:
-          LZC_TEST_DATABASE_URL: postgres://postgres:lzc-test-only@127.0.0.1:5432/configurator_test
-      - name: Free unused SDK space for native builds
+      - name: Check native build disk headroom
         run: |
-          # Disposable hosted runner; this build uses Node, Go and OpenTofu.
-          # Preserve those toolchains and the running PostgreSQL service.
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          if (( $(df -Pk "$RUNNER_TEMP" | awk 'END{print $4}') < 40*1024*1024 )); then
+            sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          fi
           df -h "$RUNNER_TEMP"
       - name: Restore reviewed native build cache
         id: native-cache
@@ -198,8 +190,10 @@ jobs:
           UI_ONLY: ${{ steps.scope.outputs.ui_only }}
           QUALIFIED_BROWSER_RUN: ${{ steps.qualification.outputs.run }}
         run: |
-          node ../infra/ci/run-parallel.mjs browser 'if [[ -n "$MAIN_VALIDATION_RUN" ]]; then bash ../infra/ci/main-validation.sh wait; elif [[ -n "$QUALIFIED_BROWSER_RUN" ]]; then echo "Browser qualification: $QUALIFIED_BROWSER_RUN"; else node ../infra/ci/install-browser.mjs && npm run test:e2e; fi' native '
+          node ../infra/ci/run-parallel.mjs browser 'if [[ -n "$MAIN_VALIDATION_RUN" ]]; then bash ../infra/ci/main-validation.sh wait; elif [[ -n "$QUALIFIED_BROWSER_RUN" ]]; then echo "Browser qualification: $QUALIFIED_BROWSER_RUN"; else node ../infra/ci/install-browser.mjs && npm run test:e2e; fi' image 'node scripts/prepare-firewall-image.mjs' native '
           if [[ "$UI_ONLY" != true ]]; then
+            npm run test:platform-database
+            LZC_TEST_DATABASE_URL=postgres://postgres:lzc-test-only@127.0.0.1:5432/configurator_test npm run test:database -- --maxWorkers=2 --testTimeout=30000
             LZC_RETIREMENT_NATIVE_TOFU_BIN="$(command -v tofu)" npx vitest run tests/retirement-http-backend-native.test.ts
             LZC_TEST_TOFU_BIN="$(command -v tofu)" npx vitest run tests/worker-recovery-hold.test.ts
             LZC_TEST_TOFU_BIN="$(command -v tofu)" npx vitest run tests/local-runner.test.ts
@@ -207,8 +201,8 @@ jobs:
             LZC_TEST_TOFU_BIN="$(command -v tofu)" npm run test:export-native
             LZC_TEST_TOFU_BIN="$(command -v tofu)" npm run test:plan
           fi
-          LZC_NATIVE_BUILDS="$RUNNER_TEMP/lzc-native-builds" LZC_HOSTED_EXECUTION_PACKAGE=true LZC_PACKAGE_APPLICATION_ROOT=true LZC_PACKAGE_PLATFORM_UPGRADE_ROOT=true bash ../deploy/runner/package.sh
           '
+          LZC_NATIVE_BUILDS="$RUNNER_TEMP/lzc-native-builds" LZC_HOSTED_EXECUTION_PACKAGE=true LZC_PACKAGE_APPLICATION_ROOT=true LZC_PACKAGE_PLATFORM_UPGRADE_ROOT=true bash ../deploy/runner/package.sh
           cp -R ../.local/runner ../.local/release/inspection
           bash ../infra/ci/archive-release.sh ../.local/release ../.local/release.tar.gz
           (cd ../.local && sha256sum release.tar.gz > release.sha256)
@@ -229,7 +223,9 @@ jobs:
           if [ "$LZC_RELEASE_MODE" = skip ]; then
             echo 'Assistant live qualification skipped; assistantQualified=false. This immutable build can be deployed to Dev and published for manually approved Prod deployment. Known limitations: issue #225.' >> "$GITHUB_STEP_SUMMARY"
           fi
-          tar -czf ../.local/configurator-release.tar.gz -C ../.local release.tar.gz release.sha256 runner.tar.gz runner.sha256 release-manifest.json
+          set -o pipefail
+          # Both large members are already gzip streams.
+          tar -cf - -C ../.local release.tar.gz release.sha256 runner.tar.gz runner.sha256 release-manifest.json | gzip -1 > ../.local/configurator-release.tar.gz
           (cd ../.local && sha256sum configurator-release.tar.gz > configurator-release.sha256)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -371,8 +367,12 @@ jobs:
       - name: Check UI-only compatibility
         if: inputs.ui_only
         run: test -f infra/ci/deploy-components.mjs
-      - name: Free unused SDK space for retained runtime maintenance
-        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+      - name: Check retained runtime disk headroom
+        if: ${{ !inputs.ui_only }}
+        run: |
+          if (( $(df -Pk "$RUNNER_TEMP" | awk 'END{print $4}') < 40*1024*1024 )); then
+            sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          fi
       - name: Unpack application
         env:
           LZC_RELEASE_REVISION: ${{ steps.source.outputs.release_revision }}
@@ -415,6 +415,7 @@ jobs:
               git -C .. ls-tree -r HEAD -- bin landing-zone-configurator/deploy/runner landing-zone-configurator/deploy/cloud-foundry landing-zone-configurator/infra/ci/stage-release-runner.sh
             } | sha256sum | cut -d' ' -f1 > "$LZC_PRIVATE/dev-runner.sha256"
             node "$transport" pack .local/runner
+            if [[ -f deploy/cloud-foundry/native-transport.sh ]]; then bash deploy/cloud-foundry/native-transport.sh pack .local/runner; fi
           fi
       - name: Read platform and runtime outputs (private files)
         timeout-minutes: 5
@@ -562,6 +563,9 @@ jobs:
             node infra/ci/package-ui.mjs .local/release .local/ui
             if [ "$COMPONENTS" = ui ]; then node infra/ci/deploy-components.mjs ui; else node infra/ci/deploy-components.mjs prepare; fi
             rm -rf -- .local/release/public
+            if [[ "$COMPONENTS" != ui && -f deploy/cloud-foundry/native-transport.sh ]]; then
+              bash deploy/cloud-foundry/native-transport.sh pack .local/release
+            fi
           else
             cf curl "/v3/apps?space_guids=$LZC_CF_SPACE_ID&names=landing-zone-configurator-ui" | jq -e '.resources == []'
           fi
@@ -706,22 +710,28 @@ jobs:
             echo "Latest build has no associated droplet; no droplet diagnostics available." >&2
           fi
           cf logs landing-zone-configurator --recent | awk '/\[STG\/[0-9]+\]/ { print }'
-      - name: CF network diagnostics
-        if: ${{ !inputs.ui_only }}
-        timeout-minutes: 3
-        run: cf run-task landing-zone-configurator --command './runtime/bin/node apps/api/dist/check-network.js' --name "network-$GITHUB_RUN_ID" -m 128M -k 4096M --wait
-      - name: CF service connection tests
+      - name: Verify network, services and isolated runner in parallel
         if: ${{ !inputs.ui_only }}
         id: connectivity
-        timeout-minutes: 5
-        run: |
-          node infra/ci/verify-mailout-binding.mjs
-          cf run-task landing-zone-configurator --command './runtime/bin/node apps/api/dist/check-connections.js' --name "connections-$GITHUB_RUN_ID" -m 128M -k 4096M --wait
-      - name: Verify separate runner app, bindings and rejected job ticket
-        if: ${{ !inputs.ui_only }}
         timeout-minutes: 10
         run: |
-          cf run-task landing-zone-configurator --command "./runtime/bin/node apps/api/dist/check-plan-runner.js $GITHUB_RUN_ID" --name "runner-$GITHUB_RUN_ID" -m 128M -k 4096M --wait
+          node infra/ci/verify-mailout-binding.mjs
+          # Wait for every task before collecting evidence or running recovery.
+          pids=()
+          for probe in network connections runner; do
+            (
+              case "$probe" in
+                network) check=check-network.js; seconds=180 ;;
+                connections) check=check-connections.js; seconds=300 ;;
+                runner) check="check-plan-runner.js $GITHUB_RUN_ID"; seconds=540 ;;
+              esac
+              timeout "$seconds" cf run-task landing-zone-configurator --command "./runtime/bin/node apps/api/dist/$check" --name "$probe-$GITHUB_RUN_ID" -m 128M -k 4096M --wait
+            ) &
+            pids+=("$!")
+          done
+          status=0
+          for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+          (( status == 0 ))
           for attempt in 1 2 3; do
             if cf logs landing-zone-configurator --recent | node infra/ci/runner-evidence.mjs "$GITHUB_RUN_ID" "${{ inputs.runner_pool_size }}"; then exit 0; fi
             sleep 5

@@ -372,6 +372,20 @@ kompaktiert; das Staging stellt die exakt qualifizierten Providerbytes wieder he
 Der unabhängige Runner-Transport behält seine vorherige vollständige Prüfsumme
 und seinen bisherigen Kompaktierungsschritt.
 
+Der Release-Build lädt und prüft das festgelegte Firewall-Image parallel zu
+den Browser- und nativen Tests. Die Paketierung beginnt nach erfolgreichem
+Abschluss aller Prüfungen. Build und Dev-Deployment entfernen ungenutzte SDKs
+nur bei weniger als 40 GiB freiem Speicherplatz.
+
+Bei vollständigen Dev-Deployments zerlegt die CI Node und OpenTofu für den
+Dateiabgleich mit Cloud Foundry in 8 MiB große Teile. Identische Inhalte werden
+pro Paket einmal übertragen. Vor dem Start von Node rekonstruiert das Buildpack
+jede Datei am festgelegten Pfad, prüft SHA-256 und stellt die Ausführungsrechte
+wieder her. Veröffentlichte Archive und Prod-Uploads behalten die ursprünglichen
+Binärdateien. Nach der Aktivierung laufen die Prüfungen von Netzwerk, Diensten
+und Runner parallel. Alle drei müssen erfolgreich sein, bevor die CI den
+Runner-Nachweis akzeptiert.
+
 Der kompakte Providertransport beider Umgebungen enthält Gzip-Dateien der
 bereits qualifizierten Programme. Durch dateibasierte CF-Uploads ausgelassene
 Zielverzeichnisse werden einzeln angelegt; vorhandene Symlinks werden abgelehnt.
