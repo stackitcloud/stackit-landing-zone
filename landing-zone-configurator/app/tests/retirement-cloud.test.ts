@@ -513,6 +513,56 @@ describe("retirement read-only STACKIT observations", () => {
       calls.filter((call) => new URL(call.url).pathname === "/v2/projects"),
     ).toHaveLength(2);
   });
+  it("only observes a destroyed order under its exact parent while deletion is pending", async () => {
+    let state = "DELETING";
+    const { cloud } = fixture((url) =>
+      url.pathname === "/v2/projects"
+        ? json({
+            items: [
+              {
+                ...project(target, folderParent, state),
+                labels: {
+                  managed_by: "landing-zone-configurator",
+                  lzc_instance: subject,
+                  application_instance: subject,
+                },
+              },
+            ],
+            offset: 0,
+            limit: 100,
+          })
+        : undefined,
+    );
+    const observe = (parent: string, pinned?: string) =>
+      cloud.folderChildren(
+        {
+          organizationId: org,
+          folderId: folder,
+          projectIds: [],
+          destroyedParents: { [subject]: parent },
+          ...(pinned ? { pendingChildren: { [subject]: pinned } } : {}),
+        },
+        key,
+      );
+    await expect(observe(folderParent.containerId)).resolves.toMatchObject({
+      containerId: folderParent.containerId,
+      projects: [{ destroyedInstanceId: subject, projectId: target }],
+      purgeConfirmed: false,
+    });
+    await expect(observe(folder, target)).resolves.toMatchObject({
+      purgeConfirmed: false,
+    });
+    await expect(observe(control)).rejects.toMatchObject({
+      code: "retirement_foreign_child",
+    });
+    await expect(observe(folder, control)).rejects.toMatchObject({
+      code: "retirement_foreign_child",
+    });
+    state = "ACTIVE";
+    await expect(observe(folder, target)).rejects.toMatchObject({
+      code: "retirement_foreign_child",
+    });
+  });
   it("blocks an unmanaged child rather than combining Landing Zones", async () => {
     const { cloud } = fixture((url) =>
       url.pathname === "/v2/projects"
