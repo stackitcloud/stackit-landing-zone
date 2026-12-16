@@ -4021,6 +4021,13 @@ it("keeps a retired platform configuration until its archived Application resour
       [owner.tenantId, f.stateKey, owner.userId],
     );
   });
+  const pending = async (tenant = owner.tenantId) =>
+    (
+      await admin.query(
+        "SELECT lzc_auth.retirement_has_pending_orders($1,$2) pending",
+        [tenant, JSON.stringify([{ id: f.instance }])],
+      )
+    ).rows[0].pending;
   const apply = async (
     purpose: "standard" | "destroy",
     status: "failed" | "succeeded",
@@ -4086,7 +4093,25 @@ it("keeps a retired platform configuration until its archived Application resour
   await expect(configurations.remove(owner, saved.id, 1)).rejects.toMatchObject(
     { code: "55000", message: "configuration_instance_exists" },
   );
+  expect(await pending()).toBe(true);
+  await imported(async () => {
+    await admin.query(
+      "INSERT INTO lzc.application_namespaces(tenant_id,instance_id,platform_apply,binding,fingerprint,principal,phase) VALUES($1,$2,$3,$4,'fixture',$5,'removing')",
+      [owner.tenantId, f.instance, f.run, randomUUID(), Buffer.alloc(29)],
+    );
+  });
   await apply("destroy", "succeeded");
+  expect(await pending()).toBe(true);
+  await admin.query(
+    "UPDATE lzc.application_namespaces SET phase='removed' WHERE instance_id=$1",
+    [f.instance],
+  );
+  expect(await pending()).toBe(false);
+  expect(await pending(outsider.tenantId)).toBe(true);
+  await apply("standard", "failed");
+  expect(await pending()).toBe(true);
+  await apply("destroy", "succeeded");
+  expect(await pending()).toBe(false);
   expect((await configurations.get(owner, saved.id)).canDelete).toBe(true);
   await configurations.remove(owner, saved.id, 1);
   expect(
