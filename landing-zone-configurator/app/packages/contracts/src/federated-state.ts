@@ -62,6 +62,78 @@ const emptyLookup = z.strictObject({
   instances: z.tuple([]),
 });
 
+// Corporate orders inherit the SNA prefix when no explicit size was set.
+// Only this pinned provider lookup can be deferred until project creation.
+const areaIdentity = {
+  organization_id: z.uuid(),
+  network_area_id: z.uuid(),
+};
+const areaLookup = {
+  mode: z.literal("data"),
+  type: z.literal("stackit_network_area_region"),
+  name: z.literal("defaults"),
+};
+const prefix = z.int().min(0).max(32);
+const areaState = z.strictObject({
+  ...areaLookup,
+  module: z.literal("module.application"),
+  provider: emptyLookup.shape.provider,
+  instances: z.tuple([
+    z.strictObject({
+      index_key: z.literal(0),
+      schema_version: z.literal(0),
+      sensitive_attributes: z.tuple([]),
+      attributes: z
+        .strictObject({
+          ...areaIdentity,
+          region: z.enum(["eu01", "eu02"]),
+          id: z.string(),
+          ipv4: z.strictObject({
+            default_nameservers: z.array(z.ipv4()),
+            default_prefix_length: prefix,
+            max_prefix_length: prefix,
+            min_prefix_length: prefix,
+            network_ranges: z.array(
+              z.strictObject({
+                network_range_id: z.uuid(),
+                prefix: z.cidrv4(),
+              }),
+            ),
+            transfer_network: z.cidrv4(),
+          }),
+        })
+        .refine(
+          (a) =>
+            a.id === [a.organization_id, a.network_area_id, a.region].join(","),
+        ),
+    }),
+  ]),
+});
+const areaPlan = z.strictObject({
+  ...areaLookup,
+  module_address: z.literal("module.application"),
+  address: z.literal(
+    "module.application.data.stackit_network_area_region.defaults[0]",
+  ),
+  provider_name: z.literal("registry.opentofu.org/stackitcloud/stackit"),
+  index: z.literal(0),
+  action_reason: z.literal("read_because_dependency_pending"),
+  change: z.strictObject({
+    actions: z.tuple([z.literal("read")]),
+    before: z.null(),
+    after: z.strictObject({
+      ...areaIdentity,
+      region: z.enum(["eu01", "eu02"]).nullable(),
+    }),
+    after_unknown: z.strictObject({
+      id: z.literal(true),
+      ipv4: z.literal(true),
+    }),
+    before_sensitive: z.literal(false),
+    after_sensitive: z.strictObject({ ipv4: z.strictObject({}) }),
+  }),
+});
+
 // The Application root uses the builtin resource as a typed instance UUID.
 // Other terraform_data resources can contain arbitrary values.
 const builtinId = z
@@ -128,6 +200,7 @@ export function verifyFederatedState(
     resources: z.array(
       z.union([
         emptyLookup,
+        ...(applicationInstanceId === undefined ? [] : [areaState]),
         ...(applicationInstanceId === undefined
           ? [
               federatedFirewallState,
@@ -188,6 +261,7 @@ export function verifyFederatedPlan(
     .object({
       resource_changes: z.array(
         z.union([
+          ...(applicationInstanceId === undefined ? [] : [areaPlan]),
           ...(applicationInstanceId === undefined
             ? [
                 federatedPlatformPlan.and(z.object({ change: changes })),

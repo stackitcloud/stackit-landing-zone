@@ -251,3 +251,90 @@ it("limits federated SKE and private hosts to their reviewed platform modules", 
     }
   }
 });
+
+it("accepts only the Corporate Application SNA defaults read and its typed state", () => {
+  const id = "c815108f-56fb-449e-87c8-65e6be436d27";
+  const identity = { organization_id: id, network_area_id: id };
+  const lookup = {
+    mode: "data",
+    name: "defaults",
+    type: "stackit_network_area_region",
+  };
+  const change = {
+    actions: ["read"],
+    before: null,
+    after: { ...identity, region: null },
+    after_unknown: { id: true, ipv4: true },
+    before_sensitive: false,
+    after_sensitive: { ipv4: {} },
+  };
+  const record = {
+    ...lookup,
+    address: "module.application.data.stackit_network_area_region.defaults[0]",
+    module_address: "module.application",
+    provider_name: "registry.opentofu.org/stackitcloud/stackit",
+    index: 0,
+    action_reason: "read_because_dependency_pending",
+    change,
+  };
+  const plan = { resource_changes: [record] };
+  verifyFederatedPlan(plan, id);
+  expect(() => verifyFederatedPlan(plan)).toThrow();
+  for (const patch of [
+    { index: 1 },
+    { provider_name: "other" },
+    { change: { ...change, actions: ["create"] } },
+    { change: { ...change, after_sensitive: { ipv4: true } } },
+    {
+      change: { ...change, after: { ...change.after, password: "unexpected" } },
+    },
+  ]) {
+    expect(() =>
+      verifyFederatedPlan({ resource_changes: [{ ...record, ...patch }] }, id),
+    ).toThrow();
+  }
+  const attributes = {
+    ...identity,
+    id: [id, id, "eu01"].join(","),
+    region: "eu01",
+    ipv4: {
+      default_prefix_length: 25,
+      min_prefix_length: 24,
+      max_prefix_length: 28,
+      default_nameservers: ["192.0.2.1"],
+      transfer_network: "10.1.0.0/24",
+      network_ranges: [{ prefix: "10.0.0.0/16", network_range_id: id }],
+    },
+  };
+  const instance = {
+    schema_version: 0,
+    index_key: 0,
+    sensitive_attributes: [],
+    attributes,
+  };
+  const state = (patch: object = {}) => ({
+    version: 4,
+    outputs: {},
+    resources: [
+      {
+        ...lookup,
+        module: "module.application",
+        provider: 'provider["registry.opentofu.org/stackitcloud/stackit"]',
+        instances: [{ ...instance, ...patch }],
+      },
+    ],
+  });
+  verifyFederatedState(state(), id);
+  expect(() => verifyFederatedState(state())).toThrow();
+  for (const patch of [
+    { sensitive_attributes: [{}] },
+    { attributes: { ...attributes, id: "wrong" } },
+    {
+      attributes: {
+        ...attributes,
+        ipv4: { ...attributes.ipv4, key: "unexpected" },
+      },
+    },
+  ])
+    expect(() => verifyFederatedState(state(patch), id)).toThrow();
+});
