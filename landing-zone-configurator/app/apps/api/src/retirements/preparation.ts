@@ -47,7 +47,8 @@ const contextSchema = z.object({
   generation: z.number().int().positive(),
   organizationId: z.uuid(),
   phase: z.string(),
-  parentFolderIds: z.array(z.uuid()),
+  parentFolderIds: z.array(z.string().min(1).max(256)),
+  destroyedParents: z.record(z.uuid(), z.string().min(1).max(256)).optional(),
   notBefore: z.iso.datetime({ offset: true }),
   scopes: z.array(
     z.object({
@@ -466,8 +467,7 @@ export class RetirementPreparation {
         ...retiredApplicationProjectIds,
       ],
       folderIds = identities("stackit_resourcemanager_folder");
-    if (context.parentFolderIds.some((id) => !folderIds.includes(id)))
-      throw new CredentialError(409, "retirement_shared_scope_requires_review");
+
     if (
       new Set(projectIds).size !== projectIds.length ||
       new Set(folderIds).size !== folderIds.length
@@ -537,10 +537,32 @@ export class RetirementPreparation {
     for (const folderId of currentFolders)
       children.push(
         await this.cloud.folderChildren(
-          { organizationId: context.organizationId, folderId, projectIds },
+          {
+            organizationId: context.organizationId,
+            folderId,
+            projectIds,
+            destroyedParents: context.destroyedParents ?? {},
+          },
           credential.identity,
         ),
       );
+    // Contracts use container IDs. Resolve aliases only via verified folder UUIDs.
+    const parents = new Set([
+      ...folderIds,
+      ...children.map((child) => child.containerId),
+    ]);
+    if (context.parentFolderIds.some((id) => !parents.has(id)))
+      throw new CredentialError(409, "retirement_shared_scope_requires_review");
+    const pendingChildren: Record<string, string> = {};
+    for (const child of children.flatMap((folder) => folder.projects)) {
+      if (!child.destroyedInstanceId) continue;
+      if (pendingChildren[child.destroyedInstanceId])
+        throw new CredentialError(
+          409,
+          "retirement_shared_scope_requires_review",
+        );
+      pendingChildren[child.destroyedInstanceId] = child.projectId;
+    }
     if (!context.scopes.length)
       await capture.capture(session, id, input.generation);
     const handoffs = context.scopes.length
@@ -574,6 +596,8 @@ export class RetirementPreparation {
           control,
           ownership,
           children,
+          destroyedParents: context.destroyedParents ?? {},
+          pendingChildren,
           projectIds,
           folderIds,
           retainedParents,

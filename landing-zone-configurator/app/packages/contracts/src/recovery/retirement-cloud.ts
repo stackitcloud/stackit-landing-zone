@@ -19,6 +19,7 @@ const project = z.object({
   containerId: text,
   parent,
   lifecycleState: z.string().min(1),
+  labels: z.record(z.string(), z.unknown()).nullish(),
 });
 const folder = z.object({ folderId: uuid, containerId: text, parent });
 export class RetirementCloudError extends Error {
@@ -720,7 +721,13 @@ export class StackitRetirementCloud {
   }
 
   async folderChildren(
-    input: { organizationId: string; folderId: string; projectIds: string[] },
+    input: {
+      organizationId: string;
+      folderId: string;
+      projectIds: string[];
+      destroyedParents?: Record<string, string>;
+      pendingChildren?: Record<string, string>;
+    },
     raw: RetirementIdentity,
   ) {
     const value = z
@@ -728,6 +735,8 @@ export class StackitRetirementCloud {
         organizationId: uuid,
         folderId: uuid,
         projectIds: z.array(uuid).max(2000),
+        destroyedParents: z.record(uuid, text).optional(),
+        pendingChildren: z.record(uuid, uuid).optional(),
       })
       .parse(input);
     const deadline = Date.now() + 60000,
@@ -746,7 +755,12 @@ export class StackitRetirementCloud {
       throw new RetirementCloudError("retirement_cloud_access_unverified");
     const known = new Set(value.projectIds),
       seen = new Set<string>();
-    const projects: { projectId: string; lifecycleState: string }[] = [];
+    const projects: {
+      projectId: string;
+      lifecycleState: string;
+      destroyedInstanceId?: string;
+    }[] = [];
+    const observed = new Set<string>();
     for (let offset = 0; offset < 10000; ) {
       const query = new URLSearchParams({
         containerParentId: scope.containerId,
@@ -772,17 +786,39 @@ export class StackitRetirementCloud {
           throw new RetirementCloudError(
             "retirement_cloud_inventory_incomplete",
           );
-        if (!known.has(child.projectId))
-          throw new RetirementCloudError("retirement_foreign_child");
+        let destroyedInstanceId: string | undefined;
+        if (!known.has(child.projectId)) {
+          // A tombstone never extends the set of projects we may mutate.
+          const instance = child.labels?.lzc_instance;
+          const expected =
+            typeof instance === "string"
+              ? value.destroyedParents?.[instance]
+              : undefined;
+          if (
+            child.lifecycleState !== "DELETING" ||
+            typeof instance !== "string" ||
+            child.labels?.application_instance !== instance ||
+            child.labels?.managed_by !== "landing-zone-configurator" ||
+            (expected !== scope.folderId && expected !== scope.containerId) ||
+            observed.has(instance) ||
+            (value.pendingChildren &&
+              value.pendingChildren[instance] !== child.projectId)
+          )
+            throw new RetirementCloudError("retirement_foreign_child");
+          observed.add(instance);
+          destroyedInstanceId = instance;
+        }
         seen.add(child.projectId);
         projects.push({
           projectId: child.projectId,
           lifecycleState: child.lifecycleState,
+          ...(destroyedInstanceId ? { destroyedInstanceId } : {}),
         });
       }
       if (page.items.length < page.limit)
         return {
           folderId: scope.folderId,
+          containerId: scope.containerId,
           projects,
           checkedAt: new Date().toISOString(),
           purgeConfirmed: false as const,

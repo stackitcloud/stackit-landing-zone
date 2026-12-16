@@ -455,6 +455,8 @@ export class RetirementExecution {
       .object({
         projectIds: z.array(z.uuid()),
         folderIds: z.array(z.uuid()),
+        destroyedParents: z.record(z.uuid(), z.string()).optional(),
+        pendingChildren: z.record(z.uuid(), z.uuid()).optional(),
         retainedParents: z.record(z.uuid(), z.string()).optional(),
       })
       .parse(
@@ -512,6 +514,8 @@ export class RetirementExecution {
           organizationId: context.organizationId,
           folderId,
           projectIds: witness.projectIds,
+          destroyedParents: witness.destroyedParents ?? {},
+          pendingChildren: witness.pendingChildren ?? {},
         },
         identity,
       );

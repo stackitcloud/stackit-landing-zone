@@ -4049,7 +4049,15 @@ it("keeps a retired platform configuration until its archived Application resour
             owner.id,
             randomUUID(),
             operation,
-            { purpose },
+            {
+              purpose,
+              variables: {
+                application: { target_key: "public" },
+                platform_contract: {
+                  targets: { public: { folder_id: "folder-fixture" } },
+                },
+              },
+            },
             "a".repeat(64),
             operation === "apply" ? plan : null,
             operation === "apply" ? "a".repeat(64) : null,
@@ -4107,8 +4115,17 @@ it("keeps a retired platform configuration until its archived Application resour
     [f.instance],
   );
   expect(await pending()).toBe(false);
+  const destroyedParents = async () =>
+    (
+      await admin.query(
+        "SELECT lzc_auth.retirement_destroyed_parents($1,$2) parents",
+        [owner.tenantId, JSON.stringify([{ id: f.instance }])],
+      )
+    ).rows[0].parents;
+  expect(await destroyedParents()).toEqual({ [f.instance]: "folder-fixture" });
   expect(await pending(outsider.tenantId)).toBe(true);
   await apply("standard", "failed");
+  expect(await destroyedParents()).toEqual({});
   expect(await pending()).toBe(true);
   await apply("destroy", "succeeded");
   expect(await pending()).toBe(false);
