@@ -368,6 +368,7 @@ if (process.env.LZC_AUTH_ENABLED === "true") {
       applicationRunner,
       custody,
       retained.retirement,
+      retained.application,
     );
     retirementExecution = new RetirementExecution(
       pool,
