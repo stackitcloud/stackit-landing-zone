@@ -5,6 +5,9 @@ archive=$(realpath -m "${2:?archive path required}")
 # Keep both executable paths, but store their verified identical bytes once.
 cmp "$directory/runtime/bin/node" "$directory/inspection/runtime/bin/node"
 ln -f "$directory/runtime/bin/node" "$directory/inspection/runtime/bin/node"
+if [[ -f "$directory/apps/api/dist/plans/local.js" ]]; then
+  node "$(dirname "$0")/inspection-catalogue.mjs" "$directory"
+fi
 cd "$directory"
 # UI-only promotions extract runtime without inspection: write its regular file
 # first, so that only the inspection copy becomes a tar hard link.

@@ -29,7 +29,7 @@ export async function stageNativeSuccessors({directory,privateDirectory,spaceId,
   if(!uuid.test(spaceId)||!/^\d+$/.test(runId))throw Error('Invalid native qualification scope');
   const catalogue=JSON.parse(await readFile(join(directory,'retained-runners.json'),'utf8').catch(e=>{if(e.code!=='ENOENT')throw e;return '[]';}));
   if(!Array.isArray(catalogue)||catalogue.length>32)throw Error('Invalid native catalogue');catalogue.forEach(validateEntry);
-  const qualified=new Map(),records=[];
+  const qualified=new Map(),records=[],templates={};
   for(const entry of catalogue){
     const m=entry.maintenance;if(!m)continue;
     if(qualified.has(m.templateName)){records.push(...successorRecords(entry,qualified.get(m.templateName)));continue;}
@@ -74,11 +74,13 @@ export async function stageNativeSuccessors({directory,privateDirectory,spaceId,
         command(['curl',`/v3/apps/${app.guid}`,'-X','PATCH','-d',JSON.stringify({metadata:{annotations:{'lzc-qualified-runtime':receipt}}})]);
       }finally{await removePrivateRuntime(scratch);}
     }
+    templates[m.templateName]={templateId:app.guid,dropletId:droplet.guid};
     qualified.set(m.templateName,droplet.guid);records.push(...successorRecords(entry,droplet.guid));
     console.log(JSON.stringify({event:'native_successor_qualified',engineVersion:entry.engineVersion,inspectionId:entry.platformInspectionId,dropletId:droplet.guid}));
   }
   const mappings=uniqueSuccessorRecords(records);
   await writeFile(join(privateDirectory,'native-successors.json'),JSON.stringify(mappings),{flag:'wx',mode:0o600});
+  await writeFile(join(privateDirectory,'inspection-templates.json'),JSON.stringify(templates),{flag:'wx',mode:0o600});
   return mappings.length;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

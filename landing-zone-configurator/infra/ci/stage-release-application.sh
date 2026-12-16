@@ -24,6 +24,7 @@ if ! cf stage-package landing-zone-configurator --package-guid "$package_id"; th
   mkdir .local/full-release
   tar -xzf .local/release.tar.gz -C .local/full-release
   rm -rf -- .local/full-release/public
+  cp .local/release/inspection-index.json .local/full-release/
   if [[ -f .local/release/retained-runners.json ]]; then
     cp -a .local/release/retained-runners.json .local/full-release/
     cp -a .local/release/retained-inspection .local/full-release/

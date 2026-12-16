@@ -424,8 +424,7 @@ rohen nativen Pläne oder privaten States.
 Der Release-Workflow übernimmt `LZC_RETIREMENTS_ENABLED` aus der ausdrücklichen
 Environment-Variable und bindet `LZC_RETIREMENT_CONTROL_PROJECT_IDS` an das
 Operatorprojekt `LZC_PROJECT_ID`. Staging deaktiviert Rückbau grundsätzlich.
-Der Runtime-Start verweigert ein fehlendes/unqualifiziertes Paket oder unvollständige
-Ausführungsabhängigkeiten. Produktion bleibt ohne gesonderte Aktivierung/Freigabe aus;
+Bei fehlenden Ausführungsabhängigkeiten oder ungültiger Katalogsignatur bricht der Start ab. Die Prüfung nativer Pakete erfolgt beim Deployment und vor der Plananzeige. Produktion bleibt ohne gesonderte Aktivierung/Freigabe aus;
 ein automatischer Produktionsrollout ist damit nicht verbunden.
 
 ## Grenzen und Qualifikation

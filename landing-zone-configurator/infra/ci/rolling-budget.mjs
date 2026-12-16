@@ -1,5 +1,5 @@
-// CF replaces replicas sequentially (max_in_flight: 1). API cold starts also
-// verify retained runtimes/images before readiness; budget the complete rollout.
+// CF replaces replicas sequentially (max_in_flight: 1). Allow for container
+// placement, transfer, health checks and retries across the entire rollout.
 export function rollingDeploymentBudgetMs(component, replicas) {
   if (!["api", "ui"].includes(component) ||
       !Number.isSafeInteger(replicas) || replicas < 1)

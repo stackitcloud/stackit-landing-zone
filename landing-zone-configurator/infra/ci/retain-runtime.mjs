@@ -46,7 +46,7 @@ export function verifyDownloadLocation(location) {
     throw Error("Unexpected CF droplet download origin");
   return url;
 }
-export async function retainRuntime({ directory, privateDirectory, spaceId, runnerSpaceId, cf, request = fetch, restoreImages = restoreHistoricalImages, maintenance = hardenRetainedRuntime }) {
+export async function retainRuntime({ descriptions, directory, privateDirectory, spaceId, runnerSpaceId, cf, request = fetch, restoreImages = restoreHistoricalImages, maintenance = hardenRetainedRuntime }) {
   if (!uuid.test(spaceId) || !uuid.test(runnerSpaceId)) throw Error("Invalid retention scope");
   const apps = cf(["curl", `/v3/apps?names=landing-zone-configurator&space_guids=${spaceId}`]);
   if (!Array.isArray(apps.resources) || apps.pagination?.total_results !== apps.resources.length || apps.resources.length > 1)
@@ -105,8 +105,17 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
       const sourceKey = item.inspectionArchiveKey ?? item.archiveSha256;
       let source = item === entry ? inspection : join(root,"retained-inspection",sourceKey);
       stage = "verify_historical"; report({ stage, index: published.length });
-      await LocalPlanRunner.open(source,join(scratch,"verify",item.dropletId),"platform",{inspectionId:item.platformInspectionId,engineVersion:item.engineVersion,...(item.firewallImageSha256?{firewallImageSha256:item.firewallImageSha256}:{})});
-      if(item.applicationInspectionId)await LocalPlanRunner.open(source,join(scratch,"verify-app",item.dropletId),"application",{inspectionId:item.applicationInspectionId,engineVersion:item.engineVersion});
+      const platformJobs=join(scratch,"verify",item.dropletId);
+      const applicationJobs=join(scratch,"verify-app",item.dropletId);
+      const platform={inspectionId:item.platformInspectionId,engineVersion:item.engineVersion,...(item.firewallImageSha256?{firewallImageSha256:item.firewallImageSha256}:{})};
+      const application={inspectionId:item.applicationInspectionId,engineVersion:item.engineVersion};
+      let platformRunner,applicationRunner;
+      if(descriptions && item.applicationInspectionId){
+        ({platform:platformRunner,application:applicationRunner}=await LocalPlanRunner.openRetainedPair(source,platformJobs,applicationJobs,platform,application,undefined,true));
+      }else{
+        platformRunner=await LocalPlanRunner.open(source,platformJobs,"platform",platform);
+        if(item.applicationInspectionId)applicationRunner=await LocalPlanRunner.open(source,applicationJobs,"application",application);
+      }
       if (item.firewallImageSha256) {
         const { platformFirewallImage } = await import(pathToFileURL(join(source,"packages/contracts/dist/index.js")));
         if (platformFirewallImage?.sha256 !== item.firewallImageSha256) throw Error("Historical image descriptor mismatch");
@@ -133,6 +142,8 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
         item.platformInspectionId=await fingerprint(destination);
         if(item.applicationInspectionId)item.applicationInspectionId=await fingerprint(destination,"application");
         const verified=await LocalPlanRunner.open(destination,join(scratch,"verify-corrected",item.dropletId),"platform",{inspectionId:item.platformInspectionId,engineVersion:item.engineVersion,...(item.firewallImageSha256?{firewallImageSha256:item.firewallImageSha256}:{})});
+        platformRunner=verified;
+        if(descriptions && item.applicationInspectionId)applicationRunner=await LocalPlanRunner.open(destination,join(scratch,"verify-app-corrected",item.dropletId),"application",{inspectionId:item.applicationInspectionId,engineVersion:item.engineVersion});
         const sourceLock=createHash("sha256").update(await readFile(join(destination,"accelerator/.terraform.lock.hcl"))).digest("hex");
         const appManifest=await readFile(join(destination,"application-execution.json"),"utf8").then(JSON.parse,error=>{if(error.code!=="ENOENT")throw error;return null;});
         const appMetadata=await readFile(join(destination,"application-source.json"),"utf8").then(JSON.parse,error=>{if(error.code!=="ENOENT")throw error;return null;});
@@ -151,6 +162,10 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
           const image=join(cache,item.firewallImageSha256+".qcow2");
           await copyFile(join(source,"accelerator/firewall-image.qcow2"),image,constants.COPYFILE_FICLONE|constants.COPYFILE_EXCL).catch(error=>{if(error.code!=="EEXIST")throw error;});
         }
+      }
+      if(descriptions){
+        descriptions[item.platformInspectionId]=platformRunner.describe();
+        if(item.applicationInspectionId)descriptions[item.applicationInspectionId]=applicationRunner.describe();
       }
       const cleanupCorrected=async()=>{if(source.startsWith(join(scratch,"corrected")+"/"))await removePrivateRuntime(source);};
       const identity = JSON.stringify([item.platformInspectionId,item.applicationInspectionId,item.engineVersion,item.firewallImageSha256]);
@@ -200,8 +215,11 @@ export async function retainRuntime({ directory, privateDirectory, spaceId, runn
 if(process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   process.umask(0o077);
   try {
-    await retainRuntime({directory:resolve(".local/release"),privateDirectory:process.env.LZC_PRIVATE,spaceId:process.env.LZC_CF_SPACE_ID,runnerSpaceId:process.env.LZC_RUNNER_SPACE_ID,cf(args,raw=false){
+    const descriptions={};
+    await retainRuntime({descriptions,directory:resolve(".local/release"),privateDirectory:process.env.LZC_PRIVATE,spaceId:process.env.LZC_CF_SPACE_ID,runnerSpaceId:process.env.LZC_RUNNER_SPACE_ID,cf(args,raw=false){
       const value=execFileSync("cf",args,{encoding:"utf8",timeout:45000,maxBuffer:4*1024*1024});return raw?value:JSON.parse(value);
     }});
+    const {stageCatalogue}=await import("./inspection-catalogue.mjs");
+    await stageCatalogue(resolve(".local/release"),process.env.LZC_PRIVATE,descriptions);
   }catch { console.error("Runtime retention failed; deployment stopped before staging. Existing application and runner remain unchanged.");process.exitCode=1; }
 }

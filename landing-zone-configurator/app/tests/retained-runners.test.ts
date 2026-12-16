@@ -312,3 +312,58 @@ it("overlaps a single archive with verification and propagates its failure", asy
   expect(completed).toBe(true);
   expect(mocks.open).toHaveBeenCalledTimes(2);
 });
+
+it("starts from signed metadata and opens an aliased historical pair only on demand", async () => {
+  const describe = (packageId: string) => ({
+    packageId,
+    engineVersion: "1.12.6" as const,
+    acceleratorCommit: "a".repeat(40),
+    applicationMaintenanceEnabled: true,
+    firewallAccessEnabled: false,
+    firewallPlansEnabled: false,
+    retirementEnabled: true,
+    retirementRevision: null,
+    retirementApplications: [],
+    accelerators: ["a".repeat(40)],
+  });
+  const catalogue = {
+    version: 1 as const,
+    publicKey: "fixture",
+    platform,
+    application,
+    templates: {},
+    descriptions: {
+      [platform]: describe(platform),
+      [application]: describe(application),
+    },
+  };
+  mocks.open.mockImplementation(async (_root, _jobs, _broker, expected) => ({
+    describe: () => describe(expected.inspectionId),
+    preview: async (saved: { bytes: Buffer }) => saved.bytes.toString(),
+  }));
+  const runners = await retainedRunnerPackages(
+    JSON.stringify([entry, alias]),
+    connection,
+    current,
+    "/qualified/current",
+    undefined,
+    catalogue,
+  );
+  expect(runners.platform[0]?.supportsAccelerator?.("a".repeat(40))).toBe(true);
+  expect(mocks.open).not.toHaveBeenCalled();
+  expect(mocks.archive).not.toHaveBeenCalled();
+  expect(mocks.image).not.toHaveBeenCalled();
+  const preview = (i: number) =>
+    runners.platform[i]?.preview?.({
+      bytes: Buffer.from(String(i)),
+      sha256: "e".repeat(64),
+      identity: i === 0 ? first : second,
+    });
+  mocks.archive.mockRejectedValueOnce(new Error("unavailable"));
+  await expect(preview(0)).rejects.toThrow();
+  mocks.archive.mockClear();
+  expect(await Promise.all([preview(0), preview(1)])).toEqual(["0", "1"]);
+  expect(mocks.archive).toHaveBeenCalledTimes(1);
+  expect(mocks.image).toHaveBeenCalledTimes(1);
+  expect(mocks.open).toHaveBeenCalledTimes(2);
+});

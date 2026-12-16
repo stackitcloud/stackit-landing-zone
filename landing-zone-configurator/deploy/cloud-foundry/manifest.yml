@@ -8,7 +8,7 @@ applications:
     command: ./runtime/bin/node apps/api/dist/main.js
     health-check-type: http
     health-check-http-endpoint: /healthz
-    # Historical runtime archives and public images are verified before readiness.
+    # Startup verifies the signed catalogue. Native inspection is deferred.
     timeout: 300
     routes:
       - route: ((LZC_APP_ROUTE))/api
@@ -63,5 +63,6 @@ applications:
       LZC_RUNNER_CF_PASSWORD: ((LZC_RUNNER_CF_PASSWORD))
       LZC_RUNNER_SPACE_ID: ((LZC_RUNNER_SPACE_ID))
       LZC_RUNNER_TEMPLATE_ID: ((LZC_RUNNER_TEMPLATE_ID))
+      LZC_INSPECTION_RECEIPT: ((LZC_INSPECTION_RECEIPT))
       LZC_RUNNER_DROPLET_ID: ((LZC_RUNNER_DROPLET_ID))
       LZC_RUNNER_POOL_SIZE: ((LZC_RUNNER_POOL_SIZE))
