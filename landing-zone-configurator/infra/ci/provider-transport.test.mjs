@@ -162,3 +162,48 @@ test('portable transport rejects a linked package Python before packing any prov
 });
 
 });
+
+const nativeTransport = new URL("../../deploy/cloud-foundry/native-transport.sh", import.meta.url).pathname;
+const detectBuildpack = new URL("../../../bin/detect", import.meta.url).pathname;
+for (const api of [false, true]) {
+ test(`Dev ${api ? "API" : "Runner"} restores identical Node and OpenTofu bytes and modes before startup`, async t => {
+  const root = await mkdtemp(join(tmpdir(), "lzc-native-"));
+  t.after(() => rm(root, {recursive:true, force:true}));
+  const base = api ? "inspection/" : "";
+  const node = Buffer.alloc(8 * 1024 * 1024 + 128, 42);
+  const files = [
+   ["runtime/bin/node", node, 0o755],
+   ...(api ? [["inspection/runtime/bin/node", node, 0o755]] : []),
+   [base+"tools/tofu", "current", 0o500],
+   [base+"tools/tofu-1.12.5", "previous", 0o700],
+   [base+"tools/tofu-1.12.6", "current", 0o500],
+  ];
+  for (const [name, bytes, mode] of files) {
+   await mkdir(join(root,name,".."), {recursive:true});
+   await writeFile(join(root,name), bytes, {mode});
+  }
+  await writeFile(join(root,base+"platform-source.json"), "{}");
+  execFileSync("bash", [nativeTransport, "pack", root]);
+  const payload = join(root,"dev-native-payloads");
+  assert.equal((await readdir(payload)).filter(name=>name.includes(".")).length,4);
+  await rm(join(root,"runtime"),{recursive:true});
+  execFileSync("bash", [detectBuildpack, root]);
+  const restore = () => execFileSync("bash", [nativeTransport, "restore", root], {stdio:"pipe"});
+  const part = join(payload,(await readdir(payload)).find(name=>name.endsWith(".01")));
+  const original = await readFile(part);
+  await writeFile(part,"bad");
+  assert.throws(restore);
+  await assert.rejects(stat(join(root,"runtime/bin/node")),{code:"ENOENT"});
+  await writeFile(part,original);
+  await rm(join(root,"runtime"),{recursive:true});
+  await symlink(root,join(root,"runtime"));
+  assert.throws(restore);
+  await rm(join(root,"runtime"));
+  restore();
+  for (const [name, bytes, mode] of files) {
+   assert.deepEqual(await readFile(join(root,name)),Buffer.from(bytes));
+   assert.equal((await stat(join(root,name))).mode & 0o777,mode);
+  }
+  await assert.rejects(stat(payload),{code:"ENOENT"});
+ });
+}

@@ -16,9 +16,11 @@ test("migration task retains its disk budget and web routes match the registered
  assert.match(migration,/\n    disk_quota: 4096M\n/);
  const migrationLane=readFileSync(new URL("./stage-release-migration.sh",import.meta.url),"utf8");
  assert.match(migrationLane,/cf run-task landing-zone-configurator-migrate [^\n]+ -m 128M -k 4096M --wait/);
- const applicationTasks=workflow.split("\n").filter(line=>line.trim().startsWith("cf run-task landing-zone-configurator ")||line.trim().startsWith("run: cf run-task landing-zone-configurator "));
- assert.equal(applicationTasks.length,3);
- for(const task of applicationTasks)assert.match(task,/ -m 128M -k 4096M --wait$/);
+ assert.match(workflow,/for probe in network connections runner; do/);
+ for(const check of ["check-network.js","check-connections.js","check-plan-runner.js $GITHUB_RUN_ID"])
+  assert.ok(workflow.includes(check));
+ assert.match(workflow,/timeout "\$seconds" cf run-task landing-zone-configurator [^\n]+ -m 128M -k 4096M --wait$/m);
+ assert.match(workflow,/wait "\$pid" \|\| status=1/);
  for (const path of ["api","auth","healthz"]) assert.ok(web.includes("route: ((LZC_APP_ROUTE))/" + path));
  assert.ok(!web.includes("lzc-dev-configurator-7dbff805"));
  assert.ok(workflow.indexOf("Retire previous suffixed route after canonical checks")>workflow.indexOf("Public route checks"));
@@ -42,8 +44,8 @@ test("validation and release both execute native template and stateful platform 
  assert.match(scripts["test:common-contract"],/test -no-color$/);
  for(const file of ["validate-configurator.yml","configurator-release.yml"]){
   const workflow=readFileSync(new URL(`../../../.github/workflows/${file}`,import.meta.url),"utf8");
-  assert.match(workflow,/run: npm run test:platform-database/);
-  assert.match(workflow,/run: npm run test:database -- --maxWorkers=2 --testTimeout=30000/);
+  assert.match(workflow,/^ +(?:run: )?npm run test:platform-database$/m);
+  assert.match(workflow,/^ +(?:run: |LZC_TEST_DATABASE_URL=\S+ )npm run test:database -- --maxWorkers=2 --testTimeout=30000$/m);
   assert.match(workflow,/^\s+npm run test:common-contract$|run: npm run test:common-contract/m);
  }
 });
@@ -428,4 +430,18 @@ test("release archive shares only identical pinned Node bytes and restores both 
    assert.equal(statSync(join(out,path)).mode&0o777,0o755);
   }
  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test("every Dev CF probe runs and any individual failure blocks acceptance",()=>{
+ const workflow=readFileSync(new URL("../../../.github/workflows/configurator-release.yml",import.meta.url),"utf8");
+ const probes=workflow.split("Verify network, services and isolated runner in parallel")[1]
+  .split("node infra/ci/verify-mailout-binding.mjs")[1].split("for attempt")[0];
+ for(const failure of ["none","network","connections","runner"]){
+  const result=spawnSync("bash",["-eu","-c",`
+   timeout() { echo "$*"; [[ "$*" != *"$FAIL-123"* ]]; }
+   ${probes}
+  `],{env:{GITHUB_RUN_ID:"123",FAIL:failure},encoding:"utf8"});
+  assert.equal(result.status,failure==="none"?0:1,result.stderr);
+  for(const name of ["network","connections","runner"]) assert.ok(result.stdout.includes("--name "+name+"-123 "));
+ }
 });

@@ -359,6 +359,18 @@ the verified donor. Only then is the API transport compacted; staging restores t
 exact qualified provider bytes. The independent Runner transport keeps its earlier
 full-package fingerprint and compaction step.
 
+The release build downloads and verifies the pinned firewall image alongside
+browser and native checks. Packaging waits for all checks to pass. Build and
+Dev deployment jobs remove unused SDKs only below 40 GiB of free space.
+
+For full Dev deployments, CI splits the packaged Node and OpenTofu executables
+into 8 MiB parts for Cloud Foundry resource matching. Each package includes
+identical content once. Before starting Node, the buildpack restores each file
+at its fixed path, checks SHA-256 and restores its executable mode. Published
+archives and production uploads keep the original binaries. After activation,
+the network, service and Runner checks run concurrently. All three must pass
+before CI accepts the Runner evidence.
+
 The compact provider transport in both environments includes gzip payloads of the
 already qualified executables. Missing destination directories omitted by file-only
 CF uploads are recreated component by component; existing symlinks are rejected.
