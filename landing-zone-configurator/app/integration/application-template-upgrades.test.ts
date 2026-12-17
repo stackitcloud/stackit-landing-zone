@@ -2002,12 +2002,18 @@ it.runIf(process.env.LZC_TEST_BROWSER_JOURNEY === "true")(
           name: /Details anzeigen: Browser recovery upgrade/,
         })
         .click();
+      const orderSteps = page.getByRole("tablist", {
+        name: "Bestellablauf",
+        exact: true,
+      });
       const details = page.getByRole("region", {
         name: "Bestelldetails",
         exact: true,
       });
       await historyStarted.promise;
-      await details.getByRole("tab", { name: "Updates", exact: true }).click();
+      await orderSteps
+        .getByRole("tab", { name: "Updates", exact: true })
+        .click();
       historyGate.resolve();
       const panel = page.getByRole("region", {
         name: "Template- und Plattform-Updates",
@@ -2047,12 +2053,14 @@ it.runIf(process.env.LZC_TEST_BROWSER_JOURNEY === "true")(
           name: /Details anzeigen: Browser recovery upgrade/,
         })
         .click();
-      await details.getByRole("tab", { name: "Updates", exact: true }).click();
+      await orderSteps
+        .getByRole("tab", { name: "Updates", exact: true })
+        .click();
       await panel
         .getByRole("button", { name: "Weiter: Neuen Plan prüfen", exact: true })
         .click();
       await browserExpect(
-        details.getByRole("tab", { name: "Plan", exact: true }),
+        orderSteps.getByRole("tab", { name: "Plan", exact: true }),
       ).toHaveAttribute("aria-selected", "true");
       const compiled = await page.evaluate(
         async ({ id, tenant, csrf }) => {
@@ -2160,7 +2168,9 @@ it.runIf(process.env.LZC_TEST_BROWSER_JOURNEY === "true")(
           name: /Details anzeigen: Browser recovery upgrade/,
         })
         .click();
-      await details.getByRole("tab", { name: "Updates", exact: true }).click();
+      await orderSteps
+        .getByRole("tab", { name: "Updates", exact: true })
+        .click();
       await panel
         .getByLabel("Freigegebene Zielversion")
         .selectOption(later.edge.id);
