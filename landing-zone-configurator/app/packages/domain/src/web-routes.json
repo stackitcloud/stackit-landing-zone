@@ -3,6 +3,8 @@
   "/templates",
   "/repositories",
   "/configurations",
+  "/configurations/overview",
+  "/configurations/retire",
   "/credentials",
   "/deployments",
   "/deployments/preparation",

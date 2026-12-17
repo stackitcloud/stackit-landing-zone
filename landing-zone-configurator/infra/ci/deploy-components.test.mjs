@@ -54,6 +54,8 @@ test("package serves the built UI on interchangeable replicas with no API files 
       "/",
       "/applications?order=1",
       "/deployments/retire",
+      "/configurations/overview",
+      "/configurations/retire",
       routes.find((p) => p.startsWith("/templates/")),
     ]) {
       const r = await get(path);
@@ -71,6 +73,7 @@ test("package serves the built UI on interchangeable replicas with no API files 
       "/api/v1/session",
       "/auth/stackit/callback",
       "/templates/unknown",
+      "/configurations/unknown",
     ])
       assert.equal((await get(path)).status, 404);
     assert.equal((await (await get("/ui-healthz")).json()).status, "ok");
