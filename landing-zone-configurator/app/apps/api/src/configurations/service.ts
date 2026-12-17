@@ -26,6 +26,7 @@ type Row = {
   revision: number;
   updated_at: Date;
   document: unknown;
+  state_keys?: string[];
   deletion_blocker?: string | null;
 };
 
@@ -35,6 +36,7 @@ function summary(row: Row) {
     name: row.name,
     revision: row.revision,
     updatedAt: row.updated_at.toISOString(),
+    ...(row.state_keys ? { stateKeys: row.state_keys } : {}),
     canDelete: !row.deletion_blocker,
     deletionBlocker: row.deletion_blocker ?? null,
   };
@@ -124,7 +126,12 @@ export class Configurations {
   list(session: Session) {
     return this.work(session, async (client) => {
       const result = await client.query<Row>(
-        "SELECT id,name,revision,updated_at,lzc.configuration_deletion_blocker(id) AS deletion_blocker FROM lzc.configurations ORDER BY updated_at DESC,id DESC LIMIT 200",
+        `SELECT c.id,c.name,c.revision,c.updated_at,lzc.configuration_deletion_blocker(c.id) AS deletion_blocker,
+         ARRAY(SELECT s.state_key FROM lzc.platform_states s
+           WHERE s.tenant_id=c.tenant_id AND s.configuration_id=c.id::text
+           UNION SELECT a.state_key FROM lzc.state_configuration_aliases a
+           WHERE a.tenant_id=c.tenant_id AND a.configuration_id=c.id::text) AS state_keys
+         FROM lzc.configurations c ORDER BY c.updated_at DESC,c.id DESC LIMIT 200`,
       );
       return result.rows.map(summary);
     });

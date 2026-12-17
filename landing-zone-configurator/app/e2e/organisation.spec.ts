@@ -2732,7 +2732,7 @@ test("workspace-first creation opens configurations, remembers access and ignore
     .click();
   await expect(page).toHaveURL(/\/configurations$/);
   await expect(
-    page.getByRole("heading", { name: "Konfigurationen", level: 1 }),
+    page.getByRole("heading", { name: "Platform Landing Zones", level: 1 }),
   ).toBeVisible();
   expect(creates).toBe(1);
   expect(switches).toBe(2);
@@ -3629,7 +3629,7 @@ for (const { publishing, applied, renewProof, executing } of [
         }),
       ).toBeVisible();
       await page
-        .getByRole("button", { name: "Konfigurationen", exact: true })
+        .getByRole("button", { name: "Platform Landing Zones", exact: true })
         .click();
 
       await openTemplateDrafts(page);
@@ -3856,7 +3856,10 @@ for (const { publishing, applied, renewProof, executing } of [
         page.getByRole("button", { name: "Freigaben speichern", exact: true }),
       ).toHaveCount(0);
       await expect(
-        page.getByRole("button", { name: "Konfigurationen", exact: true }),
+        page.getByRole("button", {
+          name: "Platform Landing Zones",
+          exact: true,
+        }),
       ).toHaveCount(0);
       await expect(
         page.getByRole("heading", {
@@ -4577,7 +4580,10 @@ for (const manager of [true, false]) {
         }),
       ).toBeVisible();
       await expect(
-        page.getByRole("button", { name: "Konfigurationen", exact: true }),
+        page.getByRole("button", {
+          name: "Platform Landing Zones",
+          exact: true,
+        }),
       ).toHaveCount(0);
     }
     await page
@@ -4597,14 +4603,17 @@ for (const manager of [true, false]) {
       page.getByText(/Zuordnung noch nicht verifiziert/),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Deployments", exact: true }),
+      page.getByRole("button", { name: "Platform Landing Zones", exact: true }),
     ).toHaveCount(manager ? 1 : 0);
     if (manager) {
       await page
-        .getByRole("button", { name: "Konfigurationen", exact: true })
+        .getByRole("button", { name: "Platform Landing Zones", exact: true })
         .click();
       await expect(
-        page.getByRole("heading", { name: "Konfigurationen", exact: true }),
+        page.getByRole("heading", {
+          name: "Platform Landing Zones",
+          exact: true,
+        }),
       ).toBeVisible();
       await expect(
         page.getByRole("heading", { name: "Arbeitsbereiche", exact: true }),
@@ -4616,10 +4625,10 @@ for (const manager of [true, false]) {
         }),
       ).toHaveCount(0);
       await page
-        .getByRole("button", { name: "Konfigurationen", exact: true })
+        .getByRole("button", { name: "Platform Landing Zones", exact: true })
         .click();
       await page
-        .getByRole("button", { name: "Neue Konfiguration", exact: true })
+        .getByRole("button", { name: "Neue Landing Zone", exact: true })
         .click();
       await expect(
         page.getByRole("heading", { name: "Arbeitsbereiche", exact: true }),

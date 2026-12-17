@@ -275,7 +275,7 @@ test("session scope switches hide private drafts and restore only their original
   await expect(
     page
       .getByRole("navigation", { name: "Hauptnavigation", exact: true })
-      .getByRole("button", { name: "Konfigurationen", exact: true }),
+      .getByRole("button", { name: "Platform Landing Zones", exact: true }),
   ).toHaveCount(0);
   state.setSession(makeSession());
   await focusHeartbeat(page);
@@ -526,8 +526,9 @@ test("an explicit URL wins over an older draft checkpoint location on immediate 
   ).toHaveAttribute("aria-selected", "true");
   await page
     .getByRole("navigation", { name: "Hauptnavigation", exact: true })
-    .getByRole("button", { name: "Konfigurationen", exact: true })
+    .getByRole("button", { name: "Platform Landing Zones", exact: true })
     .click();
+  await page.getByRole("button", { name: /weiterbearbeiten$/ }).click();
   await expect(
     page.getByLabel("Name der Konfiguration", { exact: true }),
   ).toHaveValue("Draft with older editor location");
@@ -564,7 +565,7 @@ test("role revocation is applied before a delayed provider renewal finishes", as
     await expect(
       page
         .getByRole("navigation", { name: "Hauptnavigation", exact: true })
-        .getByRole("button", { name: "Konfigurationen", exact: true }),
+        .getByRole("button", { name: "Platform Landing Zones", exact: true }),
     ).toHaveCount(0);
   } finally {
     release();

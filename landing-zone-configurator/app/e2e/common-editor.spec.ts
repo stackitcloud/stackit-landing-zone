@@ -172,6 +172,8 @@ test("platform editor defines project templates without concrete application pro
   ).not.toContainText("External API Gateway");
   await page.goBack();
   await page.goBack();
+  await expect(page).toHaveURL(/\/configurations$/);
+  await page.goBack();
   await expect(page).toHaveURL(/\/applications$/);
   await page.screenshot({
     path: testInfo.outputPath("project-templates.png"),
@@ -531,7 +533,7 @@ test("shared configuration saves, reopens and restores in the account workspace"
   );
   await page
     .getByRole("navigation", { name: "Brotkrumennavigation", exact: true })
-    .getByRole("link", { name: "Konfigurationen", exact: true })
+    .getByRole("link", { name: "Platform Landing Zones", exact: true })
     .click();
   await page.getByRole("button", { name: /^Plan erstellen\s*:/ }).click();
   await expect(page.getByRole("alert")).toContainText(

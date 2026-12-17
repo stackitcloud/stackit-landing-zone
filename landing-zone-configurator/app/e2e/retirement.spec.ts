@@ -110,12 +110,15 @@ test("announces retirement with an explicit scope and archives cancellation afte
   await page.goto("/deployments/history");
   const panel = page.getByRole("region", { name: "Retire landing zones" });
   await expect(panel).toHaveCount(0);
-  const retireTab = page.getByRole("button", { name: "Retire", exact: true });
+  const retireTab = page.getByRole("button", {
+    name: "Retirement",
+    exact: true,
+  });
   await retireTab.click();
   await expect(page).toHaveURL(/\/deployments\/retire$/);
   await expect(retireTab).toHaveAttribute("aria-current", "page");
   await expect(
-    page.getByRole("heading", { name: "Retire", exact: true }),
+    page.getByRole("heading", { name: "Retirement", exact: true }),
   ).toBeVisible();
   await page.reload();
   await expect(panel).toBeVisible();

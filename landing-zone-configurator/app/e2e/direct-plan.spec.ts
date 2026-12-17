@@ -288,8 +288,8 @@ for (const viaDeployments of [false, true])
       .fill("Direct plan platform edited");
     if (viaDeployments) {
       await page
-        .getByRole("navigation", { name: "Hauptnavigation", exact: true })
-        .getByRole("button", { name: "Deployments", exact: true })
+        .getByRole("navigation", { name: "Konfiguration", exact: true })
+        .getByRole("button", { name: "Plan", exact: true })
         .click();
       await page
         .getByRole("button", { name: "Neuen Plan erstellen", exact: true })
@@ -446,5 +446,113 @@ test("Apply retry keeps a locked State blocked without technical confirmation in
     page.getByRole("checkbox", { name: /Ich habe den Checkpoint geprüft/ }),
   ).toBeHidden();
   expect(reconciled).toBe(false);
+  expect(state.mutations).toEqual([]);
+});
+
+test("Platform Landing Zones opens the list, scopes an applied platform and preserves its draft across tabs", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  const name = "Direct plan platform";
+  const updatedAt = new Date().toISOString();
+  await page.route("**/api/v1/configurations", (r) =>
+    r.fulfill({
+      json: {
+        configurations: [
+          {
+            id: configId,
+            revision: 1,
+            name,
+            updatedAt,
+            stateKeys: ["state-one"],
+          },
+          {
+            id: credentialId,
+            revision: 1,
+            name,
+            updatedAt,
+            stateKeys: ["state-two"],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/v1/preparations", (r) =>
+    r.fulfill({
+      json: {
+        preparations: [
+          {
+            id: prepId,
+            manifest: { source: { configurationId: configId, revision: 1 } },
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/v1/plans", (r) =>
+    r.fulfill({
+      json: {
+        runs: [
+          {
+            id: runId,
+            preparationId: prepId,
+            operation: "apply",
+            status: "succeeded",
+            createdAt: updatedAt,
+            finishedAt: updatedAt,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/v1/retirements", (r) => r.fulfill({ json: [] }));
+  await page.route("**/api/v1/retirements/candidates", (r) =>
+    r.fulfill({
+      json: [
+        { stateKey: "state-one", name, applicationCount: 2 },
+        { stateKey: "state-two", name, applicationCount: 7 },
+      ],
+    }),
+  );
+  await page.goto("/configurations");
+  const list = page
+    .getByRole("navigation", { name: "Hauptnavigation" })
+    .getByRole("button", { name: "Platform Landing Zones" });
+  const row = page
+    .locator(".platform-row")
+    .filter({ hasText: "Apply abgeschlossen" });
+  await row
+    .getByRole("button", { name: `Konfiguration öffnen: ${name}` })
+    .click();
+  await expect(page).toHaveURL(/\/configurations\/overview$/);
+  const tabs = page.getByRole("navigation", {
+    name: "Konfiguration",
+    exact: true,
+  });
+  await expect(tabs.getByRole("button", { name: "Übersicht" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByText("Letzter erfolgreicher Apply")).toBeVisible();
+  await expect(page.locator(".platform-overview")).toContainText(orgId);
+  await tabs.getByRole("button", { name: "Rückbau" }).click();
+  const candidates = page.getByLabel("Plattform auswählen");
+  await expect(candidates.locator("option")).toHaveCount(2);
+  await expect(candidates.locator('option[value="state-one"]')).toHaveCount(1);
+  await tabs
+    .getByRole("button", { name: "Konfiguration", exact: true })
+    .click();
+  const editor = page.getByRole("textbox", {
+    name: "Name der Konfiguration",
+    exact: true,
+  });
+  await editor.fill("Testentwurf");
+  await tabs.getByRole("button", { name: "Übersicht" }).click();
+  await list.click();
+  await expect(page).toHaveURL(/\/configurations$/);
+  await page
+    .getByRole("button", { name: "Testentwurf weiterbearbeiten" })
+    .click();
+  await expect(editor).toHaveValue("Testentwurf");
   expect(state.mutations).toEqual([]);
 });

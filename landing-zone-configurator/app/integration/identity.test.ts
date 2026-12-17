@@ -11571,6 +11571,7 @@ describe("organisation draft workspaces", () => {
       draft.name = "Shared configuration";
       const stored = await configurations.create(owner, draft);
       expect(await configurations.list(collaborator)).toContainEqual({
+        stateKeys: [],
         id: stored.id,
         name: stored.name,
         revision: 1,
@@ -12219,10 +12220,14 @@ describe("configuration deletion lifecycle", () => {
       "INSERT INTO lzc.state_configuration_aliases(tenant_id,configuration_id,state_key) VALUES($1,$2,$3)",
       [owner.tenantId, alias.id, key],
     );
+    const listed = await configurations.list(owner);
+    expect(listed.find((c) => c.id === copy.id)?.stateKeys).toEqual([]);
     for (const item of [config, alias]) {
-      expect(
-        (await configurations.list(owner)).find((c) => c.id === item.id),
-      ).toMatchObject({ canDelete: false, deletionBlocker: "instance_exists" });
+      expect(listed.find((c) => c.id === item.id)).toMatchObject({
+        stateKeys: [key],
+        canDelete: false,
+        deletionBlocker: "instance_exists",
+      });
       await expect(
         configurations.remove(owner, item.id, 1),
       ).rejects.toMatchObject({

@@ -44,12 +44,14 @@ export function RetirementPanel({
   session,
   manage = false,
   standalone = false,
+  stateKeys,
 }: {
   session: Session;
   manage?: boolean;
   standalone?: boolean;
+  stateKeys?: string[] | undefined;
 }) {
-  const [rows, setRows] = useState<Retirement[]>([]);
+  const [allRows, setRows] = useState<Retirement[]>([]);
   const [newRetirementOpen, setNewRetirementOpen] = useState(true);
   const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
   const [projectDeletionWaits, setProjectDeletionWaits] = useState<
@@ -63,9 +65,15 @@ export function RetirementPanel({
     },
     [],
   );
-  const [candidates, setCandidates] = useState<
+  const [allCandidates, setCandidates] = useState<
     z.infer<typeof retirementCandidateSchema>[]
   >([]);
+  const rows = stateKeys
+    ? allRows.filter((row) => stateKeys.includes(row.stateKey))
+    : allRows;
+  const candidates = stateKeys
+    ? allCandidates.filter((row) => stateKeys.includes(row.stateKey))
+    : allCandidates;
   const [available, setAvailable] = useState(false),
     [disabled, setDisabled] = useState(false),
     [pending, setPending] = useState(false),
@@ -146,7 +154,9 @@ export function RetirementPanel({
               ?.scrollIntoView({ block: "start" }),
           );
         }
-        setNewRetirementOpen(result.length === 0);
+        setNewRetirementOpen(
+          !result.some((row) => !stateKeys || stateKeys.includes(row.stateKey)),
+        );
         setAvailable(true);
         if (manage) {
           const choices = z
@@ -162,7 +172,7 @@ export function RetirementPanel({
       }
     })();
     return () => abort.abort();
-  }, [identity, manage, call, tenantId]);
+  }, [identity, manage, call, tenantId, stateKeys]);
   async function mutate(path: string, body: unknown) {
     if (pending) return;
     const owner = identity;

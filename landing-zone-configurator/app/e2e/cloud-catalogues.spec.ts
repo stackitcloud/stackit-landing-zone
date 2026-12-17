@@ -273,7 +273,7 @@ for (const kind of ["personal", "organisation"]) {
         .poll(() => [...regions].sort())
         .toEqual(["eu01", "eu01", "eu02", "eu02"]);
       await page
-        .getByRole("button", { name: "Konfigurationen", exact: true })
+        .getByRole("button", { name: "Platform Landing Zones", exact: true })
         .click();
 
       await openConfigurationStep(page, "Plattform");

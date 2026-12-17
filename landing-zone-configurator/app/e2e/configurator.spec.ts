@@ -45,11 +45,11 @@ import { expect, type Page, test } from "./fixtures";
 async function openConfigurationStorage(page: Page) {
   const listLink = page
     .getByRole("navigation", { name: "Brotkrumennavigation", exact: true })
-    .getByRole("link", { name: "Konfigurationen", exact: true });
+    .getByRole("link", { name: "Platform Landing Zones", exact: true });
   if (!(await listLink.isVisible())) {
     await page
       .getByRole("navigation", { name: "Hauptnavigation", exact: true })
-      .getByRole("button", { name: "Konfigurationen", exact: true })
+      .getByRole("button", { name: "Platform Landing Zones", exact: true })
       .click();
   }
   if (await listLink.isVisible()) await listLink.click();
@@ -405,7 +405,7 @@ test("template advice is available before any config and explicitly opens a reco
     };
     return route.fulfill({ json: { advice } });
   });
-  await page.goto("/repositories");
+  await page.goto("/templates");
   const panel = page.getByRole("region", { name: "Template-Beratung" });
   await expect(panel).toBeVisible();
   await panel
@@ -492,6 +492,16 @@ test("template advice is available before any config and explicitly opens a reco
   await expect(
     page.getByRole("button", { name: "Konfiguration erstellen" }),
   ).toBeVisible();
+  await page.goto("/templates");
+  await panel
+    .getByRole("button", { name: "Entwurf mit dieser Vorlage starten" })
+    .click();
+  await expect(page).toHaveURL(/\/configurations\/edit\/basics$/);
+  await expect(
+    page
+      .getByRole("checkbox", { name: "Template-Beratung übernehmen" })
+      .first(),
+  ).toBeChecked();
   await page.goto("/templates");
   await expect(panel).toBeVisible();
   await panel
@@ -3196,7 +3206,7 @@ test("edit, validate and download an isolated standalone copy", async ({
   ).toBe(true);
   await openConfigurationStorage(page);
   await page
-    .getByRole("button", { name: "Neue Konfiguration", exact: true })
+    .getByRole("button", { name: "Neue Landing Zone", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Template ansehen : Standalone", exact: true })
@@ -4249,6 +4259,7 @@ test.describe("explicit saved-plan approval", () => {
       "platform@company.test",
     );
     const current = {
+      stateKeys: ["state-one"],
       id: configurationId,
       name: "Datenbank-Plattform",
       revision: 7,
@@ -4508,6 +4519,9 @@ test.describe("explicit saved-plan approval", () => {
       exact: true,
     });
     await tabs
+      .getByRole("button", { name: "Configuration", exact: true })
+      .click();
+    await tabs
       .getByRole("button", { name: "Create plan", exact: true })
       .click();
     await expect(
@@ -4520,10 +4534,7 @@ test.describe("explicit saved-plan approval", () => {
       .getByRole("dialog")
       .getByRole("button", { name: "Close", exact: true })
       .click();
-    await page
-      .getByRole("navigation", { name: "Main navigation", exact: true })
-      .getByRole("button", { name: "Deployments", exact: true })
-      .click();
+    await tabs.getByRole("button", { name: "Plan", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Plan", level: 1 }),
     ).toBeVisible();
@@ -4737,16 +4748,11 @@ test.describe("explicit saved-plan approval", () => {
       .click();
     await expect(page).toHaveURL(/\/configurations$/);
     await expect(
-      page.getByRole("button", { name: "Neue Konfiguration", exact: true }),
+      page.getByRole("button", { name: "Neue Landing Zone", exact: true }),
     ).toBeVisible();
-    await page
-      .getByRole("button", { name: "Deployments", exact: true })
-      .click();
-    const initialConfigurationTab = page
-      .getByRole("navigation", { name: "Konfiguration", exact: true })
-      .getByRole("button", { name: "Konfiguration bearbeiten", exact: true });
-    await expect(initialConfigurationTab).toBeEnabled();
-    await initialConfigurationTab.click();
+    await expect(
+      page.getByRole("button", { name: "Deployments", exact: true }),
+    ).toHaveCount(0);
     await expect(page).toHaveURL(/\/configurations$/);
     await page
       .getByRole("button", { name: "Konfiguration öffnen: Meine Plattform" })
@@ -4755,6 +4761,9 @@ test.describe("explicit saved-plan approval", () => {
       name: "Konfiguration",
       exact: true,
     });
+    await tabs
+      .getByRole("button", { name: "Konfiguration", exact: true })
+      .click();
     await expect(tabs).toContainText("Revision 7");
     await tabs
       .getByRole("button", { name: "Plan erstellen", exact: true })
@@ -4771,10 +4780,7 @@ test.describe("explicit saved-plan approval", () => {
       .getByRole("dialog")
       .getByRole("button", { name: "Schließen", exact: true })
       .click();
-    await page
-      .getByRole("navigation", { name: "Hauptnavigation", exact: true })
-      .getByRole("button", { name: "Deployments", exact: true })
-      .click();
+    await tabs.getByRole("button", { name: "Plan", exact: true }).click();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -4863,13 +4869,10 @@ test.describe("explicit saved-plan approval", () => {
         exact: true,
       }),
     ).toBeEnabled();
-    await page
-      .getByRole("navigation", { name: "Hauptnavigation", exact: true })
-      .getByRole("button", { name: "Deployments", exact: true })
-      .click();
+    await tabs.getByRole("button", { name: "Plan", exact: true }).click();
     await expect(tabs).toContainText("Revision 7 · Nicht gespeichert");
     await tabs
-      .getByRole("button", { name: "Konfiguration bearbeiten", exact: true })
+      .getByRole("button", { name: "Konfiguration", exact: true })
       .click();
     await expect(name).toHaveValue("Meine Plattform geändert");
     await page
@@ -4919,7 +4922,7 @@ test.describe("explicit saved-plan approval", () => {
     });
     await openConfigurationStorage(page);
     await page
-      .getByRole("button", { name: "Neue Konfiguration", exact: true })
+      .getByRole("button", { name: "Neue Landing Zone", exact: true })
       .click();
     await expect(page).toHaveURL(/\/templates$/);
     await expect(
@@ -6404,11 +6407,12 @@ test.describe("explicit saved-plan approval", () => {
       exact: true,
     });
     await expect(tabs.getByRole("button")).toHaveText([
-      "Konfiguration bearbeiten",
+      "Übersicht",
+      "Konfiguration",
       "Plan",
       "Apply",
       "Verlauf",
-      "Stilllegen",
+      "Rückbau",
     ]);
     await expect(
       page.getByLabel("Gespeicherte Vorbereitung", { exact: true }),
@@ -6468,10 +6472,10 @@ test.describe("explicit saved-plan approval", () => {
       .getByLabel("Zielorganisation UUID bestätigen")
       .fill(organizationId);
     await approval.check();
-    await tabs.getByRole("button", { name: "Stilllegen", exact: true }).click();
-    await expect(page).toHaveURL(/\/deployments\/retire$/);
+    await tabs.getByRole("button", { name: "Rückbau", exact: true }).click();
+    await expect(page).toHaveURL(/\/configurations\/retire$/);
     await expect(
-      page.getByRole("heading", { name: "Stilllegen", exact: true }),
+      page.getByRole("heading", { name: "Rückbau", exact: true }),
     ).toBeVisible();
     await expect(
       page.getByText("Der Rückbau ist auf dieser Instanz nicht aktiviert.", {

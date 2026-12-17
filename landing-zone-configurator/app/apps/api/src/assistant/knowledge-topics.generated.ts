@@ -1006,7 +1006,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/model-serving.ts",
           sha256:
-            "b34501be05eadbbf3d1109450518d36edcd2e03d29dde18e42a4fb484b8dd2e3",
+            "f0bef80e22f30826498c58ac82af3d07ffe778780357005440d45ad65e80d530",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
@@ -2662,7 +2662,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/model-serving.ts",
           sha256:
-            "b34501be05eadbbf3d1109450518d36edcd2e03d29dde18e42a4fb484b8dd2e3",
+            "f0bef80e22f30826498c58ac82af3d07ffe778780357005440d45ad65e80d530",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/git-dialogue.ts",
@@ -2687,7 +2687,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/TemplateAdvice.tsx",
           sha256:
-            "c811de2ce928b471debf221237da428eb102ff6153aacc0488e988fe0c323b0f",
+            "bd7857aeab9eeed40de2ef4c33cb0e5f3edfe4d8ab149e14a7f9ad4cae3b62d0",
         },
         {
           path: "src/modules/landing-zone/8-git.tf",
@@ -3729,7 +3729,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/model-serving.ts",
           sha256:
-            "b34501be05eadbbf3d1109450518d36edcd2e03d29dde18e42a4fb484b8dd2e3",
+            "f0bef80e22f30826498c58ac82af3d07ffe778780357005440d45ad65e80d530",
         },
         {
           path: "landing-zone-configurator/docs/application-execution-lifecycle.md",

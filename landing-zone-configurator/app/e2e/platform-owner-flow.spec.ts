@@ -186,21 +186,24 @@ test("Platform Owner edits the same saved configuration inline before platform b
     exact: true,
   });
   await expect(
-    navigation.getByRole("button", { name: "Konfigurationen", exact: true }),
+    navigation.getByRole("button", {
+      name: "Platform Landing Zones",
+      exact: true,
+    }),
   ).toHaveAttribute("aria-current", "page");
   await expect(
     navigation.getByRole("button", { name: "Deployments", exact: true }),
-  ).not.toHaveAttribute("aria-current", "page");
+  ).toHaveCount(0);
   const workflow = page.getByRole("navigation", {
     name: "Konfiguration",
     exact: true,
   });
   await expect(
     workflow.getByRole("button", { name: "Plan", exact: true }),
-  ).toHaveCount(0);
+  ).toBeVisible();
   await expect(
     workflow.getByRole("button", { name: "Apply", exact: true }),
-  ).toHaveCount(0);
+  ).toBeVisible();
   await navigation
     .getByRole("button", { name: "Application Landing Zones", exact: true })
     .click();
@@ -361,14 +364,15 @@ test("Configurations resumes editing and only confirms losing a changed draft", 
     .getByRole("button", { name: "Application Landing Zones", exact: true })
     .click();
   await navigation
-    .getByRole("button", { name: "Konfigurationen", exact: true })
+    .getByRole("button", { name: "Platform Landing Zones", exact: true })
     .click();
+  await page.getByRole("button", { name: /weiterbearbeiten$/ }).click();
   await expect(page).toHaveURL(/\/configurations\/edit\/basics$/);
   await expect(name).toHaveValue("Existing platform workflow");
   const showList = () =>
     page
       .getByRole("navigation", { name: "Brotkrumennavigation", exact: true })
-      .getByRole("link", { name: "Konfigurationen", exact: true })
+      .getByRole("link", { name: "Platform Landing Zones", exact: true })
       .click();
   await showList();
   await open();
@@ -429,7 +433,7 @@ test("configuration reopen protects edits made during its read and skips confirm
   const showList = () =>
     page
       .getByRole("navigation", { name: "Brotkrumennavigation", exact: true })
-      .getByRole("link", { name: "Konfigurationen", exact: true })
+      .getByRole("link", { name: "Platform Landing Zones", exact: true })
       .click();
   await open();
   const name = page.getByRole("textbox", {
@@ -647,8 +651,9 @@ test("template-draft Assistant uses the saved configuration and accepts locally 
   const readsBeforeNavigation = reads.length;
   await page
     .getByRole("navigation", { name: "Hauptnavigation", exact: true })
-    .getByRole("button", { name: "Konfigurationen", exact: true })
+    .getByRole("button", { name: "Platform Landing Zones", exact: true })
     .click();
+  await page.getByRole("button", { name: /weiterbearbeiten$/ }).click();
   const editorChat = page.getByRole("region", {
     name: "Konfigurations-Chat",
     exact: true,

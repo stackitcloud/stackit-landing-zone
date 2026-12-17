@@ -858,6 +858,14 @@ export const englishMessages: Record<string, string> = {
   Einladungen: "Invitations",
   Entfernen: "Remove",
   "Änderungen speichern": "Save changes",
+  "Platform Landing Zones": "Platform Landing Zones",
+  "Alle Rückbauten": "All retirements",
+  "Wird geladen…": "Loading…",
+  "Die State-Zuordnung konnte nicht geladen werden.":
+    "The state assignment could not be loaded.",
+  "Zuletzt geändert": "Last updated",
+  "Letzter erfolgreicher Apply": "Last successful apply",
+  Status: "Status",
   Übersicht: "Overview",
   Unverändert: "Unchanged",
   "Die vorbereitete Ausführungsfreigabe läuft zu bald ab. Bitte einen neuen Cloud-Plan vorbereiten.":
@@ -961,6 +969,9 @@ export const englishMessages: Record<string, string> = {
     ". Each configuration produces two files:",
   "Template-Beratung": "Template advice",
   "Empfehlung:": "Recommendation:",
+  "Speichere den Entwurf mit „Template-Beratung übernehmen“, damit der Konfigurations-Chat deine bisherigen Angaben kennt. Das Gespräch wird dann im Arbeitsbereich geteilt.":
+    "Save the draft with template advice included to continue with your requirements in the configuration chat. This shares the conversation with the workspace.",
+  "Entwurf mit dieser Vorlage starten": "Start draft with this template",
   "Vorlage ansehen": "View template",
   "Der Vorlagenstand wurde geändert. Bitte die Empfehlung erneut prüfen lassen.":
     "The template version has changed. Ask for the recommendation to be reviewed again.",

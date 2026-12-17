@@ -12,6 +12,17 @@ Topologiefakten und relevante Netzwerk-/Projektregeln mit verpflichtenden
 Abhängigkeiten. Unbeteiligte Feldschemata und Produktverträge werden ausgelassen.
 Quellenreferenzen dürfen nur tatsächlich mitgelieferte Regeln nennen.
 
+Die Beratung konzentriert sich auf die Vorlagenauswahl und fragt zunächst nach
+den wichtigsten fehlenden Angaben. Erreicht die interaktive Antwort das
+Längenlimit, fordert die App einmal eine kürzere Empfehlung an. Die abgebrochene
+Antwort wird verworfen. Nur eine vollständige, geprüfte Empfehlung ist auswählbar.
+
+Mit **Entwurf mit dieser Vorlage starten** öffnest du die empfohlene Vorlage
+direkt im Editor. Prüfe den Entwurf und speichere ihn mit **Template-Beratung
+übernehmen**, um das Gespräch im Arbeitsbereich mit dem Konfigurations-Chat zu
+teilen. Die Beratung trägt Angaben aus dem Gespräch nicht automatisch ein.
+Der Assistent prüft keinen aktuellen Git-Branch und erstellt keinen Commit.
+
 Standardmodell ist `Qwen/Qwen3.8-27B` am vorhandenen STACKIT-Endpunkt in EU01;
 Betreiber können es überschreiben. Laut [STACKIT-Modellkatalog](https://docs.stackit.cloud/products/data-and-ai/ai-model-serving/basics/available-shared-models/)
 unterstützt es Reasoning und native Werkzeuge. Modellvergleiche und

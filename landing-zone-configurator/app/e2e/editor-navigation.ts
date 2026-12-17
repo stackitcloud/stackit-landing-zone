@@ -34,11 +34,13 @@ export async function openConfigurationStep(page: Page, title: string) {
     !(await page
       .getByRole("navigation", { name: "Konfigurationsschritte", exact: true })
       .isVisible())
-  )
+  ) {
     await page
       .getByRole("navigation", { name: "Hauptnavigation", exact: true })
-      .getByRole("button", { name: "Konfigurationen", exact: true })
+      .getByRole("button", { name: "Platform Landing Zones", exact: true })
       .click();
+    await page.getByRole("button", { name: /weiterbearbeiten$/ }).click();
+  }
   await page
     .getByRole("navigation", { name: "Konfigurationsschritte", exact: true })
     .getByRole("button")
