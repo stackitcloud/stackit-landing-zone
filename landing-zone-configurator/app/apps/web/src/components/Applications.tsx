@@ -3824,7 +3824,11 @@ export function Applications({
                 <button
                   key={tab.id}
                   id={`application-tab-${tab.id}`}
-                  ref={tab.id === "landing-zones" ? listButton : null}
+                  ref={
+                    selectedInstance && tab.id === "landing-zones"
+                      ? listButton
+                      : null
+                  }
                   type="button"
                   role="tab"
                   aria-selected={selectedTab === tab.id}
