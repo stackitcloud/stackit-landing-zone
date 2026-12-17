@@ -1,4 +1,13 @@
 export const englishMessages: Record<string, string> = {
+  "Gleiche die folgenden Anforderungen mit dem aktuellen Entwurf ab. Schlage nur noch fehlende Konfiguration vor. Berücksichtige spätere Korrekturen und frage nur bei offenen Entscheidungen nach.":
+    "Compare the following requirements with the current draft. Propose only missing configuration. Respect later corrections and only ask about unresolved decisions.",
+  "Für eine einzelne Nachricht ist die Beratung zu lang. Wähle oben eine Nachricht aus.":
+    "The consultation is too long for one message. Select an individual message above.",
+  "Anforderungen mit Entwurf abgleichen": "Compare requirements with draft",
+  "Im Chat bearbeiten": "Edit in chat",
+  "Prüfe die vorbereitete Nachricht und sende sie ab. Du entscheidest, welche Änderungen du übernimmst.":
+    "Review and send the prepared message. Choose which changes to accept.",
+
   "Grundlagen aus deiner Beratung": "Basics from your consultation",
   "Diese Angaben im neuen Entwurf verwenden":
     "Use these values in the new draft",
@@ -979,8 +988,8 @@ export const englishMessages: Record<string, string> = {
     ". Each configuration produces two files:",
   "Template-Beratung": "Template advice",
   "Empfehlung:": "Recommendation:",
-  "Speichere den Entwurf mit „Template-Beratung übernehmen“, damit der Konfigurations-Chat deine bisherigen Angaben kennt. Das Gespräch wird dann im Arbeitsbereich geteilt.":
-    "Save the draft with template advice included to continue with your requirements in the configuration chat. This shares the conversation with the workspace.",
+  "Die Vorlage liefert die gezeigte Architektur. Speichere mit „Template-Beratung übernehmen“, um das Gespräch im Arbeitsbereich zu teilen. Im Konfigurations-Chat kannst du weitere Anforderungen mit dem Entwurf abgleichen.":
+    "The template provides the architecture shown. Save with “Accept template advice” to share the conversation with the workspace. In the configuration chat you can compare additional requirements with your draft.",
   "Entwurf mit dieser Vorlage starten": "Start draft with this template",
   "Vorlage ansehen": "View template",
   "Der Vorlagenstand wurde geändert. Bitte die Empfehlung erneut prüfen lassen.":
@@ -4048,8 +4057,8 @@ export const englishMessages: Record<string, string> = {
     "Central connectivity for shared-network and standalone projects.",
   "Zentrale Netzwerkanbindung": "Central network connection",
   "Zentrale STACKIT Observability": "Central STACKIT Observability",
-  "Zentrales Netzwerk mit Firewall für die kontrollierte Kommunikation deiner Workloads.":
-    "Central network with firewall for controlled workload communication.",
+  "Hub-and-Spoke mit einer zentralen STACKIT Network Area und einer OPNsense-Firewall.":
+    "Hub-and-spoke with a central STACKIT Network Area and an OPNsense firewall.",
   "Zertifikatsprüfung deaktivieren": "Disable certificate verification",
   "Ziel:": "Target:",
   "Zielauswahl umkehren": "Invert target selection",

@@ -257,7 +257,7 @@ export function TemplateAdvice({
             )}
             <p>
               {t(
-                "Speichere den Entwurf mit „Template-Beratung übernehmen“, damit der Konfigurations-Chat deine bisherigen Angaben kennt. Das Gespräch wird dann im Arbeitsbereich geteilt.",
+                "Die Vorlage liefert die gezeigte Architektur. Speichere mit „Template-Beratung übernehmen“, um das Gespräch im Arbeitsbereich zu teilen. Im Konfigurations-Chat kannst du weitere Anforderungen mit dem Entwurf abgleichen.",
               )}
             </p>
             <button

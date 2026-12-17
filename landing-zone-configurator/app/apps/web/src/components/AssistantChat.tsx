@@ -530,6 +530,27 @@ function ScopedAssistantChat({
     }
   }
 
+  const handover = templateMessages
+    .filter((entry) => entry.role === "user")
+    .map((entry) => entry.content)
+    .join("\n\n");
+  const review =
+    t(
+      "Gleiche die folgenden Anforderungen mit dem aktuellen Entwurf ab. Schlage nur noch fehlende Konfiguration vor. Berücksichtige spätere Korrekturen und frage nur bei offenen Entscheidungen nach.",
+    ) +
+    "\n\n" +
+    handover;
+  const canReview =
+    binding &&
+    !busy &&
+    !confirmation &&
+    !message &&
+    !fields.length &&
+    !conversation?.proposal?.questions?.length;
+  function prepareReview(text: string) {
+    setMessage(text);
+    document.getElementById("assistant-message")?.focus();
+  }
   return (
     <section className="assistant-chat" aria-label={t("Konfigurations-Chat")}>
       <div className="assistant-heading">
@@ -570,10 +591,44 @@ function ScopedAssistantChat({
                   <strong>
                     {t(entry.role === "user" ? "Du" : "Assistent")}
                   </strong>{" "}
-                  · {entry.content}
+                  · {entry.content}{" "}
+                  {entry.role === "user" && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      disabled={!canReview}
+                      onClick={() => prepareReview(entry.content)}
+                    >
+                      {t("Im Chat bearbeiten")}
+                    </button>
+                  )}
                 </p>
               ))}
             </details>
+          )}
+          {handover && canReview && (
+            <div className="assistant-proposal">
+              {review.length <= 4000 ? (
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => prepareReview(review)}
+                >
+                  {t("Anforderungen mit Entwurf abgleichen")}
+                </button>
+              ) : (
+                <strong>
+                  {t(
+                    "Für eine einzelne Nachricht ist die Beratung zu lang. Wähle oben eine Nachricht aus.",
+                  )}
+                </strong>
+              )}
+              <p className="field-hint">
+                {t(
+                  "Prüfe die vorbereitete Nachricht und sende sie ab. Du entscheidest, welche Änderungen du übernimmst.",
+                )}
+              </p>
+            </div>
           )}
           {privateConversation && (
             <details className="assistant-private-history">

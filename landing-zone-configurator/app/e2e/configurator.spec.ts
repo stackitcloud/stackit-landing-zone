@@ -6852,9 +6852,15 @@ test("Nordstern advice populates a reviewed firewall draft even without live cat
       id: "start",
       role: "user",
       content:
-        "Wir sind die Nordstern Industrie GmbH. Unser Kürzel ist nsi, technischer Kontakt ist plattform@nordstern.example.",
+        "Wir sind die Nordstern Industrie GmbH. Unser Kürzel ist nsi, technischer Kontakt ist plattform@nordstern.example. Entwirf eine STACKIT Landing Zone mit Hub-and-Spoke, zentraler Network Area und Firewall. Verwende main und dokumentiere den Commit. Was brauchst du noch?",
     },
-  ];
+    { id: "reply", role: "assistant", content: "Beispiel für einen Dienst" },
+    {
+      id: "extra",
+      role: "user",
+      content: "Richte auch eine zentrale DNS-Zone nordstern.example ein.",
+    },
+  ] as const;
   const id = "44444444-4444-4444-8444-444444444444";
   await page.route("**/auth/status", (r) =>
     r.fulfill({ json: { github: false, stackit: true, primary: "stackit" } }),
@@ -6896,14 +6902,52 @@ test("Nordstern advice populates a reviewed firewall draft even without live cat
     const body = r.request().postDataJSON();
     expect(body.templateAdvice).toEqual({ id, revision: 2 });
     expect(body.draft.features.identity).toMatchObject(basics);
+    expect(compileCommonConfiguration(body.draft).connectivity).toMatchObject({
+      network_area: { ranges: ["10.0.0.0/16"] },
+      firewall: { name: "opnsense" },
+    });
     saved++;
     return r.fulfill({
       json: { configuration: { id, revision: 1, draft: body.draft } },
     });
   });
-  await page.route("**/api/v1/configurations/*/assistant", (r) =>
-    r.fulfill({ json: { conversation: null, templateMessages: messages } }),
-  );
+  let submitted = "";
+  await page.route("**/api/v1/configurations/*/assistant", (r) => {
+    if (r.request().method() === "POST") {
+      const body = r.request().postDataJSON();
+      submitted = body.message;
+      const before = objectValue(
+        compileCommonConfiguration(body.draft).connectivity,
+      ).dns_zones;
+      return r.fulfill({
+        json: {
+          conversation: {
+            id,
+            revision: 1,
+            baseRevision: 1,
+            stale: false,
+            messages: [],
+            proposal: {
+              explanation: "DNS",
+              references: ["dns-zones"],
+              questions: [],
+              changes: [
+                {
+                  path: "connectivity.dns_zones",
+                  operation: "replace",
+                  before,
+                  value: { nordstern: { dns_name: "nordstern.example" } },
+                },
+              ],
+            },
+          },
+        },
+      });
+    }
+    return r.fulfill({
+      json: { conversation: null, templateMessages: messages },
+    });
+  });
   await page.goto("/templates");
   await page.getByRole("button", { name: "Vorlage ansehen" }).click();
   await expect(page.locator(".advice-basics")).toContainText(
@@ -6944,5 +6988,22 @@ test("Nordstern advice populates a reviewed firewall draft even without live cat
   const chat = page.getByRole("region", { name: "Konfigurations-Chat" });
   await chat.getByText("Template-Beratung", { exact: true }).click();
   await expect(chat.getByText(/Wir sind die Nordstern/)).toBeVisible();
+  const input = chat.locator("#assistant-message");
+  await chat.getByRole("button", { name: "Im Chat bearbeiten" }).last().click();
+  await expect(input).toHaveValue(messages[2].content);
+  await input.fill("");
+  await chat
+    .getByRole("button", { name: "Anforderungen mit Entwurf abgleichen" })
+    .click();
+  const text = await input.inputValue();
+  expect(text).toContain(messages[0].content);
+  expect(text).toContain(messages[2].content);
+  expect(text).not.toContain(messages[1].content);
+  expect(submitted).toBe("");
+  await chat.getByRole("button", { name: "Nachricht senden" }).click();
+  await expect(
+    chat.getByRole("heading", { name: "Änderungsvorschlag" }),
+  ).toBeVisible();
+  expect(submitted).toBe(text);
   expect(saved).toBe(1);
 });

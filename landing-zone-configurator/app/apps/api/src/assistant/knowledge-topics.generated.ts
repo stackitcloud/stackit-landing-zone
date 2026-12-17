@@ -55,7 +55,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -165,7 +165,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [
@@ -238,7 +238,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -348,7 +348,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [
@@ -435,7 +435,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -545,7 +545,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [],
@@ -610,7 +610,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -720,7 +720,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [],
@@ -820,7 +820,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -930,7 +930,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [],
@@ -1011,7 +1011,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -1121,7 +1121,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [
@@ -1220,7 +1220,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -1330,7 +1330,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [],
@@ -1389,7 +1389,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -1499,7 +1499,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [],
@@ -1565,7 +1565,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -1675,7 +1675,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [
@@ -1761,7 +1761,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -1871,7 +1871,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [],
@@ -1976,7 +1976,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -2086,7 +2086,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [],
@@ -2263,7 +2263,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -2373,7 +2373,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [],
@@ -2501,7 +2501,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -2611,7 +2611,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [],
@@ -2682,12 +2682,12 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
         {
           path: "landing-zone-configurator/app/apps/web/src/components/TemplateAdvice.tsx",
           sha256:
-            "045eb50ee469ad5623084295304738a48707fd34f3a4b8f4b2b4a9a06b591173",
+            "d07fda55aea09ba463364ff405d87a92757f25c67bd9225d07f72209caf80023",
         },
         {
           path: "src/modules/landing-zone/8-git.tf",
@@ -2702,7 +2702,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -2885,7 +2885,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -2995,7 +2995,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [],
@@ -3164,7 +3164,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -3274,7 +3274,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [
@@ -3360,7 +3360,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -3470,7 +3470,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [],
@@ -3543,7 +3543,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -3653,7 +3653,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [],
@@ -3774,7 +3774,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",
           sha256:
-            "af1f2b7dbfc2d84c8ba50169b6c90d1eece4ce77b7e6fe946c19749d2f36b926",
+            "c07ac91240309dfb9da6b85bfd8d196130d84be681ddd6080ccf20a0dc94e2d3",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/native-default-proposals.ts",
@@ -3884,7 +3884,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/apps/web/src/components/AssistantChat.tsx",
           sha256:
-            "de73e069619eb8df3334a667137be7f9f1026e8eb5e89d6545191244df618f28",
+            "baced7a4a88f1808673e725cf35f0ffb5de8dd1d6184ef2aa19d39cbcb0d4e48",
         },
       ],
       externalSources: [],
