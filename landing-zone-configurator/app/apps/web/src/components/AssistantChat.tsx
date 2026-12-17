@@ -31,6 +31,7 @@ import {
 import { AssistantRecommendations } from "./AssistantRecommendations";
 import type { ConfigurationBinding } from "./Configurations";
 import { labelFor } from "./feature-labels";
+import { proposalValue } from "./proposal-value";
 
 type Conversation = {
   id: string;
@@ -530,16 +531,6 @@ function ScopedAssistantChat({
     }
   }
 
-  const handover = templateMessages
-    .filter((entry) => entry.role === "user")
-    .map((entry) => entry.content)
-    .join("\n\n");
-  const review =
-    t(
-      "Gleiche die folgenden Anforderungen mit dem aktuellen Entwurf ab. Schlage nur noch fehlende Konfiguration vor. Berücksichtige spätere Korrekturen und frage nur bei offenen Entscheidungen nach.",
-    ) +
-    "\n\n" +
-    handover;
   const canReview =
     binding &&
     !busy &&
@@ -605,30 +596,6 @@ function ScopedAssistantChat({
                 </p>
               ))}
             </details>
-          )}
-          {handover && canReview && (
-            <div className="assistant-proposal">
-              {review.length <= 4000 ? (
-                <button
-                  type="button"
-                  className="button secondary"
-                  onClick={() => prepareReview(review)}
-                >
-                  {t("Anforderungen mit Entwurf abgleichen")}
-                </button>
-              ) : (
-                <strong>
-                  {t(
-                    "Für eine einzelne Nachricht ist die Beratung zu lang. Wähle oben eine Nachricht aus.",
-                  )}
-                </strong>
-              )}
-              <p className="field-hint">
-                {t(
-                  "Prüfe die vorbereitete Nachricht und sende sie ab. Du entscheidest, welche Änderungen du übernimmst.",
-                )}
-              </p>
-            </div>
           )}
           {privateConversation && (
             <details className="assistant-private-history">
@@ -1011,18 +978,4 @@ function ScopedAssistantChat({
       )}
     </section>
   );
-}
-
-function proposalValue(value: unknown): string {
-  if (value == null) return t("Nicht gesetzt");
-  if (Array.isArray(value))
-    return value.length ? value.map(proposalValue).join(", ") : "[]";
-  if (typeof value === "object") {
-    const entries = Object.entries(value);
-    return entries.length
-      ? `{ ${entries.map(([key, entry]) => `${labelFor(key)}: ${proposalValue(entry)}`).join("; ")} }`
-      : "{}";
-  }
-  if (typeof value === "boolean") return t(value ? "Ja" : "Nein");
-  return String(value);
 }

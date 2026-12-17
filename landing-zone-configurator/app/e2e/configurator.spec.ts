@@ -346,6 +346,30 @@ test("template advice is available before any config and explicitly opens a reco
       },
     }),
   );
+  let checks = 0;
+  await page.route(
+    "**/api/v1/configurations/template-advice/review",
+    async (route) => {
+      expect(route.request().postDataJSON().revision).toBe(2);
+      checks++;
+      if (checks === 1)
+        return route.fulfill({
+          status: 503,
+          json: {
+            error: "assistant_inference_failed",
+            reason: "service_timeout",
+            requestId: "req-review-timeout",
+          },
+        });
+      return route.fulfill({
+        json: {
+          explanation: "Die Vorlage erfüllt die Anforderungen.",
+          fields: [],
+          questions: [],
+        },
+      });
+    },
+  );
   let advice: Record<string, unknown> | null = null;
   let rounds = 0;
   let rejectNext = true;
@@ -376,7 +400,8 @@ test("template advice is available before any config and explicitly opens a reco
         "Zusatz: Nur ein Standort.\n\nBenötigt ihr einen gemeinsamen Hub?\nMeine Antwort: Gemeinsamer Hub\n\nWie viele Teams nutzen die Umgebung?\nMeine Antwort: Zwei Teams",
       );
     advice = {
-      id: "advice",
+      id: "44444444-4444-4444-8444-444444444444",
+      revision: rounds,
       expiresAt: "2027-01-10T09:00:00Z",
       stale: false,
       messages: [
@@ -502,6 +527,20 @@ test("template advice is available before any config and explicitly opens a reco
       .getByRole("checkbox", { name: "Template-Beratung übernehmen" })
       .first(),
   ).toBeChecked();
+  const review = page.getByRole("region", {
+    name: "Anforderungen aus der Beratung",
+  });
+  await expect(review.getByRole("alert")).toContainText("req-review-timeout");
+  await review.getByRole("button", { name: "Erneut prüfen" }).click();
+  await expect(review.getByRole("status")).toContainText(
+    "Die Vorlage erfüllt die Anforderungen.",
+  );
+  await expect(
+    review.getByRole("button", {
+      name: "Änderungen in den Entwurf übernehmen",
+    }),
+  ).toHaveCount(0);
+  expect(checks).toBe(2);
   await page.goto("/templates");
   await expect(panel).toBeVisible();
   await panel
@@ -6905,45 +6944,46 @@ test("Nordstern advice populates a reviewed firewall draft even without live cat
     expect(compileCommonConfiguration(body.draft).connectivity).toMatchObject({
       network_area: { ranges: ["10.0.0.0/16"] },
       firewall: { name: "opnsense" },
+      dns_zones: { nordstern: { dns_name: "nordstern.example" } },
     });
     saved++;
     return r.fulfill({
       json: { configuration: { id, revision: 1, draft: body.draft } },
     });
   });
-  let submitted = "";
-  await page.route("**/api/v1/configurations/*/assistant", (r) => {
-    if (r.request().method() === "POST") {
-      const body = r.request().postDataJSON();
-      submitted = body.message;
-      const before = objectValue(
-        compileCommonConfiguration(body.draft).connectivity,
-      ).dns_zones;
-      return r.fulfill({
-        json: {
-          conversation: {
-            id,
-            revision: 1,
-            baseRevision: 1,
-            stale: false,
-            messages: [],
-            proposal: {
-              explanation: "DNS",
-              references: ["dns-zones"],
-              questions: [],
-              changes: [
-                {
-                  path: "connectivity.dns_zones",
-                  operation: "replace",
-                  before,
-                  value: { nordstern: { dns_name: "nordstern.example" } },
-                },
-              ],
-            },
+  let reviews = 0;
+  await page.route("**/api/v1/configurations/template-advice/review", (r) => {
+    const body = r.request().postDataJSON();
+    expect(body).toMatchObject({
+      id,
+      revision: 2,
+      language: "de",
+      answers: [],
+      includeBasics: true,
+    });
+    const draft = readCommonConfiguration(body.draft);
+    expect(draft.features.identity).toMatchObject(basics);
+    const network = objectValue(compileCommonConfiguration(draft).connectivity);
+    reviews++;
+    return r.fulfill({
+      json: {
+        explanation: "DNS ergänzen",
+        questions: [],
+        fields: [
+          {
+            path: "connectivity.dns_zones.nordstern",
+            value: "nordstern.example",
           },
-        },
-      });
-    }
+        ],
+        candidate: editCommonInput(draft, "connectivity", {
+          ...network,
+          dns_zones: { nordstern: { dns_name: "nordstern.example" } },
+        }),
+      },
+    });
+  });
+  await page.route("**/api/v1/configurations/*/assistant", (r) => {
+    expect(r.request().method()).toBe("GET");
     return r.fulfill({
       json: { conversation: null, templateMessages: messages },
     });
@@ -6957,6 +6997,14 @@ test("Nordstern advice populates a reviewed firewall draft even without live cat
   await expect(
     page.getByLabel("Unternehmenskürzel", { exact: true }),
   ).toHaveValue("nsi");
+  const accept = page.getByRole("button", {
+    name: "Änderungen in den Entwurf übernehmen",
+  });
+  await expect(accept).toBeVisible();
+  expect(reviews).toBe(1);
+  await page.getByLabel("Unternehmenskürzel", { exact: true }).fill("new");
+  await expect(accept).toHaveCount(0);
+  await expect(page.getByText(/Du hast den Entwurf geändert/)).toBeVisible();
   await page.goto("/templates");
   page.once("dialog", async (dialog) => {
     expect(dialog.message()).toContain("bisherigen Entwurf verwerfen");
@@ -6980,6 +7028,10 @@ test("Nordstern advice populates a reviewed firewall draft even without live cat
   await expect(
     page.getByText(/Live-Produktoptionen sind nicht verfügbar/).first(),
   ).toBeVisible();
+  await expect(accept).toBeVisible();
+  expect(reviews).toBe(2);
+  await accept.click();
+  await expect(accept).toHaveCount(0);
   expect(saved).toBe(0);
   await page
     .locator("#configuration-save")
@@ -6991,19 +7043,5 @@ test("Nordstern advice populates a reviewed firewall draft even without live cat
   const input = chat.locator("#assistant-message");
   await chat.getByRole("button", { name: "Im Chat bearbeiten" }).last().click();
   await expect(input).toHaveValue(messages[2].content);
-  await input.fill("");
-  await chat
-    .getByRole("button", { name: "Anforderungen mit Entwurf abgleichen" })
-    .click();
-  const text = await input.inputValue();
-  expect(text).toContain(messages[0].content);
-  expect(text).toContain(messages[2].content);
-  expect(text).not.toContain(messages[1].content);
-  expect(submitted).toBe("");
-  await chat.getByRole("button", { name: "Nachricht senden" }).click();
-  await expect(
-    chat.getByRole("heading", { name: "Änderungsvorschlag" }),
-  ).toBeVisible();
-  expect(submitted).toBe(text);
   expect(saved).toBe(1);
 });

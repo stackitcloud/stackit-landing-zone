@@ -1,13 +1,14 @@
 export const englishMessages: Record<string, string> = {
-  "Gleiche die folgenden Anforderungen mit dem aktuellen Entwurf ab. Schlage nur noch fehlende Konfiguration vor. Berücksichtige spätere Korrekturen und frage nur bei offenen Entscheidungen nach.":
-    "Compare the following requirements with the current draft. Propose only missing configuration. Respect later corrections and only ask about unresolved decisions.",
-  "Für eine einzelne Nachricht ist die Beratung zu lang. Wähle oben eine Nachricht aus.":
-    "The consultation is too long for one message. Select an individual message above.",
-  "Anforderungen mit Entwurf abgleichen": "Compare requirements with draft",
+  "Beratung fehlgeschlagen.": "The consultation failed.",
   "Im Chat bearbeiten": "Edit in chat",
-  "Prüfe die vorbereitete Nachricht und sende sie ab. Du entscheidest, welche Änderungen du übernimmst.":
-    "Review and send the prepared message. Choose which changes to accept.",
-
+  "Anforderungen aus der Beratung": "Requirements from your consultation",
+  "Du hast den Entwurf geändert. Prüfe deine Anforderungen erneut, um die Änderungen zu berücksichtigen.":
+    "You edited this draft. Check again to include your changes.",
+  "Erneut prüfen": "Check again",
+  "Der Assistent prüft, welche Anforderungen die Vorlage bereits erfüllt …":
+    "Checking which requirements the template already meets…",
+  "Änderungen in den Entwurf übernehmen": "Apply changes to draft",
+  "Prüfung abbrechen": "Cancel check",
   "Grundlagen aus deiner Beratung": "Basics from your consultation",
   "Diese Angaben im neuen Entwurf verwenden":
     "Use these values in the new draft",
@@ -988,8 +989,8 @@ export const englishMessages: Record<string, string> = {
     ". Each configuration produces two files:",
   "Template-Beratung": "Template advice",
   "Empfehlung:": "Recommendation:",
-  "Die Vorlage liefert die gezeigte Architektur. Speichere mit „Template-Beratung übernehmen“, um das Gespräch im Arbeitsbereich zu teilen. Im Konfigurations-Chat kannst du weitere Anforderungen mit dem Entwurf abgleichen.":
-    "The template provides the architecture shown. Save with “Accept template advice” to share the conversation with the workspace. In the configuration chat you can compare additional requirements with your draft.",
+  "Beim Start prüft der Assistent automatisch deine Anforderungen. Bestätige gewünschte Änderungen direkt im Entwurf. Mit „Template-Beratung übernehmen“ teilst du das Gespräch beim Speichern im Arbeitsbereich.":
+    "When you start the draft, the assistant checks your requirements automatically. Review and confirm any changes before saving. Save with “Accept template advice” to share the conversation with your workspace.",
   "Entwurf mit dieser Vorlage starten": "Start draft with this template",
   "Vorlage ansehen": "View template",
   "Der Vorlagenstand wurde geändert. Bitte die Empfehlung erneut prüfen lassen.":

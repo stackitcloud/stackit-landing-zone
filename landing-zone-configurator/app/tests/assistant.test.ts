@@ -2027,6 +2027,11 @@ it("requires login, current origin and CSRF for chat and rejects injected tenant
     discard: vi.fn(),
     preview: vi.fn(),
     remove: vi.fn(),
+    reviewTemplateDraft: vi.fn(async () => ({
+      fields: [],
+      questions: [],
+      explanation: "Ready",
+    })),
     getTemplateAdvice: vi.fn(async () => null),
     sendTemplateAdvice: vi.fn(async () => null),
     removeTemplateAdvice: vi.fn(),
@@ -2172,6 +2177,56 @@ it("requires login, current origin and CSRF for chat and rejects injected tenant
       ).statusCode,
     ).toBe(400);
     const adviceUrl = "/api/v1/configurations/template-advice";
+    const reviewUrl = adviceUrl + "/review";
+    const review = {
+      id: randomUUID(),
+      revision: 2,
+      language: "de",
+      includeBasics: true,
+      answers: [],
+      draft: draftRequest.draft,
+    };
+    expect(
+      (await app.inject({ method: "POST", url: reviewUrl, payload: review }))
+        .statusCode,
+    ).toBe(401);
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: reviewUrl,
+          headers: { ...headers, "x-lzc-csrf": "wrong" },
+          payload: review,
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: reviewUrl,
+          headers,
+          payload: { ...review, messages: [] },
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect(assistant.reviewTemplateDraft).not.toHaveBeenCalled();
+    const reviewed = await app.inject({
+      method: "POST",
+      url: reviewUrl,
+      headers: { ...headers, accept: "application/x-ndjson" },
+      payload: review,
+    });
+    expect(reviewed.statusCode).toBe(200);
+    expect(JSON.parse(reviewed.body)).toMatchObject({
+      type: "complete",
+      data: { fields: [], explanation: "Ready" },
+    });
+    expect(assistant.reviewTemplateDraft).toHaveBeenCalledExactlyOnceWith(
+      session,
+      review,
+      expect.any(Object),
+    );
     expect(
       (
         await app.inject({
