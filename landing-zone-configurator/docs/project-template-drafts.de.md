@@ -123,7 +123,7 @@ spätere Anwendungsprojekte. Die Plattformkonfiguration erzeugt diese Projekte
 nicht selbst. Der Application Owner bestellt später eine Instanz einer
 veröffentlichten Template-Version im separaten Application-Self-Service.
 
-Der Konfigurationseditor enthält keinen separaten Template-Schritt mehr. Template-Entwürfe bleiben Teil der gespeicherten Konfiguration; der Wechsel zwischen beiden Ansichten speichert keine Änderungen automatisch. Bestehende Gesamtkonfigurationen behalten den Schritt **Projekte (Bestand)**. Alte Links auf den Template-Schritt öffnen die Application Landing Zones. Ohne Anmeldung können lokale Template-Entwürfe weiterhin bearbeitet werden; Veröffentlichung und Bestellung erfordern eine Anmeldung.
+Der Konfigurationseditor enthält keinen separaten Template-Schritt mehr. Template-Entwürfe bleiben Teil der gespeicherten Konfiguration; der Wechsel zwischen beiden Ansichten speichert keine Änderungen automatisch. Alte Links auf den Template-Schritt öffnen die Application Landing Zones. Ohne Anmeldung können lokale Template-Entwürfe weiterhin bearbeitet werden; Veröffentlichung und Bestellung erfordern eine Anmeldung.
 
 Neue Entwürfe aus allen acht Accelerator-Vorlagen nutzen diesen Ablauf.
 `landing_zones`, `sandboxes` und `landing_zone_namespace_services` aus den
@@ -190,49 +190,31 @@ Parameter-Policy, fünf freigegebene Felder und lokale Bestellvorschau sind impl
 
 ## Speicherung und Export
 
-Das bisherige Dokumentformat v3 besitzt nun optional `projectTemplates`.
+Der Plattformplan enthält weiterhin die direkt verwalteten Projekte. Vorlagen
+erzeugen beim Plattform-Apply keine zusätzlichen Projekte. Die Konfiguration
+speichert Entwürfe in `projectTemplates`. Sind konkrete Projekte vorhanden,
+hält `platformProjectIds` deren IDs beim Ergänzen der ersten Vorlage fest.
 
-- Ohne das Feld bleibt es eine bisherige Gesamtkonfiguration mit konkreten Projekten.
-- Mit dem Feld ist es ein Plattformentwurf; auch eine leere Liste kennzeichnet diesen Modus.
-- Plattformentwürfe dürfen keine konkreten `landing_zones`, `sandboxes` oder
-  `landing_zone_namespace_services` enthalten. Mischformen werden beim Einlesen,
-  Speichern und Exportieren abgewiesen.
-- Template-Einstellungen werden gegen den bestehenden Accelerator-Eingabevertrag
-  geprüft; konkrete Instanz-/Owner-Felder sind in den Template-Einstellungen verboten.
-- Das JSON im persönlichen Fork erhält die Template-Entwürfe. Die gespeicherten
-  Plattform-tfvars und gehosteten Ausführungseingaben enthalten nur die Plattform
-  und explizit leere Anwendungssammlungen. Die separate Aktion **Accelerator-Beispiel
-  herunterladen** erzeugt je Template ein natives Beispielprojekt, löst Rechte und
-  Kontextbenutzer auf und nennt die Quelle im Header. Veröffentlichung oder eine
-  Configurator-Laufzeit sind dafür nicht erforderlich; siehe
-  [CLI-Exportweg](../../docs/getting-started.de.md#einen-configurator-export-verwenden).
-- Erstbereitstellungspläne für erlaubte Plattform-Teilkonfigurationen planen daher
-  **nur die Plattform**, keine Template-Instanzen. Die übrigen Runner-Sperren bleiben wirksam.
-
-Das optionale Feld erhält die Lesbarkeit alter Dokumente ohne automatische
-Umdeutung. Die Veröffentlichung bekommt später einen eigenen tenantgebundenen,
-unveränderlichen Versionsvertrag; ein editierbarer Fork-Entwurf ist keine
-veröffentlichte Version und keine Bereitstellungsberechtigung.
+**Achtung beim [Accelerator-Beispielexport](../../docs/getting-started.de.md#einen-configurator-export-verwenden)**.
+Die Beispieldatei enthält zusätzlich ein Beispielprojekt je Vorlage, auch wenn
+eine Vorlage aus einem vorhandenen Projekt erstellt wurde.
 
 <a id="existing-configurations"></a>
 
 ## Bestehende Konfigurationen
 
-Der bisherige Projekteditor ist für vorhandene Dokumente unter **Projekte (Bestand)**
-weiter verfügbar. Neue Konfigurationen werden nicht mehr über den alten
-Standalone-Erstellungsbutton angelegt.
+Öffne die bereits gespeicherte Konfiguration und wähle **Application Landing Zones → Vorlagen**.
+Du kannst direkt eine Vorlage anlegen. Enthält die Konfiguration bereits Projekte,
+kannst du auch **Vorlage aus vorhandenem Projekt erstellen** aufklappen und ein
+Quellprojekt auswählen. Prüfe die Dienste, Netzwerkeinstellungen und Zugriffsrechte.
+Die Vorlage erhält ein eigenes Berechtigungsprofil. Der Owner und die direkten
+Rollenzuweisungen des Projekts werden nicht übernommen.
 
-**Als neue Plattformkonfiguration übernehmen** erstellt nach ausdrücklicher
-Bestätigung eine Kopie mit neuer Konfigurations-ID. Die Fork-Verknüpfung wird auf
-Neuanlage zurückgesetzt; der bestehende Datensatz wird nicht überschrieben.
-Namespace-Einstellungen ohne zugehöriges Quellprojekt blockieren die Kopie,
-statt verloren zu gehen. SNA-Referenzen aus Templates verhindern das versehentliche
-Entfernen des referenzierten Bereichs.
+Speichere die geöffnete Konfiguration. Ihre ID bleibt erhalten. Ein erneuter Import
+oder ein neues Deployment ist dafür nicht erforderlich. Erst nach der Veröffentlichung
+können Application Owner die Vorlage bestellen.
 
-Das ist ausschließlich eine Konfigurationskopie. Es ist keine State-Migration,
-kein Import bestehender Ressourcen und keine Anweisung, die Plattform parallel
-neu auszurollen. Bereits bestehende Ressourcen benötigen den separat geplanten
-Migrations-/State-Lebenszyklus.
+Das Quellprojekt bleibt unter **Erweitert · Direkt verwaltete Anwendungsprojekte** bearbeitbar.
 
 <a id="order-approval-2026-10-07"></a>
 

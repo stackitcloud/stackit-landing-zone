@@ -4,7 +4,6 @@ import {
   commonNetworkAreas,
   compileCommonConfiguration,
   createEditorConfiguration,
-  createPlatformDraftCopy,
   type EditorDraft,
   isCommonDraft,
   objectValue,
@@ -213,7 +212,8 @@ function App() {
       step === "projects" &&
       draft &&
       isCommonDraft(draft) &&
-      draft.projectTemplates !== undefined
+      !Object.keys(draft.identities.landingZones).length &&
+      !draft.identities.sandboxes.length
     )
       setView("applications", undefined, true);
   }, [platformAccess, view, step, draft, setView]);
@@ -695,30 +695,16 @@ function App() {
     }
   };
 
-  const copyPlatform = () => {
-    if (
-      !draft ||
-      !window.confirm(
-        t(
-          "Eine neue Plattformkonfiguration mit Application Landing Zone Templates anlegen? Der gespeicherte Altbestand bleibt unverändert. Dies migriert keine Cloud-Ressourcen und keinen State.",
-        ),
-      )
-    )
-      return;
+  const openLegacyTemplates = () => {
+    if (!draft || isCommonDraft(draft)) return;
     try {
-      setDraft(
-        createPlatformDraftCopy(
-          isCommonDraft(draft) ? draft : upgradeEditorDraft(draft),
-          crypto.randomUUID(),
-        ),
-      );
-      setDraftEpoch((value) => value + 1);
-      setConfigurationBinding(null);
+      const updated = upgradeEditorDraft(draft);
+      setDraft({ ...updated, id: configurationBinding?.id ?? updated.id });
       setView("applications");
       setLoginError("");
     } catch {
       setLoginError(
-        "Diese Gesamtkonfiguration kann noch nicht verlustfrei als Plattformkopie übernommen werden. Der bisherige Entwurf bleibt erhalten; prüfe insbesondere die Zuordnung der Namespace-Dienste.",
+        "Das ältere Konfigurationsformat konnte nicht geöffnet werden. Der Entwurf bleibt erhalten.",
       );
     }
   };
@@ -1290,13 +1276,10 @@ function App() {
                 configurationDirty={draftDirty}
                 configurationSaved={!!configurationBinding && !draftDirty}
                 configurationId={configurationBinding?.id ?? null}
-                onEditTemplates={() => setView("editor", "projects")}
+                onEditTemplates={openLegacyTemplates}
                 onTemplateEditingChange={setApplicationTemplateEditing}
                 templateEditor={
-                  platformAccess &&
-                  draft &&
-                  isCommonDraft(draft) &&
-                  draft.projectTemplates !== undefined ? (
+                  platformAccess && draft && isCommonDraft(draft) ? (
                     <>
                       <h3>{t("Assistant für Template-Entwürfe")}</h3>
                       <p>
@@ -1649,7 +1632,6 @@ function App() {
                     <CommonEditor
                       draft={draft}
                       onChange={setDraft}
-                      onCreatePlatformCopy={copyPlatform}
                       onOpenTemplates={() => setView("applications")}
                       step={step}
                       onStepChange={(next) => setView("editor", next)}
@@ -1660,15 +1642,15 @@ function App() {
                       <div className="info-banner legacy-copy-banner">
                         <p>
                           {t(
-                            "Du bearbeitest eine bestehende Gesamtkonfiguration mit konkreten Projekten. Sie bleibt zur Bestandsverwaltung erhalten. Neue Plattformkonfigurationen enthalten stattdessen Application Landing Zone Templates.",
+                            "Zum Bearbeiten von Vorlagen wird der Entwurf im aktuellen Format geöffnet. Die Projekte bleiben in dieser Konfiguration.",
                           )}
                         </p>
                         <button
                           type="button"
                           className="button secondary"
-                          onClick={copyPlatform}
+                          onClick={openLegacyTemplates}
                         >
-                          {t("Als neue Plattformkonfiguration übernehmen")}
+                          {t("Template-Entwürfe bearbeiten")}
                         </button>
                       </div>
                       <ConfigurationEditor

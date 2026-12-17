@@ -60,7 +60,7 @@ do not see this configuration chat or gain access to platform configuration data
 
 The Platform Engineer defines central platform services and the infrastructure projects required for them. Under **Application Landing Zones → Template drafts**, they create templates for future application projects. Platform configuration does not create those projects itself. The Application Owner later orders an instance of a published template version in separate Application self-service.
 
-The configuration editor no longer contains a separate template step. Template drafts remain part of the saved configuration; switching views does not save changes automatically. Existing combined configurations retain the **Projects (existing)** step. Old links to the template step open Application Landing Zones. Local template drafts can still be edited without signing in; publication and ordering require authentication.
+The configuration editor no longer contains a separate template step. Template drafts remain part of the saved configuration; switching views does not save changes automatically. Old links to the template step open Application Landing Zones. Local template drafts can still be edited without signing in; publication and ordering require authentication.
 
 New drafts from all eight Accelerator templates use this workflow. `landing_zones`, `sandboxes` and `landing_zone_namespace_services` from the examples become template drafts. Platform, connectivity, governance, central services and their projects remain part of platform configuration. The preview shows platform resources and template drafts separately.
 
@@ -104,25 +104,29 @@ The previous fixed settings do not yet constitute a complete template contract. 
 <a id="speicherung-und-export"></a>
 ## Storage and export
 
-The existing v3 document format now has optional `projectTemplates`.
+The platform plan retains directly managed projects. A platform Apply creates
+no additional projects from templates. The configuration stores drafts in
+`projectTemplates`. If concrete projects exist, adding the first template records
+their IDs in `platformProjectIds`.
 
-- Without the field, it remains an existing combined configuration with concrete projects.
-- With the field, it is a platform draft; even an empty list identifies this mode.
-- Platform drafts must not contain concrete `landing_zones`, `sandboxes` or `landing_zone_namespace_services`. Mixed forms are rejected during reading, saving and export.
-- Template settings are checked against the existing Accelerator input contract; concrete instance/owner fields are prohibited in template settings.
-- JSON in the personal fork retains template drafts. The saved platform tfvars and hosted execution inputs contain only the platform and explicitly empty application collections. The separate **Download Accelerator example** action materializes each template as one native example project, resolves rights and context subjects, and records the source in its header. It needs no publication or Configurator runtime; see [CLI export usage](../../docs/getting-started.md#use-a-configurator-export).
-- Initial-provisioning plans for permitted platform subsets therefore plan **only the platform**, not template instances. Other Runner guards remain effective.
-
-The optional field preserves readability of old documents without automatic reinterpretation. Publication will later receive its own tenant-bound, immutable version contract; an editable fork draft is not a published version or provisioning authorization.
+**Check the [Accelerator example export](../../docs/getting-started.md#use-a-configurator-export) before use.**
+The example file includes an additional example project for each template,
+even when the template was created from an existing project.
 
 <a id="bestehende-konfigurationen"></a>
+
 ## Existing configurations
 
-The previous project editor remains available for existing documents under **Projects (legacy)**. New configurations are no longer created through the old standalone creation button.
+Open the saved configuration and select **Application Landing Zones → Templates**.
+Create a template directly or, if the configuration contains projects, expand
+**Create a template from an existing project** and select a source project.
+Review services, networking and permissions. The template gets its own access
+profile and does not inherit the project's owner or direct role assignments.
 
-**Adopt as new platform configuration** creates a copy with a new configuration ID after explicit confirmation. Fork binding is reset to new creation; the existing record is not overwritten. Namespace settings without an associated source project block the copy rather than being lost. SNA references from templates prevent accidental removal of the referenced area.
+Save the open configuration. It keeps its ID. No reimport or redeployment is
+required. Application Owners can order the template once you publish it.
 
-This is exclusively a configuration copy. It is not a state migration, import of existing resources or instruction to roll out the platform again in parallel. Existing resources require the separately planned migration/state lifecycle.
+The source project remains editable under **Advanced · Directly managed application projects**.
 
 <a id="bestellfreigabe-2026-10-07"></a>
 ## Order approval (2026-10-07)

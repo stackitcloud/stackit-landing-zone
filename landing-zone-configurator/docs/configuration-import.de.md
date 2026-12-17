@@ -63,6 +63,19 @@ Variablendatei rekonstruiert. Native Application-Projekteinträge bleiben native
 Konfigurationseinträge; sie werden nicht automatisch zu gehosteten Bestellungen
 oder veröffentlichten Projektvorlagen.
 
+## Vorlagen nach dem Import ergänzen
+
+Öffne die bereits gespeicherte Konfiguration und wähle **Application Landing Zones → Vorlagen**.
+Du kannst direkt eine Vorlage anlegen. Enthält die Konfiguration bereits Projekte,
+kannst du auch **Vorlage aus vorhandenem Projekt erstellen** aufklappen und ein
+Quellprojekt auswählen. Prüfe die Dienste, Netzwerkeinstellungen und Zugriffsrechte.
+Die Vorlage erhält ein eigenes Berechtigungsprofil. Der Owner und die direkten
+Rollenzuweisungen des Projekts werden nicht übernommen.
+
+Speichere die geöffnete Konfiguration. Ihre ID bleibt erhalten. Ein erneuter Import
+oder ein neues Deployment ist dafür nicht erforderlich. Erst nach der Veröffentlichung
+können Application Owner die Vorlage bestellen.
+
 <a id="processing-and-operator-setup"></a>
 ## Verarbeitung und Betreiber-Einrichtung
 

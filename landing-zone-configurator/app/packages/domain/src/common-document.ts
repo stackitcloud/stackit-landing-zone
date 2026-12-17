@@ -58,6 +58,8 @@ export const commonConfigurationSchema = z
       })
       .strict(),
     features: featuresSchema,
+    // Keep an explicit boundary between directly managed projects and order templates.
+    platformProjectIds: z.array(z.string().min(1).max(512)).optional(),
     projectTemplates: z
       .array(z.lazy(() => projectTemplateDraftSchema))
       .max(100)
@@ -222,14 +224,40 @@ export function readCommonConfiguration(input: unknown): CommonConfiguration {
   const values = flatten(parsed);
   if (validatePublicInputs(values).length)
     throw new Error("Invalid Accelerator input contract");
-  if (parsed.projectTemplates !== undefined) {
+  const directIds = [
+    ...Object.values(parsed.identities.landingZones),
+    ...parsed.identities.sandboxes,
+  ];
+  if (parsed.platformProjectIds !== undefined) {
+    const bound = new Set(parsed.platformProjectIds);
     if (
-      Object.keys(objectValue(values.landing_zones)).length ||
-      (Array.isArray(values.sandboxes) && values.sandboxes.length) ||
-      Object.keys(objectValue(values.landing_zone_namespace_services)).length
+      !parsed.projectTemplates ||
+      !bound.size ||
+      bound.size !== parsed.platformProjectIds.length ||
+      bound.size !== directIds.length ||
+      directIds.some((id) => !bound.has(id))
+    )
+      throw new Error("Ungültige Zuordnung der Projektinstanzen.");
+  }
+  if (parsed.projectTemplates !== undefined) {
+    const zones = objectValue(values.landing_zones);
+    const namespaces = objectValue(values.landing_zone_namespace_services);
+    if (
+      !parsed.platformProjectIds &&
+      (Object.keys(zones).length ||
+        (Array.isArray(values.sandboxes) && values.sandboxes.length) ||
+        Object.keys(namespaces).length)
     )
       throw new Error(
-        "Plattform-Entwürfe dürfen nur Projektvorlagen und keine Application-Projektinstanzen enthalten.",
+        "Projektinstanzen müssen der Plattform ausdrücklich zugeordnet sein.",
+      );
+    if (
+      parsed.projectTemplates.some(
+        (t) => Object.hasOwn(zones, t.key) || Object.hasOwn(namespaces, t.key),
+      )
+    )
+      throw new Error(
+        "Diese Vorlagenkennung wird bereits von einem Projekt verwendet.",
       );
     const ids = parsed.projectTemplates.map((template) => template.id);
     const keys = parsed.projectTemplates.map((template) => template.key);

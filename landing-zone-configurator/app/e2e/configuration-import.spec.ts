@@ -1,5 +1,8 @@
 import { importTfvarsValues, readCommonConfiguration } from "@lzc/domain";
-import { mockEmptyApplicationLists } from "./editor-navigation";
+import {
+  mockEmptyApplicationLists,
+  openTemplateDrafts,
+} from "./editor-navigation";
 import { expect, test } from "./fixtures";
 
 const id = "11111111-2222-4333-8444-555555555555";
@@ -169,6 +172,36 @@ for (const language of ["de", "en"] as const)
         }),
       ).toHaveValue("training");
       expect(saves).toBe(1);
+      if (language === "de") {
+        await expect(
+          page.getByText(/Erweitert · Direkt verwaltete/),
+        ).toHaveCount(0);
+        let updates = 0;
+        await page.route(`**/api/v1/configurations/${id}`, async (route) => {
+          expect(route.request().method()).toBe("PUT");
+          const { revision, draft } = route.request().postDataJSON();
+          expect(revision).toBe(1);
+          expect(draft.id).toBe(id);
+          expect(draft.projectTemplates).toMatchObject([{ name: "Training" }]);
+          expect(draft.features).toEqual(preview.draft?.features);
+          updates++;
+          await route.fulfill({
+            json: {
+              configuration: { id, revision: 2, name: "training", draft },
+            },
+          });
+        });
+        await openTemplateDrafts(page);
+        await page.getByLabel("Name der neuen Vorlage").fill("Training");
+        await page
+          .getByRole("button", { name: "Template hinzufügen", exact: true })
+          .click();
+        await page
+          .getByRole("button", { name: "Konfiguration speichern", exact: true })
+          .click();
+        await expect.poll(() => updates).toBe(1);
+        expect(saves).toBe(1);
+      }
     });
 
 test("reports a bad file without saving and allows cancellation", async ({
