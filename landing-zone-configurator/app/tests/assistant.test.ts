@@ -4501,3 +4501,56 @@ it("keeps phase progress separate from reviewed text and requires a final comple
     ),
   ).resolves.toEqual(payload);
 });
+
+it("restarts truncated interactive template advice once without passing partial output to the model", async () => {
+  const model = "Qwen/Qwen3.8-27B";
+  const message =
+    "Entwirf eine Landing Zone mit Hub-and-Spoke, zentraler Network Area und Firewall. Verwende main und dokumentiere den Commit. Was brauchst du noch?";
+  const complete = {
+    templateId: "hub-and-spoke",
+    explanation: "Ein gemeinsamer Hub passt zur gewünschten Firewall.",
+    questions: ["Welche Region?"],
+    references: ["public-corporate"],
+  };
+  const preview: string[] = [];
+  let calls = 0;
+  const request = vi.fn<typeof fetch>(async (_url, init) => {
+    const payload = JSON.parse(String(init?.body));
+    expect(payload.messages.at(-1).content).toBe(message);
+    expect(payload.messages[0].content).not.toContain("PARTIAL");
+    expect(payload.reasoning_effort).toBe(calls === 0 ? "medium" : "low");
+    const first = ++calls === 1;
+    const event = (content: string, finish_reason: string | null) =>
+      "data: " +
+      JSON.stringify({
+        model,
+        choices: [{ index: 0, delta: { content }, finish_reason }],
+      }) +
+      "\n\n";
+    return new Response(
+      event(
+        first ? '{"explanation":"PARTIAL' : JSON.stringify(complete),
+        null,
+      ) +
+        event("", first ? "length" : "stop") +
+        "data: [DONE]\n\n",
+      { headers: { "Content-Type": "text/event-stream" } },
+    );
+  });
+  const result = await new AssistantModelServing(
+    { ...configuration, model },
+    request,
+  ).adviseTemplates(
+    [],
+    message,
+    { regions: [] },
+    { onText: (text) => preview.push(text) },
+    "de",
+  );
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(result).toMatchObject(complete);
+  expect(preview.some((text) => text.includes("kürzere Empfehlung"))).toBe(
+    true,
+  );
+  expect(preview.at(-1)).toBe(complete.explanation);
+});

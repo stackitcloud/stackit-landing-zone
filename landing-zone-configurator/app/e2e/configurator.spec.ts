@@ -493,6 +493,16 @@ test("template advice is available before any config and explicitly opens a reco
     page.getByRole("button", { name: "Konfiguration erstellen" }),
   ).toBeVisible();
   await page.goto("/templates");
+  await panel
+    .getByRole("button", { name: "Entwurf mit dieser Vorlage starten" })
+    .click();
+  await expect(page).toHaveURL(/\/configurations\/edit\/basics$/);
+  await expect(
+    page
+      .getByRole("checkbox", { name: "Template-Beratung übernehmen" })
+      .first(),
+  ).toBeChecked();
+  await page.goto("/templates");
   await expect(panel).toBeVisible();
   await panel
     .getByRole("button", { name: "Template-Beratung löschen" })

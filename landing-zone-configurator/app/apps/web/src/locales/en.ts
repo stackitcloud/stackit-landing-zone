@@ -961,6 +961,9 @@ export const englishMessages: Record<string, string> = {
     ". Each configuration produces two files:",
   "Template-Beratung": "Template advice",
   "Empfehlung:": "Recommendation:",
+  "Speichere den Entwurf mit „Template-Beratung übernehmen“, damit der Konfigurations-Chat deine bisherigen Angaben kennt. Das Gespräch wird dann im Arbeitsbereich geteilt.":
+    "Save the draft with template advice included to continue with your requirements in the configuration chat. This shares the conversation with the workspace.",
+  "Entwurf mit dieser Vorlage starten": "Start draft with this template",
   "Vorlage ansehen": "View template",
   "Der Vorlagenstand wurde geändert. Bitte die Empfehlung erneut prüfen lassen.":
     "The template version has changed. Ask for the recommendation to be reviewed again.",

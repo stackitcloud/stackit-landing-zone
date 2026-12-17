@@ -490,7 +490,7 @@ function App() {
       .toLocaleLowerCase("de")
       .includes(search.toLocaleLowerCase("de")),
   );
-  const start = () => {
+  const start = (templateId = selected.id) => {
     if (
       draft &&
       !window.confirm(
@@ -500,7 +500,7 @@ function App() {
       )
     )
       return;
-    setDraft(createEditorConfiguration(selected.id, crypto.randomUUID()));
+    setDraft(createEditorConfiguration(templateId, crypto.randomUUID()));
     setConfigurationBinding(null);
     setSavedDraft(null);
     setDraftEpoch((value) => value + 1);
@@ -1381,6 +1381,7 @@ function App() {
                 {(view === "repositories" || view === "templates") &&
                   session && (
                     <TemplateAdvice
+                      onStart={start}
                       key={`template-advice:${workspaceKey(session)}`}
                       session={session}
                       onChoose={(id) => {

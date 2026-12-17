@@ -56,8 +56,10 @@ async function checked(response: Response) {
 export function TemplateAdvice({
   session,
   onChoose,
+  onStart,
 }: {
   session: Session;
+  onStart: (id: string) => void;
   onChoose: (id: string) => void;
 }) {
   const [advice, setAdvice] = useState<Advice | null>(null);
@@ -237,6 +239,19 @@ export function TemplateAdvice({
               {t("Empfehlung:")} {describe(recommended).title}
             </h3>
             <p>{describe(recommended).description}</p>
+            <p>
+              {t(
+                "Speichere den Entwurf mit „Template-Beratung übernehmen“, damit der Konfigurations-Chat deine bisherigen Angaben kennt. Das Gespräch wird dann im Arbeitsbereich geteilt.",
+              )}
+            </p>
+            <button
+              type="button"
+              className="button primary"
+              disabled={busy || advice?.stale}
+              onClick={() => onStart(recommended.id)}
+            >
+              {t("Entwurf mit dieser Vorlage starten")}
+            </button>{" "}
             <button
               type="button"
               className="button secondary"

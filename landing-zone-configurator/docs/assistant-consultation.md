@@ -12,6 +12,17 @@ template topology facts and relevant network/project rules with mandatory
 dependencies; unrelated editable-field schemas and product contracts are omitted.
 It may reference only rules actually supplied in that request.
 
+Advice focuses on template selection and asks for the most important missing
+details first. If an interactive response reaches the length limit, the app
+discards it and requests a shorter recommendation once. Only a complete,
+validated recommendation can be selected.
+
+Choose **Start draft with this template** to open the recommended template in
+the editor. Review and save the draft with template advice included to share
+the conversation with the workspace configuration chat. Advice does not
+automatically populate fields from the conversation. The adviser does not
+inspect a live Git branch or create a commit.
+
 The default model is `Qwen/Qwen3.8-27B` on the existing STACKIT EU01 endpoint;
 operators may override it. It supports reasoning and native tools according to
 the [STACKIT model catalogue](https://docs.stackit.cloud/products/data-and-ai/ai-model-serving/basics/available-shared-models/).
