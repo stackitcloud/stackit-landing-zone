@@ -12,6 +12,7 @@ import {
 import {
   type CommonConfiguration,
   commonNetworkAreas,
+  commonProjects,
   readCommonConfiguration,
 } from "./common-document.js";
 import {
@@ -216,9 +217,16 @@ export function addNamedProjectTemplate(
     : slug
       ? `template-${slug}`
       : "template";
-  const used = new Set(
-    document.projectTemplates?.map((template) => template.key),
-  );
+  const used = new Set([
+    ...(document.projectTemplates ?? []).map((template) => template.key),
+    ...Object.keys(document.identities.landingZones),
+    ...Object.keys(
+      objectValue(document.features.projects.landing_zone_namespace_services),
+    ),
+    ...commonProjects(document).map((project) =>
+      textValue(project.settings.project_name),
+    ),
+  ]);
   let key = base.slice(0, 64);
   for (let sequence = 2; used.has(key); sequence++) {
     const suffix = `-${sequence}`;
@@ -234,10 +242,14 @@ export function addProjectTemplate(
   name = kind === "sandbox" ? "Neue Sandbox-Vorlage" : "Neue Projektvorlage",
 ): CommonConfiguration {
   const next = readCommonConfiguration(document);
-  if (next.projectTemplates === undefined)
-    throw new Error(
-      "Bestehende Konfiguration zuerst ausdrücklich als Plattform-Entwurf kopieren.",
-    );
+  if (!next.projectTemplates) {
+    const ids = [
+      ...Object.values(next.identities.landingZones),
+      ...next.identities.sandboxes,
+    ];
+    if (ids.length) next.platformProjectIds = ids;
+    next.projectTemplates = [];
+  }
   if (next.projectTemplates.some((template) => template.key === key))
     throw new Error("Diese Vorlagenkennung existiert bereits.");
   next.projectTemplates.push({
@@ -271,6 +283,38 @@ export function addProjectTemplate(
   });
   return readCommonConfiguration(next);
 }
+// Copy settings only. The original resources stay in their platform state.
+export function templateFromProject(
+  document: CommonConfiguration,
+  projectId: string,
+): CommonConfiguration {
+  const project = commonProjects(document).find((p) => p.id === projectId);
+  if (!project) throw new Error("Unbekanntes Projekt.");
+  const name =
+    textValue(project.settings.project_name).trim() || project.key || "Sandbox";
+  const next = addNamedProjectTemplate(document, project.kind, name);
+  const template = next.projectTemplates?.at(-1);
+  if (!template) throw new Error("Unbekannte Projektvorlage.");
+  const settings = structuredClone(project.settings);
+  for (const field of [
+    ...instanceFields,
+    "role_assignments",
+    "initial_owner_email",
+  ])
+    delete settings[field];
+  template.settings = settings;
+  template.region = project.region as ProjectTemplateDraft["region"];
+  delete template.parameterPolicy;
+  const namespaces = objectValue(
+    document.features.projects.landing_zone_namespace_services,
+  );
+  if (project.key && Object.hasOwn(namespaces, project.key))
+    template.namespaceServices = structuredClone(
+      objectValue(namespaces[project.key]),
+    );
+  return readCommonConfiguration(next);
+}
+
 export function updateProjectTemplate(
   document: CommonConfiguration,
   id: string,

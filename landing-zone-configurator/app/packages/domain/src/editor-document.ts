@@ -265,6 +265,11 @@ export function addCommonProject(
     };
     document.identities.landingZones[key] = crypto.randomUUID();
   }
+  if (document.platformProjectIds)
+    document.platformProjectIds = [
+      ...Object.values(document.identities.landingZones),
+      ...document.identities.sandboxes,
+    ];
   return readCommonConfiguration(document);
 }
 export function removeCommonProject(
@@ -293,6 +298,12 @@ export function removeCommonProject(
       throw new Error("Unbekanntes Projekt.");
     document.features.projects.sandboxes.splice(index, 1);
     document.identities.sandboxes.splice(index, 1);
+  }
+  if (document.platformProjectIds) {
+    document.platformProjectIds = document.platformProjectIds.filter(
+      (value) => value !== id,
+    );
+    if (!document.platformProjectIds.length) delete document.platformProjectIds;
   }
   return readCommonConfiguration(document);
 }

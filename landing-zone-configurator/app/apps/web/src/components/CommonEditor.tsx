@@ -72,7 +72,7 @@ const steps: { id: EditorStep; title: string; inputs: string[] }[] = [
   },
   {
     id: "projects",
-    title: "Projekte",
+    title: "Direkt verwaltete Anwendungsprojekte",
     inputs: ["landing_zone_namespace_services"],
   },
   {
@@ -95,7 +95,6 @@ export function CommonEditor({
   step,
   onStepChange,
   onOpenStorage,
-  onCreatePlatformCopy,
   onOpenTemplates,
 }: {
   draft: CommonConfiguration;
@@ -103,7 +102,6 @@ export function CommonEditor({
   step: EditorStep;
   onStepChange: (step: EditorStep) => void;
   onOpenStorage: () => void;
-  onCreatePlatformCopy?: () => void;
   onOpenTemplates: () => void;
 }) {
   const [error, setError] = useState("");
@@ -112,12 +110,7 @@ export function CommonEditor({
     "public",
   );
   const [newKey, setNewKey] = useState("");
-  const platformDraft = draft.projectTemplates !== undefined;
-  const visibleSteps = steps.filter(
-    (item) => !platformDraft || item.id !== "projects",
-  );
-  const stepTitle = (id: EditorStep, title: string) =>
-    t(id === "projects" ? "Projekte (Bestand)" : title);
+  const visibleSteps = steps.filter((item) => item.id !== "projects");
   const values = compileCommonConfiguration(draft);
   const projects = commonProjects(draft);
   const areas = commonNetworkAreas(draft);
@@ -148,8 +141,7 @@ export function CommonEditor({
       )
       .map((finding) => ({ field: finding.path, message: finding.message })),
   ];
-  const active =
-    visibleSteps.find((item) => item.id === step) ?? visibleSteps[0];
+  const active = steps.find((item) => item.id === step) ?? visibleSteps[0];
   const perform = (action: () => CommonConfiguration) => {
     try {
       onChange(action());
@@ -241,31 +233,45 @@ export function CommonEditor({
     <>
       <div className="draft-banner">
         <span>
-          {platformDraft
+          {projects.length
             ? t(
-                "Plattformentwurf · zentrale Dienste und Application Landing Zone Templates. Anwendungsprojekte entstehen später durch Bestellungen von Application Ownern.",
+                "Die Plattform verwaltet die bestehenden Anwendungsprojekte direkt. Vorlagen für neue Bestellungen kannst du separat bearbeiten.",
               )
             : t(
-                "Bestehende Gesamtkonfiguration · konkrete Anwendungsprojekte bleiben für die Bestandsverwaltung erhalten.",
+                "Plattformentwurf · zentrale Dienste und Application Landing Zone Templates. Anwendungsprojekte entstehen später durch Bestellungen von Application Ownern.",
               )}
         </span>
         <button type="button" className="text-button" onClick={onOpenStorage}>
           {t("Konfigurationen →")}
         </button>
       </div>
-      {platformDraft && (
-        <p className="info-banner">
-          {t(
-            "Template-Entwürfe bearbeitest du unter Application Landing Zones. Sie werden weiterhin mit dieser Konfiguration gespeichert.",
-          )}{" "}
+      <p className="info-banner">
+        {t(
+          "Template-Entwürfe bearbeitest du unter Application Landing Zones. Sie werden weiterhin mit dieser Konfiguration gespeichert.",
+        )}{" "}
+        <button type="button" className="text-button" onClick={onOpenTemplates}>
+          {t("Zu den Application Landing Zones →")}
+        </button>
+      </p>
+      {projects.length > 0 && step !== "projects" && (
+        <details className="info-banner">
+          <summary>
+            {t("Erweitert · Direkt verwaltete Anwendungsprojekte")} (
+            {projects.length})
+          </summary>
+          <p>
+            {t(
+              "Änderungen an diesen Projekten werden mit dem Plattform-Apply ausgeführt.",
+            )}
+          </p>
           <button
             type="button"
-            className="text-button"
-            onClick={onOpenTemplates}
+            className="button secondary"
+            onClick={() => onStepChange("projects")}
           >
-            {t("Zu den Application Landing Zones →")}
+            {t("Projekte verwalten")}
           </button>
-        </p>
+        </details>
       )}
       <nav
         aria-label={t("Konfigurationsschritte")}
@@ -280,13 +286,13 @@ export function CommonEditor({
             onClick={() => onStepChange(item.id)}
           >
             <span>{index + 1}</span>
-            {stepTitle(item.id, item.title)}
+            {t(item.title)}
           </button>
         ))}
       </nav>
       <div className="editor-layout">
         <section className="panel common-editor">
-          <h2>{active && stepTitle(active.id, active.title)}</h2>
+          <h2>{active && t(active.title)}</h2>
           {error && (
             <p role="alert" className="validation-box">
               {t(error)}
@@ -314,46 +320,13 @@ export function CommonEditor({
               )}
             </p>
           )}
-          {step === "basics" &&
-            !platformDraft &&
-            draft.origin.templateId === "standalone" && (
-              <p className="info-banner">
-                {t(
-                  "Neue Standalone-Entwürfe markieren das Beispielprojekt ausdrücklich als Public (Korrektur für Accelerator-Issue #84). Organisations-ID und verantwortliche E-Mail-Adressen bitte durch eigene Angaben ersetzen. „Accelerator-Standard verwenden“ entfernt eine eigene Einstellung; es stellt nicht die Vorlage wieder her.",
-                )}
-              </p>
-            )}
-          {step === "projects" && !platformDraft && (
+          {step === "projects" && projects.length > 0 && (
             <>
               <p className="info-banner">
                 {t(
-                  "Bestehende Konfiguration: Diese Einträge sind konkrete Projekte, keine Application Landing Zone Templates. Sie bleiben unverändert, damit gespeicherte Konfigurationen und ihre Ressourcenadressen erhalten bleiben.",
-                )}
-                {onCreatePlatformCopy && (
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={onCreatePlatformCopy}
-                  >
-                    {t("Als neue Plattformkonfiguration übernehmen")}
-                  </button>
+                  "Änderungen an diesen Projekten werden mit dem Plattform-Apply ausgeführt.",
                 )}
               </p>
-              <p>
-                {t(
-                  "Public-Projekte sind unabhängig vom zentralen Netzwerk. Corporate-Projekte gehören zu einem vorhandenen Bereich ihrer Region. Sandboxes sind eigenständige Experimentierprojekte.",
-                )}
-              </p>
-              {draft.origin.templateId === "standalone" &&
-                projects.some(
-                  (project) => project.kind === "corporate" && !project.areaId,
-                ) && (
-                  <p className="info-banner">
-                    {t(
-                      "Die Accelerator-Vorlage Standalone enthält eine unvollständige Public-Markierung (#84). Wähle für das Beispielprojekt ausdrücklich „Public“, wenn du kein zentrales Netzwerk benötigst.",
-                    )}
-                  </p>
-                )}
               {projects.map((project) => {
                 const prefix = `common-project-${project.id}`;
                 const settings = project.settings;
@@ -700,7 +673,7 @@ export function CommonEditor({
           )}
           {step === "network" ? (
             <NetworkEditor values={values} onChange={update} />
-          ) : step === "projects" && platformDraft ? null : step ===
+          ) : step === "projects" && !projects.length ? null : step ===
               "platform" || step === "projects" ? (
             <ComponentPicker
               key={`${draft.id}-${step}`}
@@ -833,7 +806,16 @@ export function CommonEditor({
             </>
           )}
           <div className="actions">
-            {step !== "basics" && (
+            {step === "projects" && (
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => onStepChange("platform")}
+              >
+                {t("Zurück zur Plattform")}
+              </button>
+            )}
+            {step !== "basics" && step !== "projects" && (
               <button
                 type="button"
                 className="button secondary"
@@ -851,7 +833,7 @@ export function CommonEditor({
                 {t("Zurück")}
               </button>
             )}
-            {step !== "review" && (
+            {step !== "review" && step !== "projects" && (
               <button
                 type="button"
                 className="button primary"

@@ -2,6 +2,7 @@ import {
   type EditorDraft,
   editorIssues,
   initialPlanIssues,
+  isCommonDraft,
   readConfigurationRecord,
   recordDraft,
   recordName,
@@ -130,8 +131,13 @@ export function ForkWorkspace({
   const key = workspaceKey(session);
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState(false);
-  const latest = useRef({ draft, draftEpoch, onRestore });
-  latest.current = { draft, draftEpoch, onRestore };
+  const latest = useRef({
+    draft,
+    draftEpoch,
+    onRestore,
+    sourceConfigurationId,
+  });
+  latest.current = { draft, draftEpoch, onRestore, sourceConfigurationId };
   // This component is keyed by account and tenant. Revalidate access before restoring.
   // biome-ignore lint/correctness/useExhaustiveDependencies: initialize once for this account; latest guards edits made during loading.
   useEffect(() => {
@@ -181,6 +187,21 @@ export function ForkWorkspace({
           setForks((items) => [
             ...new Map([...items, repo.fork].map((f) => [f.id, f])).values(),
           ]);
+        }
+        // A session checkpoint can restore the same fork draft before this
+        // component mounts. Only resume the exact revision in this account.
+        if (
+          saved?.fork &&
+          saved.binding?.mode === "update" &&
+          initialDraft &&
+          isCommonDraft(initialDraft) &&
+          initialDraft.id === saved.binding.id &&
+          !latest.current.sourceConfigurationId &&
+          latest.current.draft === initialDraft &&
+          latest.current.draftEpoch === initialEpoch &&
+          JSON.stringify(initialDraft) === JSON.stringify(saved.draft)
+        ) {
+          setBinding(saved.binding);
         }
         if (
           saved &&

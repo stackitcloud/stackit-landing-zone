@@ -55,6 +55,17 @@ template budget/lifetime policies, is not reconstructed from a native variable
 file. Native Application project entries remain native configuration entries;
 they do not become hosted orders or published project templates automatically.
 
+## Add templates after import
+
+Open the saved configuration and select **Application Landing Zones → Templates**.
+Create a template directly or, if the configuration contains projects, expand
+**Create a template from an existing project** and select a source project.
+Review services, networking and permissions. The template gets its own access
+profile and does not inherit the project's owner or direct role assignments.
+
+Save the open configuration. It keeps its ID. No reimport or redeployment is
+required. Application Owners can order the template once you publish it.
+
 ## Processing and operator setup
 
 Preview requires the same authenticated workspace permission as configuration

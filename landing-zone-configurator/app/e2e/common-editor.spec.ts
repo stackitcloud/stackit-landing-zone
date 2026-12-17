@@ -430,14 +430,14 @@ test("shared configuration saves, reopens and restores in the account workspace"
     const body = route.request().postDataJSON();
     expect(body.head).toBe(head);
     if (body.document.projectTemplates !== undefined) {
-      expect(body.mode).toBe("create");
+      expect(body.mode).toBe("update");
       savedPlatform = readConfigurationRecord(
         body.document,
       ) as CommonConfiguration;
-      expect(savedPlatform.id).not.toBe(document.id);
+      expect(savedPlatform.id).toBe(document.id);
       expect(savedPlatform.projectTemplates?.length).toBeGreaterThan(0);
-      expect(recordValues(savedPlatform).landing_zones).toEqual({});
-      expect(recordValues(savedPlatform).sandboxes).toEqual([]);
+      expect(recordValues(savedPlatform)).toEqual(originalValues);
+      expect(savedPlatform.identities).toEqual(document.identities);
       expect(recordValues(document)).toEqual(originalValues);
       return route.fulfill({
         json: {
@@ -476,7 +476,11 @@ test("shared configuration saves, reopens and restores in the account workspace"
   await page
     .getByLabel("Name der Konfiguration")
     .fill("Gemeinsamer Fork-Entwurf");
-  await openConfigurationStep(page, "Projekte (Bestand)");
+  await expect(page.getByText("Projekte (Bestand)")).toHaveCount(0);
+  await page.getByText(/Erweitert · Direkt verwaltete/).click();
+  await page
+    .getByRole("button", { name: "Projekte verwalten", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Komponente hinzufügen", exact: true })
     .click();
@@ -540,21 +544,18 @@ test("shared configuration saves, reopens and restores in the account workspace"
   await page
     .getByRole("button", { name: "Entwurf bearbeiten", exact: true })
     .click();
-  await openConfigurationStep(page, "Projekte (Bestand)");
-  // Freeze the checkpoint debounce before copying/editing the new platform.
-  // Reload below must retain this draft without waiting for its 500ms timer.
+  // Keep the checkpoint timer paused while editing the same saved configuration.
   await page.clock.pauseAt(
     new Date((await page.evaluate(() => Date.now())) + 1000),
   );
-  page.once("dialog", (dialog) => dialog.accept());
+  await openTemplateDrafts(page);
   await page
-    .getByRole("button", {
-      name: "Als neue Plattformkonfiguration übernehmen",
-      exact: true,
-    })
+    .getByText("Vorlage aus vorhandenem Projekt erstellen", { exact: true })
     .click();
-  await expect(page).toHaveURL(/\/applications$/);
-  await expect(page.locator(".template-overview")).toBeVisible();
+  await page.getByLabel("Quellprojekt").selectOption({ index: 1 });
+  await page
+    .getByRole("button", { name: "Vorlage erstellen", exact: true })
+    .click();
   await expect(page.getByLabel("Projektname", { exact: true })).toHaveCount(0);
   await page.getByLabel("Name des Templates").first().fill("Team-Anwendungen");
   await openTemplateSection(page, "Dienste und Bestellparameter");

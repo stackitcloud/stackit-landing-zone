@@ -3119,7 +3119,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/project-templates.ts",
           sha256:
-            "80b551e10c48ef6672d1c3caa5cc1cf3a5cbaee06ca95ac0673c5bde9d9cc744",
+            "e89b3f58c5c8b47b49f9b5895bc562244fb46e7951b5903e9eecd07f4def1699",
         },
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-validation.ts",
@@ -3355,7 +3355,7 @@ export const assistantKnowledgeTopics = {
         {
           path: "landing-zone-configurator/app/packages/domain/src/common-document.ts",
           sha256:
-            "6a327a57e71406cfbedd04812c3dca0e198db712df8bfddd0e61a8a4a47997a7",
+            "bb2d0ca11e3a3c492524580fd82b082dd1b8b2eb03f26618724c4c54486292e1",
         },
         {
           path: "landing-zone-configurator/app/apps/api/src/assistant/consultation.ts",

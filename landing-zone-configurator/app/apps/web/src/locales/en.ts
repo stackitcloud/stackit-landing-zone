@@ -1,4 +1,31 @@
 export const englishMessages: Record<string, string> = {
+  "Die Plattform verwaltet die bestehenden Anwendungsprojekte direkt. Vorlagen für neue Bestellungen kannst du separat bearbeiten.":
+    "The platform manages existing application projects directly. You can edit templates for new orders separately.",
+  "Erweitert · Direkt verwaltete Anwendungsprojekte":
+    "Advanced · Directly managed application projects",
+  "Direkt verwaltete Anwendungsprojekte":
+    "Directly managed application projects",
+  "Änderungen an diesen Projekten werden mit dem Plattform-Apply ausgeführt.":
+    "Changes to these projects take effect when you apply the platform plan.",
+  "Projekte verwalten": "Manage projects",
+  "Zurück zur Plattform": "Back to platform",
+  "Vorlage aus vorhandenem Projekt erstellen":
+    "Create a template from an existing project",
+  "Übernimm die Dienste und Netzwerkeinstellungen eines Projekts. Das Original bleibt direkt verwaltet. Prüfe die Zugriffsrechte der Vorlage vor der Veröffentlichung.":
+    "Copy the services and network settings of an existing project. The platform continues to manage the original project. Review the template permissions before publishing.",
+  Quellprojekt: "Source project",
+  "Projekt auswählen": "Select project",
+  "Vorlage erstellen": "Create template",
+  "Das ältere Konfigurationsformat konnte nicht geöffnet werden. Der Entwurf bleibt erhalten.":
+    "Could not open the older configuration format. Your draft is preserved.",
+  "Zum Bearbeiten von Vorlagen wird der Entwurf im aktuellen Format geöffnet. Die Projekte bleiben in dieser Konfiguration.":
+    "Editing templates opens your draft in the current format. Your projects remain in this configuration.",
+  "Ungültige Zuordnung der Projektinstanzen.":
+    "The project assignments are invalid.",
+  "Projektinstanzen müssen der Plattform ausdrücklich zugeordnet sein.":
+    "Project instances must be explicitly assigned to the platform.",
+  "Diese Vorlagenkennung wird bereits von einem Projekt verwendet.":
+    "A project already uses this template key.",
   "Der Cluster bestätigt keinen STACKIT-IDP. Der Namespace wird ohne automatische Leserechte angelegt.":
     "The cluster does not confirm STACKIT IDP support. The namespace will be created without automatic read access.",
   "Erweiterte Namespace-Dienste für den OpenTofu-Export":
@@ -3977,8 +4004,8 @@ export const englishMessages: Record<string, string> = {
   "Welche Tokens dürfen verwendet werden?": "Which tokens may be used?",
   "Wer betreibt diese Landing Zone und wo soll sie entstehen?":
     "Who operates this landing zone and where should it be created?",
-  "werden mit der Plattformkonfiguration im Fork gespeichert. Sie erzeugen beim Plattform-Export keine Anwendungsprojekte. Veröffentlichte Versionen und Bestellungen werden getrennt gespeichert. Die Cloud-Ausführung bleibt bis zur Verifizierung von Identität und Plattformvertrag gesperrt.":
-    "are saved with the platform configuration in the fork. They do not create application projects during platform export. Published versions and orders are stored separately. Cloud execution remains blocked until identity and the platform contract are verified.",
+  "werden mit dieser Konfiguration gespeichert. Nach der Veröffentlichung können Application Owner die Vorlagen bestellen.":
+    "are saved with this configuration. Once published, the templates are available for Application Owners to order.",
   "Wert wählen": "Select value",
   "Wertquelle:": "Value source:",
   "Wiederherstellung erforderlich": "Recovery required",

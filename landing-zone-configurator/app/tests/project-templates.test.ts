@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  acceleratorExampleValues,
   addNamedProjectTemplate,
   addProjectTemplate,
   applicationServiceAccountKeyPermissions,
@@ -12,13 +13,16 @@ import {
   createPlatformDraftCopy,
   editCommonInput,
   exportCommonTfvars,
+  importTfvarsValues,
   objectValue,
   projectTemplateIssues,
   projectTemplates,
   projectTemplateValues,
   readCommonConfiguration,
   removeCommonNetworkArea,
+  removeCommonProject,
   removeProjectTemplate,
+  templateFromProject,
   updateProjectTemplate,
 } from "@lzc/domain";
 import { expect, it } from "vitest";
@@ -292,3 +296,65 @@ it.each(["public", "corporate"] as const)(
     ).toEqual(original.projectTemplates);
   },
 );
+
+it("adds templates to a saved native import without replacing the configuration or its projects", () => {
+  const id = randomUUID();
+  const values = compileCommonConfiguration(
+    createCommonConfiguration("hub-and-spoke", id),
+  );
+  const saved = importTfvarsValues(values, id, "Previous import").draft;
+  if (!saved) throw Error("missing import");
+  const project = commonProjects(saved).find((p) => p.key);
+  if (!project?.key) throw Error("missing project");
+  const original = exportCommonTfvars(saved);
+  const withTemplate = templateFromProject(saved, project.id);
+  const loaded = readCommonConfiguration(
+    JSON.parse(JSON.stringify(withTemplate)),
+  );
+  expect(loaded.id).toBe(id);
+  expect(loaded.identities).toEqual(saved.identities);
+  expect(exportCommonTfvars(loaded)).toBe(original);
+  const template = projectTemplates(loaded)[0];
+  if (!template) throw Error("missing template");
+  expect(template.settings).not.toHaveProperty("owner_email");
+  expect(template.settings).not.toHaveProperty("role_assignments");
+  expect(template.kind).toBe(project.kind);
+  expect(template.region).toBe(project.region);
+  expect(loaded.platformProjectIds).toContain(project.id);
+  expect(() =>
+    readCommonConfiguration({ ...loaded, platformProjectIds: [randomUUID()] }),
+  ).toThrow("Zuordnung");
+  const expanded = objectValue(acceleratorExampleValues(loaded).landing_zones);
+  expect(expanded[project.key]).toEqual(
+    objectValue(values.landing_zones)[project.key],
+  );
+  expect(expanded[template.key]).toBeDefined();
+  const next = addNamedProjectTemplate(loaded, "public", project.key);
+  expect(projectTemplates(next).at(-1)?.key).not.toBe(project.key);
+  expect(() =>
+    addProjectTemplate(loaded, "public", project.key as string),
+  ).toThrow();
+  expect(exportCommonTfvars(removeProjectTemplate(loaded, template.id))).toBe(
+    original,
+  );
+  expect(
+    commonProjects(removeCommonProject(loaded, project.id)).some(
+      (p) => p.id === project.id,
+    ),
+  ).toBe(false);
+  expect(saved.projectTemplates).toBeUndefined();
+});
+
+it("allows existing project-free imports to gain templates without adding native inputs", () => {
+  const saved = importTfvarsValues(
+    { company_name: "Example", region: "eu01" },
+    randomUUID(),
+    "Training",
+  ).draft;
+  if (!saved) throw Error("missing import");
+  const next = addNamedProjectTemplate(saved, "public", "Web");
+  expect(next.id).toBe(saved.id);
+  expect(next.platformProjectIds).toBeUndefined();
+  expect(exportCommonTfvars(next)).toEqual(exportCommonTfvars(saved));
+  expect(projectTemplates(next)).toHaveLength(1);
+});

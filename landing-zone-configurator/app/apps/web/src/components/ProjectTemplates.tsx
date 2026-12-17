@@ -3,12 +3,14 @@ import {
   assessCommonConfiguration,
   type CommonConfiguration,
   commonNetworkAreas,
+  commonProjects,
   compileCommonConfiguration,
   type InputType,
   inputDefinition,
   objectValue,
   projectTemplates,
   removeProjectTemplate,
+  templateFromProject,
   textValue,
   updateProjectTemplate,
   type Values,
@@ -50,6 +52,9 @@ export function ProjectTemplates({
   const areas = commonNetworkAreas(draft);
   const values = compileCommonConfiguration(draft);
   const templates = projectTemplates(draft);
+  const projects = commonProjects(draft);
+  const [sourceId, setSourceId] = useState("");
+  const source = projects.find((project) => project.id === sourceId);
   const { findings, namespaceRoutes } = assessCommonConfiguration(draft);
   const perform = (action: () => CommonConfiguration) => {
     try {
@@ -81,9 +86,54 @@ export function ProjectTemplates({
       <p className="info-banner template-info">
         <strong>{t("Application Landing Zone Template-Entwürfe")}</strong>{" "}
         {t(
-          "werden mit der Plattformkonfiguration im Fork gespeichert. Sie erzeugen beim Plattform-Export keine Anwendungsprojekte. Veröffentlichte Versionen und Bestellungen werden getrennt gespeichert. Die Cloud-Ausführung bleibt bis zur Verifizierung von Identität und Plattformvertrag gesperrt.",
+          "werden mit dieser Konfiguration gespeichert. Nach der Veröffentlichung können Application Owner die Vorlagen bestellen.",
         )}
       </p>
+      {projects.length > 0 && (
+        <details className="info-banner">
+          <summary>{t("Vorlage aus vorhandenem Projekt erstellen")}</summary>
+          <p>
+            {t(
+              "Übernimm die Dienste und Netzwerkeinstellungen eines Projekts. Das Original bleibt direkt verwaltet. Prüfe die Zugriffsrechte der Vorlage vor der Veröffentlichung.",
+            )}
+          </p>
+          <div className="field">
+            <label htmlFor="source-project">{t("Quellprojekt")}</label>
+            <select
+              id="source-project"
+              value={source?.id ?? ""}
+              onChange={(event) => setSourceId(event.target.value)}
+            >
+              <option value="">{t("Projekt auswählen")}</option>
+              {projects.map((project, index) => (
+                <option key={project.id} value={project.id}>
+                  {textValue(project.settings.project_name) ||
+                    project.key ||
+                    t("Sandbox")}{" "}
+                  · {project.key ?? index + 1} · {project.region}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={!source}
+            onClick={() => {
+              if (!source) return;
+              const created = perform(() =>
+                templateFromProject(draft, source.id),
+              )?.projectTemplates?.at(-1);
+              if (created) {
+                onSelectTemplate(created.id);
+                setSourceId("");
+              }
+            }}
+          >
+            {t("Vorlage erstellen")}
+          </button>
+        </details>
+      )}
       {error && (
         <p role="alert" className="validation-box">
           {t(error)}
