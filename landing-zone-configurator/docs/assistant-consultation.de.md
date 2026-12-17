@@ -17,11 +17,16 @@ den wichtigsten fehlenden Angaben. Erreicht die interaktive Antwort das
 Längenlimit, fordert die App einmal eine kürzere Empfehlung an. Die abgebrochene
 Antwort wird verworfen. Nur eine vollständige, geprüfte Empfehlung ist auswählbar.
 
-Mit **Entwurf mit dieser Vorlage starten** öffnest du die empfohlene Vorlage
-direkt im Editor. Prüfe den Entwurf und speichere ihn mit **Template-Beratung
-übernehmen**, um das Gespräch im Arbeitsbereich mit dem Konfigurations-Chat zu
-teilen. Die Beratung trägt Angaben aus dem Gespräch nicht automatisch ein.
-Der Assistent prüft keinen aktuellen Git-Branch und erstellt keinen Commit.
+Prüfe den Firmennamen, das Kürzel und den technischen Kontakt in der Empfehlung.
+Die Beratung schlägt nur Werte vor, die in deinen Nachrichten vorkommen.
+Mit **Diese Angaben im neuen Entwurf verwenden** übernimmst du sie beim Start
+direkt oder über **Vorlage ansehen**. Das funktioniert auch ohne Live-Produktkatalog.
+Im Editor kannst du die angezeigten Grundlagen vor dem Speichern korrigieren.
+
+**Template-Beratung übernehmen** teilt beim Speichern den bisherigen Verlauf mit
+den berechtigten Personen im Arbeitsbereich. Im Konfigurations-Chat findest du
+ihn unter **Template-Beratung**, bis er abläuft. Die Auswahl der Vorlage startet
+keinen Plan. Der Assistent prüft keinen aktuellen Git-Branch und erstellt keinen Commit.
 
 Standardmodell ist `Qwen/Qwen3.8-27B` am vorhandenen STACKIT-Endpunkt in EU01;
 Betreiber können es überschreiben. Laut [STACKIT-Modellkatalog](https://docs.stackit.cloud/products/data-and-ai/ai-model-serving/basics/available-shared-models/)

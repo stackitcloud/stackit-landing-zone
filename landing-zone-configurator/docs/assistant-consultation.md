@@ -17,10 +17,14 @@ details first. If an interactive response reaches the length limit, the app
 discards it and requests a shorter recommendation once. Only a complete,
 validated recommendation can be selected.
 
-Choose **Start draft with this template** to open the recommended template in
-the editor. Review and save the draft with template advice included to share
-the conversation with the workspace configuration chat. Advice does not
-automatically populate fields from the conversation. The adviser does not
+Review the company name, company code and technical contact in the recommendation.
+Only values present in your own messages can be suggested. With **Use these values
+in the new draft** selected, start directly or open the template preview first.
+The live product catalogue is optional. Review the values in the editor before saving.
+
+Saving with **Accept template advice** shares the discussion with authorized
+workspace members. Open **Template advice** in the configuration chat to read it
+until it expires. Selecting a template does not run a Plan. The adviser does not
 inspect a live Git branch or create a commit.
 
 The default model is `Qwen/Qwen3.8-27B` on the existing STACKIT EU01 endpoint;

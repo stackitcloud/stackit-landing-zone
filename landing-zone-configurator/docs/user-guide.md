@@ -2,18 +2,28 @@
 
 [English](user-guide.md) | [Deutsch](user-guide.de.md)
 
+## Navigation
+
+Open **Platform Landing Zones → All landing zones** or **Application Landing
+Zones → My Landing Zones**. The sidebar lists the steps under the name of the
+open Landing Zone. Select a list above it or use the breadcrumb to return.
+Switching between areas keeps the last selection available within the workspace.
+
+**Configuration** opens the editor for a platform and shows effective template
+settings for an order. Budget and lifetime remain on **Overview**. Other entries
+depend on your roles and the features enabled for the workspace.
+
 ## Application retirement notices
 
 Open **Application Landing Zones → Retirement** to see announced retirements,
 preparation deadlines, affected Landing Zones and their current status. The
-notices stay in this tab while you use the catalogue, orders or My Landing Zones.
+notices stay in this section while you use the catalogue, orders or My Landing Zones.
 Links from a Landing Zone's lifetime information open the relevant retirement
-notice directly. Platform Owners manage platform retirement under **Deployments →
-Retire**; moving the notices does not change permissions or execution approvals.
+notice directly. Platform Owners manage platform retirement under **Platform Landing Zones → Retirement**; moving the notices does not change permissions or execution approvals.
 
 ## Delete configurations and workspaces
 
-Delete a saved configuration from **Configurations → Delete** or use **Delete
+Delete a saved configuration from **Platform Landing Zones → All landing zones → Delete** or use **Delete
 configuration** beside the save controls in the editor. Confirm the configuration
 name in the dialog. Its saved contents and associated Assistant conversation are
 removed; the currently open draft remains available as an unsaved draft.
@@ -55,11 +65,13 @@ connection is not a replacement for STACKIT login or cloud permissions.
 
 ## Create and review a configuration
 
-To start from an existing native variable file, use **Configurations → Import
+To start from an existing native variable file, use **Platform Landing Zones → All landing zones → Import
 configuration**. Review the preview before saving a new configuration; see
 [Import configurations](configuration-import.md).
 
-Open **Configurations** to create a draft or **Edit** a saved configuration. The editor belongs to Configurations; **Deployments** contains Plan, Apply and history. Saving alone starts no deployment.
+Choose **New landing zone** for a new draft. Open an existing Landing Zone
+from the list and switch between Configuration, Plan, Apply and History under
+its name. Saving alone starts no deployment.
 
 Start from a platform template or an existing configuration. Templates are
 starting points, not a recommendation to enable every optional service.
@@ -96,7 +108,7 @@ its revision. Downloading an example uses the local draft without saving it.
 Starting from a stored configuration while its local draft has unsaved changes
 requires an explicit choice of the saved version.
 
-For a self-managed Accelerator deployment, **Configurations → Review → Download
+For a self-managed Accelerator deployment, **Platform Landing Zones → All landing zones → Review → Download
 Accelerator example** exports the platform and one native example project per
 Application template, including resolved project rights. Replace example subjects
 and project details before use. This differs from saving the platform draft or

@@ -190,7 +190,7 @@ test("Platform Owner edits the same saved configuration inline before platform b
       name: "Platform Landing Zones",
       exact: true,
     }),
-  ).toHaveAttribute("aria-current", "page");
+  ).toHaveAttribute("aria-current", "location");
   await expect(
     navigation.getByRole("button", { name: "Deployments", exact: true }),
   ).toHaveCount(0);
@@ -212,10 +212,10 @@ test("Platform Owner edits the same saved configuration inline before platform b
     exact: true,
   });
   await expect(tabs.getByRole("tab")).toHaveText([
-    "Vorlagen",
+    "Meine Landing Zones",
     "Katalog",
     "Bestellungen",
-    "Meine Landing Zones",
+    "Vorlagen",
     "Rückbau",
   ]);
   await expect(
@@ -309,9 +309,9 @@ test("Application Owner receives the catalogue without platform editor, binding 
     exact: true,
   });
   await expect(tabs.getByRole("tab")).toHaveText([
+    "Meine Landing Zones",
     "Katalog",
     "Bestellungen",
-    "Meine Landing Zones",
     "Rückbau",
   ]);
   await expect(
@@ -913,10 +913,10 @@ for (const language of ["de", "en"] as const) {
         })
         .getByRole("tab"),
     ).toHaveText([
-      "Vorlagen",
+      "Meine Landing Zones",
       "Katalog",
       "Bestellungen",
-      "Meine Landing Zones",
+      "Vorlagen",
       "Rückbau",
     ]);
     await page

@@ -1815,6 +1815,35 @@ it("advises before configuration creation with known templates and bounded quest
   expect(
     payload.response_format.json_schema.schema.properties.references.items.enum,
   ).not.toContain("unknown");
+  const basics = {
+    company_name: "Nordstern Industrie GmbH",
+    company_code: "nsi",
+    owner_email: "plattform@nordstern.example",
+  };
+  const adviser = new AssistantModelServing(configuration, async () =>
+    answer({ ...advice, basics }),
+  );
+  expect(
+    (
+      await adviser.adviseTemplates(
+        [{ role: "user", content: "Wir sind die Nordstern Industrie GmbH." }],
+        "Kürzel nsi, technischer Kontakt ist plattform@nordstern.example.",
+      )
+    ).basics,
+  ).toEqual(basics);
+  expect(
+    (
+      await adviser.adviseTemplates(
+        [
+          {
+            role: "assistant",
+            content: "Nordstern Industrie GmbH mit Kürzel nsi",
+          },
+        ],
+        "Andere Kontaktadresse: xplattform@nordstern.example",
+      )
+    ).basics,
+  ).toBeUndefined();
   const structured = {
     ...advice,
     questions: [

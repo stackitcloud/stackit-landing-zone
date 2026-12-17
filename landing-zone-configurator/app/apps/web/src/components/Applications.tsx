@@ -44,6 +44,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { z } from "zod";
 import {
   currentLanguage,
@@ -402,6 +403,7 @@ async function request(
 }
 
 type OrderView =
+  | "configuration"
   | "updates"
   | "overview"
   | "plan"
@@ -423,6 +425,7 @@ function orderRoute() {
             ? "retirement"
             : null)),
     view: ([
+      "configuration",
       "overview",
       "plan",
       "apply",
@@ -2625,6 +2628,10 @@ function ApplicationPlanControls({
 }
 
 export function Applications({
+  menu,
+  crumbs,
+  lastOrder,
+  listButton,
   session,
   draft,
   onSelectConfiguration,
@@ -2638,6 +2645,10 @@ export function Applications({
   session: Session | null;
   draft: CommonConfiguration | null;
   onSelectConfiguration: () => void;
+  menu: HTMLDivElement | null;
+  crumbs: HTMLSpanElement | null;
+  lastOrder: { current: string | null };
+  listButton: { current: HTMLButtonElement | null };
   templateEditor?: ReactNode;
   configurationDirty?: boolean;
   configurationSaved?: boolean;
@@ -2757,6 +2768,9 @@ export function Applications({
   const [notice, setNotice] = useState<string | FormattedMessage>("");
   const [resource, setResource] = useState(() => orderRoute().resource);
   const selectedInstance = instances.find((item) => item.id === resource);
+  useEffect(() => {
+    if (selectedInstance) lastOrder.current = selectedInstance.id;
+  }, [selectedInstance, lastOrder]);
   const [orderView, setOrderView] = useState<OrderView>(
     () => orderRoute().view,
   );
@@ -3096,6 +3110,9 @@ export function Applications({
     ? currentPreview?.document
     : contractCandidate;
   const tabs = [
+    { id: "landing-zones", label: "Meine Landing Zones" },
+    { id: "catalogue", label: "Katalog" },
+    { id: "orders", label: "Bestellungen" },
     ...(canPublish
       ? [
           { id: "drafts", label: "Vorlagen" },
@@ -3109,10 +3126,10 @@ export function Applications({
               : []),
         ]
       : []),
-    { id: "catalogue", label: "Katalog" },
-    { id: "orders", label: "Bestellungen" },
-    { id: "landing-zones", label: "Meine Landing Zones" },
-    { id: "retirement", label: "Rückbau" },
+    {
+      id: "retirement",
+      label: selectedInstance ? "Alle Rückbauten" : "Rückbau",
+    },
     ...(canPublish && expertMode ? [{ id: "archive", label: "Archiv" }] : []),
   ];
   const selectedTab = tabs.some((tab) => tab.id === activeTab)
@@ -3772,8 +3789,174 @@ export function Applications({
       setBusy(false);
     }
   }
+  const orderSteps = [
+    { id: "overview", label: "Übersicht" },
+    { id: "configuration", label: "Konfiguration" },
+    ...(executionLifecycleEnabled || upgradesEnabled
+      ? ([{ id: "updates", label: "Updates" }] as const)
+      : []),
+    { id: "plan", label: "Plan" },
+    { id: "apply", label: "Apply" },
+    ...(maintenanceEnabled
+      ? ([
+          { id: "drift", label: "Drift" },
+          { id: "destroy", label: "Rückbau" },
+        ] as const)
+      : []),
+    { id: "history", label: "Verlauf" },
+  ] as const;
+  const previous = instances.find((item) => item.id === lastOrder.current);
+  const listLabel = t(
+    tabs.find((tab) => tab.id === selectedTab)?.label ?? "Bestellungen",
+  );
+  const activeStep = orderSteps.find((step) => step.id === orderView);
   return (
     <div className="application-self-service">
+      {menu &&
+        createPortal(
+          <>
+            <div
+              aria-orientation="vertical"
+              role="tablist"
+              aria-label={t("Application Landing Zones")}
+            >
+              {tabs.map((tab, index) => (
+                <button
+                  key={tab.id}
+                  id={`application-tab-${tab.id}`}
+                  ref={
+                    selectedInstance && tab.id === "landing-zones"
+                      ? listButton
+                      : null
+                  }
+                  type="button"
+                  role="tab"
+                  aria-selected={selectedTab === tab.id}
+                  aria-controls={`application-panel-${tab.id}`}
+                  tabIndex={selectedTab === tab.id ? 0 : -1}
+                  onClick={() => switchTab(tab.id)}
+                  onKeyDown={(event) => {
+                    const next =
+                      event.key === "ArrowRight" || event.key === "ArrowDown"
+                        ? (index + 1) % tabs.length
+                        : event.key === "ArrowLeft" || event.key === "ArrowUp"
+                          ? (index + tabs.length - 1) % tabs.length
+                          : event.key === "Home"
+                            ? 0
+                            : event.key === "End"
+                              ? tabs.length - 1
+                              : null;
+                    if (next === null) return;
+                    event.preventDefault();
+                    const target = tabs[next];
+                    if (!target) return;
+                    switchTab(target.id);
+                    document
+                      .getElementById(`application-tab-${target.id}`)
+                      ?.focus();
+                  }}
+                >
+                  {t(tab.label)}
+                </button>
+              ))}
+            </div>
+
+            {selectedInstance ? (
+              <div className="zone-detail">
+                <strong className="zone-name">{selectedInstance.name}</strong>{" "}
+                <div
+                  aria-orientation="vertical"
+                  role="tablist"
+                  aria-label={t("Bestellablauf")}
+                >
+                  {orderSteps.map((tab, index, tabs) => (
+                    <button
+                      key={tab.id}
+                      id={`application-order-tab-${tab.id}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={orderView === tab.id}
+                      aria-controls={`application-order-panel-${tab.id === "configuration" ? "configuration" : tab.id === "overview" ? "overview" : tab.id === "updates" ? "updates" : "execution"}`}
+                      tabIndex={orderView === tab.id ? 0 : -1}
+                      onClick={() => setOrderView(tab.id)}
+                      onKeyDown={(event) => {
+                        const next =
+                          event.key === "ArrowRight" ||
+                          event.key === "ArrowDown"
+                            ? (index + 1) % tabs.length
+                            : event.key === "ArrowLeft" ||
+                                event.key === "ArrowUp"
+                              ? (index + tabs.length - 1) % tabs.length
+                              : event.key === "Home"
+                                ? 0
+                                : event.key === "End"
+                                  ? tabs.length - 1
+                                  : null;
+                        if (next === null) return;
+                        event.preventDefault();
+                        const target = tabs[next];
+                        if (!target) return;
+                        setOrderView(target.id);
+                        document
+                          .getElementById(`application-order-tab-${target.id}`)
+                          ?.focus();
+                      }}
+                    >
+                      {t(tab.label)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              previous && (
+                <button
+                  className="zone-name"
+                  type="button"
+                  onClick={() => openOrder(previous)}
+                >
+                  {previous.name}
+                </button>
+              )
+            )}
+          </>,
+          menu,
+        )}
+      {crumbs &&
+        createPortal(
+          <>
+            <a
+              href="/applications?tab=landing-zones"
+              onClick={(event) => {
+                event.preventDefault();
+                switchTab("landing-zones");
+              }}
+            >
+              {t("Application Landing Zones")}
+            </a>
+            <span aria-hidden="true">/</span>
+            {selectedInstance ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => switchTab(selectedTab ?? "orders")}
+                >
+                  {listLabel}
+                </button>
+                <span aria-hidden="true">/</span>
+                <button type="button" onClick={() => setOrderView("overview")}>
+                  {selectedInstance.name}
+                </button>
+                <span aria-hidden="true">/</span>
+                <span aria-current="page">
+                  {t(activeStep?.label ?? "Übersicht")}
+                </span>
+              </>
+            ) : (
+              <span aria-current="page">{listLabel}</span>
+            )}
+          </>,
+          crumbs,
+        )}
       {orderQuota &&
         selectedTab !== "landing-zones" &&
         selectedTab !== "retirement" &&
@@ -3803,44 +3986,6 @@ export function Applications({
           {t(expertMode ? "Zurück zum einfachen Ablauf" : "Erweitert")}
         </button>
       )}
-      <div
-        className="application-tabs"
-        role="tablist"
-        aria-label={t("Application Landing Zones")}
-      >
-        {tabs.map((tab, index) => (
-          <button
-            key={tab.id}
-            id={`application-tab-${tab.id}`}
-            type="button"
-            role="tab"
-            aria-selected={selectedTab === tab.id}
-            aria-controls={`application-panel-${tab.id}`}
-            tabIndex={selectedTab === tab.id ? 0 : -1}
-            onClick={() => switchTab(tab.id)}
-            onKeyDown={(event) => {
-              const next =
-                event.key === "ArrowRight"
-                  ? (index + 1) % tabs.length
-                  : event.key === "ArrowLeft"
-                    ? (index + tabs.length - 1) % tabs.length
-                    : event.key === "Home"
-                      ? 0
-                      : event.key === "End"
-                        ? tabs.length - 1
-                        : null;
-              if (next === null) return;
-              event.preventDefault();
-              const target = tabs[next];
-              if (!target) return;
-              switchTab(target.id);
-              document.getElementById(`application-tab-${target.id}`)?.focus();
-            }}
-          >
-            {t(tab.label)}
-          </button>
-        ))}
-      </div>
       <section
         id="application-panel-retirement"
         role="tabpanel"
@@ -5399,62 +5544,6 @@ export function Applications({
                 </button>
               )}
             <div
-              className="application-tabs application-order-tabs"
-              role="tablist"
-              aria-label={t("Bestellablauf")}
-            >
-              {(
-                [
-                  { id: "overview", label: "Übersicht" },
-                  ...(executionLifecycleEnabled || upgradesEnabled
-                    ? ([{ id: "updates", label: "Updates" }] as const)
-                    : []),
-                  { id: "plan", label: "Plan" },
-                  { id: "apply", label: "Apply" },
-                  ...(maintenanceEnabled
-                    ? ([
-                        { id: "drift", label: "Drift" },
-                        { id: "destroy", label: "Destroy" },
-                      ] as const)
-                    : []),
-                  { id: "history", label: "Verlauf" },
-                ] as const
-              ).map((tab, index, tabs) => (
-                <button
-                  key={tab.id}
-                  id={`application-order-tab-${tab.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={orderView === tab.id}
-                  aria-controls={`application-order-panel-${tab.id === "overview" ? "overview" : tab.id === "updates" ? "updates" : "execution"}`}
-                  tabIndex={orderView === tab.id ? 0 : -1}
-                  onClick={() => setOrderView(tab.id)}
-                  onKeyDown={(event) => {
-                    const next =
-                      event.key === "ArrowRight"
-                        ? (index + 1) % tabs.length
-                        : event.key === "ArrowLeft"
-                          ? (index + tabs.length - 1) % tabs.length
-                          : event.key === "Home"
-                            ? 0
-                            : event.key === "End"
-                              ? tabs.length - 1
-                              : null;
-                    if (next === null) return;
-                    event.preventDefault();
-                    const target = tabs[next];
-                    if (!target) return;
-                    setOrderView(target.id);
-                    document
-                      .getElementById(`application-order-tab-${target.id}`)
-                      ?.focus();
-                  }}
-                >
-                  {t(tab.label)}
-                </button>
-              ))}
-            </div>
-            <div
               id="application-order-panel-updates"
               role="tabpanel"
               aria-labelledby="application-order-tab-updates"
@@ -5753,22 +5842,31 @@ kubectl --kubeconfig ./lza-${selectedInstance.id}.yaml -n lza-${selectedInstance
                     <li key={blocker}>{blocker}</li>
                   ))}
               </ul>
-              <details>
-                <summary>{t("Wirksame Template-Vorgaben")}</summary>
-                <pre>
-                  {JSON.stringify(
-                    objectValue(selectedInstance.settings),
-                    null,
-                    2,
-                  )}
-                </pre>
-              </details>
+            </div>
+            <div
+              id="application-order-panel-configuration"
+              role="tabpanel"
+              aria-labelledby="application-order-tab-configuration"
+              hidden={orderView !== "configuration"}
+            >
+              <h3>{t("Wirksame Template-Vorgaben")}</h3>
+              <pre>
+                {JSON.stringify(
+                  objectValue(selectedInstance.settings),
+                  null,
+                  2,
+                )}
+              </pre>
             </div>
             <div
               id="application-order-panel-execution"
               role="tabpanel"
               aria-labelledby={`application-order-tab-${orderView}`}
-              hidden={orderView === "overview" || orderView === "updates"}
+              hidden={
+                orderView === "overview" ||
+                orderView === "updates" ||
+                orderView === "configuration"
+              }
             >
               {planJobsEnabled ? (
                 <ApplicationPlanControls

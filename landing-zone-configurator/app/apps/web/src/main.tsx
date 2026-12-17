@@ -24,6 +24,11 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import { useTranslation } from "react-i18next";
+import {
+  AdviceBasics,
+  applyBasics,
+  type Basics,
+} from "./components/AdviceBasics";
 import { Applications } from "./components/Applications";
 import { AssistantChat } from "./components/AssistantChat";
 import {
@@ -57,6 +62,7 @@ import { projectTemplateSummary } from "./components/project-template-summary";
 import { RetirementPanel } from "./components/Retirements";
 import { TemplateAdvice } from "./components/TemplateAdvice";
 import { Topology } from "./components/Topology";
+import { ZoneNavigation } from "./components/ZoneNavigation";
 import { currentLanguage, setLanguage, t } from "./i18n";
 import { type DeploymentStep, useNavigation } from "./navigation";
 import { describe, standaloneTemplate, templates } from "./templates";
@@ -197,6 +203,20 @@ function App() {
     setPlanDialogOpen(false);
   }, [session?.user.id, session?.user.login, session?.tenant?.id]);
   const [draftEpoch, setDraftEpoch] = useState(0);
+  const [previewBasics, setPreviewBasics] = useState<{
+    template: string;
+    values: Basics;
+  } | null>(null);
+  useEffect(() => {
+    if (view !== "preview") setPreviewBasics(null);
+  }, [view]);
+  const [applicationMenu, setApplicationMenu] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const [applicationCrumbs, setApplicationCrumbs] =
+    useState<HTMLSpanElement | null>(null);
+  const applicationList = useRef<HTMLButtonElement | null>(null);
+  const lastOrder = useRef<string | null>(null);
   const [workspaceEpoch, setWorkspaceEpoch] = useState(0);
   const [configurationBinding, setConfigurationBinding] =
     useState<ConfigurationBinding | null>(null);
@@ -255,6 +275,11 @@ function App() {
   const changeSession = useCallback(
     (next: Session | null, reason: "expired" | "logout" | "sync" = "sync") => {
       const key = workspaceKey(next);
+      if (key !== currentWorkspace.current) {
+        lastOrder.current = null;
+        setPreviewBasics(null);
+        planAdvice.current = null;
+      }
       if (
         reason !== "logout" &&
         activeAccount.current &&
@@ -496,7 +521,7 @@ function App() {
       .toLocaleLowerCase("de")
       .includes(search.toLocaleLowerCase("de")),
   );
-  const start = (templateId = selected.id) => {
+  const start = (templateId = selected.id, basics?: Basics) => {
     if (
       draft &&
       !window.confirm(
@@ -507,7 +532,8 @@ function App() {
     )
       return;
     setDeploymentSelection(null);
-    setDraft(createEditorConfiguration(templateId, crypto.randomUUID()));
+    const initial = createEditorConfiguration(templateId, crypto.randomUUID());
+    setDraft(basics ? applyBasics(initial, basics) : initial);
     setConfigurationBinding(null);
     setSavedDraft(null);
     setDraftEpoch((value) => value + 1);
@@ -909,28 +935,117 @@ function App() {
               {t("Arbeitsbereiche")}
             </button>
             {platformAccess && (
-              <>
+              <ZoneNavigation
+                key={String(configurationView)}
+                title={t("Platform Landing Zones")}
+                active={configurationView}
+                open={() => setView("repositories")}
+              >
                 <button
                   type="button"
-                  className={configurationView ? "nav-item active" : "nav-item"}
-                  aria-current={configurationView ? "page" : undefined}
+                  aria-current={view === "repositories" ? "page" : undefined}
                   onClick={() => setView("repositories")}
                 >
-                  {t("Platform Landing Zones")}
+                  {t("Alle Landing Zones")}
                 </button>
-              </>
+                <a
+                  href="/templates"
+                  aria-current={
+                    view === "templates" || view === "preview"
+                      ? "page"
+                      : undefined
+                  }
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setView("templates");
+                  }}
+                >
+                  {t("Neue Landing Zone")}
+                </a>
+                {platformAccess &&
+                  (detailView || draft || deploymentSelection) &&
+                  (view !== "editor" || draft) && (
+                    <nav
+                      className="zone-detail"
+                      aria-label={t("Konfiguration")}
+                    >
+                      <strong className="zone-name">
+                        {draft?.name ||
+                          deploymentSelection?.name ||
+                          t("Konfiguration auswählen")}
+                      </strong>
+                      {(
+                        [
+                          ["overview", "Übersicht"],
+                          ["editor", "Konfiguration"],
+                          ["plan", "Plan"],
+                          ["apply", "Apply"],
+                          ["history", "Verlauf"],
+                          ["retire", "Rückbau"],
+                        ] as const
+                      ).map(([next, label]) => (
+                        <button
+                          key={next}
+                          type="button"
+                          disabled={Boolean(
+                            draft &&
+                              !configurationBinding &&
+                              !deploymentSelection &&
+                              ["apply", "history", "retire"].includes(next),
+                          )}
+                          aria-current={
+                            next === view ||
+                            (next === "retire" && view === "platformRetire") ||
+                            (view === "deployments" && deploymentStep === next)
+                              ? "page"
+                              : undefined
+                          }
+                          onClick={() =>
+                            next === "history"
+                              ? openDeploymentStep(next)
+                              : navigatePlatform(next)
+                          }
+                        >
+                          {t(label)}
+                        </button>
+                      ))}
+                      {view === "editor" && (
+                        <button
+                          type="button"
+                          className="platform-plan-action"
+                          disabled={!session}
+                          onClick={() => {
+                            setPlanFromDraft(true);
+                            setRetryApply(false);
+                            setRetryCredential(undefined);
+                            setPlanDialogOpen(true);
+                          }}
+                        >
+                          {t(
+                            draftDirty
+                              ? "Speichern und Plan erstellen"
+                              : "Plan erstellen",
+                          )}
+                        </button>
+                      )}
+                    </nav>
+                  )}
+              </ZoneNavigation>
             )}
-            <button
-              type="button"
-              hidden={session?.workspaceRequired}
-              className={
-                view === "applications" ? "nav-item active" : "nav-item"
-              }
-              aria-current={view === "applications" ? "page" : undefined}
-              onClick={() => setView("applications")}
-            >
-              {t("Application Landing Zones")}
-            </button>
+            {!session?.workspaceRequired && (
+              <ZoneNavigation
+                key={"app-" + String(view === "applications")}
+                title={t("Application Landing Zones")}
+                active={view === "applications"}
+                open={() =>
+                  view === "applications"
+                    ? applicationList.current?.click()
+                    : setView("applications")
+                }
+              >
+                <div ref={setApplicationMenu} />
+              </ZoneNavigation>
+            )}
             <div className="nav-section" hidden={session?.workspaceRequired}>
               {t("Verwaltung")}
             </div>
@@ -993,40 +1108,59 @@ function App() {
                 <span aria-hidden="true">/</span>
               </>
             )}
-            <span>
-              {view === "overview"
-                ? t("Übersicht")
-                : view === "platformRetire"
-                  ? t("Rückbau")
-                  : view === "notifications"
-                    ? t("Benachrichtigungen")
-                    : view === "workspaces"
-                      ? t("Auswahl")
-                      : view === "applications"
-                        ? t("Application Landing Zones")
-                        : view === "organisation"
-                          ? t("Benutzerverwaltung")
-                          : view === "templates"
-                            ? t("Templates")
-                            : view === "preview"
-                              ? t(describe(selected).title)
-                              : view === "retire"
-                                ? t("Rückbau")
-                                : view === "history"
-                                  ? t("Verlauf")
-                                  : view === "deployments"
-                                    ? deploymentStep === "plan"
-                                      ? t("Plan")
-                                      : deploymentStep === "apply"
-                                        ? t("Apply")
-                                        : t("Vorbereitung")
-                                    : view === "credentials"
-                                      ? t("Deployment-Zugänge")
-                                      : view === "repositories"
-                                        ? t("Platform Landing Zones")
-                                        : (draft?.name ??
-                                          t("Neue Konfiguration"))}
-            </span>
+            {view === "applications" && session ? (
+              <span className="zone-crumbs" ref={setApplicationCrumbs} />
+            ) : (
+              <>
+                {detailView && view !== "retire" && draft && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => navigatePlatform("overview")}
+                    >
+                      {draft.name || t("Neue Konfiguration")}
+                    </button>
+                    <span aria-hidden="true">/</span>
+                  </>
+                )}
+                <span>
+                  {view === "editor"
+                    ? t("Konfiguration")
+                    : view === "overview"
+                      ? t("Übersicht")
+                      : view === "platformRetire"
+                        ? t("Rückbau")
+                        : view === "notifications"
+                          ? t("Benachrichtigungen")
+                          : view === "workspaces"
+                            ? t("Auswahl")
+                            : view === "applications"
+                              ? t("Application Landing Zones")
+                              : view === "organisation"
+                                ? t("Benutzerverwaltung")
+                                : view === "templates"
+                                  ? t("Templates")
+                                  : view === "preview"
+                                    ? t(describe(selected).title)
+                                    : view === "retire"
+                                      ? t("Rückbau")
+                                      : view === "history"
+                                        ? t("Verlauf")
+                                        : view === "deployments"
+                                          ? deploymentStep === "plan"
+                                            ? t("Plan")
+                                            : deploymentStep === "apply"
+                                              ? t("Apply")
+                                              : t("Vorbereitung")
+                                          : view === "credentials"
+                                            ? t("Deployment-Zugänge")
+                                            : view === "repositories"
+                                              ? t("Platform Landing Zones")
+                                              : (draft?.name ??
+                                                t("Neue Konfiguration"))}
+                </span>
+              </>
+            )}
           </nav>
           <div className="page-heading">
             <div>
@@ -1132,83 +1266,24 @@ function App() {
             </span>
           </div>
           {platformAccess && detailView && (view !== "editor" || draft) && (
-            <nav className="configuration-tabs" aria-label={t("Konfiguration")}>
-              <span
-                className="configuration-context"
-                hidden={view === "retire"}
-              >
-                {draft?.name ??
-                  deploymentSelection?.name ??
-                  t("Konfiguration auswählen")}
-                {(draft || deploymentSelection) && " · "}
-                {configurationBinding
-                  ? t("Revision {{value0}}{{value1}}", {
-                      value0: configurationBinding.revision,
-                      value1: draftDirty ? t(" · Nicht gespeichert") : "",
+            <span className="configuration-context" hidden={view === "retire"}>
+              {draft?.name ??
+                deploymentSelection?.name ??
+                t("Konfiguration auswählen")}
+              {(draft || deploymentSelection) && " · "}
+              {configurationBinding
+                ? t("Revision {{value0}}{{value1}}", {
+                    value0: configurationBinding.revision,
+                    value1: draftDirty ? t(" · Nicht gespeichert") : "",
+                  })
+                : deploymentSelection && "revision" in deploymentSelection
+                  ? t("Revision {{value0}}", {
+                      value0: deploymentSelection.revision,
                     })
-                  : deploymentSelection && "revision" in deploymentSelection
-                    ? t("Revision {{value0}}", {
-                        value0: deploymentSelection.revision,
-                      })
-                    : draft
-                      ? t("Nicht gespeichert")
-                      : ""}
-              </span>
-              {(
-                [
-                  ["overview", "Übersicht"],
-                  ["editor", "Konfiguration"],
-                  ["plan", "Plan"],
-                  ["apply", "Apply"],
-                  ["history", "Verlauf"],
-                  ["retire", "Rückbau"],
-                ] as const
-              ).map(([next, label]) => (
-                <button
-                  key={next}
-                  type="button"
-                  disabled={Boolean(
-                    draft &&
-                      !configurationBinding &&
-                      !deploymentSelection &&
-                      ["apply", "history", "retire"].includes(next),
-                  )}
-                  aria-current={
-                    next === view ||
-                    (next === "retire" && view === "platformRetire") ||
-                    (view === "deployments" && deploymentStep === next)
-                      ? "page"
-                      : undefined
-                  }
-                  onClick={() =>
-                    next === "history"
-                      ? openDeploymentStep(next)
-                      : navigatePlatform(next)
-                  }
-                >
-                  {t(label)}
-                </button>
-              ))}
-              {view === "editor" && (
-                <button
-                  type="button"
-                  className="platform-plan-action"
-                  disabled={!session}
-                  onClick={() => {
-                    setPlanFromDraft(true);
-                    setRetryApply(false);
-                    setRetryCredential(undefined);
-                    setPlanDialogOpen(true);
-                  }}
-                >
-                  {t(
-                    draftDirty
-                      ? "Speichern und Plan erstellen"
-                      : "Plan erstellen",
-                  )}
-                </button>
-              )}
-            </nav>
+                  : draft
+                    ? t("Nicht gespeichert")
+                    : ""}
+            </span>
           )}
           {view === "notifications" && (
             <Notifications
@@ -1286,6 +1361,10 @@ function App() {
           >
             {view === "applications" && !session?.workspaceRequired && (
               <Applications
+                menu={applicationMenu}
+                crumbs={applicationCrumbs}
+                lastOrder={lastOrder}
+                listButton={applicationList}
                 key={`applications:${workspaceKey(session) ?? "guest"}`}
                 session={session}
                 draft={draft && isCommonDraft(draft) ? draft : null}
@@ -1400,7 +1479,10 @@ function App() {
                     onStart={start}
                     key={`template-advice:${workspaceKey(session)}`}
                     session={session}
-                    onChoose={(id) => {
+                    onChoose={(id, basics) => {
+                      setPreviewBasics(
+                        basics ? { template: id, values: basics } : null,
+                      );
                       if (templates.some((item) => item.id === id))
                         setView("preview", id);
                     }}
@@ -1519,10 +1601,20 @@ function App() {
                               "Erstelle eine Plattformkonfiguration mit zentralen Diensten und Application Landing Zone Template-Entwürfen. Die Beispielprojekte der Accelerator-Vorlage werden zu Vorlagen, nicht direkt zu Anwendungsprojekten. Veröffentlichung und Bestellung folgen im Ansicht Application Landing Zones.",
                             )}
                           </p>
+                          {previewBasics?.template === selected.id && (
+                            <AdviceBasics values={previewBasics.values} />
+                          )}
                           <button
                             type="button"
                             className="button primary"
-                            onClick={() => start()}
+                            onClick={() =>
+                              start(
+                                selected.id,
+                                previewBasics?.template === selected.id
+                                  ? previewBasics.values
+                                  : undefined,
+                              )
+                            }
                           >
                             {t("Konfiguration erstellen")}
                           </button>
@@ -1593,6 +1685,7 @@ function App() {
                     }
                     onNavigate={navigatePlatform}
                     compact={view === "editor"}
+                    onBasics={setDraft}
                     onSaved={saveConfigurationBinding}
                     onForgot={forgetConfiguration}
                     onAdviceChange={

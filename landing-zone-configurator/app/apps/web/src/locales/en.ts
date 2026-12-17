@@ -1,4 +1,14 @@
 export const englishMessages: Record<string, string> = {
+  "Grundlagen aus deiner Beratung": "Basics from your consultation",
+  "Diese Angaben im neuen Entwurf verwenden":
+    "Use these values in the new draft",
+  "Gezeigte Grundlagen im Entwurf ersetzen":
+    "Replace the listed values in the draft",
+  "Grundlagen aus der Beratung übernommen. Prüfe sie vor dem Speichern.":
+    "Basics copied from your consultation. Review them before saving.",
+  "Alle Landing Zones": "All landing zones",
+  "Menü einklappen: {{name}}": "Collapse menu: {{name}}",
+  "Menü ausklappen: {{name}}": "Expand menu: {{name}}",
   "Die Plattform verwaltet die bestehenden Anwendungsprojekte direkt. Vorlagen für neue Bestellungen kannst du separat bearbeiten.":
     "The platform manages existing application projects directly. You can edit templates for new orders separately.",
   "Erweitert · Direkt verwaltete Anwendungsprojekte":
@@ -3279,8 +3289,8 @@ export const englishMessages: Record<string, string> = {
     "Each region contains its STACKIT Network Areas (SNAs) and associated connectivity services. Matching SNA identifiers do not connect regions automatically.",
   Katalogregion: "Catalogue region",
   Katalogzugang: "Catalogue credentials",
-  "Katalogzugang nicht verfügbar. Prüfe die gespeicherten Deployment-Zugänge im aktiven Arbeitsbereich.":
-    "Catalogue credentials are unavailable. Check the saved deployment credentials in the active workspace.",
+  "Live-Produktoptionen sind nicht verfügbar. Du kannst den Entwurf weiter bearbeiten. Prüfe für aktuelle Produktoptionen die Zugänge im Arbeitsbereich.":
+    "Live product options are unavailable. You can continue editing the draft. Check workspace credentials for current product options.",
   "Kein aktueller Plan verfügbar. Erstelle und prüfe einen Plan.":
     "No current plan is available. Create and review a plan.",
   "Kein Application Landing Zone Template im aktuellen Entwurf.":

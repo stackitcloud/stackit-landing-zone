@@ -1308,8 +1308,8 @@ for (const scenario of [
     }
     if (scenario === "maintenance-replan-failed") {
       await page
-        .getByRole("region", { name: "Bestelldetails", exact: true })
-        .getByRole("tab", { name: "Destroy", exact: true })
+        .getByRole("tablist", { name: "Bestellablauf", exact: true })
+        .getByRole("tab", { name: "Rückbau", exact: true })
         .click();
       await expect(
         plan
@@ -1325,8 +1325,8 @@ for (const scenario of [
       return;
     }
     if (maintenance) {
-      const orderDetails = page.getByRole("region", {
-        name: "Bestelldetails",
+      const orderDetails = page.getByRole("navigation", {
+        name: "Hauptnavigation",
         exact: true,
       });
       await expect(
@@ -1336,10 +1336,10 @@ for (const scenario of [
         orderDetails
           .getByRole("tablist", { name: "Bestellablauf" })
           .getByRole("tab"),
-      ).toHaveCount(6);
+      ).toHaveCount(7);
       await orderDetails
         .getByRole("tab", {
-          name: purpose === "destroy" ? "Destroy" : "Drift",
+          name: purpose === "destroy" ? "Rückbau" : "Drift",
           exact: true,
         })
         .click();
@@ -1390,7 +1390,7 @@ for (const scenario of [
           .getByRole("tab", { name: "Drift", exact: true })
           .click();
         await orderDetails
-          .getByRole("tab", { name: "Destroy", exact: true })
+          .getByRole("tab", { name: "Rückbau", exact: true })
           .click();
         await expect(confirmation).not.toBeChecked();
         await expect(destroy).toBeDisabled();
@@ -1493,11 +1493,9 @@ for (const scenario of [
         .getByRole("button", { name: "Apply · Läuft", exact: true })
         .click();
       await expect(
-        orderDetails.getByRole("tab", { name: "Apply", exact: true }),
+        page.getByRole("tab", { name: "Apply", exact: true }),
       ).toHaveAttribute("aria-selected", "true");
-      await orderDetails
-        .getByRole("tab", { name: "Übersicht", exact: true })
-        .click();
+      await page.getByRole("tab", { name: "Übersicht", exact: true }).click();
       await page
         .getByRole("button", { name: "Zurück zu Bestellungen" })
         .click();
@@ -1507,7 +1505,7 @@ for (const scenario of [
         })
         .click();
       await expect(
-        orderDetails.getByRole("tab", { name: "Apply", exact: true }),
+        page.getByRole("tab", { name: "Apply", exact: true }),
       ).toHaveAttribute("aria-selected", "true");
       await expect(
         orderDetails
@@ -1619,7 +1617,7 @@ for (const scenario of [
         name: "Bestelldetails",
         exact: true,
       });
-      const tabs = details.getByRole("tablist", {
+      const tabs = page.getByRole("tablist", {
         name: "Bestellablauf",
         exact: true,
       });
@@ -1688,11 +1686,11 @@ for (const scenario of [
         name: "Bestelldetails",
         exact: true,
       });
-      const tabs = details.getByRole("tablist", {
+      const tabs = page.getByRole("tablist", {
         name: "Bestellablauf",
         exact: true,
       });
-      await expect(tabs.getByRole("tab")).toHaveCount(4);
+      await expect(tabs.getByRole("tab")).toHaveCount(5);
       await expect(
         tabs.getByRole("tab", { name: "Apply", exact: true }),
       ).toHaveAttribute("aria-selected", "true");
@@ -2511,7 +2509,10 @@ for (const scenario of [
       name: "Bestelldetails",
       exact: true,
     });
-    await details.getByRole("tab", { name: "Übersicht", exact: true }).click();
+    await page
+      .getByRole("tablist", { name: "Bestellablauf", exact: true })
+      .getByRole("tab", { name: "Übersicht", exact: true })
+      .click();
     await page.screenshot({
       path: testInfo.outputPath("application-order-decision.png"),
       fullPage: true,
@@ -2573,7 +2574,8 @@ for (const scenario of [
           name: /Details anzeigen\s*:\s*Decision application/,
         })
         .click();
-      await details
+      await page
+        .getByRole("tablist", { name: "Bestellablauf", exact: true })
         .getByRole("tab", { name: "Übersicht", exact: true })
         .click();
       await expect(
@@ -3847,7 +3849,7 @@ for (const { publishing, applied, renewProof, executing } of [
       ).toBeVisible();
       await page.keyboard.press("Home");
       await expect(
-        page.getByRole("tab", { name: "Katalog", exact: true }),
+        page.getByRole("tab", { name: "Meine Landing Zones", exact: true }),
       ).toBeFocused();
       await expect(
         page.getByRole("heading", { name: "Application-Gruppen", exact: true }),
@@ -4141,7 +4143,10 @@ for (const { publishing, applied, renewProof, executing } of [
       expect(setupRequests).toEqual([]);
       return;
     }
-    await details.getByRole("tab", { name: "Übersicht", exact: true }).click();
+    await page
+      .getByRole("tablist", { name: "Bestellablauf", exact: true })
+      .getByRole("tab", { name: "Übersicht", exact: true })
+      .click();
     await expect(details).toContainText(
       "Gesperrt · Kein Cloud-Plan ausgeführt",
     );
@@ -4901,7 +4906,10 @@ for (const outcome of [
       name: "Bestelldetails",
       exact: true,
     });
-    await details.getByRole("tab", { name: "Übersicht", exact: true }).click();
+    await page
+      .getByRole("tablist", { name: "Bestellablauf", exact: true })
+      .getByRole("tab", { name: "Übersicht", exact: true })
+      .click();
     if (outcome === "different-identity") {
       await expect(details).toContainText(
         "Bei Bestellung verifiziert: original@example.test",
@@ -4926,7 +4934,10 @@ for (const outcome of [
         }),
       ).toBeVisible();
       expect(reads).toBeGreaterThan(readsBefore);
-      await details.getByRole("tab", { name: "Plan", exact: true }).click();
+      await page
+        .getByRole("tablist", { name: "Bestellablauf", exact: true })
+        .getByRole("tab", { name: "Plan", exact: true })
+        .click();
       await expect(
         details.getByRole("button", {
           name: "Cloud-Plan starten",

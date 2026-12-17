@@ -157,7 +157,7 @@ export function CloudCataloguePanel({ session }: { session: Session | null }) {
               if (result.status === 404) {
                 if (!controller.signal.aborted)
                   setError(
-                    "Katalogzugang nicht verfügbar. Prüfe die gespeicherten Deployment-Zugänge im aktiven Arbeitsbereich.",
+                    "Live-Produktoptionen sind nicht verfügbar. Du kannst den Entwurf weiter bearbeiten. Prüfe für aktuelle Produktoptionen die Zugänge im Arbeitsbereich.",
                   );
                 return;
               }

@@ -15,7 +15,7 @@ draft structure and the latest visible execution status. The diagram does not
 query live cloud resources.
 
 Switch between **Overview**, **Configuration**, **Plan**, **Apply**, **History**
-and **Retirement** within the same platform. Switching tabs starts no execution.
+and **Retirement** within the same platform. Switching sections starts no execution.
 **Retirement** shows the platform's associated retirements. **All retirements**
 in the list opens the workspace view.
 

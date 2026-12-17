@@ -252,7 +252,6 @@
   padding: 20px 16px 8px;
   font-size: 12px;
 }
-.configuration-tabs,
 .application-tabs {
   position: sticky;
   top: 0;
@@ -299,7 +298,6 @@
   font-size: 20px;
 }
 
-.configuration-tabs button,
 .application-tabs button {
   padding: 10px 4px;
   border: 0;
@@ -309,14 +307,9 @@
   font: inherit;
   cursor: pointer;
 }
-.configuration-tabs button[aria-current="page"],
 .application-tabs button[aria-selected="true"] {
   border-bottom-color: currentColor;
   font-weight: 600;
-}
-.configuration-tabs button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 .application-self-service > section[hidden] {
@@ -419,18 +412,6 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-top: 0.5rem;
-}
-.application-order-tabs {
-  position: static;
-  z-index: auto;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
-  margin-block: 1rem;
-}
-.application-order-tabs [role="tab"] {
-  min-width: 0;
-  justify-content: center;
-  padding-inline: 0.25rem;
 }
 .application-execution-steps {
   display: grid;
@@ -1380,12 +1361,6 @@ pre {
   }
   .deployment-workflow .nav-section {
     display: none;
-  }
-  .deployment-workflow .configuration-tabs {
-    gap: 6px;
-  }
-  .deployment-workflow .configuration-tabs button {
-    font-size: 14px;
   }
   .sidebar {
     padding: 0.625rem 1rem;
@@ -2976,11 +2951,6 @@ button.template-node:hover {
   background: #fff1d2;
   color: #684000;
 }
-.configuration-tabs .platform-plan-action {
-  margin-left: auto;
-  color: #006979;
-  font-weight: 600;
-}
 .platform-overview {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
@@ -2994,11 +2964,159 @@ button.template-node:hover {
   .platform-overview {
     grid-template-columns: minmax(0, 1fr);
   }
-  .configuration-tabs {
-    gap: 4px 10px;
-    position: static;
-  }
   .platform-row strong {
     flex-basis: 100%;
   }
+}
+.sidebar {
+  min-width: 0;
+}
+.zone-heading {
+  display: flex;
+  align-items: center;
+}
+.zone-heading .nav-item {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.zone-toggle {
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  padding: 0.6rem;
+}
+.zone-links {
+  margin: 0 0 0.75rem 0.8rem;
+  border-left: 1px solid var(--border);
+  padding-left: 0.45rem;
+}
+.zone-links button,
+.zone-links a,
+.zone-name {
+  display: block;
+  width: 100%;
+  padding: 0.46rem 0.65rem;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.zone-links :is(button, a):not(:disabled):hover,
+.zone-toggle:hover {
+  background: var(--surface-subtle);
+}
+.zone-links [aria-current="page"],
+.zone-links [aria-selected="true"] {
+  background: var(--nds-mode-color-background-neutral-surface-selected-rest);
+  color: var(--header);
+  font-weight: 700;
+  box-shadow: inset 3px 0 var(--accent);
+}
+.zone-links button:disabled {
+  opacity: 0.55;
+}
+.zone-detail,
+.zone-links button.zone-name {
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
+}
+.zone-links .zone-name {
+  font-weight: 700;
+  color: var(--heading);
+}
+.zone-detail button {
+  padding-left: 1.15rem;
+}
+.zone-detail .platform-plan-action {
+  color: var(--accent);
+  font-weight: 600;
+}
+.breadcrumbs {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.zone-crumbs {
+  display: contents;
+}
+.configuration-context {
+  display: block;
+  margin-bottom: 1rem;
+}
+@media (max-width: 800px) {
+  .portal-layout .sidebar > nav {
+    display: flex;
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .zone-branch {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .portal-layout .sidebar .zone-links nav {
+    display: block;
+  }
+  .zone-links:not([hidden]),
+  .zone-links > div:not(.zone-detail),
+  .zone-links [role="tablist"],
+  .portal-layout .sidebar nav.zone-detail {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .zone-links button,
+  .zone-links a {
+    width: auto;
+    min-height: 2.5rem;
+  }
+  .zone-detail,
+  .zone-name {
+    width: 100%;
+  }
+}
+
+@media (min-width: 801px) {
+  .sidebar {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    max-height: 100vh;
+    min-height: calc(100vh - 4rem);
+    overflow-y: auto;
+  }
+}
+@media (max-width: 800px) {
+  .portal-layout.deployment-workflow .sidebar > nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 0.3rem;
+  }
+  .deployment-workflow .zone-branch {
+    flex: none;
+  }
+  .deployment-workflow .zone-branch,
+  .deployment-workflow .zone-links:not([hidden]),
+  .portal-layout.deployment-workflow .sidebar nav.zone-detail {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    white-space: nowrap;
+  }
+  .deployment-workflow .zone-links button,
+  .deployment-workflow .zone-links a,
+  .deployment-workflow .zone-name {
+    width: auto;
+  }
+}
+.advice-basics {
+  padding: 0.75rem 1rem;
+  margin: 0.5rem 0;
+  background: var(--surface-subtle);
+  overflow-wrap: anywhere;
 }

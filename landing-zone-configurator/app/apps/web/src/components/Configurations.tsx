@@ -14,6 +14,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { currentLanguage, t } from "../i18n";
 import type { Session } from "./Account";
+import { AdviceBasics, applyBasics, type Basics } from "./AdviceBasics";
 import type { DeploymentSelection } from "./Deployments";
 import { ForgetConfiguration } from "./ForgetConfiguration";
 import { ImportConfiguration } from "./ImportConfiguration";
@@ -108,6 +109,7 @@ export function Configurations({
   onPrepare,
   onPlanCurrent,
   onAdviceChange,
+  onBasics,
   compact = false,
   display = "list",
   onNavigate,
@@ -125,6 +127,7 @@ export function Configurations({
   ) => void;
   onPrepare: (selection: DeploymentSelection) => void;
   onPlanCurrent?: () => void;
+  onBasics?: (draft: EditorDraft) => void;
   onAdviceChange?:
     | ((advice: { id: string; revision: number } | null) => void)
     | undefined;
@@ -141,6 +144,10 @@ export function Configurations({
   const [templateAdvice, setTemplateAdvice] = useState<{
     id: string;
     revision: number;
+  } | null>(null);
+  const [advicePreview, setAdvicePreview] = useState<{
+    messages: { id: string; role: string; content: string }[];
+    recommendation?: { basics?: Basics; templateId: string };
   } | null>(null);
   const [includeAdvice, setIncludeAdvice] = useState(true);
   const [activity, setActivity] = useState<Awaited<
@@ -165,18 +172,20 @@ export function Configurations({
     const lifetime = new AbortController();
     controller.current = lifetime;
     setTemplateAdvice(null);
+    setAdvicePreview(null);
     void fetch("/api/v1/configurations/template-advice", {
       signal: lifetime.signal,
     })
       .then(checked)
       .then((response) => response.json())
       .then((body) => {
-        if (!lifetime.signal.aborted)
-          setTemplateAdvice(
-            body.advice && !body.advice.stale
-              ? { id: body.advice.id, revision: body.advice.revision }
-              : null,
-          );
+        if (lifetime.signal.aborted) return;
+        if (body.advice && !body.advice.stale) setAdvicePreview(body.advice);
+        setTemplateAdvice(
+          body.advice && !body.advice.stale
+            ? { id: body.advice.id, revision: body.advice.revision }
+            : null,
+        );
       })
       .catch(() => {});
     return () => lifetime.abort();
@@ -462,6 +471,7 @@ export function Configurations({
       </div>
     );
   }
+  const basics = advicePreview?.recommendation?.basics;
   if (compact)
     return (
       <section
@@ -470,6 +480,48 @@ export function Configurations({
         className="configuration-save"
         aria-label={t("Konfiguration speichern")}
       >
+        {!binding && templateAdvice && advicePreview && (
+          <>
+            {draft &&
+              isCommonDraft(draft) &&
+              onBasics &&
+              basics &&
+              advicePreview.recommendation?.templateId ===
+                draft.origin.templateId &&
+              (Object.entries(basics).some(
+                ([key, value]) => draft.features.identity[key] !== value,
+              ) ? (
+                <>
+                  <AdviceBasics values={basics} />
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={busy}
+                    onClick={() => onBasics(applyBasics(draft, basics))}
+                  >
+                    {t("Gezeigte Grundlagen im Entwurf ersetzen")}
+                  </button>
+                </>
+              ) : (
+                <p role="status">
+                  {t(
+                    "Grundlagen aus der Beratung übernommen. Prüfe sie vor dem Speichern.",
+                  )}
+                </p>
+              ))}
+            <details>
+              <summary>{t("Template-Beratung")}</summary>
+              {advicePreview.messages?.map((entry) => (
+                <p key={entry.id}>
+                  <strong>
+                    {t(entry.role === "user" ? "Du" : "Assistent")}
+                  </strong>{" "}
+                  · {entry.content}
+                </p>
+              ))}
+            </details>
+          </>
+        )}
         {!binding && templateAdvice && (
           <label>
             <input

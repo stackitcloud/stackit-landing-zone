@@ -195,7 +195,7 @@ async function fixture(
     .getByRole("button", { name: /Details anzeigen: Existing pinned order/ })
     .click();
   await page
-    .getByRole("region", { name: "Bestelldetails", exact: true })
+    .getByRole("tablist", { name: "Bestellablauf", exact: true })
     .getByRole("tab", { name: "Updates", exact: true })
     .click();
   const component = page.getByRole("region", {
@@ -453,7 +453,8 @@ for (const action of ["plan", "drift"] as const) {
         name: "Bestelldetails",
         exact: true,
       });
-      await details
+      await page
+        .getByRole("tablist", { name: "Bestellablauf", exact: true })
         .getByRole("tab", {
           name: action === "drift" ? "Drift" : "Plan",
           exact: true,
@@ -481,7 +482,10 @@ for (const action of ["plan", "drift"] as const) {
           "Upgrade und Apply sind bis zum Abgleich gesperrt",
         );
       }
-      await details.getByRole("tab", { name: "Updates", exact: true }).click();
+      await page
+        .getByRole("tablist", { name: "Bestellablauf", exact: true })
+        .getByRole("tab", { name: "Updates", exact: true })
+        .click();
       await expect(f.component.getByTitle(origin, { exact: true })).toHaveCount(
         3,
       );
@@ -494,7 +498,8 @@ for (const action of ["plan", "drift"] as const) {
         },
       });
       expect(f.instanceReads()).toBe(1);
-      await details
+      await page
+        .getByRole("tablist", { name: "Bestellablauf", exact: true })
         .getByRole("tab", { name: "Übersicht", exact: true })
         .click();
       await expect(details).toContainText(
@@ -524,5 +529,47 @@ test("supported execution keeps optional maintenance out of the template wizard"
       exact: true,
     }),
   ).toBeDisabled();
+  expect(f.mutations).toEqual([]);
+});
+
+test("the shared menu keeps the current order across platform navigation and breadcrumbs return to its list", async ({
+  page,
+}) => {
+  const f = await fixture(page, { foreign: true });
+  const nav = page.getByRole("navigation", {
+    name: "Hauptnavigation",
+    exact: true,
+  });
+  const crumbs = page.getByRole("navigation", { name: "Brotkrumennavigation" });
+  await expect(crumbs).toContainText("Existing pinned order");
+  await nav.getByRole("tab", { name: "Konfiguration", exact: true }).click();
+  await expect(
+    page.getByRole("tabpanel", { name: "Konfiguration", exact: true }),
+  ).toContainText("owner@example.test");
+  await crumbs
+    .getByRole("button", { name: "Bestellungen", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Bestellungen", exact: true }),
+  ).toBeVisible();
+  await nav
+    .getByRole("button", { name: "Platform Landing Zones", exact: true })
+    .click();
+  await expect(
+    nav.getByRole("button", { name: "Alle Landing Zones" }),
+  ).toHaveAttribute("aria-current", "page");
+  await nav
+    .getByRole("button", { name: "Menü einklappen: Platform Landing Zones" })
+    .click();
+  await expect(
+    nav.getByRole("button", { name: "Alle Landing Zones" }),
+  ).toBeHidden();
+  await nav
+    .getByRole("button", { name: "Application Landing Zones", exact: true })
+    .click();
+  await nav
+    .getByRole("button", { name: "Existing pinned order", exact: true })
+    .click();
+  await expect(crumbs).toContainText("Existing pinned order");
   expect(f.mutations).toEqual([]);
 });

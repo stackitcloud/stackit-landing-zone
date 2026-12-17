@@ -3,20 +3,33 @@
 
 [English](user-guide.md) | [Deutsch](user-guide.de.md)
 
+## Navigation
+
+Öffne **Platform Landing Zones → Alle Landing Zones** oder **Application Landing
+Zones → Meine Landing Zones**. Im Seitenmenü stehen die Listen über dem Namen der
+geöffneten Landing Zone. Wähle dort den gewünschten Schritt. Über die Pfadleiste
+oberhalb der Seite gelangst du zurück zur Liste. Beim Wechsel der Bereiche bleibt
+der zuletzt geöffnete Eintrag im selben Arbeitsbereich erreichbar.
+
+Unter **Konfiguration** bearbeitest du die Plattform. Bei einer Bestellung siehst
+du hier die wirksamen Template-Vorgaben. Budget und Laufzeit stehen in der
+**Übersicht**. Weitere Einträge hängen von deinen Rollen und den aktivierten
+Funktionen ab.
+
 <a id="access-and-roles"></a>
 ## Rückbauankündigungen für Applications
 
 Unter **Application Landing Zones → Rückbau** findest du angekündigte Rückbauten,
 Vorbereitungsfristen, betroffene Landing Zones und deren aktuellen Status. Die
-Ankündigungen bleiben in diesem Reiter, während du Katalog, Bestellungen oder
+Ankündigungen bleiben in diesem Menüpunkt, während du Katalog, Bestellungen oder
 Meine Landing Zones nutzt. Links aus den Laufzeitinformationen einer Landing Zone
 öffnen direkt die zugehörige Rückbauankündigung. Platform Owner verwalten den
-Plattform-Rückbau unter **Bereitstellungen → Rückbau**; die Verschiebung der
+Plattform-Rückbau unter **Platform Landing Zones → Rückbau**; die Verschiebung der
 Ankündigungen ändert keine Berechtigungen oder Ausführungsfreigaben.
 
 ## Konfigurationen und Arbeitsbereiche löschen
 
-Lösche eine gespeicherte Konfiguration unter **Konfigurationen → Löschen** oder
+Lösche eine gespeicherte Konfiguration unter **Platform Landing Zones → Alle Landing Zones → Löschen** oder
 über **Konfiguration löschen** neben den Speicheraktionen im Editor. Bestätige
 den Konfigurationsnamen im Dialog. Der gespeicherte Stand und der zugehörige
 Assistant-Chat werden entfernt; der aktuell geöffnete Entwurf bleibt als nicht
@@ -64,11 +77,13 @@ GitHub-Verbindung ersetzt weder die STACKIT-Anmeldung noch Cloud-Berechtigungen.
 <a id="create-and-review-a-configuration"></a>
 ## Konfiguration erstellen und prüfen
 
-Für eine bestehende native Variablendatei verwende **Konfigurationen →
+Für eine bestehende native Variablendatei verwende **Platform Landing Zones → Alle Landing Zones →
 Konfiguration importieren**. Prüfe die Vorschau vor dem Speichern einer neuen
 Konfiguration; siehe [Konfigurationen importieren](configuration-import.de.md).
 
-Öffne **Konfigurationen**, um einen Entwurf anzulegen oder eine gespeicherte Konfiguration über **Bearbeiten** zu ändern. Der Editor gehört zu Konfigurationen; **Deployments** enthält Plan, Apply und Verlauf. Speichern allein startet kein Deployment.
+Wähle **Neue Landing Zone** für einen neuen Entwurf. Öffne eine vorhandene
+Landing Zone über die Liste und wechsle unter ihrem Namen zwischen Konfiguration,
+Plan, Apply und Verlauf. Speichern allein startet kein Deployment.
 
 Beginne mit einer Plattformvorlage oder einer bestehenden Konfiguration. Vorlagen sind
 Ausgangspunkte, keine Empfehlung, jeden optionalen Dienst einzuschalten.
@@ -110,7 +125,7 @@ gespeicherte Konfiguration gewählt, muss dieser gespeicherte Stand ausdrücklic
 bestätigt werden.
 
 Für eine selbst verwaltete Accelerator-Bereitstellung exportiert
-**Konfigurationen → Prüfen → Accelerator-Beispiel herunterladen** die Plattform
+**Platform Landing Zones → Alle Landing Zones → Prüfen → Accelerator-Beispiel herunterladen** die Plattform
 und je ein natives Beispielprojekt pro Application-Template einschließlich der
 aufgelösten Projektrechte. Ersetze vor der Nutzung Beispieladressen und
 Projektangaben. Speichern und gehostete Plattform-Plans behandeln Templates

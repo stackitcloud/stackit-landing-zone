@@ -517,7 +517,7 @@ test("Platform Landing Zones opens the list, scopes an applied platform and pres
   await page.goto("/configurations");
   const list = page
     .getByRole("navigation", { name: "Hauptnavigation" })
-    .getByRole("button", { name: "Platform Landing Zones" });
+    .getByRole("button", { name: "Platform Landing Zones", exact: true });
   const row = page
     .locator(".platform-row")
     .filter({ hasText: "Apply abgeschlossen" });
