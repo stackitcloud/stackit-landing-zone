@@ -28,6 +28,15 @@ den berechtigten Personen im Arbeitsbereich. Im Konfigurations-Chat findest du
 ihn unter **Template-Beratung**, bis er abläuft. Die Auswahl der Vorlage startet
 keinen Plan. Der Assistent prüft keinen aktuellen Git-Branch und erstellt keinen Commit.
 
+Beim Start mit der empfohlenen Vorlage vergleicht der Assistent die Anforderungen
+automatisch mit dem ungespeicherten Entwurf. **Hub & Spoke mit Firewall**
+enthält beispielsweise schon eine zentrale STACKIT Network Area und OPNsense.
+Beantworte offene Fragen und prüfe die Vorschläge. **Änderungen in den Entwurf
+übernehmen** aktualisiert nur den lokalen Entwurf. Beim Schließen bleiben
+die bisherigen Einstellungen erhalten. Wenn du während der Prüfung etwas
+bearbeitest, aktualisiere den Vorschlag über **Erneut prüfen**. Speichere
+den fertigen Entwurf anschließend separat.
+
 Standardmodell ist `Qwen/Qwen3.8-27B` am vorhandenen STACKIT-Endpunkt in EU01;
 Betreiber können es überschreiben. Laut [STACKIT-Modellkatalog](https://docs.stackit.cloud/products/data-and-ai/ai-model-serving/basics/available-shared-models/)
 unterstützt es Reasoning und native Werkzeuge. Modellvergleiche und

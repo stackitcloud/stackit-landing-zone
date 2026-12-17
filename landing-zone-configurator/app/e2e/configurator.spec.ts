@@ -346,6 +346,30 @@ test("template advice is available before any config and explicitly opens a reco
       },
     }),
   );
+  let checks = 0;
+  await page.route(
+    "**/api/v1/configurations/template-advice/review",
+    async (route) => {
+      expect(route.request().postDataJSON().revision).toBe(2);
+      checks++;
+      if (checks === 1)
+        return route.fulfill({
+          status: 503,
+          json: {
+            error: "assistant_inference_failed",
+            reason: "service_timeout",
+            requestId: "req-review-timeout",
+          },
+        });
+      return route.fulfill({
+        json: {
+          explanation: "Die Vorlage erfüllt die Anforderungen.",
+          fields: [],
+          questions: [],
+        },
+      });
+    },
+  );
   let advice: Record<string, unknown> | null = null;
   let rounds = 0;
   let rejectNext = true;
@@ -376,7 +400,8 @@ test("template advice is available before any config and explicitly opens a reco
         "Zusatz: Nur ein Standort.\n\nBenötigt ihr einen gemeinsamen Hub?\nMeine Antwort: Gemeinsamer Hub\n\nWie viele Teams nutzen die Umgebung?\nMeine Antwort: Zwei Teams",
       );
     advice = {
-      id: "advice",
+      id: "44444444-4444-4444-8444-444444444444",
+      revision: rounds,
       expiresAt: "2027-01-10T09:00:00Z",
       stale: false,
       messages: [
@@ -502,6 +527,20 @@ test("template advice is available before any config and explicitly opens a reco
       .getByRole("checkbox", { name: "Template-Beratung übernehmen" })
       .first(),
   ).toBeChecked();
+  const review = page.getByRole("region", {
+    name: "Anforderungen aus der Beratung",
+  });
+  await expect(review.getByRole("alert")).toContainText("req-review-timeout");
+  await review.getByRole("button", { name: "Erneut prüfen" }).click();
+  await expect(review.getByRole("status")).toContainText(
+    "Die Vorlage erfüllt die Anforderungen.",
+  );
+  await expect(
+    review.getByRole("button", {
+      name: "Änderungen in den Entwurf übernehmen",
+    }),
+  ).toHaveCount(0);
+  expect(checks).toBe(2);
   await page.goto("/templates");
   await expect(panel).toBeVisible();
   await panel
@@ -6852,9 +6891,15 @@ test("Nordstern advice populates a reviewed firewall draft even without live cat
       id: "start",
       role: "user",
       content:
-        "Wir sind die Nordstern Industrie GmbH. Unser Kürzel ist nsi, technischer Kontakt ist plattform@nordstern.example.",
+        "Wir sind die Nordstern Industrie GmbH. Unser Kürzel ist nsi, technischer Kontakt ist plattform@nordstern.example. Entwirf eine STACKIT Landing Zone mit Hub-and-Spoke, zentraler Network Area und Firewall. Verwende main und dokumentiere den Commit. Was brauchst du noch?",
     },
-  ];
+    { id: "reply", role: "assistant", content: "Beispiel für einen Dienst" },
+    {
+      id: "extra",
+      role: "user",
+      content: "Richte auch eine zentrale DNS-Zone nordstern.example ein.",
+    },
+  ] as const;
   const id = "44444444-4444-4444-8444-444444444444";
   await page.route("**/auth/status", (r) =>
     r.fulfill({ json: { github: false, stackit: true, primary: "stackit" } }),
@@ -6896,14 +6941,53 @@ test("Nordstern advice populates a reviewed firewall draft even without live cat
     const body = r.request().postDataJSON();
     expect(body.templateAdvice).toEqual({ id, revision: 2 });
     expect(body.draft.features.identity).toMatchObject(basics);
+    expect(compileCommonConfiguration(body.draft).connectivity).toMatchObject({
+      network_area: { ranges: ["10.0.0.0/16"] },
+      firewall: { name: "opnsense" },
+      dns_zones: { nordstern: { dns_name: "nordstern.example" } },
+    });
     saved++;
     return r.fulfill({
       json: { configuration: { id, revision: 1, draft: body.draft } },
     });
   });
-  await page.route("**/api/v1/configurations/*/assistant", (r) =>
-    r.fulfill({ json: { conversation: null, templateMessages: messages } }),
-  );
+  let reviews = 0;
+  await page.route("**/api/v1/configurations/template-advice/review", (r) => {
+    const body = r.request().postDataJSON();
+    expect(body).toMatchObject({
+      id,
+      revision: 2,
+      language: "de",
+      answers: [],
+      includeBasics: true,
+    });
+    const draft = readCommonConfiguration(body.draft);
+    expect(draft.features.identity).toMatchObject(basics);
+    const network = objectValue(compileCommonConfiguration(draft).connectivity);
+    reviews++;
+    return r.fulfill({
+      json: {
+        explanation: "DNS ergänzen",
+        questions: [],
+        fields: [
+          {
+            path: "connectivity.dns_zones.nordstern",
+            value: "nordstern.example",
+          },
+        ],
+        candidate: editCommonInput(draft, "connectivity", {
+          ...network,
+          dns_zones: { nordstern: { dns_name: "nordstern.example" } },
+        }),
+      },
+    });
+  });
+  await page.route("**/api/v1/configurations/*/assistant", (r) => {
+    expect(r.request().method()).toBe("GET");
+    return r.fulfill({
+      json: { conversation: null, templateMessages: messages },
+    });
+  });
   await page.goto("/templates");
   await page.getByRole("button", { name: "Vorlage ansehen" }).click();
   await expect(page.locator(".advice-basics")).toContainText(
@@ -6913,6 +6997,14 @@ test("Nordstern advice populates a reviewed firewall draft even without live cat
   await expect(
     page.getByLabel("Unternehmenskürzel", { exact: true }),
   ).toHaveValue("nsi");
+  const accept = page.getByRole("button", {
+    name: "Änderungen in den Entwurf übernehmen",
+  });
+  await expect(accept).toBeVisible();
+  expect(reviews).toBe(1);
+  await page.getByLabel("Unternehmenskürzel", { exact: true }).fill("new");
+  await expect(accept).toHaveCount(0);
+  await expect(page.getByText(/Du hast den Entwurf geändert/)).toBeVisible();
   await page.goto("/templates");
   page.once("dialog", async (dialog) => {
     expect(dialog.message()).toContain("bisherigen Entwurf verwerfen");
@@ -6936,6 +7028,10 @@ test("Nordstern advice populates a reviewed firewall draft even without live cat
   await expect(
     page.getByText(/Live-Produktoptionen sind nicht verfügbar/).first(),
   ).toBeVisible();
+  await expect(accept).toBeVisible();
+  expect(reviews).toBe(2);
+  await accept.click();
+  await expect(accept).toHaveCount(0);
   expect(saved).toBe(0);
   await page
     .locator("#configuration-save")
@@ -6944,5 +7040,8 @@ test("Nordstern advice populates a reviewed firewall draft even without live cat
   const chat = page.getByRole("region", { name: "Konfigurations-Chat" });
   await chat.getByText("Template-Beratung", { exact: true }).click();
   await expect(chat.getByText(/Wir sind die Nordstern/)).toBeVisible();
+  const input = chat.locator("#assistant-message");
+  await chat.getByRole("button", { name: "Im Chat bearbeiten" }).last().click();
+  await expect(input).toHaveValue(messages[2].content);
   expect(saved).toBe(1);
 });

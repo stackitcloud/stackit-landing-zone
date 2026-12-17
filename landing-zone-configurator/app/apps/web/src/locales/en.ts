@@ -1,4 +1,14 @@
 export const englishMessages: Record<string, string> = {
+  "Beratung fehlgeschlagen.": "The consultation failed.",
+  "Im Chat bearbeiten": "Edit in chat",
+  "Anforderungen aus der Beratung": "Requirements from your consultation",
+  "Du hast den Entwurf geändert. Prüfe deine Anforderungen erneut, um die Änderungen zu berücksichtigen.":
+    "You edited this draft. Check again to include your changes.",
+  "Erneut prüfen": "Check again",
+  "Der Assistent prüft, welche Anforderungen die Vorlage bereits erfüllt …":
+    "Checking which requirements the template already meets…",
+  "Änderungen in den Entwurf übernehmen": "Apply changes to draft",
+  "Prüfung abbrechen": "Cancel check",
   "Grundlagen aus deiner Beratung": "Basics from your consultation",
   "Diese Angaben im neuen Entwurf verwenden":
     "Use these values in the new draft",
@@ -979,8 +989,8 @@ export const englishMessages: Record<string, string> = {
     ". Each configuration produces two files:",
   "Template-Beratung": "Template advice",
   "Empfehlung:": "Recommendation:",
-  "Speichere den Entwurf mit „Template-Beratung übernehmen“, damit der Konfigurations-Chat deine bisherigen Angaben kennt. Das Gespräch wird dann im Arbeitsbereich geteilt.":
-    "Save the draft with template advice included to continue with your requirements in the configuration chat. This shares the conversation with the workspace.",
+  "Beim Start prüft der Assistent automatisch deine Anforderungen. Bestätige gewünschte Änderungen direkt im Entwurf. Mit „Template-Beratung übernehmen“ teilst du das Gespräch beim Speichern im Arbeitsbereich.":
+    "When you start the draft, the assistant checks your requirements automatically. Review and confirm any changes before saving. Save with “Accept template advice” to share the conversation with your workspace.",
   "Entwurf mit dieser Vorlage starten": "Start draft with this template",
   "Vorlage ansehen": "View template",
   "Der Vorlagenstand wurde geändert. Bitte die Empfehlung erneut prüfen lassen.":
@@ -4048,8 +4058,8 @@ export const englishMessages: Record<string, string> = {
     "Central connectivity for shared-network and standalone projects.",
   "Zentrale Netzwerkanbindung": "Central network connection",
   "Zentrale STACKIT Observability": "Central STACKIT Observability",
-  "Zentrales Netzwerk mit Firewall für die kontrollierte Kommunikation deiner Workloads.":
-    "Central network with firewall for controlled workload communication.",
+  "Hub-and-Spoke mit einer zentralen STACKIT Network Area und einer OPNsense-Firewall.":
+    "Hub-and-spoke with a central STACKIT Network Area and an OPNsense firewall.",
   "Zertifikatsprüfung deaktivieren": "Disable certificate verification",
   "Ziel:": "Target:",
   "Zielauswahl umkehren": "Invert target selection",

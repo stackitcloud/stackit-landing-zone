@@ -808,7 +808,11 @@ describe("real PostgreSQL session and tenant boundaries", () => {
       converse: vi.fn(async (..._arguments: unknown[]) => ({
         explanation: "Bitte Adresspool nennen",
         questions: [],
-        changes: [],
+        changes: [] as {
+          path: string;
+          operation: "merge";
+          value: Record<string, { dns_name: string }>;
+        }[],
         references: ["configuration-contract"],
       })),
     };
@@ -820,6 +824,55 @@ describe("real PostgreSQL session and tenant boundaries", () => {
     if (!advice) throw new Error("missing_advice");
     const reference = { id: advice.id, revision: advice.revision };
     const draft = createEditorConfiguration("hub-and-spoke", randomUUID());
+    const preview = {
+      ...reference,
+      draft,
+      language: "de" as const,
+      includeBasics: true,
+      answers: [],
+    };
+    await expect(
+      assistant.reviewTemplateDraft(bob, preview),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      assistant.reviewTemplateDraft(alice, {
+        ...preview,
+        revision: reference.revision + 1,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(model.converse).not.toHaveBeenCalled();
+    await expect(
+      assistant.reviewTemplateDraft(alice, preview),
+    ).resolves.toMatchObject({ fields: [] });
+    expect(model.converse.mock.calls[0]?.[3]).toContain("CLUE GmbH");
+    expect(model.converse.mock.calls[0]?.[5]).toEqual(
+      advice.messages.map(({ role, content }) => ({ role, content })),
+    );
+    model.converse.mockResolvedValueOnce({
+      explanation: "DNS ergänzen",
+      questions: [],
+      references: ["dns-zones"],
+      changes: [
+        {
+          path: "connectivity.dns_zones",
+          operation: "merge",
+          value: { nordstern: { dns_name: "nordstern.runs.onstackit.cloud" } },
+        },
+      ],
+    });
+    const checked = await assistant.reviewTemplateDraft(alice, {
+      ...preview,
+      answers: ["DNS nordstern.runs.onstackit.cloud"],
+    });
+    expect(checked.fields.length).toBeGreaterThan(0);
+    expect(checked.candidate?.features.network.connectivity).toMatchObject({
+      dns_zones: { nordstern: { dns_name: "nordstern.runs.onstackit.cloud" } },
+    });
+    expect(draft.features.network.connectivity).not.toEqual(
+      checked.candidate?.features.network.connectivity,
+    );
+    expect(await assistant.getTemplateAdvice(alice)).toEqual(advice);
+    model.converse.mockClear();
     await expect(
       configurations.create(bob, draft, reference),
     ).rejects.toMatchObject({ status: 409 });

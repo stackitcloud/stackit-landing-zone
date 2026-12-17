@@ -27,6 +27,14 @@ workspace members. Open **Template advice** in the configuration chat to read it
 until it expires. Selecting a template does not run a Plan. The adviser does not
 inspect a live Git branch or create a commit.
 
+When you start the recommended template, the assistant automatically compares
+your requirements with the unsaved draft. For example, **Hub & Spoke with
+firewall** already includes a central STACKIT Network Area and OPNsense.
+Answer any open questions and review the proposed changes. **Apply changes to
+draft** updates only the local draft. Closing the review keeps the original
+settings. If you edit the draft during the check, use **Check again** to
+refresh the proposal. Save separately when you are ready.
+
 The default model is `Qwen/Qwen3.8-27B` on the existing STACKIT EU01 endpoint;
 operators may override it. It supports reasoning and native tools according to
 the [STACKIT model catalogue](https://docs.stackit.cloud/products/data-and-ai/ai-model-serving/basics/available-shared-models/).

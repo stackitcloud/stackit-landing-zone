@@ -607,6 +607,158 @@ export class AssistantConversations {
     });
   }
 
+  // Private, revision-bound preview. Never create a configuration or shared conversation.
+  async reviewTemplateDraft(
+    session: Session,
+    input: {
+      id: string;
+      revision: number;
+      draft: unknown;
+      language: AssistantLanguage;
+      answers: string[];
+      includeBasics: boolean;
+    },
+    stream?: AssistantStream,
+  ) {
+    const draft = readEditorDraft(input.draft);
+    if (!isCommonDraft(draft))
+      throw new AssistantError(409, "assistant_common_configuration_required");
+    const currentAdvice = async () => {
+      const advice = await this.getTemplateAdvice(session);
+      if (
+        !advice ||
+        advice.stale ||
+        advice.id !== input.id ||
+        advice.revision !== input.revision ||
+        advice.recommendation?.templateId !== draft.origin.templateId
+      )
+        throw new AssistantError(409, "assistant_conversation_changed");
+      return advice;
+    };
+    if (this.active >= 5) throw new AssistantError(429, "assistant_busy");
+    this.active++;
+    try {
+      const advice = await currentAdvice();
+      const knowledge = buildAssistantKnowledge();
+      const values = assistantPublicValues(draft);
+      const language = input.language;
+      const history = advice.messages.map(({ role, content }) => ({
+        role,
+        content,
+      }));
+      const requests = [
+        ...history
+          .filter((turn) => turn.role === "user")
+          .map((turn) => turn.content),
+        ...input.answers,
+      ];
+      const instruction =
+        language === "en"
+          ? "Compare the following requirements with the current draft. Propose only missing configuration. Respect later corrections and only ask about unresolved decisions."
+          : "Gleiche die folgenden Anforderungen mit dem aktuellen Entwurf ab. Schlage nur noch fehlende Konfiguration vor. Berücksichtige spätere Korrekturen und frage nur bei offenen Entscheidungen nach.";
+      const message = [
+        instruction,
+        ...requests,
+        ...(!input.includeBasics
+          ? [
+              language === "en"
+                ? "Leave the company name, company code and technical contact unchanged."
+                : "Lasse Firmenname, Kürzel und technischen Kontakt unverändert.",
+            ]
+          : []),
+      ].join("\n\n");
+      const catalogues: AssistantCatalogueContext = { regions: [] };
+      const loadCatalogues = async (region?: "eu01" | "eu02") => {
+        const missing = (
+          region ? [region] : configuredCatalogueRegions(values)
+        ).filter(
+          (id) => !catalogues.regions.some((entry) => entry.region === id),
+        );
+        if (missing.length)
+          catalogues.regions.push(
+            ...(await this.productCatalogues(session, missing)).regions,
+          );
+        return catalogues;
+      };
+      const validate = (changes: Dialogue["changes"]) => {
+        const candidate = applyAssistantChanges(draft, changes);
+        if (!input.includeBasics) {
+          const after = compileCommonConfiguration(candidate);
+          const before = compileCommonConfiguration(draft);
+          if (
+            ["company_name", "company_code", "owner_email"].some(
+              (key) => after[key] !== before[key],
+            )
+          )
+            throw new AssistantInferenceError("invalid_scope");
+        }
+        return candidate;
+      };
+      const result = validateDialogue(
+        await this.model.converse(
+          {
+            engineRevision: knowledge.engineRevision,
+            knowledgeSha256: knowledge.sha256,
+            groups: knowledge.groups,
+          },
+          { ...values, "assistant.language": language },
+          [],
+          message,
+          catalogues,
+          history,
+          stream,
+          {
+            loadCatalogues,
+            validateChanges: (changes) =>
+              assistantPublicValues(validate(changes)),
+          },
+        ),
+        knowledge.rules.map((rule) => rule.id),
+        undefined,
+        assistantTemplateQuestionPaths(values),
+      );
+      stream?.signal?.throwIfAborted();
+      const candidate = validate(result.changes);
+      if (
+        result.changes.some((change) => change.path.startsWith("observability"))
+      ) {
+        const region = values.region === "eu02" ? "eu02" : "eu01";
+        this.checkObservabilitySelection(
+          candidate,
+          result.changes,
+          await this.catalogues
+            ?.automatic(session, region)
+            .catch(() => undefined),
+        );
+      }
+      if (result.questions.some((q) => catalogueField(q.path)))
+        await loadCatalogues();
+      const proposal = enrichCatalogueQuestions(
+        result,
+        values,
+        catalogues,
+        language,
+      );
+      await currentAdvice();
+      const fields = assistantProposalFields(
+        proposal.changes.map((change) => ({
+          ...change,
+          before: assistantProposalValue(values, change.path) ?? null,
+        })),
+      )
+        .filter((field) => !isDeepStrictEqual(field.before, field.value))
+        .map(({ path, before, value }) => ({ path, before, value }));
+      return {
+        explanation: proposal.explanation,
+        questions: proposal.questions,
+        fields,
+        ...(fields.length ? { candidate } : {}),
+      };
+    } finally {
+      this.active--;
+    }
+  }
+
   async sendTemplateAdvice(
     session: Session,
     text: string,

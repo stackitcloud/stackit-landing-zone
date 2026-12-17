@@ -715,6 +715,33 @@ export async function runConsultation(input: {
             .includes(input.current.region === "eu01" ? "eu02" : "eu01"),
       ),
   );
+  const questionPaths = [
+    ...new Set([
+      ...assistantQuestionFields().map((field) => field.path),
+      ...assistantTemplateQuestionPaths(input.current),
+      "projectTemplates",
+    ]),
+  ];
+  const handoverPaths = [
+    "company_name",
+    "company_code",
+    "owner_email",
+    "region",
+    "connectivity.network_area",
+    "connectivity.firewall",
+  ];
+  const handoverValues =
+    input.templateHistory.length && !input.history.length
+      ? Object.fromEntries(
+          handoverPaths.map((path) => [path, input.current[path]]),
+        )
+      : undefined;
+  if (handoverValues)
+    inspections.push({
+      request: { tool: "configuration", paths: handoverPaths },
+      result: { values: handoverValues },
+    });
+  const questionRoots = questionPaths.filter((path) => !/[.[]/.test(path));
   const messages: { role: "system" | "user" | "assistant"; content: string }[] =
     [
       {
@@ -742,6 +769,30 @@ export async function runConsultation(input: {
               ?.replace(/^# /, ""),
           })),
           currentContext: {
+            // The chat starts with the edited draft, not necessarily the recommended preset.
+            // Reuse only the public projection and keep large service objects on demand.
+            ...(handoverValues
+              ? {
+                  templateHandover: {
+                    instruction:
+                      "For a handover comparison, check only the current USER request against this draft. Already matching settings need no changes. Group any missing reads in one inspection. Ask only for unresolved choices. Template suggestions are not user decisions. For a matching draft return advice with no questions. Git branch selection and commits are outside the editor. Mention unsupported requests in the explanation only. Never ask for a commit, credentials or organization ID. Use only registered question paths, e.g. questionRoots.",
+                    values: handoverValues,
+                    questionRoots,
+                    configuredPaths: context.fields.flatMap(({ path }) => {
+                      const value = input.current[path];
+                      if (
+                        value == null ||
+                        value === false ||
+                        value === "" ||
+                        (typeof value === "object" &&
+                          !Object.keys(value).length)
+                      )
+                        return [];
+                      return [path];
+                    }),
+                  },
+                }
+              : {}),
             region: input.current.region,
             platform: input.current["assistant.platform_draft"],
             editorRoots: [
@@ -1091,13 +1142,6 @@ export async function runConsultation(input: {
   };
   if (input.current.projectTemplates !== undefined)
     collectTemplatePaths(input.current.projectTemplates, "projectTemplates");
-  const questionPaths = [
-    ...new Set([
-      ...assistantQuestionFields().map((field) => field.path),
-      ...assistantTemplateQuestionPaths(input.current),
-      "projectTemplates",
-    ]),
-  ];
   const toolProtocol = assistantEditorResponseSchema(consultationStepSchema);
   const bindReadPaths = (node: unknown): void => {
     if (!node || typeof node !== "object") return;
@@ -1900,6 +1944,7 @@ export async function runConsultation(input: {
               ok: false,
               code: "invalid_answer_references",
               availableProposalHandles: [...proposals.keys()],
+              registeredQuestionRoots: questionRoots,
               questionPaths: invalidQuestionPaths.map((question) => ({
                 path: question.path,
                 canonical: question.path.startsWith("projectTemplates.")
@@ -1909,7 +1954,7 @@ export async function runConsultation(input: {
                     )?.path ?? null),
               })),
               instruction:
-                "Read paths, question association paths and validated proposal handles are different contracts. Use canonical registered question paths (projectTemplates for template questions), and only an actually returned successful proposal handle. If no handle exists, correct the failed proposal using the actual schema/read suggestions; do not invent a handle or repeat an invalid final answer. Existing owner values do not need another user decision.",
+                "Read paths, question association paths and validated proposal handles are different contracts. Use canonical registered question paths (projectTemplates for template questions), and only an actually returned successful proposal handle. If no handle exists, correct the failed proposal using the actual schema/read suggestions; do not invent a handle or repeat an invalid final answer. Existing owner values do not need another user decision. If no supported path applies, omit the question and explain the limitation in prose. Use kind=advice with no questions for an already satisfied request.",
             },
           }),
         });

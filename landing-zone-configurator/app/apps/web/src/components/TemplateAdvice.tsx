@@ -1,3 +1,4 @@
+import { type CommonConfiguration, readCommonConfiguration } from "@lzc/domain";
 import { MessageSquare, Send, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AssistantFailureError } from "../assistant-errors";
@@ -10,8 +11,16 @@ import {
   type AssistantQuestion,
   AssistantQuestions,
 } from "./AssistantQuestions";
+import { labelFor } from "./feature-labels";
+import { proposalValue } from "./proposal-value";
 
+export type AdviceSelection = {
+  id: string;
+  revision: number;
+  includeBasics: boolean;
+};
 type Advice = {
+  revision: number;
   id: string;
   expiresAt: string;
   stale: boolean;
@@ -61,8 +70,8 @@ export function TemplateAdvice({
   onStart,
 }: {
   session: Session;
-  onStart: (id: string, basics?: Basics) => void;
-  onChoose: (id: string, basics?: Basics) => void;
+  onStart: (id: string, selection: AdviceSelection, basics?: Basics) => void;
+  onChoose: (id: string, selection: AdviceSelection, basics?: Basics) => void;
 }) {
   const [advice, setAdvice] = useState<Advice | null>(null);
   const [useBasics, setUseBasics] = useState(true);
@@ -236,7 +245,7 @@ export function TemplateAdvice({
             onReply={sendReply}
           />
         )}
-        {recommended && (
+        {recommended && advice && (
           <div className="assistant-proposal">
             <h3>
               {t("Empfehlung:")} {describe(recommended).title}
@@ -257,7 +266,7 @@ export function TemplateAdvice({
             )}
             <p>
               {t(
-                "Speichere den Entwurf mit „Template-Beratung übernehmen“, damit der Konfigurations-Chat deine bisherigen Angaben kennt. Das Gespräch wird dann im Arbeitsbereich geteilt.",
+                "Beim Start prüft der Assistent automatisch deine Anforderungen. Bestätige gewünschte Änderungen direkt im Entwurf. Mit „Template-Beratung übernehmen“ teilst du das Gespräch beim Speichern im Arbeitsbereich.",
               )}
             </p>
             <button
@@ -267,6 +276,11 @@ export function TemplateAdvice({
               onClick={() =>
                 onStart(
                   recommended.id,
+                  {
+                    id: advice.id,
+                    revision: advice.revision,
+                    includeBasics: useBasics,
+                  },
                   useBasics ? advice?.recommendation?.basics : undefined,
                 )
               }
@@ -280,6 +294,11 @@ export function TemplateAdvice({
               onClick={() =>
                 onChoose(
                   recommended.id,
+                  {
+                    id: advice.id,
+                    revision: advice.revision,
+                    includeBasics: useBasics,
+                  },
                   useBasics ? advice?.recommendation?.basics : undefined,
                 )
               }
@@ -330,6 +349,189 @@ export function TemplateAdvice({
           {busy && <p role="status">{t("Beratung läuft…")}</p>}
         </form>
       </div>
+    </section>
+  );
+}
+
+type Review = {
+  explanation: string;
+  questions: AssistantQuestion[];
+  fields: { path: string; before: unknown; value: unknown }[];
+  candidate?: CommonConfiguration;
+};
+
+export function TemplateReview({
+  session,
+  draft,
+  selection,
+  onClose,
+  onApply,
+}: {
+  session: Session;
+  draft: CommonConfiguration;
+  selection: AdviceSelection;
+  onClose: () => void;
+  onApply: (next: CommonConfiguration) => void;
+}) {
+  const [request, setRequest] = useState({ draft, answers: [] as string[] });
+  const [result, setResult] = useState<Review | null>(null);
+  const [error, setError] = useState("");
+  const changed = request.draft !== draft;
+  const tenant = session.tenant?.id;
+  const csrf = session.csrfToken;
+  useEffect(() => {
+    if (changed) return;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    async function run() {
+      try {
+        const response = await checked(
+          await fetch(endpoint + "/review", {
+            method: "POST",
+            signal,
+            cache: "no-store",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/x-ndjson",
+              "x-lzc-tenant": tenant ?? "",
+              "x-lzc-csrf": csrf,
+            },
+            body: JSON.stringify({
+              ...selection,
+              ...request,
+              language: currentLanguage(),
+            }),
+          }),
+        );
+        const review = await readAssistantResponse<Review>(
+          response,
+          () => {},
+          checked,
+        );
+        if (!signal.aborted) setResult(review);
+      } catch (reason) {
+        if (!signal.aborted)
+          setError(
+            reason instanceof AssistantFailureError
+              ? reason.localize()
+              : t(
+                  reason instanceof Error
+                    ? reason.message
+                    : "Beratung fehlgeschlagen.",
+                ),
+          );
+      }
+    }
+    // Schedule only the committed mount, including in React StrictMode.
+    const timer = window.setTimeout(() => void run(), 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [request, selection, changed, tenant, csrf]);
+  function retry(reply?: string) {
+    setError("");
+    setResult(null);
+    setRequest({
+      draft,
+      answers: reply ? [...request.answers, reply] : request.answers,
+    });
+  }
+  return (
+    <section className="panel" aria-label={t("Anforderungen aus der Beratung")}>
+      <h2>{t("Anforderungen aus der Beratung")}</h2>
+      {changed || error ? (
+        <>
+          <p role="alert">
+            {changed
+              ? t(
+                  "Du hast den Entwurf geändert. Prüfe deine Anforderungen erneut, um die Änderungen zu berücksichtigen.",
+                )
+              : error}
+          </p>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => retry()}
+          >
+            {t("Erneut prüfen")}
+          </button>
+        </>
+      ) : !result ? (
+        <p role="status">
+          {t(
+            "Der Assistent prüft, welche Anforderungen die Vorlage bereits erfüllt …",
+          )}
+        </p>
+      ) : (
+        <>
+          <p role="status">{result.explanation}</p>
+          {result.fields.length > 0 && result.candidate && (
+            <>
+              <div className="assistant-diff">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{t("Feld")}</th>
+                      <th>{t("Ausgangswert")}</th>
+                      <th>{t("Vorschlag")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.fields.map((field) => (
+                      <tr key={field.path}>
+                        <td>
+                          <span className="assistant-diff-label">
+                            {t("Feld")}
+                          </span>
+                          <strong>
+                            {labelFor(
+                              field.path.split(".").at(-1) ?? field.path,
+                            )}
+                          </strong>
+                          <code>{field.path}</code>
+                        </td>
+                        <td>
+                          <span className="assistant-diff-label">
+                            {t("Ausgangswert")}
+                          </span>
+                          {proposalValue(field.before)}
+                        </td>
+                        <td>
+                          <span className="assistant-diff-label">
+                            {t("Vorschlag")}
+                          </span>
+                          {proposalValue(field.value)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => {
+                  if (result.candidate)
+                    onApply(readCommonConfiguration(result.candidate));
+                }}
+              >
+                {t("Änderungen in den Entwurf übernehmen")}
+              </button>
+            </>
+          )}
+          {result.questions.length > 0 && (
+            <AssistantQuestions
+              questions={result.questions}
+              disabled={false}
+              onReply={(reply) => retry(reply)}
+            />
+          )}
+        </>
+      )}{" "}
+      <button type="button" className="button secondary" onClick={onClose}>
+        {t(result || error || changed ? "Schließen" : "Prüfung abbrechen")}
+      </button>
     </section>
   );
 }

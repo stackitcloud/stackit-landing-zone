@@ -31,6 +31,7 @@ import {
 import { AssistantRecommendations } from "./AssistantRecommendations";
 import type { ConfigurationBinding } from "./Configurations";
 import { labelFor } from "./feature-labels";
+import { proposalValue } from "./proposal-value";
 
 type Conversation = {
   id: string;
@@ -530,6 +531,17 @@ function ScopedAssistantChat({
     }
   }
 
+  const canReview =
+    binding &&
+    !busy &&
+    !confirmation &&
+    !message &&
+    !fields.length &&
+    !conversation?.proposal?.questions?.length;
+  function prepareReview(text: string) {
+    setMessage(text);
+    document.getElementById("assistant-message")?.focus();
+  }
   return (
     <section className="assistant-chat" aria-label={t("Konfigurations-Chat")}>
       <div className="assistant-heading">
@@ -570,7 +582,17 @@ function ScopedAssistantChat({
                   <strong>
                     {t(entry.role === "user" ? "Du" : "Assistent")}
                   </strong>{" "}
-                  · {entry.content}
+                  · {entry.content}{" "}
+                  {entry.role === "user" && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      disabled={!canReview}
+                      onClick={() => prepareReview(entry.content)}
+                    >
+                      {t("Im Chat bearbeiten")}
+                    </button>
+                  )}
                 </p>
               ))}
             </details>
@@ -956,18 +978,4 @@ function ScopedAssistantChat({
       )}
     </section>
   );
-}
-
-function proposalValue(value: unknown): string {
-  if (value == null) return t("Nicht gesetzt");
-  if (Array.isArray(value))
-    return value.length ? value.map(proposalValue).join(", ") : "[]";
-  if (typeof value === "object") {
-    const entries = Object.entries(value);
-    return entries.length
-      ? `{ ${entries.map(([key, entry]) => `${labelFor(key)}: ${proposalValue(entry)}`).join("; ")} }`
-      : "{}";
-  }
-  if (typeof value === "boolean") return t(value ? "Ja" : "Nein");
-  return String(value);
 }

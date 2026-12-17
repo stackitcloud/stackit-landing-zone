@@ -96,6 +96,7 @@ export function buildApp(
           | "prune"
           | "getWithAdvice"
           | "getTemplateAdvice"
+          | "reviewTemplateDraft"
           | "sendTemplateAdvice"
           | "removeTemplateAdvice"
         >

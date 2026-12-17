@@ -60,7 +60,11 @@ import { ProjectTemplates } from "./components/ProjectTemplates";
 import type { PlatformStep } from "./components/platform-activity";
 import { projectTemplateSummary } from "./components/project-template-summary";
 import { RetirementPanel } from "./components/Retirements";
-import { TemplateAdvice } from "./components/TemplateAdvice";
+import {
+  type AdviceSelection,
+  TemplateAdvice,
+  TemplateReview,
+} from "./components/TemplateAdvice";
 import { Topology } from "./components/Topology";
 import { ZoneNavigation } from "./components/ZoneNavigation";
 import { currentLanguage, setLanguage, t } from "./i18n";
@@ -203,9 +207,14 @@ function App() {
     setPlanDialogOpen(false);
   }, [session?.user.id, session?.user.login, session?.tenant?.id]);
   const [draftEpoch, setDraftEpoch] = useState(0);
+  const [review, setReview] = useState<{
+    draftId: string;
+    selection: AdviceSelection;
+  } | null>(null);
   const [previewBasics, setPreviewBasics] = useState<{
     template: string;
-    values: Basics;
+    values: Basics | undefined;
+    selection: AdviceSelection;
   } | null>(null);
   useEffect(() => {
     if (view !== "preview") setPreviewBasics(null);
@@ -278,6 +287,7 @@ function App() {
       if (key !== currentWorkspace.current) {
         lastOrder.current = null;
         setPreviewBasics(null);
+        setReview(null);
         planAdvice.current = null;
       }
       if (
@@ -521,7 +531,11 @@ function App() {
       .toLocaleLowerCase("de")
       .includes(search.toLocaleLowerCase("de")),
   );
-  const start = (templateId = selected.id, basics?: Basics) => {
+  const start = (
+    templateId = selected.id,
+    selection?: AdviceSelection,
+    basics?: Basics,
+  ) => {
     if (
       draft &&
       !window.confirm(
@@ -533,6 +547,7 @@ function App() {
       return;
     setDeploymentSelection(null);
     const initial = createEditorConfiguration(templateId, crypto.randomUUID());
+    setReview(selection ? { draftId: initial.id, selection } : null);
     setDraft(basics ? applyBasics(initial, basics) : initial);
     setConfigurationBinding(null);
     setSavedDraft(null);
@@ -744,6 +759,7 @@ function App() {
   };
 
   const saveConfigurationBinding = (binding: ConfigurationBinding | null) => {
+    setReview(null);
     setConfigurationBinding(binding);
     setSavedDraft(binding && draft ? JSON.stringify(draft) : null);
   };
@@ -796,6 +812,11 @@ function App() {
   const configurationView =
     detailView || ["repositories", "templates", "preview"].includes(view);
 
+  const reviewingTemplate =
+    draft &&
+    isCommonDraft(draft) &&
+    !configurationBinding &&
+    review?.draftId === draft.id;
   const assistantPanel =
     platformAccess && draft && session ? (
       <AssistantChat
@@ -1479,10 +1500,12 @@ function App() {
                     onStart={start}
                     key={`template-advice:${workspaceKey(session)}`}
                     session={session}
-                    onChoose={(id, basics) => {
-                      setPreviewBasics(
-                        basics ? { template: id, values: basics } : null,
-                      );
+                    onChoose={(id, selection, basics) => {
+                      setPreviewBasics({
+                        template: id,
+                        selection,
+                        values: basics,
+                      });
                       if (templates.some((item) => item.id === id))
                         setView("preview", id);
                     }}
@@ -1601,15 +1624,19 @@ function App() {
                               "Erstelle eine Plattformkonfiguration mit zentralen Diensten und Application Landing Zone Template-Entwürfen. Die Beispielprojekte der Accelerator-Vorlage werden zu Vorlagen, nicht direkt zu Anwendungsprojekten. Veröffentlichung und Bestellung folgen im Ansicht Application Landing Zones.",
                             )}
                           </p>
-                          {previewBasics?.template === selected.id && (
-                            <AdviceBasics values={previewBasics.values} />
-                          )}
+                          {previewBasics?.template === selected.id &&
+                            previewBasics.values && (
+                              <AdviceBasics values={previewBasics.values} />
+                            )}
                           <button
                             type="button"
                             className="button primary"
                             onClick={() =>
                               start(
                                 selected.id,
+                                previewBasics?.template === selected.id
+                                  ? previewBasics.selection
+                                  : undefined,
                                 previewBasics?.template === selected.id
                                   ? previewBasics.values
                                   : undefined,
@@ -1670,6 +1697,25 @@ function App() {
                       </button>
                     )}
                   </div>
+                  {view === "editor" &&
+                    session &&
+                    draft &&
+                    isCommonDraft(draft) &&
+                    reviewingTemplate &&
+                    review && (
+                      <TemplateReview
+                        key={draft.id}
+                        session={session}
+                        draft={draft}
+                        selection={review.selection}
+                        onClose={() => setReview(null)}
+                        onApply={(candidate) => {
+                          setDraft(candidate);
+                          setDraftEpoch((value) => value + 1);
+                          setReview(null);
+                        }}
+                      />
+                    )}
                   <Configurations
                     key={`configurations:${workspaceKey(session) ?? "guest"}`}
                     session={session}
@@ -1742,7 +1788,7 @@ function App() {
                     )}
                   </div>
                 </div>
-                {view === "editor" && assistantPanel}
+                {view === "editor" && !reviewingTemplate && assistantPanel}
                 {view === "editor" && !draft && (
                   <section className="panel">
                     <h2>{t("Kein Entwurf in diesem Tab")}</h2>

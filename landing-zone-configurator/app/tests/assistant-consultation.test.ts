@@ -2785,3 +2785,31 @@ it.each([
     expect(loadCatalogues).toHaveBeenCalledExactlyOnceWith("eu02");
   },
 );
+
+it("summarises the actual public draft for the first handover without copying nested service objects", async () => {
+  const current = assistantPublicValues(
+    createCommonConfiguration("hub-and-spoke-firewall", randomUUID()),
+  );
+  const { client } = model([
+    (body) => {
+      const summary = lastResult(body).currentContext.templateHandover;
+      expect(summary.values).toMatchObject({
+        company_code: "nsi",
+        "connectivity.network_area": expect.any(Object),
+        "connectivity.firewall": expect.any(Object),
+      });
+      expect(summary.questionRoots).not.toContain("organization_id");
+      expect(summary.configuredPaths).toContain("connectivity.dns_zones");
+      expect(JSON.stringify(summary)).not.toContain("example-corp.stackit.run");
+      return final();
+    },
+  ]);
+  await client.converse(
+    selection,
+    { ...current, company_code: "nsi" },
+    [],
+    "Compare my requirements.",
+    { regions: [] },
+    [{ role: "user", content: "Hub and spoke with firewall." }],
+  );
+});

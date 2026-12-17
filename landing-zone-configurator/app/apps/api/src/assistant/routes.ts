@@ -138,6 +138,7 @@ export function registerAssistant(
         AssistantConversations,
         | "getWithAdvice"
         | "getTemplateAdvice"
+        | "reviewTemplateDraft"
         | "sendTemplateAdvice"
         | "removeTemplateAdvice"
         | "preview"
@@ -179,6 +180,28 @@ export function registerAssistant(
       assistant.removeTemplateAdvice
     ) {
       const advicePath = "/api/v1/configurations/template-advice";
+      if (assistant.reviewTemplateDraft)
+        routes.post(`${advicePath}/review`, async (request, reply) => {
+          const session = await authenticatedSession(request, auth);
+          if (!session)
+            return reply.code(401).send({ error: "authentication_required" });
+          const input = z
+            .strictObject({
+              id: z.uuid(),
+              revision: z.number().int().positive(),
+              draft: z.record(z.string(), z.unknown()),
+              language: assistantLanguageSchema,
+              answers: z.array(chatMessageSchema).max(10).default([]),
+              includeBasics: z.boolean(),
+            })
+            .parse(request.body);
+          const review = (stream?: AssistantStream) =>
+            assistant.reviewTemplateDraft!(session, input, stream);
+          reply.header("Cache-Control", "no-store");
+          return request.headers.accept === "application/x-ndjson"
+            ? sendStream(request, reply, review)
+            : review();
+        });
       for (const method of ["GET", "POST", "DELETE"] as const)
         routes.route({
           method,

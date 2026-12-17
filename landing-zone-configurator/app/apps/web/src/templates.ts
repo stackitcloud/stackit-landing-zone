@@ -21,7 +21,7 @@ const descriptions: Record<
   "hub-and-spoke-firewall": {
     title: "Hub & Spoke mit Firewall",
     description:
-      "Zentrales Netzwerk mit Firewall für die kontrollierte Kommunikation deiner Workloads.",
+      "Hub-and-Spoke mit einer zentralen STACKIT Network Area und einer OPNsense-Firewall.",
     category: "Sicherheit",
   },
   "hub-and-spoke-multi-area": {
