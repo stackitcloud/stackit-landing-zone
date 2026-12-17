@@ -250,8 +250,9 @@ for (const context of ["configuration", "templates"] as const) {
     expect(sent).toBe(1);
     await page
       .getByRole("navigation", { name: "Hauptnavigation", exact: true })
-      .getByRole("button", { name: "Konfigurationen", exact: true })
+      .getByRole("button", { name: "Platform Landing Zones", exact: true })
       .click();
+    await page.getByRole("button", { name: /weiterbearbeiten$/ }).click();
     await expect(
       page.getByLabel("Name der Konfiguration", { exact: true }),
     ).toHaveValue("Unsaved preserved discard draft");

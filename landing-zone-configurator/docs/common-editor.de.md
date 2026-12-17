@@ -4,6 +4,22 @@
 
 [English](common-editor.md) | [Deutsch](common-editor.de.md)
 
+## Platform Landing Zones
+
+**Platform Landing Zones** öffnet die Liste im aktuellen Arbeitsbereich.
+Über **Neue Landing Zone** erreichst du die Startvorlagen und die Template-Beratung.
+Du kannst einen offenen Entwurf über **Weiterbearbeiten** fortsetzen.
+
+**Öffnen** führt bei einem Entwurf zur Konfiguration, während einer Ausführung
+zum passenden Schritt und nach erfolgreichem Apply zur Übersicht. Die Übersicht
+zeigt den Entwurf und den letzten sichtbaren Ausführungsstand. Die Strukturansicht
+ist keine Live-Abfrage der Cloud.
+
+Über **Übersicht**, **Konfiguration**, **Plan**, **Apply**, **Verlauf** und
+**Rückbau** wechselst du innerhalb derselben Plattform. Ein Reiterwechsel startet
+keine Ausführung. **Rückbau** zeigt die zugeordneten Rückbauten der Plattform.
+**Alle Rückbauten** in der Liste öffnet die arbeitsbereichsweite Ansicht.
+
 <a id="usage"></a>
 
 ## Bedienung

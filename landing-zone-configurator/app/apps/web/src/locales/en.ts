@@ -858,6 +858,14 @@ export const englishMessages: Record<string, string> = {
   Einladungen: "Invitations",
   Entfernen: "Remove",
   "Änderungen speichern": "Save changes",
+  "Platform Landing Zones": "Platform Landing Zones",
+  "Alle Rückbauten": "All retirements",
+  "Wird geladen…": "Loading…",
+  "Die State-Zuordnung konnte nicht geladen werden.":
+    "The state assignment could not be loaded.",
+  "Zuletzt geändert": "Last updated",
+  "Letzter erfolgreicher Apply": "Last successful apply",
+  Status: "Status",
   Übersicht: "Overview",
   Unverändert: "Unchanged",
   "Die vorbereitete Ausführungsfreigabe läuft zu bald ab. Bitte einen neuen Cloud-Plan vorbereiten.":

@@ -1,11 +1,15 @@
 import { assistantValuesEqual } from "@lzc/contracts";
 import {
+  compileCommonConfiguration,
   type EditorDraft,
   editorIssues,
   initialPlanIssues,
+  isCommonDraft,
+  objectValue,
   readEditorDraft,
   recordOrganization,
   saveEditorDraft,
+  textValue,
 } from "@lzc/domain";
 import { useEffect, useRef, useState } from "react";
 import { currentLanguage, t } from "../i18n";
@@ -13,11 +17,19 @@ import type { Session } from "./Account";
 import type { DeploymentSelection } from "./Deployments";
 import { ForgetConfiguration } from "./ForgetConfiguration";
 import { ImportConfiguration } from "./ImportConfiguration";
+import {
+  type PlatformStep,
+  platformActivity,
+  platformStatus,
+} from "./platform-activity";
+import { RetirementPanel } from "./Retirements";
+import { Topology } from "./Topology";
 
 export type ConfigurationBinding = { id: string; revision: number };
 type Summary = ConfigurationBinding & {
   name: string;
   updatedAt: string;
+  stateKeys?: string[];
   canDelete?: boolean;
   deletionBlocker?: string | null;
 };
@@ -97,6 +109,8 @@ export function Configurations({
   onPlanCurrent,
   onAdviceChange,
   compact = false,
+  display = "list",
+  onNavigate,
   dirty = true,
   onForgot,
 }: {
@@ -104,13 +118,19 @@ export function Configurations({
   draft: EditorDraft | null;
   binding: ConfigurationBinding | null;
   onSaved: (binding: ConfigurationBinding | null) => void;
-  onLoad: (draft: EditorDraft, binding: ConfigurationBinding) => void;
+  onLoad: (
+    draft: EditorDraft,
+    binding: ConfigurationBinding,
+    step?: PlatformStep,
+  ) => void;
   onPrepare: (selection: DeploymentSelection) => void;
   onPlanCurrent?: () => void;
   onAdviceChange?:
     | ((advice: { id: string; revision: number } | null) => void)
     | undefined;
   compact?: boolean;
+  display?: "list" | "overview" | "platformRetire" | "hidden";
+  onNavigate?: (step: PlatformStep) => void;
   dirty?: boolean;
   onForgot?: (id: string) => void;
 }) {
@@ -123,10 +143,14 @@ export function Configurations({
     revision: number;
   } | null>(null);
   const [includeAdvice, setIncludeAdvice] = useState(true);
-  const [executionStatuses, setExecutionStatuses] = useState<Record<
-    string,
-    string
+  const [activity, setActivity] = useState<Awaited<
+    ReturnType<typeof platformActivity>
   > | null>(null);
+  const currentActivity = useRef<ReturnType<typeof platformActivity> | null>(
+    null,
+  );
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [listReady, setListReady] = useState(false);
   useEffect(() => {
     onAdviceChange?.(!binding && includeAdvice ? templateAdvice : null);
   }, [binding, includeAdvice, templateAdvice, onAdviceChange]);
@@ -137,9 +161,10 @@ export function Configurations({
   const listRequest = useRef(0);
 
   useEffect(() => {
-    if (!session) return;
+    if (!session || display === "hidden") return;
     const lifetime = new AbortController();
     controller.current = lifetime;
+    setTemplateAdvice(null);
     void fetch("/api/v1/configurations/template-advice", {
       signal: lifetime.signal,
     })
@@ -154,13 +179,21 @@ export function Configurations({
           );
       })
       .catch(() => {});
+    return () => lifetime.abort();
+  }, [session, display]);
+  useEffect(() => {
+    if (!session || display === "hidden") return;
+    const lifetime = new AbortController();
     const request = ++listRequest.current;
+    setListReady(false);
     void fetch("/api/v1/configurations", { signal: lifetime.signal })
       .then(checked)
-      .then((response) => response.json())
+      .then((r) => r.json())
       .then((body) => {
-        if (!lifetime.signal.aborted && request === listRequest.current)
+        if (!lifetime.signal.aborted && request === listRequest.current) {
           setConfigurations(body.configurations);
+          setListReady(true);
+        }
       })
       .catch(() => {
         if (!lifetime.signal.aborted && request === listRequest.current)
@@ -169,52 +202,36 @@ export function Configurations({
           );
       });
     return () => lifetime.abort();
-  }, [session]);
-
+  }, [session, display]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: explicit refresh also reloads the latest execution and retirement status.
   useEffect(() => {
-    if (!session || compact) return;
+    if (
+      !session ||
+      compact ||
+      display === "hidden" ||
+      display === "platformRetire"
+    )
+      return;
     const lifetime = new AbortController();
-    void Promise.all([
-      fetch("/api/v1/preparations", { signal: lifetime.signal }),
-      fetch("/api/v1/plans", { signal: lifetime.signal }),
-    ])
-      .then(async ([prepared, planned]) => {
-        if (!prepared.ok || !planned.ok) return;
-        const { preparations } = await prepared.json();
-        const { runs } = await planned.json();
-        const statuses: Record<string, string> = {};
-        for (const run of runs) {
-          const preparation = preparations.find(
-            (item: { id: string }) => item.id === run.preparationId,
-          );
-          const id = preparation?.manifest?.source?.configurationId;
-          if (!id || statuses[id]) continue;
-          const labels: Record<string, string> = {
-            starting: "Ausführung startet",
-            initializing: "Initialisierung",
-            validating: "Validierung",
-            planning: "Plan läuft",
-            applying: "Apply läuft",
-            cancelled: "Abgebrochen",
-            succeeded:
-              run.operation === "apply"
-                ? "Apply abgeschlossen"
-                : "Plan abgeschlossen",
-            failed:
-              run.operation === "apply"
-                ? "Apply fehlgeschlagen"
-                : "Plan fehlgeschlagen",
-            recovery_required: "Wiederherstellung erforderlich",
-          };
-          statuses[id] = labels[run.status] ?? "Status unbekannt";
-        }
-        if (!lifetime.signal.aborted) setExecutionStatuses(statuses);
+    setActivity(null);
+    const pending = platformActivity(
+      AbortSignal.any([lifetime.signal, AbortSignal.timeout(8000)]),
+      session.tenant?.id ?? "",
+    );
+    currentActivity.current = pending;
+    void pending
+      .then((next) => {
+        if (!lifetime.signal.aborted) setActivity(next);
       })
       .catch(() => {});
-    return () => lifetime.abort();
-  }, [session, compact]);
+    return () => {
+      lifetime.abort();
+      currentActivity.current = null;
+    };
+  }, [session, compact, display, refreshVersion]);
 
   async function refresh() {
+    setRefreshVersion((v) => v + 1);
     const request = ++listRequest.current;
     const signal = controller.current?.signal ?? null;
     const response = await checked(
@@ -325,6 +342,126 @@ export function Configurations({
     await refresh();
   }
 
+  if (display === "platformRetire") {
+    if (!session || !binding) return <p>{t("Konfiguration auswählen")}</p>;
+    if (!listReady) return <p role="status">{t(error || "Wird geladen…")}</p>;
+    if (!selected?.stateKeys)
+      return (
+        <p role="alert">
+          {t("Die State-Zuordnung konnte nicht geladen werden.")}
+        </p>
+      );
+    return (
+      <RetirementPanel
+        key={binding.id}
+        session={session}
+        manage
+        standalone
+        stateKeys={selected.stateKeys}
+      />
+    );
+  }
+  if (display === "overview") {
+    if (!draft)
+      return (
+        <button
+          type="button"
+          className="button secondary"
+          onClick={() => onNavigate?.("editor")}
+        >
+          {t("Konfiguration auswählen")}
+        </button>
+      );
+    const status = selected ? platformStatus(selected, activity) : null;
+    const values = isCommonDraft(draft)
+      ? compileCommonConfiguration(draft)
+      : null;
+    return (
+      <div className="platform-overview">
+        <section className="panel">
+          <h2>{draft.name}</h2>
+          <dl className="summary-list">
+            <div>
+              <dt>{t("Status")}</dt>
+              <dd>
+                {status?.label ??
+                  t(
+                    binding
+                      ? "Ausführungsstatus nicht verfügbar"
+                      : "Lokaler Entwurf",
+                  )}
+              </dd>
+            </div>
+            {values && (
+              <>
+                <div>
+                  <dt>{t("Zielorganisation")}</dt>
+                  <dd>{textValue(values.organization_id) || "—"}</dd>
+                </div>
+                <div>
+                  <dt>{t("Region")}</dt>
+                  <dd>
+                    {Object.keys(objectValue(values.connectivity_regions)).join(
+                      ", ",
+                    ) ||
+                      textValue(values.region) ||
+                      "—"}
+                  </dd>
+                </div>
+              </>
+            )}
+            {selected && (
+              <div>
+                <dt>{t("Zuletzt geändert")}</dt>
+                <dd>
+                  {new Date(selected.updatedAt).toLocaleString(
+                    currentLanguage(),
+                  )}
+                </dd>
+              </div>
+            )}
+            {status?.appliedAt && (
+              <div>
+                <dt>{t("Letzter erfolgreicher Apply")}</dt>
+                <dd>
+                  {new Date(status.appliedAt).toLocaleString(currentLanguage())}
+                </dd>
+              </div>
+            )}
+          </dl>
+          {error && <p role="alert">{t(error)}</p>}
+          {status?.step === "overview" && session ? (
+            <button
+              type="button"
+              className="button primary"
+              onClick={onPlanCurrent}
+            >
+              {t(dirty ? "Speichern und Plan erstellen" : "Plan erstellen")}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => onNavigate?.(status?.step ?? "editor")}
+            >
+              {t(
+                status?.step === "retire"
+                  ? "Rückbau"
+                  : status?.step === "apply"
+                    ? "Apply"
+                    : status?.step === "plan"
+                      ? "Plan"
+                      : "Konfiguration bearbeiten",
+              )}
+            </button>
+          )}
+        </section>
+        {values && isCommonDraft(draft) && (
+          <Topology values={values} projectTemplates={draft.projectTemplates} />
+        )}
+      </div>
+    );
+  }
   if (compact)
     return (
       <section
@@ -488,13 +625,13 @@ export function Configurations({
             <p>{t("Keine Konfigurationen gespeichert.")}</p>
           )}
           {configurations.map((item) => (
-            <div className="actions" key={item.id}>
+            <div className="platform-row" key={item.id}>
               <strong>{item.name}</strong>
-              <span>
-                {executionStatuses
-                  ? (executionStatuses[item.id] ??
-                    t("Noch keine eigene Ausführung"))
-                  : t("Ausführungsstatus nicht verfügbar")}
+              <span
+                className="platform-status"
+                data-phase={platformStatus(item, activity).step}
+              >
+                {platformStatus(item, activity).label}
               </span>
               <span className="muted">
                 {t("Revision")} {item.revision} ·{" "}
@@ -518,6 +655,9 @@ export function Configurations({
                       configuration: StoredConfiguration;
                     };
                     const loaded = readEditorDraft(configuration.draft);
+                    const latest = await currentActivity.current?.catch(
+                      () => null,
+                    );
                     if (controller.current?.signal.aborted) return;
                     const current = currentDraft.current;
                     if (
@@ -531,14 +671,21 @@ export function Configurations({
                       )
                     )
                       return;
-                    onLoad(loaded, {
-                      id: configuration.id,
-                      revision: configuration.revision,
-                    });
+                    onLoad(
+                      loaded,
+                      {
+                        id: configuration.id,
+                        revision: configuration.revision,
+                      },
+                      platformStatus(
+                        { ...item, revision: configuration.revision },
+                        latest ?? activity,
+                      ).step,
+                    );
                   });
                 }}
               >
-                {t("Bearbeiten")}
+                {t("Öffnen")}
               </button>
               <button
                 type="button"

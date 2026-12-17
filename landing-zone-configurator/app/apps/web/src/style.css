@@ -2942,3 +2942,63 @@ button.template-node:hover {
   display: grid;
   gap: 1rem;
 }
+.platform-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+}
+.platform-row strong {
+  flex: 1 1 190px;
+  overflow-wrap: anywhere;
+}
+.platform-row .muted {
+  font-size: 14px;
+}
+.platform-row > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.platform-status {
+  background: #eef1f5;
+  color: #354454;
+  font-size: 14px;
+  padding: 4px 10px;
+  border-radius: 4px;
+}
+.platform-status[data-phase="overview"] {
+  background: #dff4e8;
+  color: #175237;
+}
+.platform-status[data-phase="retire"] {
+  background: #fff1d2;
+  color: #684000;
+}
+.configuration-tabs .platform-plan-action {
+  margin-left: auto;
+  color: #006979;
+  font-weight: 600;
+}
+.platform-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 20px;
+  align-items: start;
+}
+.platform-overview dd {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 900px) {
+  .platform-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .configuration-tabs {
+    gap: 4px 10px;
+    position: static;
+  }
+  .platform-row strong {
+    flex-basis: 100%;
+  }
+}

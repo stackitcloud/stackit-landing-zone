@@ -73,6 +73,9 @@ export function readLoginRecovery(
         "workspaces",
         "templates",
         "preview",
+        "platformRetire",
+        "overview",
+        "retire",
         "editor",
         "repositories",
         "credentials",
@@ -90,7 +93,7 @@ export function readLoginRecovery(
           "operations",
           "review",
         ].includes(location.step) ||
-        !["preparation", "plan", "apply", "history"].includes(
+        !["preparation", "plan", "apply", "history", "retire"].includes(
           location.deploymentStep,
         ))
     )

@@ -52,6 +52,7 @@ import {
 import { Organisation } from "./components/Organisation";
 import { PlanDialog } from "./components/PlanDialog";
 import { ProjectTemplates } from "./components/ProjectTemplates";
+import type { PlatformStep } from "./components/platform-activity";
 import { projectTemplateSummary } from "./components/project-template-summary";
 import { RetirementPanel } from "./components/Retirements";
 import { TemplateAdvice } from "./components/TemplateAdvice";
@@ -353,9 +354,14 @@ function App() {
       !platformAccess ||
       draft ||
       configurationBinding ||
-      !["editor", "deployments", "history", "retire", "applications"].includes(
-        view,
-      )
+      ![
+        "overview",
+        "platformRetire",
+        "editor",
+        "deployments",
+        "history",
+        "applications",
+      ].includes(view)
     )
       return;
     let id: string | null;
@@ -500,6 +506,7 @@ function App() {
       )
     )
       return;
+    setDeploymentSelection(null);
     setDraft(createEditorConfiguration(templateId, crypto.randomUUID()));
     setConfigurationBinding(null);
     setSavedDraft(null);
@@ -564,7 +571,8 @@ function App() {
         setDeploymentSelection(null);
       }
     } else if (draft) setDeploymentSelection(null);
-    if (next === "history" || next === "retire") setView(next);
+    if (next === "retire" && configurationBinding) setView("platformRetire");
+    else if (next === "history" || next === "retire") setView(next);
     else setView("deployments", next);
   };
 
@@ -722,23 +730,45 @@ function App() {
     setDeploymentSelection(null);
     setDraftEpoch((value) => value + 1);
   };
+  const navigatePlatform = (next: PlatformStep) => {
+    if (
+      next === "plan" &&
+      draft &&
+      !configurationBinding &&
+      !deploymentSelection
+    ) {
+      setPlanFromDraft(true);
+      setRetryApply(false);
+      setRetryCredential(undefined);
+      setPlanDialogOpen(true);
+    } else if (next === "overview" || next === "editor")
+      setView(draft ? next : "repositories");
+    else openDeploymentStep(next);
+  };
   const loadConfiguration = (
     loaded: EditorDraft,
     binding: ConfigurationBinding,
+    next: PlatformStep = "editor",
   ) => {
     setDraft(loaded);
     setDraftEpoch((value) => value + 1);
     setConfigurationBinding(binding);
     setSavedDraft(JSON.stringify(loaded));
     setDeploymentSelection(null);
-    setView("editor");
+    if (next === "retire") setView("platformRetire");
+    else if (next === "plan" || next === "apply") setView("deployments", next);
+    else setView(next);
   };
-  const configurationView = [
-    "repositories",
-    "templates",
-    "preview",
+  const detailView = [
+    "overview",
     "editor",
+    "deployments",
+    "history",
+    "platformRetire",
+    "retire",
   ].includes(view);
+  const configurationView =
+    detailView || ["repositories", "templates", "preview"].includes(view);
 
   const assistantPanel =
     platformAccess && draft && session ? (
@@ -862,7 +892,7 @@ function App() {
         </p>
       )}
       <div
-        className={`portal-layout${view === "deployments" || view === "history" || view === "retire" ? " deployment-workflow" : ""}`}
+        className={`portal-layout${view === "platformRetire" || view === "deployments" || view === "history" || view === "retire" ? " deployment-workflow" : ""}`}
       >
         <aside className="sidebar" aria-label={t("Anwendungsnavigation")}>
           <div className="workspace">
@@ -884,32 +914,10 @@ function App() {
                   type="button"
                   className={configurationView ? "nav-item active" : "nav-item"}
                   aria-current={configurationView ? "page" : undefined}
-                  onClick={() => setView(draft ? "editor" : "repositories")}
+                  onClick={() => setView("repositories")}
                 >
-                  {t("Konfigurationen")}
+                  {t("Platform Landing Zones")}
                 </button>
-                {platformAccess && (
-                  <button
-                    type="button"
-                    className={
-                      view === "deployments" ||
-                      view === "history" ||
-                      view === "retire"
-                        ? "nav-item active"
-                        : "nav-item"
-                    }
-                    aria-current={
-                      view === "deployments" ||
-                      view === "history" ||
-                      view === "retire"
-                        ? "page"
-                        : undefined
-                    }
-                    onClick={() => setView("deployments")}
-                  >
-                    {t("Deployments")}
-                  </button>
-                )}
               </>
             )}
             <button
@@ -971,7 +979,7 @@ function App() {
               {t("Arbeitsbereiche")}
             </button>
             <span aria-hidden="true">/</span>
-            {view === "editor" && (
+            {configurationView && view !== "repositories" && (
               <>
                 <a
                   href="/configurations"
@@ -980,123 +988,139 @@ function App() {
                     setView("repositories");
                   }}
                 >
-                  {t("Konfigurationen")}
+                  {t("Platform Landing Zones")}
                 </a>
-                <span aria-hidden="true">/</span>
-                <span>{t("Bearbeiten")}</span>
                 <span aria-hidden="true">/</span>
               </>
             )}
             <span>
-              {view === "notifications"
-                ? t("Benachrichtigungen")
-                : view === "workspaces"
-                  ? t("Auswahl")
-                  : view === "applications"
-                    ? t("Application Landing Zones")
-                    : view === "organisation"
-                      ? t("Benutzerverwaltung")
-                      : view === "templates"
-                        ? t("Templates")
-                        : view === "preview"
-                          ? t(describe(selected).title)
-                          : view === "retire"
-                            ? t("Stilllegen")
-                            : view === "history"
-                              ? t("Verlauf")
-                              : view === "deployments"
-                                ? deploymentStep === "plan"
-                                  ? t("Plan")
-                                  : deploymentStep === "apply"
-                                    ? t("Apply")
-                                    : t("Vorbereitung")
-                                : view === "credentials"
-                                  ? t("Deployment-Zugänge")
-                                  : view === "repositories"
-                                    ? t("Konfigurationen")
-                                    : (draft?.name ?? t("Neue Konfiguration"))}
+              {view === "overview"
+                ? t("Übersicht")
+                : view === "platformRetire"
+                  ? t("Rückbau")
+                  : view === "notifications"
+                    ? t("Benachrichtigungen")
+                    : view === "workspaces"
+                      ? t("Auswahl")
+                      : view === "applications"
+                        ? t("Application Landing Zones")
+                        : view === "organisation"
+                          ? t("Benutzerverwaltung")
+                          : view === "templates"
+                            ? t("Templates")
+                            : view === "preview"
+                              ? t(describe(selected).title)
+                              : view === "retire"
+                                ? t("Rückbau")
+                                : view === "history"
+                                  ? t("Verlauf")
+                                  : view === "deployments"
+                                    ? deploymentStep === "plan"
+                                      ? t("Plan")
+                                      : deploymentStep === "apply"
+                                        ? t("Apply")
+                                        : t("Vorbereitung")
+                                    : view === "credentials"
+                                      ? t("Deployment-Zugänge")
+                                      : view === "repositories"
+                                        ? t("Platform Landing Zones")
+                                        : (draft?.name ??
+                                          t("Neue Konfiguration"))}
             </span>
           </nav>
           <div className="page-heading">
             <div>
               <h1 ref={heading} tabIndex={-1}>
-                {view === "notifications"
-                  ? t("Benachrichtigungen")
-                  : view === "workspaces"
-                    ? t("Arbeitsbereiche")
-                    : view === "applications"
-                      ? t("Application Landing Zones")
-                      : view === "organisation"
-                        ? t("Benutzerverwaltung")
-                        : view === "templates"
-                          ? t("Neue Konfiguration")
-                          : view === "preview"
-                            ? t(describe(selected).title)
-                            : view === "retire"
-                              ? t("Stilllegen")
-                              : view === "history"
-                                ? t("Verlauf")
-                                : view === "deployments"
-                                  ? deploymentStep === "plan"
-                                    ? t("Plan")
-                                    : deploymentStep === "apply"
-                                      ? t("Apply")
-                                      : t("Vorbereitung")
-                                  : view === "credentials"
-                                    ? t("Deployment-Zugänge")
-                                    : view === "repositories"
-                                      ? t("Konfigurationen")
-                                      : draft?.name || t("Neue Konfiguration")}
+                {view === "overview"
+                  ? t("Übersicht")
+                  : view === "platformRetire"
+                    ? t("Rückbau")
+                    : view === "notifications"
+                      ? t("Benachrichtigungen")
+                      : view === "workspaces"
+                        ? t("Arbeitsbereiche")
+                        : view === "applications"
+                          ? t("Application Landing Zones")
+                          : view === "organisation"
+                            ? t("Benutzerverwaltung")
+                            : view === "templates"
+                              ? t("Neue Konfiguration")
+                              : view === "preview"
+                                ? t(describe(selected).title)
+                                : view === "retire"
+                                  ? t("Rückbau")
+                                  : view === "history"
+                                    ? t("Verlauf")
+                                    : view === "deployments"
+                                      ? deploymentStep === "plan"
+                                        ? t("Plan")
+                                        : deploymentStep === "apply"
+                                          ? t("Apply")
+                                          : t("Vorbereitung")
+                                      : view === "credentials"
+                                        ? t("Deployment-Zugänge")
+                                        : view === "repositories"
+                                          ? t("Platform Landing Zones")
+                                          : draft?.name ||
+                                            t("Neue Konfiguration")}
               </h1>
               <p
                 hidden={
+                  view === "platformRetire" ||
+                  view === "overview" ||
                   view === "deployments" ||
                   view === "history" ||
                   view === "retire"
                 }
               >
-                {view === "notifications"
-                  ? t("Benachrichtigungen")
-                  : view === "workspaces"
-                    ? (session?.user.login ?? "")
-                    : view === "applications"
-                      ? (session?.tenant?.name ?? "")
-                      : view === "organisation"
-                        ? t(
-                            "Arbeitsbereiche, Organisationszuordnung und persönliche Rollen verwalten.",
-                          )
-                        : view === "templates"
-                          ? t(
-                              "Wähle die passende Grundlage für deine Cloud-Umgebung.",
-                            )
-                          : view === "preview"
-                            ? describe(selected).description
-                            : view === "retire"
-                              ? t("Stilllegen")
-                              : view === "history"
-                                ? (draft?.name ??
-                                  deploymentSelection?.name ??
-                                  "")
-                                : view === "deployments"
-                                  ? t(
-                                      "Gespeicherte Konfiguration, Ziel und Zugang nachvollziehbar verbinden.",
-                                    )
-                                  : view === "credentials"
-                                    ? t(
-                                        "Persönliche STACKIT-Service-Accounts für spätere Deployments verwalten.",
-                                      )
-                                    : view === "repositories"
+                {view === "overview"
+                  ? t("Übersicht")
+                  : view === "platformRetire"
+                    ? t("Rückbau")
+                    : view === "notifications"
+                      ? t("Benachrichtigungen")
+                      : view === "workspaces"
+                        ? (session?.user.login ?? "")
+                        : view === "applications"
+                          ? (session?.tenant?.name ?? "")
+                          : view === "organisation"
+                            ? t(
+                                "Arbeitsbereiche, Organisationszuordnung und persönliche Rollen verwalten.",
+                              )
+                            : view === "templates"
+                              ? t(
+                                  "Wähle die passende Grundlage für deine Cloud-Umgebung.",
+                                )
+                              : view === "preview"
+                                ? describe(selected).description
+                                : view === "retire"
+                                  ? t("Rückbau")
+                                  : view === "history"
+                                    ? (draft?.name ??
+                                      deploymentSelection?.name ??
+                                      "")
+                                    : view === "deployments"
                                       ? t(
-                                          "Konfigurationen in deinem Arbeitsbereich speichern und wieder öffnen.",
+                                          "Gespeicherte Konfiguration, Ziel und Zugang nachvollziehbar verbinden.",
                                         )
-                                      : t(
-                                          "Passe deine Landing Zone an. Die Strukturansicht aktualisiert sich mit deinen Angaben.",
-                                        )}
+                                      : view === "credentials"
+                                        ? t(
+                                            "Persönliche STACKIT-Service-Accounts für spätere Deployments verwalten.",
+                                          )
+                                        : view === "repositories"
+                                          ? t(
+                                              "Konfigurationen in deinem Arbeitsbereich speichern und wieder öffnen.",
+                                            )
+                                          : t(
+                                              "Passe deine Landing Zone an. Die Strukturansicht aktualisiert sich mit deinen Angaben.",
+                                            )}
               </p>
             </div>
             <span
               className="badge"
               hidden={
+                view === "platformRetire" ||
+                view === "overview" ||
                 view === "deployments" ||
                 view === "history" ||
                 view === "retire"
@@ -1107,92 +1131,85 @@ function App() {
                 : t("STACKIT Accelerator")}
             </span>
           </div>
-          {platformAccess &&
-            ((view === "editor" && draft) ||
-              view === "deployments" ||
-              view === "history" ||
-              view === "retire") && (
-              <nav
-                className="configuration-tabs"
-                aria-label={t("Konfiguration")}
+          {platformAccess && detailView && (view !== "editor" || draft) && (
+            <nav className="configuration-tabs" aria-label={t("Konfiguration")}>
+              <span
+                className="configuration-context"
+                hidden={view === "retire"}
               >
-                <span
-                  className="configuration-context"
-                  hidden={view === "retire"}
-                >
-                  {draft?.name ??
-                    deploymentSelection?.name ??
-                    t("Konfiguration auswählen")}
-                  {(draft || deploymentSelection) && " · "}
-                  {configurationBinding
-                    ? t("Revision {{value0}}{{value1}}", {
-                        value0: configurationBinding.revision,
-                        value1: draftDirty ? t(" · Nicht gespeichert") : "",
+                {draft?.name ??
+                  deploymentSelection?.name ??
+                  t("Konfiguration auswählen")}
+                {(draft || deploymentSelection) && " · "}
+                {configurationBinding
+                  ? t("Revision {{value0}}{{value1}}", {
+                      value0: configurationBinding.revision,
+                      value1: draftDirty ? t(" · Nicht gespeichert") : "",
+                    })
+                  : deploymentSelection && "revision" in deploymentSelection
+                    ? t("Revision {{value0}}", {
+                        value0: deploymentSelection.revision,
                       })
-                    : deploymentSelection && "revision" in deploymentSelection
-                      ? t("Revision {{value0}}", {
-                          value0: deploymentSelection.revision,
-                        })
-                      : draft
-                        ? t("Nicht gespeichert")
-                        : ""}
-                </span>
-                {view === "editor" ? (
-                  <button
-                    type="button"
-                    disabled={!session}
-                    onClick={() => {
-                      setPlanFromDraft(true);
-                      setRetryApply(false);
-                      setRetryCredential(undefined);
-                      setPlanDialogOpen(true);
-                    }}
-                  >
-                    {t(
-                      draftDirty
-                        ? "Speichern und Plan erstellen"
-                        : "Plan erstellen",
-                    )}
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      hidden={view === "retire"}
-                      onClick={() => setView(draft ? "editor" : "repositories")}
-                    >
-                      {t("Konfiguration bearbeiten")}
-                    </button>
-                    {(
-                      [
-                        ["plan", "Plan"],
-                        ["apply", "Apply"],
-                        ["history", "Verlauf"],
-                        ["retire", "Stilllegen"],
-                      ] as const
-                    ).map(([next, label]) => (
-                      <button
-                        key={next}
-                        type="button"
-                        aria-current={
-                          (
-                            next === "history" || next === "retire"
-                              ? view === next
-                              : view === "deployments" &&
-                                deploymentStep === next
-                          )
-                            ? "page"
-                            : undefined
-                        }
-                        onClick={() => openDeploymentStep(next)}
-                      >
-                        {t(label)}
-                      </button>
-                    ))}
-                  </>
-                )}
-              </nav>
-            )}
+                    : draft
+                      ? t("Nicht gespeichert")
+                      : ""}
+              </span>
+              {(
+                [
+                  ["overview", "Übersicht"],
+                  ["editor", "Konfiguration"],
+                  ["plan", "Plan"],
+                  ["apply", "Apply"],
+                  ["history", "Verlauf"],
+                  ["retire", "Rückbau"],
+                ] as const
+              ).map(([next, label]) => (
+                <button
+                  key={next}
+                  type="button"
+                  disabled={Boolean(
+                    draft &&
+                      !configurationBinding &&
+                      !deploymentSelection &&
+                      ["apply", "history", "retire"].includes(next),
+                  )}
+                  aria-current={
+                    next === view ||
+                    (next === "retire" && view === "platformRetire") ||
+                    (view === "deployments" && deploymentStep === next)
+                      ? "page"
+                      : undefined
+                  }
+                  onClick={() =>
+                    next === "history"
+                      ? openDeploymentStep(next)
+                      : navigatePlatform(next)
+                  }
+                >
+                  {t(label)}
+                </button>
+              ))}
+              {view === "editor" && (
+                <button
+                  type="button"
+                  className="platform-plan-action"
+                  disabled={!session}
+                  onClick={() => {
+                    setPlanFromDraft(true);
+                    setRetryApply(false);
+                    setRetryCredential(undefined);
+                    setPlanDialogOpen(true);
+                  }}
+                >
+                  {t(
+                    draftDirty
+                      ? "Speichern und Plan erstellen"
+                      : "Plan erstellen",
+                  )}
+                </button>
+              )}
+            </nav>
+          )}
           {view === "notifications" && (
             <Notifications
               key={JSON.stringify([
@@ -1378,18 +1395,17 @@ function App() {
                     }
                   />
                 )}
-                {(view === "repositories" || view === "templates") &&
-                  session && (
-                    <TemplateAdvice
-                      onStart={start}
-                      key={`template-advice:${workspaceKey(session)}`}
-                      session={session}
-                      onChoose={(id) => {
-                        if (templates.some((item) => item.id === id))
-                          setView("preview", id);
-                      }}
-                    />
-                  )}
+                {view === "templates" && session && (
+                  <TemplateAdvice
+                    onStart={start}
+                    key={`template-advice:${workspaceKey(session)}`}
+                    session={session}
+                    onChoose={(id) => {
+                      if (templates.some((item) => item.id === id))
+                        setView("preview", id);
+                    }}
+                  />
+                )}
                 {view === "templates" && (
                   <>
                     <div className="info-banner">
@@ -1525,15 +1541,31 @@ function App() {
                     />
                   </div>
                 )}
-                <div hidden={view !== "repositories" && view !== "editor"}>
+                <div
+                  hidden={
+                    view !== "repositories" &&
+                    view !== "editor" &&
+                    view !== "overview" &&
+                    view !== "platformRetire"
+                  }
+                >
                   <div className="actions" hidden={view !== "repositories"}>
                     <button
                       type="button"
                       className="button primary"
                       onClick={() => setView("templates")}
                     >
-                      {t("Neue Konfiguration")}
+                      {t("Neue Landing Zone")}
                     </button>
+                    {session && (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        onClick={() => setView("retire")}
+                      >
+                        {t("Alle Rückbauten")}
+                      </button>
+                    )}
                     {draft && (
                       <button
                         type="button"
@@ -1552,6 +1584,14 @@ function App() {
                     draft={draft}
                     binding={configurationBinding}
                     dirty={draftDirty}
+                    display={
+                      view === "overview" || view === "platformRetire"
+                        ? view
+                        : view === "repositories" || view === "editor"
+                          ? "list"
+                          : "hidden"
+                    }
+                    onNavigate={navigatePlatform}
                     compact={view === "editor"}
                     onSaved={saveConfigurationBinding}
                     onForgot={forgetConfiguration}
