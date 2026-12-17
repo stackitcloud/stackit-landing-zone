@@ -709,7 +709,10 @@ export class AssistantConversations {
     });
   }
 
-  get(session: Session, id: string) {
+  async get(session: Session, id: string) {
+    return (await this.getWithAdvice(session, id)).conversation;
+  }
+  getWithAdvice(session: Session, id: string) {
     return this.work(session, id, async (client, configuration) => {
       const row = (
         await client.query<Conversation>(
@@ -717,10 +720,24 @@ export class AssistantConversations {
           [id],
         )
       ).rows[0];
-      return row ? response(row, configuration) : null;
+      const context = (
+        await client.query<{ messages: Message[] }>(
+          "SELECT messages FROM lzc.assistant_configuration_context WHERE configuration_id=$1 AND workspace_shared AND expires_at>now()",
+          [id],
+        )
+      ).rows[0];
+      return {
+        conversation: row ? response(row, configuration) : null,
+        ...(context
+          ? {
+              templateMessages: context.messages.map(
+                ({ id, role, content }) => ({ id, role, content }),
+              ),
+            }
+          : {}),
+      };
     });
   }
-
   getPrivate(session: Session, id: string) {
     return this.work(session, id, async (client, configuration) => {
       const row = (

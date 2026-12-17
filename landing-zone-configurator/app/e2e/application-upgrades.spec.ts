@@ -680,7 +680,7 @@ async function setup(
       mutations,
     };
   await page
-    .getByRole("region", { name: "Bestelldetails", exact: true })
+    .getByRole("tablist", { name: "Bestellablauf", exact: true })
     .getByRole("tab", { name: "Updates", exact: true })
     .click();
   const panel = page.getByRole("region", {
@@ -742,7 +742,7 @@ test("existing order previews new answers and selects desired snapshot without P
     .getByRole("button", { name: /Details anzeigen: Existing upgrade order/ })
     .click();
   await page
-    .getByRole("region", { name: "Bestelldetails", exact: true })
+    .getByRole("tablist", { name: "Bestellablauf", exact: true })
     .getByRole("tab", { name: "Updates", exact: true })
     .click();
   await expect(page.locator(`abbr[title="${target}"]`)).toHaveCount(1);
@@ -873,7 +873,7 @@ test("Platform Owner separately approves only the actual saved upgrade Plan with
 }) => {
   const { mutations } = await setup(page, false, false, true, true);
   await page
-    .getByRole("region", { name: "Bestelldetails", exact: true })
+    .getByRole("tablist", { name: "Bestellablauf", exact: true })
     .getByRole("tab", { name: "Plan", exact: true })
     .click();
   const panel = page.getByRole("region", {
@@ -1187,7 +1187,7 @@ test("unbound legacy order keeps history visible and blocks upgrade actions with
     panel.getByRole("button", { name: /übernehmen|prüfen/ }),
   ).toHaveCount(0);
   await page
-    .getByRole("region", { name: "Bestelldetails", exact: true })
+    .getByRole("tablist", { name: "Bestellablauf", exact: true })
     .getByRole("tab", { name: "Verlauf", exact: true })
     .click();
   await expect(
@@ -2113,7 +2113,10 @@ test("a completed Plan points the requester to the revised path policy instead o
     name: "Bestelldetails",
     exact: true,
   });
-  await details.getByRole("tab", { name: "Plan", exact: true }).click();
+  await page
+    .getByRole("tablist", { name: "Bestellablauf", exact: true })
+    .getByRole("tab", { name: "Plan", exact: true })
+    .click();
   await expect(
     details.getByText(
       "Für dieses Upgrade wurde inzwischen eine neue Freigaberichtlinie veröffentlicht.",
@@ -2127,7 +2130,9 @@ test("a completed Plan points the requester to the revised path policy instead o
     .getByRole("button", { name: "Zu den Update-Optionen", exact: true })
     .click();
   await expect(
-    details.getByRole("tab", { name: "Updates", exact: true }),
+    page
+      .getByRole("tablist", { name: "Bestellablauf", exact: true })
+      .getByRole("tab", { name: "Updates", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
 });
 
@@ -2143,7 +2148,10 @@ for (const phase of ["prepare", "cleanup"] as const) {
       name: "Bestelldetails",
       exact: true,
     });
-    await details.getByRole("tab", { name: "Plan", exact: true }).click();
+    await page
+      .getByRole("tablist", { name: "Bestellablauf", exact: true })
+      .getByRole("tab", { name: "Plan", exact: true })
+      .click();
     const handover = details.getByRole("region", {
       name: "Übergabe der Projektberechtigungen",
       exact: true,
@@ -2170,7 +2178,10 @@ test("a successful preparation Apply offers the next Plan instead of claiming IA
     name: "Bestelldetails",
     exact: true,
   });
-  await details.getByRole("tab", { name: "Apply", exact: true }).click();
+  await page
+    .getByRole("tablist", { name: "Bestellablauf", exact: true })
+    .getByRole("tab", { name: "Apply", exact: true })
+    .click();
   const continuation = details.getByRole("region", {
     name: "Projektberechtigungen fertigstellen",
     exact: true,
@@ -2182,7 +2193,9 @@ test("a successful preparation Apply offers the next Plan instead of claiming IA
     .getByRole("button", { name: "Zum nächsten Plan", exact: true })
     .click();
   await expect(
-    details.getByRole("tab", { name: "Plan", exact: true }),
+    page
+      .getByRole("tablist", { name: "Bestellablauf", exact: true })
+      .getByRole("tab", { name: "Plan", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
 });
 
@@ -2205,7 +2218,10 @@ for (const active of [false, true]) {
       name: "Bestelldetails",
       exact: true,
     });
-    await details.getByRole("tab", { name: "Apply", exact: true }).click();
+    await page
+      .getByRole("tablist", { name: "Bestellablauf", exact: true })
+      .getByRole("tab", { name: "Apply", exact: true })
+      .click();
     await details
       .getByRole("button", { name: "Runner-Start prüfen", exact: true })
       .click();
@@ -2225,7 +2241,10 @@ for (const active of [false, true]) {
           .getByRole("status")
           .filter({ hasText: "Startfehler wurde abgeschlossen" }),
       ).toBeVisible();
-      await details.getByRole("tab", { name: "Apply", exact: true }).click();
+      await page
+        .getByRole("tablist", { name: "Bestellablauf", exact: true })
+        .getByRole("tab", { name: "Apply", exact: true })
+        .click();
       await expect(
         details.getByText(
           "Der Runner konnte vor Ausführungsbeginn nicht starten.",

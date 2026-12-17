@@ -94,6 +94,7 @@ export function buildApp(
         Pick<
           AssistantConversations,
           | "prune"
+          | "getWithAdvice"
           | "getTemplateAdvice"
           | "sendTemplateAdvice"
           | "removeTemplateAdvice"

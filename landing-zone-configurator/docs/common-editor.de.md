@@ -16,7 +16,7 @@ zeigt den Entwurf und den letzten sichtbaren Ausführungsstand. Die Strukturansi
 ist keine Live-Abfrage der Cloud.
 
 Über **Übersicht**, **Konfiguration**, **Plan**, **Apply**, **Verlauf** und
-**Rückbau** wechselst du innerhalb derselben Plattform. Ein Reiterwechsel startet
+**Rückbau** wechselst du innerhalb derselben Plattform. Ein Menüwechsel startet
 keine Ausführung. **Rückbau** zeigt die zugeordneten Rückbauten der Plattform.
 **Alle Rückbauten** in der Liste öffnet die arbeitsbereichsweite Ansicht.
 

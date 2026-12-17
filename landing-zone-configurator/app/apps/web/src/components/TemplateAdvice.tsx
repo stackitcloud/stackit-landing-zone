@@ -5,6 +5,7 @@ import { readAssistantResponse } from "../assistant-stream";
 import { currentLanguage, t } from "../i18n";
 import { describe, templates } from "../templates";
 import type { Session } from "./Account";
+import { AdviceBasics, type Basics } from "./AdviceBasics";
 import {
   type AssistantQuestion,
   AssistantQuestions,
@@ -16,6 +17,7 @@ type Advice = {
   stale: boolean;
   messages: { id: string; role: string; content: string }[];
   recommendation: {
+    basics?: Basics;
     templateId: string | null;
     explanation: string;
     questions: (AssistantQuestion | string)[];
@@ -59,10 +61,11 @@ export function TemplateAdvice({
   onStart,
 }: {
   session: Session;
-  onStart: (id: string) => void;
-  onChoose: (id: string) => void;
+  onStart: (id: string, basics?: Basics) => void;
+  onChoose: (id: string, basics?: Basics) => void;
 }) {
   const [advice, setAdvice] = useState<Advice | null>(null);
+  const [useBasics, setUseBasics] = useState(true);
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | AssistantFailureError>("");
   const errorText =
@@ -239,6 +242,19 @@ export function TemplateAdvice({
               {t("Empfehlung:")} {describe(recommended).title}
             </h3>
             <p>{describe(recommended).description}</p>
+            {advice?.recommendation?.basics && (
+              <>
+                <AdviceBasics values={advice.recommendation.basics} />
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={useBasics}
+                    onChange={(event) => setUseBasics(event.target.checked)}
+                  />{" "}
+                  {t("Diese Angaben im neuen Entwurf verwenden")}
+                </label>
+              </>
+            )}
             <p>
               {t(
                 "Speichere den Entwurf mit „Template-Beratung übernehmen“, damit der Konfigurations-Chat deine bisherigen Angaben kennt. Das Gespräch wird dann im Arbeitsbereich geteilt.",
@@ -248,7 +264,12 @@ export function TemplateAdvice({
               type="button"
               className="button primary"
               disabled={busy || advice?.stale}
-              onClick={() => onStart(recommended.id)}
+              onClick={() =>
+                onStart(
+                  recommended.id,
+                  useBasics ? advice?.recommendation?.basics : undefined,
+                )
+              }
             >
               {t("Entwurf mit dieser Vorlage starten")}
             </button>{" "}
@@ -256,7 +277,12 @@ export function TemplateAdvice({
               type="button"
               className="button secondary"
               disabled={busy || advice?.stale}
-              onClick={() => onChoose(recommended.id)}
+              onClick={() =>
+                onChoose(
+                  recommended.id,
+                  useBasics ? advice?.recommendation?.basics : undefined,
+                )
+              }
             >
               {t("Vorlage ansehen")}
             </button>

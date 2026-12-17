@@ -842,6 +842,14 @@ describe("real PostgreSQL session and tenant boundaries", () => {
         ).rows[0],
     );
     expect(context.expires_at.toISOString()).toBe(advice.expiresAt);
+    expect(
+      (await assistant.getWithAdvice(alice, stored.id)).templateMessages,
+    ).toEqual(
+      advice.messages.map(({ id, role, content }) => ({ id, role, content })),
+    );
+    await expect(assistant.getWithAdvice(bob, stored.id)).rejects.toMatchObject(
+      { status: 404 },
+    );
     await assistant.send(alice, stored.id, 1, "Machen wir damit weiter");
     expect(model.converse.mock.calls[0]?.[5]).toEqual(advice.messages);
     expect((await assistant.get(alice, stored.id))?.messages).toHaveLength(2);

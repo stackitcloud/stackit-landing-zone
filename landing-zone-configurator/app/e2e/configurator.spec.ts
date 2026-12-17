@@ -4764,7 +4764,9 @@ test.describe("explicit saved-plan approval", () => {
     await tabs
       .getByRole("button", { name: "Konfiguration", exact: true })
       .click();
-    await expect(tabs).toContainText("Revision 7");
+    await expect(page.locator(".configuration-context")).toContainText(
+      "Revision 7",
+    );
     await tabs
       .getByRole("button", { name: "Plan erstellen", exact: true })
       .click();
@@ -4818,7 +4820,9 @@ test.describe("explicit saved-plan approval", () => {
       page.getByRole("button", { name: "Neuen Plan erstellen", exact: true }),
     ).toHaveCount(0);
     await page.reload();
-    await expect(tabs).toContainText("Revision 7");
+    await expect(page.locator(".configuration-context")).toContainText(
+      "Revision 7",
+    );
     await page
       .getByRole("navigation", { name: "Hauptnavigation", exact: true })
       .getByRole("button", { name: "Application Landing Zones", exact: true })
@@ -4870,7 +4874,9 @@ test.describe("explicit saved-plan approval", () => {
       }),
     ).toBeEnabled();
     await tabs.getByRole("button", { name: "Plan", exact: true }).click();
-    await expect(tabs).toContainText("Revision 7 · Nicht gespeichert");
+    await expect(page.locator(".configuration-context")).toContainText(
+      "Revision 7 · Nicht gespeichert",
+    );
     await tabs
       .getByRole("button", { name: "Konfiguration", exact: true })
       .click();
@@ -4898,7 +4904,9 @@ test.describe("explicit saved-plan approval", () => {
     await storage
       .getByRole("button", { name: "Konfiguration speichern", exact: true })
       .click();
-    await expect(tabs).toContainText("Revision 8");
+    await expect(page.locator(".configuration-context")).toContainText(
+      "Revision 8",
+    );
     await storage
       .getByRole("button", { name: "Plan erstellen", exact: true })
       .click();
@@ -6829,4 +6837,112 @@ test.describe("explicit saved-plan approval", () => {
     ).toHaveCount(0);
     expect(downloads).toBe(0);
   });
+});
+
+test("Nordstern advice populates a reviewed firewall draft even without live catalogue credentials", async ({
+  page,
+}) => {
+  const basics = {
+    company_name: "Nordstern Industrie GmbH",
+    company_code: "nsi",
+    owner_email: "plattform@nordstern.example",
+  };
+  const messages = [
+    {
+      id: "start",
+      role: "user",
+      content:
+        "Wir sind die Nordstern Industrie GmbH. Unser Kürzel ist nsi, technischer Kontakt ist plattform@nordstern.example.",
+    },
+  ];
+  const id = "44444444-4444-4444-8444-444444444444";
+  await page.route("**/auth/status", (r) =>
+    r.fulfill({ json: { github: false, stackit: true, primary: "stackit" } }),
+  );
+  await page.route("**/api/v1/session", (r) =>
+    r.fulfill({
+      json: {
+        user: { id: "alice-id", login: "alice" },
+        csrfToken: "csrf-test",
+        tenant: { id: "personal", kind: "personal", roles: [] },
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+      },
+    }),
+  );
+  await page.route("**/api/v1/cloud-catalogues/automatic", (r) =>
+    r.fulfill({ status: 404, json: { error: "unavailable" } }),
+  );
+  await page.route("**/api/v1/configurations/template-advice", (r) =>
+    r.fulfill({
+      json: {
+        advice: {
+          id,
+          revision: 2,
+          stale: false,
+          messages,
+          recommendation: {
+            templateId: "hub-and-spoke-firewall",
+            basics,
+            questions: [],
+          },
+        },
+      },
+    }),
+  );
+  let saved = 0;
+  await page.route("**/api/v1/configurations", (r) => {
+    if (r.request().method() === "GET")
+      return r.fulfill({ json: { configurations: [] } });
+    const body = r.request().postDataJSON();
+    expect(body.templateAdvice).toEqual({ id, revision: 2 });
+    expect(body.draft.features.identity).toMatchObject(basics);
+    saved++;
+    return r.fulfill({
+      json: { configuration: { id, revision: 1, draft: body.draft } },
+    });
+  });
+  await page.route("**/api/v1/configurations/*/assistant", (r) =>
+    r.fulfill({ json: { conversation: null, templateMessages: messages } }),
+  );
+  await page.goto("/templates");
+  await page.getByRole("button", { name: "Vorlage ansehen" }).click();
+  await expect(page.locator(".advice-basics")).toContainText(
+    basics.company_code,
+  );
+  await page.getByRole("button", { name: "Konfiguration erstellen" }).click();
+  await expect(
+    page.getByLabel("Unternehmenskürzel", { exact: true }),
+  ).toHaveValue("nsi");
+  await page.goto("/templates");
+  page.once("dialog", async (dialog) => {
+    expect(dialog.message()).toContain("bisherigen Entwurf verwerfen");
+    await dialog.accept();
+  });
+  await expect(page.locator(".advice-basics")).toContainText(
+    basics.company_name,
+  );
+  await page
+    .getByRole("button", { name: "Entwurf mit dieser Vorlage starten" })
+    .click();
+  await expect(
+    page.getByLabel("Organisation / Unternehmen", { exact: true }),
+  ).toHaveValue(basics.company_name);
+  await expect(
+    page.getByLabel("Unternehmenskürzel", { exact: true }),
+  ).toHaveValue("nsi");
+  await expect(
+    page.getByLabel("Technisch verantwortlich", { exact: true }),
+  ).toHaveValue(basics.owner_email);
+  await expect(
+    page.getByText(/Live-Produktoptionen sind nicht verfügbar/).first(),
+  ).toBeVisible();
+  expect(saved).toBe(0);
+  await page
+    .locator("#configuration-save")
+    .getByRole("button", { name: "Konfiguration speichern", exact: true })
+    .click();
+  const chat = page.getByRole("region", { name: "Konfigurations-Chat" });
+  await chat.getByText("Template-Beratung", { exact: true }).click();
+  await expect(chat.getByText(/Wir sind die Nordstern/)).toBeVisible();
+  expect(saved).toBe(1);
 });

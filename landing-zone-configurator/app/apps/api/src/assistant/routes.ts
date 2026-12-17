@@ -136,6 +136,7 @@ export function registerAssistant(
     Partial<
       Pick<
         AssistantConversations,
+        | "getWithAdvice"
         | "getTemplateAdvice"
         | "sendTemplateAdvice"
         | "removeTemplateAdvice"
@@ -252,7 +253,9 @@ export function registerAssistant(
           const { id } = z.strictObject({ id: z.uuid() }).parse(request.params);
           if (action === "get")
             return {
-              conversation: await assistant.get(session, id),
+              ...(assistant.getWithAdvice
+                ? await assistant.getWithAdvice(session, id)
+                : { conversation: await assistant.get(session, id) }),
               privateConversation: await assistant.getPrivate?.(session, id),
             };
           if (action === "remove") {

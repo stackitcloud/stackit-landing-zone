@@ -165,6 +165,9 @@ function ScopedAssistantChat({
 }) {
   const [open, setOpen] = useState(true);
   const [conversation, setConversation] = useState<Conversation | null>(null);
+  const [templateMessages, setTemplateMessages] = useState<
+    Conversation["messages"]
+  >([]);
   const [privateConversation, setPrivateConversation] =
     useState<Conversation | null>(null);
   const [message, setMessage] = useState("");
@@ -231,6 +234,7 @@ function ScopedAssistantChat({
               "Der gemeinsame Chat wurde aktualisiert. Deine Nachricht bleibt erhalten.",
             );
         }
+        setTemplateMessages(body.templateMessages ?? []);
         setPrivateConversation(body.privateConversation ?? null);
       } catch (reason) {
         if (
@@ -558,6 +562,19 @@ function ScopedAssistantChat({
               "Berechtigte Teammitglieder können den Chat dieser Konfiguration lesen und fortsetzen.",
             )}
           </p>
+          {templateMessages.length > 0 && (
+            <details className="assistant-private-history">
+              <summary>{t("Template-Beratung")}</summary>
+              {templateMessages.map((entry) => (
+                <p key={entry.id}>
+                  <strong>
+                    {t(entry.role === "user" ? "Du" : "Assistent")}
+                  </strong>{" "}
+                  · {entry.content}
+                </p>
+              ))}
+            </details>
+          )}
           {privateConversation && (
             <details className="assistant-private-history">
               <summary>{t("Bisheriger privater Verlauf")}</summary>
