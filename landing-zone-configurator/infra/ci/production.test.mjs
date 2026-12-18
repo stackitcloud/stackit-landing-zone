@@ -173,6 +173,7 @@ test("space-scoped account creation waits for its provisioning principal's devel
 
 test("patch release notes describe their changes and unknown versions require curation",()=>{
  const run=(tag,mode="accepted-assistant-limitations")=>spawnSync(process.execPath,[new URL("./release-notes.mjs",import.meta.url).pathname],{env:{...process.env,LZC_RELEASE_TAG:tag,LZC_RELEASE_MODE:mode},encoding:"utf8"});
+ const handover=run("v2.7.0","skip");assert.equal(handover.status,0,handover.stderr);assert.match(handover.stdout,/unsaved draft/);assert.match(handover.stdout,/private runners/);assert.match(handover.stdout,/Assistant live qualification was skipped/);
  const firewall=run("v2.6.11","skip");assert.equal(firewall.status,0,firewall.stderr);assert.match(firewall.stdout,/signed OPNsense catalogue/);assert.match(firewall.stdout,/retain their current firmware/);
  const appliedForget=run("v2.6.10","skip");assert.equal(appliedForget.status,0,appliedForget.stderr);assert.match(appliedForget.stdout,/Plan\/Apply bindings/);assert.match(appliedForget.stdout,/diagnostic ID/);
  const patch=run("v2.0.1");assert.equal(patch.status,0,patch.stderr);assert.match(patch.stdout,/obsolete Development badge/);assert.match(patch.stdout,/all three API replicas/);assert.match(patch.stdout,/#225/);assert.doesNotMatch(patch.stdout,/First production release/);assert.ok(patch.stdout.split(/\s+/).length<150);
