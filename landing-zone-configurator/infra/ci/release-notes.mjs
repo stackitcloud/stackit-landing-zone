@@ -1,6 +1,16 @@
 const tag=process.env.LZC_RELEASE_TAG;
 if(!/^v(?:[2-9]|[1-9][0-9]+)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(tag??""))throw new Error("Expected a stable product release tag");
 const notes={
+ "v2.7.0": {
+  introduction:"Private runner support, Kubernetes namespace orders and a simpler path from template advice to a Platform Landing Zone draft.",
+  changes:[
+   "Use private runners for services with private control planes. Order a namespace on a compatible platform Kubernetes cluster through an Application Landing Zone template.",
+   "Navigate between Platform and Application Landing Zone lists and their details in the sidebar. Edit templates in existing and imported configurations.",
+   "Starting a recommended template checks the unsaved draft against the consultation. Review suggested changes before accepting them. Saving and deployment remain separate actions.",
+   "Improve retirement checks for completed Application deletions and pending project purges.",
+   "Reduce API startup work and reuse verified runner packages during deployment.",
+  ],
+ },
  "v2.6.11": {
   introduction:"On-demand OPNsense image delivery for the Landing Zone Configurator.",
   changes:[
