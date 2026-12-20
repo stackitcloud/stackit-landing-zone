@@ -57,11 +57,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.27.1'
           cache-dependency-path: landing-zone-configurator/tools/hcl-adapter/go.sum
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24.23.0'
       - name: Build shared model for native HCL round-trip tests
@@ -101,7 +101,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # Worker tests use the reviewed retirement adapter commit.
       - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: landing-zone-configurator/app/.node-version
           cache: npm
@@ -109,7 +109,7 @@ jobs:
       - name: Pin npm
         run: npm install --global npm@11.19.0
       - name: Setup pinned Go for the runtime HCL importer
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.27.5'
           cache-dependency-path: landing-zone-configurator/tools/hcl-adapter/go.sum
@@ -186,7 +186,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: landing-zone-configurator/app/.node-version
           cache: npm
@@ -203,7 +203,7 @@ jobs:
         run: npm run test:e2e -- --project=${{ matrix.project }}
       - name: Upload UI evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: configurator-ui-evidence-${{ matrix.project }}
           path: landing-zone-configurator/.local/browser-tests
@@ -222,7 +222,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Node.js for read-only Apply observer tests
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24.23.0'
       - name: Setup OpenTofu
@@ -261,7 +261,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: landing-zone-configurator/app/.node-version
       - name: Setup OpenTofu
